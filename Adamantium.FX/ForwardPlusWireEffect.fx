@@ -1,8 +1,12 @@
-// Clustered forward shading with the mesh's wireframe drawn over it in the same pass: where a pixel lies in its
-// triangle tells how near an edge it is. Needs VK_KHR_fragment_shader_barycentric. Opaque surfaces only: a blended
-// one's wire is drawn as lines.
+// Clustered forward shading, simple or PBR, with the mesh's wireframe drawn over it in the same pass: where a pixel lies
+// in its triangle tells how near an edge it is. Needs VK_KHR_fragment_shader_barycentric. Opaque surfaces only: a
+// blended one's wire is drawn as lines.
 
-#include "Includes/ForwardPlusShading.fxh"
+#include "Includes/MeshPixel.fxh"
+#include "Includes/Shadows.fxh"
+#include "Includes/ClusteredLights.fxh"
+#include "Includes/SimpleLighting.fxh"
+#include "Includes/PBRLighting.fxh"
 
 float3 wireColor;
 // The lines' width in pixels.
@@ -27,7 +31,7 @@ float3 OverWire(float3 lit, float3 barycentrics)
 float4 LitColoredWire_PS(LIT_PIXEL input, float3 barycentrics : SV_Barycentrics) : SV_TARGET
 {
     float3 lit = Shade(input.albedo.rgb, input.viewPosition, input.viewNormal, input.position.xy);
-    return float4(OverWire(SimpleInFrame(lit, EmissionOf(input)), barycentrics), 1.0f);
+    return float4(OverWire(lit + EmissionOf(input), barycentrics), 1.0f);
 }
 
 [shader("fragment")]
@@ -35,7 +39,7 @@ float4 LitTexturedWire_PS(LIT_PIXEL input, float3 barycentrics : SV_Barycentrics
 {
     float4 surface = SurfaceOf(input);
     float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
-    return float4(OverWire(SimpleInFrame(lit, EmissionOf(input)), barycentrics), 1.0f);
+    return float4(OverWire(lit + EmissionOf(input), barycentrics), 1.0f);
 }
 
 [shader("fragment")]
@@ -43,21 +47,21 @@ float4 LitMaskedTexturedWire_PS(LIT_PIXEL input, float3 barycentrics : SV_Baryce
 {
     float4 surface = MaskedSurfaceOf(input);
     float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
-    return float4(OverWire(SimpleInFrame(lit, EmissionOf(input)), barycentrics), 1.0f);
+    return float4(OverWire(lit + EmissionOf(input), barycentrics), 1.0f);
 }
 
 [shader("fragment")]
-float4 LitPhysicalWire_PS(LIT_PIXEL input, float3 barycentrics : SV_Barycentrics) : SV_TARGET
+float4 PBRWire_PS(LIT_PIXEL input, float3 barycentrics : SV_Barycentrics) : SV_TARGET
 {
-    return float4(OverWire(PhysicalInFrame(LitPhysical(input, BaseColorOf(input)).rgb), barycentrics), 1.0f);
+    return float4(OverWire(PBRInFrame(LitPBR(input, BaseColorOf(input)).rgb), barycentrics), 1.0f);
 }
 
 [shader("fragment")]
-float4 LitMaskedPhysicalWire_PS(LIT_PIXEL input, float3 barycentrics : SV_Barycentrics) : SV_TARGET
+float4 MaskedPBRWire_PS(LIT_PIXEL input, float3 barycentrics : SV_Barycentrics) : SV_TARGET
 {
     float4 base = BaseColorOf(input);
     clip(base.a - input.alphaCutoff);
-    return float4(OverWire(PhysicalInFrame(LitPhysical(input, base).rgb), barycentrics), 1.0f);
+    return float4(OverWire(PBRInFrame(LitPBR(input, base).rgb), barycentrics), 1.0f);
 }
 
 technique ForwardPlusWire
@@ -98,27 +102,27 @@ technique ForwardPlusWire
         PixelShader = LitMaskedTexturedWire_PS;
     }
 
-    pass Physical
+    pass PBR
     {
         VertexShader = Lit_VS;
-        PixelShader = LitPhysicalWire_PS;
+        PixelShader = PBRWire_PS;
     }
 
-    pass SkinnedPhysical
+    pass SkinnedPBR
     {
         VertexShader = LitSkinned_VS;
-        PixelShader = LitPhysicalWire_PS;
+        PixelShader = PBRWire_PS;
     }
 
-    pass MaskedPhysical
+    pass MaskedPBR
     {
         VertexShader = Lit_VS;
-        PixelShader = LitMaskedPhysicalWire_PS;
+        PixelShader = MaskedPBRWire_PS;
     }
 
-    pass SkinnedMaskedPhysical
+    pass SkinnedMaskedPBR
     {
         VertexShader = LitSkinned_VS;
-        PixelShader = LitMaskedPhysicalWire_PS;
+        PixelShader = MaskedPBRWire_PS;
     }
 }
