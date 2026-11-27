@@ -56,7 +56,7 @@ void AssignLightsCS(uint3 tid : SV_DispatchThreadID)
 [shader("fragment")]
 float4 LitColored_PS(LIT_PIXEL input) : SV_TARGET
 {
-    float3 lit = Shade(input.albedo.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy);
     return float4(lit + EmissionOf(input), 1.0f);
 }
 
@@ -79,7 +79,7 @@ float4 LitMaskedTextured_PS(LIT_PIXEL input) : SV_TARGET
 [shader("fragment")]
 WEIGHTED_PIXEL LitWeightedColored_PS(LIT_PIXEL input)
 {
-    float3 lit = Shade(input.albedo.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy);
     return Weighted(lit + EmissionOf(input), input.albedo.a, input.viewPosition.z);
 }
 

@@ -83,18 +83,21 @@ float4 MapOf(uint map, float2 uv, float4 none)
     return map == NoMap ? none : meshTextures[NonUniformResourceIndex(map)].Sample(sampleType, uv);
 }
 
-// The light the surface gives off at the pixel, in linear light: its map, decoded from sRGB, times its color and
-// strength.
+// The light the surface gives off at the pixel, in linear light: its map - read through an sRGB format, decoded as it is
+// read - times its color and strength.
 float3 EmissionOf(LIT_PIXEL input)
 {
     MeshInstance copy = Instances[input.instance];
-    return copy.emission.rgb * Linear(MapOf(copy.maps.w, input.uv, float4(1.0f, 1.0f, 1.0f, 1.0f)).rgb);
+    return copy.emission.rgb * MapOf(copy.maps.w, input.uv, float4(1.0f, 1.0f, 1.0f, 1.0f)).rgb;
 }
 
-// The surface's own color, from its texture if it has one, times its color.
+// The surface's own color in linear light: its texture - read through an sRGB format, decoded as it is read - or its
+// color, decoded from sRGB; its alpha times the color's.
 float4 BaseColorOf(LIT_PIXEL input)
 {
-    return input.texture == NoMap ? input.albedo : SurfaceOf(input) * float4(1.0f, 1.0f, 1.0f, input.albedo.a);
+    return input.texture == NoMap
+        ? float4(Linear(input.albedo.rgb), input.albedo.a)
+        : SurfaceOf(input) * float4(1.0f, 1.0f, 1.0f, input.albedo.a);
 }
 
 // A masked surface's texel, the pixel left out below the cutoff. Only masked passes call it: a discard anywhere in a

@@ -485,6 +485,25 @@ public class ForwardPlusLightingTests
         });
     }
 
+    // A picture of colors is read through an sRGB format - decoded before it is filtered and halved into its levels, in
+    // linear light - and one of data as it is.
+    [Test]
+    public void AColorPicture_IsReadThroughAnSrgbFormat_AndADataOneAsItIs()
+    {
+        var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
+        using var colorPicture = CheckerPng(16);
+        using var dataPicture = CheckerPng(16);
+        using var colors = Adamantium.Graphics.Texture.LoadWithMipmaps(device, colorPicture, srgb: true);
+        using var data = Adamantium.Graphics.Texture.LoadWithMipmaps(device, dataPicture, srgb: false);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(colors.Description.Format, Is.EqualTo(Adamantium.Vulkan.Core.Format.R8G8B8A8_SRGB));
+            Assert.That(data.Description.Format, Is.EqualTo(Adamantium.Vulkan.Core.Format.R8G8B8A8_UNORM));
+            Assert.That(colors.Description.MipLevels, Is.EqualTo(5u), "an sRGB format is halved too");
+        });
+    }
+
     // A bright bar a pixel wide moved across the pixels a quarter at a time: its samples fall two in one pixel and two in
     // the next, or all in one, and the row it lies in holds the same - each pixel its share of the bar's white, as a plain
     // frame's samples average, not the bar's light shared out and then brightened, which makes a split bar twice as
@@ -562,7 +581,7 @@ public class ForwardPlusLightingTests
         using var picture = CheckerPng(256);
         var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
         using var texture = withMipmaps
-            ? Adamantium.Graphics.Texture.LoadWithMipmaps(device, picture)
+            ? Adamantium.Graphics.Texture.LoadWithMipmaps(device, picture, srgb: true)
             : Adamantium.Graphics.Texture.Load(device, picture);
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
         cube.AddComponent(new Material { DiffuseColor = Vector4F.One, Texture = texture });

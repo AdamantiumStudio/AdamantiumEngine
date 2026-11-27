@@ -1,5 +1,6 @@
 // The simple lighting model: diffuse light and a Blinn-Phong highlight from the surface's color alone - cheap, and needing
-// nothing prepared. In a linear frame its color is decoded from sRGB first and lit in linear light, as the PBR model's.
+// nothing prepared. In a linear frame it is lit in linear light, as the PBR model is; in a frame the screen shows, in
+// sRGB as it always was.
 
 struct BlinnPhong : ILightResponse
 {
@@ -15,13 +16,15 @@ struct BlinnPhong : ILightResponse
     }
 };
 
-// A simple surface's color as it is lit: as it is for a frame the screen shows, in linear light for a linear frame.
+// A simple surface's color, given in linear light, as it is lit: as it is for a linear frame, in sRGB for one the screen
+// shows.
 float3 SimpleSurface(float3 color)
 {
-    return LinearFrame != 0 ? Linear(color) : color;
+    return LinearFrame != 0 ? color : Srgb(color);
 }
 
-// A simple surface lit at a position in view space, by the ambient light and every light that reaches it.
+// A simple surface, its color in linear light, lit at a position in view space by the ambient light and every light that
+// reaches it.
 float3 Shade(float3 surface, float3 position, float3 normal, float2 pixel)
 {
     float3 toEye = normalize(-position);

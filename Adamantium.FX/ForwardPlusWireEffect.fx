@@ -30,7 +30,7 @@ float3 OverWire(float3 lit, float3 barycentrics)
 [shader("fragment")]
 float4 LitColoredWire_PS(LIT_PIXEL input, float3 barycentrics : SV_Barycentrics) : SV_TARGET
 {
-    float3 lit = Shade(input.albedo.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy);
     return float4(OverWire(lit + EmissionOf(input), barycentrics), 1.0f);
 }
 

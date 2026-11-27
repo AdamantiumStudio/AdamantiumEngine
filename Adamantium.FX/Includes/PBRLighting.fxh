@@ -150,7 +150,7 @@ float4 LitPBR(LIT_PIXEL input, float4 base)
     float4 metalRough = MapOf(copy.maps.x, input.uv, float4(1.0f, 1.0f, 1.0f, 1.0f));
     float occlusion = lerp(1.0f, MapOf(copy.maps.z, input.uv, float4(1.0f, 1.0f, 1.0f, 1.0f)).r, copy.surface.w);
     CookTorrance surface;
-    surface.base = Linear(base.rgb);
+    surface.base = base.rgb;
     surface.metal = saturate(copy.surface.x * metalRough.b);
     surface.rough = saturate(copy.surface.y * metalRough.g);
     surface.n = NormalAt(input, copy);

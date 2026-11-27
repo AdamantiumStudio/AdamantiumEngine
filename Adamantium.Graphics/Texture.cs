@@ -205,9 +205,14 @@ public unsafe class Texture : GraphicsResource, ITexture
     }
 
     protected Texture(IGraphicsDevice device, IRawBitmap bitmap, ImageUsageFlagBits usage, ImageLayout desiredLayout,
-        bool withMipmaps = false) : base(device)
+        bool withMipmaps = false, bool srgb = false) : base(device)
     {
         Description = bitmap.GetImageDescription();
+        if (srgb)
+        {
+            Description.Format = SrgbOf(Description.Format);
+        }
+
         Description.Usage |= ImageUsageFlagBits.TransferDstBit | usage;
         Description.DesiredImageLayout = desiredLayout;
 
@@ -872,22 +877,42 @@ public unsafe class Texture : GraphicsResource, ITexture
 
     /// <summary>A picture read from <paramref name="stream"/> as a texture a scene samples: its smaller levels made from
     /// it on the GPU, each half the one before, so a surface seen far off or at a slant does not shimmer. A picture that
-    /// has levels of its own, or whose format the device cannot halve, keeps what it has.</summary>
-    public static Texture LoadWithMipmaps(GraphicsDevice device, Stream stream)
+    /// has levels of its own, or whose format the device cannot halve, keeps what it has. Of colors in sRGB
+    /// (<paramref name="srgb"/>), it is read through an sRGB format: the GPU decodes it before filtering and halving it,
+    /// in linear light.</summary>
+    public static Texture LoadWithMipmaps(GraphicsDevice device, Stream stream, bool srgb)
     {
         var image = BitmapLoader.Load(stream);
         return new Texture(device, image, ImageUsageFlagBits.SampledBit, ImageLayout.ShaderReadOnlyOptimal,
-            withMipmaps: true);
+            withMipmaps: true, srgb);
     }
 
     /// <summary>A picture read from <paramref name="filePath"/> as a texture a scene samples, as
-    /// <see cref="LoadWithMipmaps(GraphicsDevice, Stream)"/> makes it.</summary>
-    public static Texture LoadWithMipmaps(GraphicsDevice device, string filePath)
+    /// <see cref="LoadWithMipmaps(GraphicsDevice, Stream, bool)"/> makes it.</summary>
+    public static Texture LoadWithMipmaps(GraphicsDevice device, string filePath, bool srgb)
     {
         var image = BitmapLoader.Load(filePath);
         return new Texture(device, image, ImageUsageFlagBits.SampledBit, ImageLayout.ShaderReadOnlyOptimal,
-            withMipmaps: true);
+            withMipmaps: true, srgb);
     }
+
+    // The sRGB format of the same bytes; a format with none - more than eight bits a channel, or data - as it is.
+    private static Format SrgbOf(Format format) => format switch
+    {
+        Format.R8_UNORM => Format.R8_SRGB,
+        Format.R8G8_UNORM => Format.R8G8_SRGB,
+        Format.R8G8B8_UNORM => Format.R8G8B8_SRGB,
+        Format.B8G8R8_UNORM => Format.B8G8R8_SRGB,
+        Format.R8G8B8A8_UNORM => Format.R8G8B8A8_SRGB,
+        Format.B8G8R8A8_UNORM => Format.B8G8R8A8_SRGB,
+        Format.A8B8G8R8_UNORM_PACK32 => Format.A8B8G8R8_SRGB_PACK32,
+        Format.BC1_RGB_UNORM_BLOCK => Format.BC1_RGB_SRGB_BLOCK,
+        Format.BC1_RGBA_UNORM_BLOCK => Format.BC1_RGBA_SRGB_BLOCK,
+        Format.BC2_UNORM_BLOCK => Format.BC2_SRGB_BLOCK,
+        Format.BC3_UNORM_BLOCK => Format.BC3_SRGB_BLOCK,
+        Format.BC7_UNORM_BLOCK => Format.BC7_SRGB_BLOCK,
+        _ => format
+    };
 
     /// <summary>
     /// Loads a texture from a file.

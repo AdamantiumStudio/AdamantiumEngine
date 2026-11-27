@@ -1040,11 +1040,11 @@ public class Universe : IUniverse
     // Textures died with the old device and are loaded again in every scene, shown or not; the scenes themselves stay.
     private void ReloadMaterialTextures()
     {
-        var options = new AssetLoadOptions
-        {
-            AllowDuplication = false,
-            IgnoreRootDirectory = true
-        };
+        TextureLoadOptions[] options =
+        [
+            new() { AllowDuplication = false, IgnoreRootDirectory = true, Srgb = false },
+            new() { AllowDuplication = false, IgnoreRootDirectory = true, Srgb = true }
+        ];
 
         foreach (var scene in EntityWorld.Scenes)
         {
@@ -1058,20 +1058,18 @@ public class Universe : IUniverse
                         return;
                     }
 
-                    material.Texture = Reloaded(material.Texture, material.TexturePath, options);
-                    material.MetallicRoughnessTexture = Reloaded(material.MetallicRoughnessTexture,
-                        material.MetallicRoughnessPath, options);
-                    material.NormalTexture = Reloaded(material.NormalTexture, material.NormalMapPath, options);
-                    material.OcclusionTexture = Reloaded(material.OcclusionTexture, material.OcclusionMapPath, options);
-                    material.EmissiveTexture = Reloaded(material.EmissiveTexture, material.EmissiveMapPath, options);
+                    // A texture the old device took with it is loaded again from where it came from, as it was.
+                    foreach (var map in MaterialMap.All)
+                    {
+                        if (map.TextureOf(material) is { IsDisposed: true } && map.PathOf(material) is { Length: > 0 } path)
+                        {
+                            map.SetTexture(material, Assets.Load<Texture>(path, options[map.HoldsColors ? 1 : 0]));
+                        }
+                    }
                 });
             }
         }
     }
-
-    // A texture the old device took with it, loaded again from where it came from; any other kept as it is.
-    private Texture Reloaded(Texture texture, string path, AssetLoadOptions options) =>
-        texture is { IsDisposed: true } && !string.IsNullOrEmpty(path) ? Assets.Load<Texture>(path, options) : texture;
 
     private void LoadContentCore()
     {
