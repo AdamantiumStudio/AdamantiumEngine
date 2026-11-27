@@ -11,11 +11,9 @@ float4x4 WorldFromView;
 float2 InverseScale;
 // 1 for a flat view, whose every ray goes straight ahead.
 uint FlatView;
-// What the light is multiplied by before the tone curve, for the sky drawn straight into the screen's frame.
-float SkyExposure;
 
-// The sky along the pixel's direction, as the screen shows it: through the tone curve when the scene's frame is linear,
-// as the scene over it will be.
+// The sky along the pixel's direction, as the frame takes it: its light into a linear frame, which the tone curve brings
+// to the screen with the scene over it; as the screen shows it into any other.
 [shader("fragment")]
 float4 Background_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 {
@@ -24,7 +22,7 @@ float4 Background_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     float3 ray = FlatView != 0 ? float3(0.0f, 0.0f, 1.0f) : float3(input.clip * InverseScale, 1.0f);
     float3 direction = normalize(mul(float4(ray, 0.0f), WorldFromView).xyz);
     float3 light = SkyLight(direction, false) * SkyStrength;
-    return float4(LinearFrame != 0 ? Srgb(Agx(light * SkyExposure)) : Srgb(light), 1.0f);
+    return float4(LinearFrame != 0 ? light : Srgb(light), 1.0f);
 }
 
 // One over the size of the sky picture drawn, and the roughness it mirrors at.

@@ -12,28 +12,10 @@ float SkyStrength;
 float4x4 WorldFromView;
 // The sky's light round a normal, in meshTextures: what a matt surface gets from it.
 uint SkyIrradiance;
-// The sky mirrored by ever rougher surfaces, roughness 0, 0.2 ... 1, in meshTextures.
-uint SkyReflection0;
-uint SkyReflection1;
-uint SkyReflection2;
-uint SkyReflection3;
-uint SkyReflection4;
-uint SkyReflection5;
-
 static const uint SkyReflectionLevels = 6;
 
-uint SkyReflectionAt(uint level)
-{
-    switch (level)
-    {
-        case 0: return SkyReflection0;
-        case 1: return SkyReflection1;
-        case 2: return SkyReflection2;
-        case 3: return SkyReflection3;
-        case 4: return SkyReflection4;
-        default: return SkyReflection5;
-    }
-}
+// The sky mirrored by ever rougher surfaces, roughness 0, 0.2 ... 1, in meshTextures.
+uint SkyReflections[SkyReflectionLevels];
 
 // A picture of the whole sky read at a direction. The sampler repeats, which wraps round the vertical as it should but
 // would blend straight up with straight down, so the place is kept half a row inside the top and the bottom.
@@ -67,8 +49,8 @@ float3 EnvironmentSpecular(float3 reflection, float rough)
     float level = saturate(rough) * (SkyReflectionLevels - 1);
     uint low = (uint)floor(level);
     uint high = min(low + 1, SkyReflectionLevels - 1);
-    float3 a = SkyPictureAt(SkyReflectionAt(low), direction);
-    float3 b = SkyPictureAt(SkyReflectionAt(high), direction);
+    float3 a = SkyPictureAt(SkyReflections[low], direction);
+    float3 b = SkyPictureAt(SkyReflections[high], direction);
     return lerp(a, b, level - low) * SkyStrength;
 }
 

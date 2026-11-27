@@ -6,16 +6,19 @@
 
 // Clamped to the edge, so neither the glow nor its copies bring in the opposite edge.
 SamplerState edgeSampler;
+// Every texture of the resource heap - or of the shared texture set - by its slot there.
+[[vk::binding(0, 1)]]
+Texture2D pictures[];
 
-// The picture a glow step reads.
-Texture2D GlowSource;
+// The picture a glow step reads, in pictures.
+uint GlowSource;
 // xy: one over the size of the target drawn, zw: one over the size of the source read.
 float4 GlowStep;
 
 float3 GlowAt(float2 uv)
 {
     // A single bright pixel would flicker as it moves across the smaller copies: its light is held to a ceiling.
-    return min(GlowSource.Sample(edgeSampler, uv).rgb, 64.0f);
+    return min(pictures[NonUniformResourceIndex(GlowSource)].Sample(edgeSampler, uv).rgb, 64.0f);
 }
 
 // A copy half the size, from 13 taps of the one before it, weighted so no pattern of the bigger one shows through.
@@ -54,11 +57,12 @@ float4 GlowUp_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     return float4((GlowAt(uv) * 4.0f + sides * 2.0f + corners) / 16.0f, 0.0f);
 }
 
-// The linear frame - of one sample for ToneMap, of more for ToneMapSamples - and its glow, which a share of 0 leaves out.
-Texture2D SceneLight;
+// The linear frame - of one sample in pictures for ToneMap, of more bound apart for ToneMapSamples, as the shared table
+// holds plain textures only - and its glow in pictures, which a share of 0 leaves out.
+uint SceneLight;
 Texture2DMS<float4> SceneSamples;
 uint SceneLightSamples;
-Texture2D Glow;
+uint Glow;
 // x: what the light is multiplied by before the curve, y: the share of the glow, z: what the glow is divided by - the
 // copies it sums - w unused.
 float4 ToneMapping;
@@ -78,13 +82,14 @@ float4 OnScreen(float4 held, float3 glow, float share)
 
 float3 GlowOver(FULLSCREEN_PIXEL input)
 {
-    return Glow.Sample(edgeSampler, input.position.xy * FrameStep).rgb / ToneMapping.z;
+    return pictures[NonUniformResourceIndex(Glow)].Sample(edgeSampler, input.position.xy * FrameStep).rgb / ToneMapping.z;
 }
 
 [shader("fragment")]
 float4 ToneMap_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 {
-    return OnScreen(SceneLight.Load(int3(int2(input.position.xy), 0)), GlowOver(input), ToneMapping.y);
+    float4 held = pictures[NonUniformResourceIndex(SceneLight)].Load(int3(int2(input.position.xy), 0));
+    return OnScreen(held, GlowOver(input), ToneMapping.y);
 }
 
 // The frame as the screen shows it, each of a pixel's samples through the curve before they are averaged: a bright bar
