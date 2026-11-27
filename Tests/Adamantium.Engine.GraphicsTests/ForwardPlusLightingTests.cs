@@ -603,6 +603,34 @@ public class ForwardPlusLightingTests
         });
     }
 
+    // A picture of colors of 16 bits a channel has no sRGB format to be read through: its colors are decoded into linear
+    // light as they are copied, its alpha kept; one of data is copied as it is.
+    [TestCase(true, 14027)]
+    [TestCase(false, 32768)]
+    public void ASixteenBitPicture_OfColors_IsDecodedAsItIsCopied(bool srgb, int expected)
+    {
+        var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
+        using var image = Image.New2D(4, 4, SurfaceFormat.R16G16B16A16.UNorm);
+        var values = new ushort[4 * 4 * 4];
+        Array.Fill(values, (ushort)32768);
+        System.Runtime.InteropServices.Marshal.Copy(
+            System.Runtime.InteropServices.MemoryMarshal.AsBytes(values.AsSpan()).ToArray(), 0,
+            image.GetPixelBuffer(0, 0).DataPointer, values.Length * 2);
+        using var png = new MemoryStream();
+        image.Save(png, ImageFileType.Png);
+        png.Position = 0;
+        using var texture = Adamantium.Graphics.Texture.LoadWithMipmaps(device, png, srgb);
+        using var back = texture.ToImage();
+        var pixels = back.GetPixelBuffer(0, 0).GetPixels<ushort>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(texture.Description.Format, Is.EqualTo(Adamantium.Vulkan.Core.Format.R16G16B16A16_UNORM));
+            Assert.That((int)pixels[0], Is.InRange(expected - 20, expected + 20), "the red");
+            Assert.That((int)pixels[3], Is.EqualTo(32768), "the alpha, as it is");
+        });
+    }
+
     // A bright bar a pixel wide moved across the pixels a quarter at a time: its samples fall two in one pixel and two in
     // the next, or all in one, and the row it lies in holds the same - each pixel its share of the bar's white, as a plain
     // frame's samples average, not the bar's light shared out and then brightened, which makes a split bar twice as

@@ -6,4 +6,6 @@ public class TextureLoadOptions : AssetLoadOptions
 {
     /// <summary>Whether the picture holds colors in sRGB.</summary>
     public bool Srgb { get; set; }
+
+    public override string Variant => Srgb ? "sRGB" : null;
 }

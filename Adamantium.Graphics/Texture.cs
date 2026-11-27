@@ -14,6 +14,9 @@ namespace Adamantium.Graphics;
 
 public unsafe class Texture : GraphicsResource, ITexture
 {
+    // Each 16-bit sRGB value's linear one, worked out once: a format of 16 bits a channel has no sRGB form to decode it.
+    private static readonly Lazy<ushort[]> LinearOfSrgb16 = new(MakeLinearOfSrgb16);
+
     private VulkanImage vulkanImage;
     private DeviceMemory vulkanImageMemory;
     private readonly object _stagingLock = new();
@@ -233,6 +236,11 @@ public unsafe class Texture : GraphicsResource, ITexture
 
         // Only the picture's own level is copied; the smaller ones are made from it.
         var pixels = bitmap.GetRawPixels(0);
+        if (srgb && Description.Format == Format.R16G16B16A16_UNORM)
+        {
+            pixels = LinearOfSrgb16Pixels(pixels);
+        }
+
         CopyDataToImage((ulong)pixels.Length, pixels);
         if (fillsMipmaps && Description.MipLevels > 1)
         {
@@ -925,7 +933,38 @@ public unsafe class Texture : GraphicsResource, ITexture
             withMipmaps: true, srgb);
     }
 
-    // The sRGB format of the same bytes; a format with none - more than eight bits a channel, or data - as it is.
+    // A copy of RGBA pixels of 16 bits a channel, each color decoded from sRGB into linear light; the alpha as it is.
+    private static byte[] LinearOfSrgb16Pixels(byte[] pixels)
+    {
+        var table = LinearOfSrgb16.Value;
+        var decoded = (byte[])pixels.Clone();
+        var values = MemoryMarshal.Cast<byte, ushort>(decoded.AsSpan());
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (i % 4 != 3)
+            {
+                values[i] = table[values[i]];
+            }
+        }
+
+        return decoded;
+    }
+
+    private static ushort[] MakeLinearOfSrgb16()
+    {
+        var table = new ushort[65536];
+        for (var i = 0; i < table.Length; i++)
+        {
+            var srgb = i / 65535.0;
+            var linear = srgb <= 0.04045 ? srgb / 12.92 : Math.Pow((srgb + 0.055) / 1.055, 2.4);
+            table[i] = (ushort)Math.Round(linear * 65535.0);
+        }
+
+        return table;
+    }
+
+    // The sRGB format of the same bytes; a format with none - more than eight bits a channel, or data - as it is: a
+    // picture of colors of 16 bits a channel has its pixels decoded as they are copied.
     private static Format SrgbOf(Format format) => format switch
     {
         Format.R8_UNORM => Format.R8_SRGB,

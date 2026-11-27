@@ -64,6 +64,27 @@ public class AssetServiceTests
         });
     }
 
+    // A picture taken as colors and the same one taken as data are two textures, each kept; unloading the name lets go of
+    // both.
+    [Test]
+    public void LoadsOfOneNameInTwoVariants_AreKeptApart_AndUnloadedTogether()
+    {
+        var assets = CreateService(new CountingReader());
+        var colors = new TextureLoadOptions { AllowDuplication = false, IgnoreRootDirectory = true, Srgb = true };
+        var data = new TextureLoadOptions { AllowDuplication = false, IgnoreRootDirectory = true, Srgb = false };
+
+        var asColors = assets.Load<Asset>("a", colors);
+        var asData = assets.Load<Asset>("a", data);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(asData, Is.Not.SameAs(asColors), "two variants, two assets");
+            Assert.That(assets.Load<Asset>("a", colors), Is.SameAs(asColors), "each kept");
+            Assert.That(assets.Unload<Asset>("a"), Is.True);
+            Assert.That(asColors.IsDisposed && asData.IsDisposed, Is.True, "both let go of");
+        });
+    }
+
     [Test]
     public void ADisposedAsset_IsReadAgain()
     {
