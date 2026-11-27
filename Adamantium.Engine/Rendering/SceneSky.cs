@@ -6,26 +6,26 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
-using GraphicsDevice = Adamantium.Graphics.GraphicsDevice;
 
 namespace Adamantium.Engine.Rendering;
 
-/// <summary>A scene's sky as a view draws it: behind everything, and made - once for a kind of sky - into the pictures the
-/// PBR surfaces take their light from: the light round each normal, and the sky mirrored at each roughness.</summary>
+/// <summary>A scene's sky as a view draws it: behind everything, and made - once for a kind of sky - into the cubes the
+/// PBR surfaces take their light from: the light round each normal, and the sky mirrored at each roughness, a rougher
+/// one at each smaller level.</summary>
 internal sealed class SceneSky
 {
-    // The light round a normal small, the mirrored sky from this wide, each rougher one half the one before.
-    private const uint IrradianceWidth = 64;
-    private const uint ReflectionWidth = 256;
-    private const int ReflectionLevels = 6;
+    // The light round a normal changes slowly and is small; the mirrored sky is sharp at its first level.
+    private const uint IrradianceWidth = 32;
+    private const uint ReflectionWidth = 128;
+    private const uint ReflectionLevels = 6;
+    private const uint Faces = 6;
 
     private readonly IGraphicsDevice device;
     private readonly SkyEffect effect;
     private readonly IRenderTarget[] pictureTargets = new IRenderTarget[1];
     private readonly IRenderTarget[] frameTargets = new IRenderTarget[1];
-    private readonly uint[] reflectionIndices = new uint[ReflectionLevels];
-    private IRenderTarget irradiance;
-    private IRenderTarget[] reflections = [];
+    private ITexture irradiance;
+    private ITexture reflection;
     private SkyKind? made;
 
     public SceneSky(IGraphicsDevice device)
@@ -34,10 +34,10 @@ internal sealed class SceneSky
         effect = new SkyEffect(device);
     }
 
-    /// <summary>Whether the pictures of <paramref name="sky"/> are made: a sky to draw and to light by.</summary>
+    /// <summary>Whether the cubes of <paramref name="sky"/> are made: a sky to draw and to light by.</summary>
     public bool Shows(SkyKind sky) => sky != SkyKind.None && made == sky;
 
-    /// <summary>Makes the pictures of <paramref name="sky"/>, unless they are made already; before the frame's pass, the
+    /// <summary>Makes the cubes of <paramref name="sky"/>, unless they are made already; before the frame's pass, the
     /// device's targets as they were after.</summary>
     public void Make(SkyKind sky)
     {
@@ -49,22 +49,21 @@ internal sealed class SceneSky
         var targets = device.CurrentRenderTarget;
         var depth = device.CurrentDepthStencilBuffer;
         var samples = device.MSAALevel;
-        EnsurePictures();
+        EnsureCubes();
         effect.Sky.SetValue((uint)sky);
         device.SetDepthBuffer(null);
         device.MSAALevel = MSAALevel.None;
         try
         {
-            effect.SkyStep.SetValue(new Vector2F(1f / irradiance.Width, 1f / irradiance.Height));
-            FrameDrawing.DrawPicture(device, effect.SkyIrradiancePass, irradiance, ColorBlendEquations.Opaque, false,
-                pictureTargets);
-            for (var level = 0; level < ReflectionLevels; level++)
+            for (var face = 0u; face < Faces; face++)
             {
-                var picture = reflections[level];
-                effect.SkyStep.SetValue(new Vector2F(1f / picture.Width, 1f / picture.Height));
-                effect.SkyRoughness.SetValue(level / (float)(ReflectionLevels - 1));
-                FrameDrawing.DrawPicture(device, effect.SkyReflectionPass, picture, ColorBlendEquations.Opaque, false,
-                    pictureTargets);
+                effect.SkyFace.SetValue(face);
+                DrawFace(effect.SkyIrradiancePass, irradiance.GetPartTarget(face, 0));
+                for (var level = 0u; level < ReflectionLevels; level++)
+                {
+                    effect.SkyRoughness.SetValue(level / (float)(ReflectionLevels - 1));
+                    DrawFace(effect.SkyReflectionPass, reflection.GetPartTarget(face, level));
+                }
             }
 
             made = sky;
@@ -78,32 +77,23 @@ internal sealed class SceneSky
         }
     }
 
-    /// <summary>Tells a PBR effect the environment it is lit by: the sky's pictures once made, else none - its ambient
-    /// light from every side alike.</summary>
+    /// <summary>Tells a PBR effect the environment it is lit by: the sky's cubes once made, else none - its ambient
+    /// light from every side alike. The cubes are handed over either way, as every resource a shader names is bound.
+    /// </summary>
     public void SetParameters(Effect target, SkyKind sky, float strength, Camera camera)
     {
+        EnsureCubes();
         var parameters = target.Parameters;
-        var shows = Shows(sky);
-        parameters["Sky"].SetValue(shows ? (uint)sky : 0u);
+        parameters["Sky"].SetValue(Shows(sky) ? (uint)sky : 0u);
         parameters["SkyStrength"].SetValue(strength);
-        if (!shows)
-        {
-            return;
-        }
-
-        var descriptors = ((GraphicsDevice)device).DescriptorManager;
         parameters["WorldFromView"].SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
-        parameters["SkyIrradiance"].SetValue(descriptors.TextureIndex(irradiance));
-        for (var level = 0; level < ReflectionLevels; level++)
-        {
-            reflectionIndices[level] = descriptors.TextureIndex(reflections[level]);
-        }
-
-        parameters["SkyReflections"].SetValue(reflectionIndices);
+        parameters["SkyIrradiance"].SetResource(irradiance);
+        parameters["SkyReflection"].SetResource(reflection);
+        parameters["skySampler"].SetResource(SamplerStates.LinearClampToEdge);
     }
 
     /// <summary>The sky over the whole of the frame drawn into, before anything else: its light into a linear frame, as
-    /// the screen shows it into any other. Nothing until its pictures are made.</summary>
+    /// the screen shows it into any other. Nothing until its cubes are made.</summary>
     public void DrawBackground(SkyKind sky, float strength, Camera camera, bool linearFrame)
     {
         if (!Shows(sky))
@@ -121,43 +111,46 @@ internal sealed class SceneSky
         FrameDrawing.DrawOverTarget(device, effect.SkyBackgroundPass, ColorBlendEquations.Opaque);
     }
 
-    /// <summary>Lets go of the pictures, once the frames in flight are done with them, and of the effect.</summary>
+    /// <summary>Lets go of the cubes, once the frames in flight are done with them, and of the effect.</summary>
     public void Release()
     {
-        ReleasePictures();
+        ReleaseCubes();
         effect.Dispose();
     }
 
-    private void EnsurePictures()
+    private void DrawFace(IEffectPass pass, IRenderTarget face)
     {
-        if (irradiance is { IsDisposed: false })
+        effect.SkyStep.SetValue(1f / face.Width);
+        FrameDrawing.DrawPicture(device, pass, face, ColorBlendEquations.Opaque, false, pictureTargets);
+    }
+
+    private void EnsureCubes()
+    {
+        if (irradiance is { IsDisposed: false } && reflection is { IsDisposed: false })
         {
             return;
         }
 
-        ReleasePictures();
-        irradiance = device.CreateRenderTarget(IrradianceWidth, IrradianceWidth / 2, MSAALevel.None,
-            Format.R16G16B16A16_SFLOAT, ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, "Sky light");
-        reflections = new IRenderTarget[ReflectionLevels];
-        for (var level = 0; level < ReflectionLevels; level++)
-        {
-            var width = ReflectionWidth >> level;
-            reflections[level] = device.CreateRenderTarget(width, width / 2, MSAALevel.None,
-                Format.R16G16B16A16_SFLOAT, ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal,
-                $"Sky mirrored {level}");
-        }
+        ReleaseCubes();
+        irradiance = device.CreateCubeTarget(IrradianceWidth, 1, Format.R16G16B16A16_SFLOAT, "Sky light");
+        reflection = device.CreateCubeTarget(ReflectionWidth, ReflectionLevels, Format.R16G16B16A16_SFLOAT,
+            "Sky mirrored");
     }
 
-    private void ReleasePictures()
+    private void ReleaseCubes()
     {
-        foreach (var picture in (IRenderTarget[])[irradiance, .. reflections])
-        {
-            if (picture is IDisposable disposable && !picture.IsDisposed)
-                picture.GraphicsDevice.AddToDeferDisposeQueue(disposable);
-        }
-
+        ReleaseCube(irradiance);
+        ReleaseCube(reflection);
         irradiance = null;
-        reflections = [];
+        reflection = null;
         made = null;
+    }
+
+    private static void ReleaseCube(ITexture cube)
+    {
+        if (cube is IDisposable disposable && !cube.IsDisposed)
+        {
+            cube.GraphicsDevice.AddToDeferDisposeQueue(disposable);
+        }
     }
 }

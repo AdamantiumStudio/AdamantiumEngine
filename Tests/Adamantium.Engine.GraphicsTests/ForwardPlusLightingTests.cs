@@ -369,6 +369,42 @@ public class ForwardPlusLightingTests
         Assert.That(face, Is.InRange(expected - 12, expected + 12), $"the face sends back the sky's {expected}");
     }
 
+    // The sky's cubes face the way the sky does: under a studio sky, light overhead and dark below, a cube's top seen from
+    // above and in front is brighter than its front - matt, gathering the light round its normal, or a mirror, the top
+    // reflecting the sky and the front the floor.
+    [TestCase(0f, 1f)]
+    [TestCase(1f, 0f)]
+    public void ACubeUnderAStudioSky_HasItsTopBrighterThanItsFront(float metal, float rough)
+    {
+        var eye = _output.Camera;
+        eye.Owner.Transform.Position = new WorldPosition(0, -4, -4);
+        eye.SetFreeLookAt(WorldPosition.Zero);
+        var scene = _universe.EntityWorld.MainScene;
+        scene.Environment.Sky = SkyKind.Studio;
+        var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
+        cube.AddComponent(new Material
+        {
+            Lighting = LightingModel.Physical, DiffuseColor = Vector4F.One, MetallicFactor = metal, RoughnessFactor = rough
+        });
+        _universe.EntityWorld.EntityManager.AddEntity(cube, scene);
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            RunFrame();
+        }
+
+        var pixels = Pixels(_output.ReadFrame(), $"forward-plus-studio-cube-{metal}-{rough}.png");
+        int BrightnessAt(WorldPosition position)
+        {
+            var start = PixelStart(_output.Camera, position);
+            return (pixels[start] + pixels[start + 1] + pixels[start + 2]) / 3;
+        }
+
+        var top = BrightnessAt(new WorldPosition(0, -0.5, 0));
+        var front = BrightnessAt(new WorldPosition(0, 0, -0.5));
+
+        Assert.That(top, Is.GreaterThan(front + 30), $"the top {top} under the light above, the front {front}");
+    }
+
     // A studio sky behind a scene with nothing in it: light overhead, darker below - whichever way the camera turns, its
     // far plane as far as an editor's.
     [TestCase(0.0, 1000f)]

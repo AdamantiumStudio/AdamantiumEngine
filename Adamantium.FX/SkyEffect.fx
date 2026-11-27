@@ -1,6 +1,7 @@
-// The sky round a scene: drawn behind it, and made into the pictures the PBR surfaces take their light from - the light
-// round each normal, and the sky mirrored at each roughness.
+// The sky round a scene: drawn behind it, and made into the cubes the PBR surfaces take their light from - the light
+// round each normal, and the sky mirrored at each roughness - a face at a time.
 
+#include "Includes/Numbers.fxh"
 #include "Includes/ColorSpaces.fxh"
 #include "Includes/Sky.fxh"
 #include "Includes/FullscreenTriangle.fxh"
@@ -25,9 +26,33 @@ float4 Background_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     return float4(LinearFrame != 0 ? light : Srgb(light), 1.0f);
 }
 
-// One over the size of the sky picture drawn, and the roughness it mirrors at.
-float2 SkyStep;
+// The cube's face drawn - +X, -X, +Y, -Y, +Z, -Z - one over its width at the level drawn, and the roughness it mirrors
+// at.
+uint SkyFace;
+float SkyStep;
 float SkyRoughness;
+
+// The direction through a place on a cube's face, 0 to 1 across it and down from its top, as Vulkan's cube sampling
+// lays the faces out.
+float3 CubeDirectionOf(uint face, float2 place)
+{
+    float2 at = place * 2.0f - 1.0f;
+    switch (face)
+    {
+        case 0:
+            return normalize(float3(1.0f, -at.y, -at.x));
+        case 1:
+            return normalize(float3(-1.0f, -at.y, at.x));
+        case 2:
+            return normalize(float3(at.x, 1.0f, at.y));
+        case 3:
+            return normalize(float3(at.x, -1.0f, -at.y));
+        case 4:
+            return normalize(float3(at.x, -at.y, 1.0f));
+        default:
+            return normalize(float3(-at.x, -at.y, -1.0f));
+    }
+}
 
 float2 Hammersley(uint i, uint count)
 {
@@ -49,7 +74,7 @@ static const uint SkySamples = 256;
 [shader("fragment")]
 float4 Irradiance_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 {
-    float3 normal = SkyDirectionOf(input.position.xy * SkyStep);
+    float3 normal = CubeDirectionOf(SkyFace, input.position.xy * SkyStep);
     float3 sum = 0.0f;
     for (uint i = 0; i < SkySamples; i++)
     {
@@ -68,7 +93,7 @@ float4 Irradiance_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 [shader("fragment")]
 float4 Reflection_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 {
-    float3 direction = SkyDirectionOf(input.position.xy * SkyStep);
+    float3 direction = CubeDirectionOf(SkyFace, input.position.xy * SkyStep);
     if (SkyRoughness <= 0.0f)
     {
         return float4(SkyLight(direction, false), 1.0f);

@@ -325,6 +325,30 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         return RenderTarget.New(this, width, height, msaa, format, usage, desiredLayout, name);
     }
 
+    public ITexture CreateCubeTarget(uint size, uint mipLevels, SurfaceFormat format, string name = "")
+    {
+        var description = new TextureDescription
+        {
+            Width = size,
+            Height = size,
+            Depth = 1,
+            Dimension = TextureDimension.TextureCube,
+            ArrayLayers = 6,
+            Usage = ImageUsageFlagBits.ColorAttachmentBit | ImageUsageFlagBits.SampledBit,
+            Format = format,
+            Flags = ImageCreateFlagBits.CubeCompatibleBit,
+            InitialLayout = ImageLayout.Undefined,
+            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
+            ImageTiling = ImageTiling.Optimal,
+            ImageType = ImageType._2d,
+            MipLevels = Math.Max(1u, mipLevels),
+            SharingMode = SharingMode.Exclusive,
+            ImageAspect = ImageAspectFlagBits.ColorBit,
+            Samples = MSAALevel.None
+        };
+        return Texture.New(this, description, name);
+    }
+
     public ITexture CreateTexture(TextureDescription description, byte[] pixelData)
     {
         return Texture.CreateFrom(this, description, pixelData);
@@ -1005,14 +1029,17 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         uint baseMipLevel,
         uint levelCount)
     {
-        var range = new ImageSubresourceRange
-        {
-            AspectMask = texture.ImageAspect,
-            BaseMipLevel = baseMipLevel,
-            LevelCount = levelCount,
-            BaseArrayLayer = 0,
-            LayerCount = (~0U)
-        };
+        // A part of another texture's image - one face at one level - is moved alone; the rest of the image stays as it is.
+        var range = texture is Texture { Part: { } part } && baseMipLevel == 0 && levelCount == ~0U
+            ? part
+            : new ImageSubresourceRange
+            {
+                AspectMask = texture.ImageAspect,
+                BaseMipLevel = baseMipLevel,
+                LevelCount = levelCount,
+                BaseArrayLayer = 0,
+                LayerCount = (~0U)
+            };
 
         var barrier = new ImageMemoryBarrier2();
         barrier.SrcStageMask = sourceStageMask;

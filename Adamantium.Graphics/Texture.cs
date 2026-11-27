@@ -41,6 +41,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     public ImageAspectFlagBits ImageAspect => Description.ImageAspect;
 
     private bool _disposeImage = true;
+    private PartTarget[] _partTargets;
 
     protected VulkanImage VulkanImage => vulkanImage;
     protected DeviceMemory ImageMemory => vulkanImageMemory;
@@ -737,8 +738,82 @@ public unsafe class Texture : GraphicsResource, ITexture
         return _levelTextures[level];
     }
 
+    /// <summary>One layer of the image - a cube's face - at one mip level as a target of its own, disposed with this
+    /// texture: drawn into one part at a time, the whole then sampled through this texture's own view. Only an image
+    /// made to be drawn into has such parts.</summary>
+    public IRenderTarget GetPartTarget(uint layer, uint level)
+    {
+        if (!Description.Usage.HasFlag(ImageUsageFlagBits.ColorAttachmentBit))
+        {
+            throw new InvalidOperationException($"{Name} is not made to be drawn into.");
+        }
+
+        var levels = Math.Max(1u, Description.MipLevels);
+        var layers = Math.Max(1u, Description.ArrayLayers);
+        level = Math.Min(level, levels - 1);
+        layer = Math.Min(layer, layers - 1);
+        _partTargets ??= new PartTarget[levels * layers];
+        var index = layer * levels + level;
+        if (_partTargets[index] is not { IsDisposed: false })
+        {
+            _partTargets[index] = new PartTarget(this, layer, level);
+        }
+
+        return _partTargets[index];
+    }
+
     /// <summary>Whether this texture is a view onto another texture's image rather than the owner of one.</summary>
     internal virtual bool SharesItsImage => false;
+
+    /// <summary>The part of another texture's image this one is, which a barrier on it alone covers; none for a texture
+    /// that is a whole image, or a view onto every layer of one.</summary>
+    internal virtual ImageSubresourceRange Part => null;
+
+    private sealed class PartTarget : Texture, IRenderTarget
+    {
+        private readonly ImageSubresourceRange range;
+
+        public PartTarget(Texture image, uint layer, uint level)
+            : base(image.GraphicsDevice, image.GetImage(), PartDescription(image.Description, level), 0,
+                $"{image.Name} {layer}:{level}")
+        {
+            range = new ImageSubresourceRange
+            {
+                AspectMask = image.Description.ImageAspect,
+                BaseMipLevel = level,
+                LevelCount = 1,
+                BaseArrayLayer = layer,
+                LayerCount = 1
+            };
+            var info = new ImageViewCreateInfo
+            {
+                Image = image.GetImage(),
+                ViewType = ImageViewType._2d,
+                Format = image.Info.Format,
+                Components = image.Info.Components,
+                SubresourceRange = range
+            };
+            ImageView = GraphicsDevice.LogicalDevice.CreateImageView(info);
+            Info = info;
+        }
+
+        public ITexture ResolveTexture => this;
+
+        internal override bool SharesItsImage => true;
+
+        internal override ImageSubresourceRange Part => range;
+
+        private static TextureDescription PartDescription(TextureDescription description, uint level)
+        {
+            description.Width = Math.Max(1u, description.Width >> (int)level);
+            description.Height = Math.Max(1u, description.Height >> (int)level);
+            description.MipLevels = 1;
+            description.ArrayLayers = 1;
+            description.Dimension = TextureDimension.Texture2D;
+            description.Flags &= ~ImageCreateFlagBits.CubeCompatibleBit;
+            return description;
+        }
+    }
 
     private sealed class LevelTexture : Texture
     {
@@ -1144,6 +1219,16 @@ public unsafe class Texture : GraphicsResource, ITexture
 
     protected override void Dispose(bool disposeManaged)
     {
+        if (_partTargets != null)
+        {
+            foreach (var part in _partTargets)
+            {
+                part?.Dispose();
+            }
+
+            _partTargets = null;
+        }
+
         if (_levelTextures != null)
         {
             foreach (var levelTexture in _levelTextures)

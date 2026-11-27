@@ -395,7 +395,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
         ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal,
         string name = "");
 
-    ITexture CreateTextureFromImage(Image image, 
+    /// <summary>A cube of six square faces <paramref name="size"/> wide with <paramref name="mipLevels"/> levels, drawn
+    /// into a face and a level at a time through <see cref="ITexture.GetPartTarget"/> and read whole as a cube.</summary>
+    ITexture CreateCubeTarget(uint size, uint mipLevels, SurfaceFormat format, string name = "");
+
+    ITexture CreateTextureFromImage(Image image,
         UInt32 width, 
         UInt32 height, 
         MSAALevel msaa, 

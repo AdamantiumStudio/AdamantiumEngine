@@ -3,41 +3,34 @@
 // alike where it has none. It works in linear light, the colors it is given decoded from sRGB. A light of strength 1
 // falling square on a white matt surface gives it 1, as the simple model does.
 
-#include "SkyPicture.fxh"
+#include "Numbers.fxh"
 
-// Whether the scene has a sky the environment's pictures were made of: 0 none, else its kind.
+// Whether the scene has a sky its environment was made of: 0 none, else its kind.
 uint Sky;
 float SkyStrength;
 // From view space to the world's turn, for looking the sky up along a normal or a reflection.
 float4x4 WorldFromView;
-// The sky's light round a normal, in meshTextures: what a matt surface gets from it.
-uint SkyIrradiance;
-static const uint SkyReflectionLevels = 6;
-
-// The sky mirrored by ever rougher surfaces, roughness 0, 0.2 ... 1, in meshTextures.
-uint SkyReflections[SkyReflectionLevels];
-
-// A picture of the whole sky read at a direction. The sampler repeats, which wraps round the vertical as it should but
-// would blend straight up with straight down, so the place is kept half a row inside the top and the bottom.
-float3 SkyPictureAt(uint map, float3 direction)
-{
-    float width, height;
-    meshTextures[NonUniformResourceIndex(map)].GetDimensions(width, height);
-    float2 place = SkyPlaceOf(direction);
-    place.y = clamp(place.y, 0.5f / height, 1.0f - 0.5f / height);
-    return meshTextures[NonUniformResourceIndex(map)].SampleLevel(sampleType, place, 0).rgb;
-}
+// The sky's light round each direction: what a matt surface facing it gathers.
+TextureCube<float4> SkyIrradiance;
+// The sky mirrored along each direction, by a rougher surface at each smaller level: roughness 0 at the first, 1 at the
+// last.
+TextureCube<float4> SkyReflection;
+SamplerState skySampler;
 
 // The environment's light a matt surface gathers round its normal, given in view space.
 float3 EnvironmentDiffuse(float3 n)
 {
-    return Sky != 0
-        ? SkyPictureAt(SkyIrradiance, normalize(mul(float4(n, 0.0f), WorldFromView).xyz)) * SkyStrength
-        : Ambient;
+    if (Sky == 0)
+    {
+        return Ambient;
+    }
+
+    float3 direction = normalize(mul(float4(n, 0.0f), WorldFromView).xyz);
+    return SkyIrradiance.SampleLevel(skySampler, direction, 0).rgb * SkyStrength;
 }
 
-// The environment's light mirrored along a reflection, given in view space, at a roughness: from the two pictures of the
-// nearest roughnesses.
+// The environment's light mirrored along a reflection, given in view space, at a roughness: between the two levels of
+// the nearest roughnesses.
 float3 EnvironmentSpecular(float3 reflection, float rough)
 {
     if (Sky == 0)
@@ -45,13 +38,10 @@ float3 EnvironmentSpecular(float3 reflection, float rough)
         return Ambient;
     }
 
+    float width, height, levels;
+    SkyReflection.GetDimensions(0, width, height, levels);
     float3 direction = normalize(mul(float4(reflection, 0.0f), WorldFromView).xyz);
-    float level = saturate(rough) * (SkyReflectionLevels - 1);
-    uint low = (uint)floor(level);
-    uint high = min(low + 1, SkyReflectionLevels - 1);
-    float3 a = SkyPictureAt(SkyReflections[low], direction);
-    float3 b = SkyPictureAt(SkyReflections[high], direction);
-    return lerp(a, b, level - low) * SkyStrength;
+    return SkyReflection.SampleLevel(skySampler, direction, saturate(rough) * (levels - 1.0f)).rgb * SkyStrength;
 }
 
 // The share of the light a surface mirrors from all round at a roughness and a view, as fitted by Karis ("Physically

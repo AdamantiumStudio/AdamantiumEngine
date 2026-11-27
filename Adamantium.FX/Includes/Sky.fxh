@@ -1,7 +1,5 @@
 // The sky round a scene, made here rather than read from a picture.
 
-#include "SkyPicture.fxh"
-
 // The kinds of sky, as the engine's SkyKind names them.
 enum class SkyKind : uint
 {
