@@ -65,6 +65,8 @@ struct LIT_PIXEL
     float4 position : SV_POSITION;
     float3 viewPosition : TEXCOORD0;
     float3 viewNormal : NORMAL;
+    // xyz: the mesh's tangent in view space, none where the mesh has none; w: which way its bitangent goes.
+    float4 viewTangent : TANGENT0;
     float2 uv : TEXCOORD1;
     nointerpolation float4 albedo : COLOR0;
     nointerpolation uint texture : TEXCOORD2;
@@ -121,14 +123,15 @@ MeshInstance InstanceOf(uint instanceId)
     return Instances[InstanceBase + instanceId];
 }
 
-// A vertex of a copy, at a position and with a normal already in the mesh's own space.
-LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float2 uv)
+// A vertex of a copy, at a position and with a normal and a tangent already in the mesh's own space.
+LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float4 tangent, float2 uv)
 {
     LIT_PIXEL output;
     float4 placed = instance.Placed(position);
     output.position = mul(placed, viewProjection);
     output.viewPosition = mul(placed, view).xyz;
     output.viewNormal = mul(instance.Turned(normal), (float3x3)view);
+    output.viewTangent = float4(mul(instance.Turned(tangent.xyz), (float3x3)view), tangent.w);
     output.uv = uv;
     output.albedo = instance.albedo;
     output.texture = instance.slots.z;
@@ -141,7 +144,7 @@ LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, 
 LIT_PIXEL Lit_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
 {
     return LitOf(InstanceOf(instanceId), InstanceBase + instanceId, float4(input.position.xyz, 1.0f), input.normal,
-        input.uv0);
+        input.tan, input.uv0);
 }
 
 #include "Skinning.fxh"
@@ -154,7 +157,7 @@ LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
     float4x4 skin = SkinOf(Palettes + instance.slots.x, instance.slots.y, input.jointIndices,
         input.jointWeights);
     return LitOf(instance, InstanceBase + instanceId, mul(float4(input.position.xyz, 1.0f), skin),
-        mul(input.normal, (float3x3)skin), input.uv0);
+        mul(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0);
 }
 
 // A see-through pixel, in any order with the others over it (weighted blended order-independent transparency, McGuire

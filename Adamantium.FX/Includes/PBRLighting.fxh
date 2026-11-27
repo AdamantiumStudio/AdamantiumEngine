@@ -118,9 +118,9 @@ float3 EnvironmentLight(CookTorrance surface, float occlusion)
     return (diffuse + specular) * occlusion;
 }
 
-// The normal facing the eye, bent by the normal map when there is one: the map's frame is found from how the position
-// and the texture coordinates change across the pixel, so a mesh needs no tangents of its own and a mirrored map still
-// bends the right way.
+// The normal facing the eye, bent by the normal map when there is one, in the frame of the mesh's tangent - MikkTSpace's,
+// as glTF bakes its maps against: the bitangent the normal crossed with the tangent, its way the tangent's w. A mesh
+// without tangents has its frame found from how the position and the texture coordinates change across the pixel.
 float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
 {
     float3 n = FacingNormal(input.viewNormal, normalize(-input.viewPosition));
@@ -131,6 +131,14 @@ float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
 
     float3 bent = MapOf(copy.maps.y, input.uv, float4(0.5f, 0.5f, 1.0f, 1.0f)).xyz * 2.0f - 1.0f;
     bent.xy *= copy.surface.z;
+    float3 tangent = input.viewTangent.xyz - n * dot(n, input.viewTangent.xyz);
+    if (dot(tangent, tangent) > 1e-8f)
+    {
+        tangent = normalize(tangent);
+        float3 bitangent = cross(n, tangent) * (input.viewTangent.w < 0.0f ? -1.0f : 1.0f);
+        return normalize(tangent * bent.x + bitangent * bent.y + n * bent.z);
+    }
+
     float3 dp1 = ddx(input.viewPosition);
     float3 dp2 = ddy(input.viewPosition);
     float2 duv1 = ddx(input.uv);
