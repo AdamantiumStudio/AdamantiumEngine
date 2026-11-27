@@ -41,7 +41,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     public ImageAspectFlagBits ImageAspect => Description.ImageAspect;
 
     private bool _disposeImage = true;
-    private PartTarget[] _partTargets;
+    private TexturePartTarget[] _partTargets;
 
     protected VulkanImage VulkanImage => vulkanImage;
     protected DeviceMemory ImageMemory => vulkanImageMemory;
@@ -752,11 +752,11 @@ public unsafe class Texture : GraphicsResource, ITexture
         var layers = Math.Max(1u, Description.ArrayLayers);
         level = Math.Min(level, levels - 1);
         layer = Math.Min(layer, layers - 1);
-        _partTargets ??= new PartTarget[levels * layers];
+        _partTargets ??= new TexturePartTarget[levels * layers];
         var index = layer * levels + level;
         if (_partTargets[index] is not { IsDisposed: false })
         {
-            _partTargets[index] = new PartTarget(this, layer, level);
+            _partTargets[index] = new TexturePartTarget(this, layer, level);
         }
 
         return _partTargets[index];
@@ -768,52 +768,6 @@ public unsafe class Texture : GraphicsResource, ITexture
     /// <summary>The part of another texture's image this one is, which a barrier on it alone covers; none for a texture
     /// that is a whole image, or a view onto every layer of one.</summary>
     internal virtual ImageSubresourceRange Part => null;
-
-    private sealed class PartTarget : Texture, IRenderTarget
-    {
-        private readonly ImageSubresourceRange range;
-
-        public PartTarget(Texture image, uint layer, uint level)
-            : base(image.GraphicsDevice, image.GetImage(), PartDescription(image.Description, level), 0,
-                $"{image.Name} {layer}:{level}")
-        {
-            range = new ImageSubresourceRange
-            {
-                AspectMask = image.Description.ImageAspect,
-                BaseMipLevel = level,
-                LevelCount = 1,
-                BaseArrayLayer = layer,
-                LayerCount = 1
-            };
-            var info = new ImageViewCreateInfo
-            {
-                Image = image.GetImage(),
-                ViewType = ImageViewType._2d,
-                Format = image.Info.Format,
-                Components = image.Info.Components,
-                SubresourceRange = range
-            };
-            ImageView = GraphicsDevice.LogicalDevice.CreateImageView(info);
-            Info = info;
-        }
-
-        public ITexture ResolveTexture => this;
-
-        internal override bool SharesItsImage => true;
-
-        internal override ImageSubresourceRange Part => range;
-
-        private static TextureDescription PartDescription(TextureDescription description, uint level)
-        {
-            description.Width = Math.Max(1u, description.Width >> (int)level);
-            description.Height = Math.Max(1u, description.Height >> (int)level);
-            description.MipLevels = 1;
-            description.ArrayLayers = 1;
-            description.Dimension = TextureDimension.Texture2D;
-            description.Flags &= ~ImageCreateFlagBits.CubeCompatibleBit;
-            return description;
-        }
-    }
 
     private sealed class LevelTexture : Texture
     {
@@ -1205,7 +1159,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         return MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;
     }
 
-    public ImageViewCreateInfo Info { get; private set; }
+    public ImageViewCreateInfo Info { get; protected set; }
 
     public static implicit operator VulkanImage (Texture texture)
     {

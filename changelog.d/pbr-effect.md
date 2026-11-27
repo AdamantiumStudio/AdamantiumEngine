@@ -8,6 +8,15 @@
 - A light's fade towards its range and its cone is worked out in one place for both lighting models: a model says what
   one light gives its surface, and the clusters sum that over every light.
 - The shadow's cascades are one array, `ShadowCascades`.
+- The sky lights PBR surfaces from two cubes - its light round each normal, and its reflection with a rougher one at
+  each smaller level - read with seamless cube filtering, instead of whole-sky pictures clamped short of the poles.
+  `IGraphicsDevice.CreateCubeTarget` makes such a cube, and `ITexture.GetPartTarget` draws into one face at one level.
+- The sky, the editor's grid and the scene go into a linear frame and through one tone curve when the frame has a high
+  dynamic range (`RenderingService.LinearFrame`).
+- A material's colour and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
+  its data maps as they are (`TextureLoadOptions.Srgb`).
+- Mesh tangents are weighted by the angle at each corner, as MikkTSpace weights them, and the PBR normal map is turned
+  by the vertex tangent; a mesh without tangents still has its frame found in the pixel.
 
 ### Fixed
 
