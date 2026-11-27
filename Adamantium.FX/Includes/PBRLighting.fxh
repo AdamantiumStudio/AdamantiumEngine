@@ -109,7 +109,8 @@ float3 EnvironmentLight(CookTorrance surface, float occlusion)
 }
 
 // The normal facing the eye, bent by the normal map when there is one, in the frame of the mesh's tangent - MikkTSpace's,
-// as glTF bakes its maps against: the bitangent the normal crossed with the tangent, its way the tangent's w. A mesh
+// as glTF bakes its maps against: the bitangent the normal crossed with the tangent, its way the tangent's w, running
+// along v - which counts from the picture's top, so the map's green, pointing up the picture, bends against it. A mesh
 // without tangents has its frame found from how the position and the texture coordinates change across the pixel.
 float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
 {
@@ -124,9 +125,11 @@ float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
     float3 tangent = input.viewTangent.xyz - n * dot(n, input.viewTangent.xyz);
     if (dot(tangent, tangent) > 1e-8f)
     {
+        // The bitangent from the side the mesh faces, not the one seen: the back of a two-sided surface keeps its frame.
         tangent = normalize(tangent);
-        float3 bitangent = cross(n, tangent) * (input.viewTangent.w < 0.0f ? -1.0f : 1.0f);
-        return normalize(tangent * bent.x + bitangent * bent.y + n * bent.z);
+        float3 front = dot(input.viewNormal, n) < 0.0f ? -n : n;
+        float3 bitangent = cross(front, tangent) * (input.viewTangent.w < 0.0f ? -1.0f : 1.0f);
+        return normalize(tangent * bent.x - bitangent * bent.y + n * bent.z);
     }
 
     float3 dp1 = ddx(input.viewPosition);
@@ -138,7 +141,9 @@ float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
     float3 t = dp2perp * duv1.x + dp1perp * duv2.x;
     float3 b = dp2perp * duv1.y + dp1perp * duv2.y;
     float scale = rsqrt(max(max(dot(t, t), dot(b, b)), 1e-20f));
-    return normalize(t * scale * bent.x - b * scale * bent.y + n * bent.z);
+    // The screen's y runs down, the other way to the one the frame's sums assume, which turns t and b both over: t
+    // runs against u and b against v, so up the picture.
+    return normalize(-t * scale * bent.x + b * scale * bent.y + n * bent.z);
 }
 
 // A PBR pixel lit, in linear light, its alpha with it.

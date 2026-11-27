@@ -405,6 +405,69 @@ public class ForwardPlusLightingTests
         Assert.That(top, Is.GreaterThan(front + 30), $"the top {top} under the light above, the front {front}");
     }
 
+    // A normal map bends the normal the way glTF draws it, its red along the picture's right and its green up it: a quad
+    // facing the camera, lit from above and in front, its map leaning every normal up the screen, is brighter than the
+    // same quad flat - its picture upright and the map's green leaning, or its picture turned a quarter so its right
+    // runs up and the map's red leaning; whether the mesh has tangents or its frame is found in the pixel, on a mirrored
+    // copy, and on the back of a two-sided quad.
+    [TestCase(true, false, false, false)]
+    [TestCase(false, false, false, false)]
+    [TestCase(true, true, false, false)]
+    [TestCase(false, true, false, false)]
+    [TestCase(true, false, true, false)]
+    [TestCase(false, false, true, false)]
+    [TestCase(true, false, false, true)]
+    [TestCase(false, false, false, true)]
+    public void ANormalMapLeaningUp_TurnsTheQuadToALightAbove(bool withTangents, bool mirrored, bool turned, bool behind)
+    {
+        var eye = _output.Camera;
+        eye.Owner.Transform.Position = new WorldPosition(0, 0, behind ? 4 : -4);
+        eye.SetFreeLookAt(WorldPosition.Zero);
+        var scene = _universe.EntityWorld.MainScene;
+        var lights = new LightManager(_universe, scene);
+        scene.Satellites.Add(lights);
+        var sun = new LightTemplate().BuildEntity(null, "Sun", LightType.Directional);
+        // Towards the sun: up and towards the camera, at 45 degrees to the quad.
+        sun.Transform.Rotation =
+            Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(behind ? 135 : -135));
+        lights.AddLight(sun);
+        var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
+        // Every normal leant halfway up the picture, (0, 0.71, 0.71), or along its right, (0.71, 0, 0.71).
+        using var leaning = turned ? SolidPng(4, 218, 128, 218) : SolidPng(4, 128, 218, 218);
+        using var map = Adamantium.Graphics.Texture.LoadWithMipmaps(device, leaning, srgb: false);
+
+        int QuadBrightness(Texture normals, string savedAs)
+        {
+            var quad = new Entity(null, "Quad");
+            quad.AddComponent(new MeshData { Mesh = QuadFacingTheCamera(withTangents, turned) });
+            quad.AddComponent(new Material
+            {
+                Lighting = LightingModel.Physical, DiffuseColor = Vector4F.One, RoughnessFactor = 1,
+                NormalTexture = normals, Faces = MaterialFaces.Both
+            });
+            if (mirrored)
+            {
+                quad.Transform.ScaleFactor = new Vector3F(-1, 1, 1);
+            }
+
+            _universe.EntityWorld.EntityManager.AddEntity(quad, scene);
+            for (var frame = 0; frame < Frames; frame++)
+            {
+                RunFrame();
+            }
+
+            var pixels = Pixels(_output.ReadFrame(), savedAs);
+            var start = PixelStart(_output.Camera, WorldPosition.Zero);
+            _universe.EntityWorld.EntityManager.RemoveEntity(quad);
+            return (pixels[start] + pixels[start + 1] + pixels[start + 2]) / 3;
+        }
+
+        var flat = QuadBrightness(null, $"forward-plus-quad-flat-{withTangents}-{mirrored}-{turned}-{behind}.png");
+        var bent = QuadBrightness(map, $"forward-plus-quad-bent-{withTangents}-{mirrored}-{turned}-{behind}.png");
+
+        Assert.That(bent, Is.GreaterThan(flat + 15), $"turned to the light: {bent}, flat {flat}");
+    }
+
     // A studio sky behind a scene with nothing in it: light overhead, darker below - whichever way the camera turns, its
     // far plane as far as an editor's.
     [TestCase(0.0, 1000f)]
@@ -636,6 +699,43 @@ public class ForwardPlusLightingTests
         }
 
         return (texture.Description.MipLevels, face.Max() - face.Min());
+    }
+
+    // A quad two wide facing the camera at -Z, its corners from the top left (up is -Y) round to the right. Its picture
+    // upright - v counting from the top - or turned a quarter to the left, its right running up.
+    private static Mesh QuadFacingTheCamera(bool withTangents, bool turned)
+    {
+        var mesh = new Mesh(Adamantium.Graphics.Core.PrimitiveType.TriangleList);
+        mesh.SetPoints([
+            new Vector3<double>(-1, -1, 0), new Vector3<double>(1, -1, 0), new Vector3<double>(1, 1, 0),
+            new Vector3<double>(-1, 1, 0)
+        ]);
+        mesh.SetIndices([0, 1, 2, 0, 2, 3]);
+        mesh.SetNormals([-Vector3F.UnitZ, -Vector3F.UnitZ, -Vector3F.UnitZ, -Vector3F.UnitZ]);
+        mesh.SetUVs(0, turned
+            ? [new Vector2F(1, 0), new Vector2F(1, 1), new Vector2F(0, 1), new Vector2F(0, 0)]
+            : [new Vector2F(0, 0), new Vector2F(1, 0), new Vector2F(1, 1), new Vector2F(0, 1)]);
+        return withTangents ? mesh.CalculateTangentsAndBinormals() : mesh;
+    }
+
+    // A PNG of one color.
+    private static MemoryStream SolidPng(int side, byte red, byte green, byte blue)
+    {
+        using var image = Image.New2D((uint)side, (uint)side, SurfaceFormat.R8G8B8A8.UNorm);
+        var texels = new byte[side * side * 4];
+        for (var at = 0; at < texels.Length; at += 4)
+        {
+            texels[at] = red;
+            texels[at + 1] = green;
+            texels[at + 2] = blue;
+            texels[at + 3] = 255;
+        }
+
+        System.Runtime.InteropServices.Marshal.Copy(texels, 0, image.GetPixelBuffer(0, 0).DataPointer, texels.Length);
+        var stream = new MemoryStream();
+        image.Save(stream, ImageFileType.Png);
+        stream.Position = 0;
+        return stream;
     }
 
     // A PNG of black and white texels in turn.

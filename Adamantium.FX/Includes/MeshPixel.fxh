@@ -131,7 +131,9 @@ LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, 
     output.position = mul(placed, viewProjection);
     output.viewPosition = mul(placed, view).xyz;
     output.viewNormal = mul(instance.Turned(normal), (float3x3)view);
-    output.viewTangent = float4(mul(instance.Turned(tangent.xyz), (float3x3)view), tangent.w);
+    // A mirrored copy turns its normal's cross with its tangent the other way, but not its bitangent.
+    float mirrored = determinant((float3x3)instance.world) < 0.0f ? -1.0f : 1.0f;
+    output.viewTangent = float4(mul(instance.Turned(tangent.xyz), (float3x3)view), tangent.w * mirrored);
     output.uv = uv;
     output.albedo = instance.albedo;
     output.texture = instance.slots.z;
