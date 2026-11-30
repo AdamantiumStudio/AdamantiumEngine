@@ -229,11 +229,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         glow = environment?.Glow ?? 0;
         sky = environment?.Sky ?? SkyKind.None;
         skyStrength = environment?.SkyStrength ?? 1;
-        if (attachedTo != null)
-        {
-            attachedTo.LinearFrame = linearFrame;
-        }
-
         sceneSky.Prepare(Scene, sky);
         var directional = CollectLights(camera);
         if (shadowCaster != null)

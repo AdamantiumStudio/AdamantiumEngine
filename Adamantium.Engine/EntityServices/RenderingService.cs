@@ -34,11 +34,6 @@ public class RenderingService : EntityService
     /// picture of a model over nothing.</summary>
     public bool WritesAlpha { get; set; }
 
-    /// <summary>Whether what is drawn under and into the scene this frame goes into a frame of linear light, which the
-    /// scene's tone curve brings to the screen: a color given as the screen shows it is decoded from sRGB first. The
-    /// scene's processor says so before the frame is drawn.</summary>
-    public bool LinearFrame { get; internal set; }
-
     public RenderingService(EntityWorld world, UniverseOutput window) : base(world)
     {
         GraphicsDeviceService = world.Satellites.Get<IGraphicsDeviceService>();

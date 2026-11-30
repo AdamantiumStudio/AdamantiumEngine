@@ -170,6 +170,15 @@ public class ToolsOverlayProcessor : RenderingProcessor
     public void DrawFlatUnderScene(Entity root)
     {
         Collect(root);
+        // Under the scene, into the frame it is drawn into: a linear one takes the colors decoded from sRGB, as the grid's.
+        if (DrawsIntoLinearLight())
+        {
+            for (var i = 0; i < parts.Count; i++)
+            {
+                parts[i] = parts[i] with { Color = SrgbColors.ToLinear(parts[i].Color) };
+            }
+        }
+
         DrawParts(ActiveCamera.ViewProjectionMatrix, false, Look.Flat);
     }
 
@@ -237,7 +246,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
         gridEffect.Lines.SetValue(new Vector4F(layout.Axes, MathF.Max(1, MathF.Round(grid.LineWidth * pointPixels)),
             grid.ShownCellPointsOrDefault * pointPixels));
         // Under the scene, into the frame it is drawn into: a linear one takes its colors decoded from sRGB.
-        var linear = AssociatedService is { LinearFrame: true };
+        var linear = DrawsIntoLinearLight();
         gridEffect.MinorColor.SetValue(linear ? SrgbColors.ToLinear(grid.MinorColor) : grid.MinorColor);
         gridEffect.MajorColor.SetValue(linear ? SrgbColors.ToLinear(grid.MajorColor) : grid.MajorColor);
         gridEffect.AxisXColor.SetValue(linear ? SrgbColors.ToLinear(grid.AxisXColor) : grid.AxisXColor);
@@ -392,6 +401,10 @@ public class ToolsOverlayProcessor : RenderingProcessor
             return descend;
         });
     }
+
+    // Whether the frame drawn into now takes linear light, as the scene's high dynamic range frame does.
+    private bool DrawsIntoLinearLight() =>
+        GraphicsDevice.CurrentRenderTarget is { } target && SrgbColors.TakeLinearLight(target.SurfaceFormat);
 
     private static Vector4F ColorOf(Entity current, TransformMetaData transformation)
     {

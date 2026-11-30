@@ -586,6 +586,39 @@ public class ForwardPlusLightingTests
         });
     }
 
+    // The grid knows the frame it is drawn into by the frame itself: in a high dynamic range frame its colors are decoded
+    // for the linear light, and its floor comes to the screen as in a plain frame, not washed out by the curve.
+    [Test]
+    public void TheGroundGrid_InAHighDynamicRangeFrame_LooksAsInAPlainOne()
+    {
+        var eye = _output.Camera;
+        eye.Owner.Transform.Position = new WorldPosition(0, -2, 0);
+        eye.SetFreeLookAt(new WorldPosition(0, -1.6, 10));
+        var scene = _universe.EntityWorld.MainScene;
+        _universe.Satellites.Add(new engine::Adamantium.Engine.Observatory(_universe, _universe.EntityWorld));
+        var tools = _universe.EntityWorld.CreateService<ToolsService>(_universe.EntityWorld);
+        tools.AttachProcessor(new GroundGrid());
+        _rendering.AttachProcessor(new ToolsOverlayProcessor(tools));
+        int FloorBrightness(bool highDynamicRange)
+        {
+            scene.Environment.HighDynamicRange = highDynamicRange;
+            for (var frame = 0; frame < Frames; frame++)
+            {
+                RunFrame();
+            }
+
+            var pixels = Pixels(_output.ReadFrame(), $"forward-plus-grid-floor-{highDynamicRange}.png");
+            // Low in the picture, between the lines: the floor alone.
+            var start = ((int)Size - 6) * (int)Size * 4 + 8 * 4;
+            return (pixels[start] + pixels[start + 1] + pixels[start + 2]) / 3;
+        }
+
+        var plain = FloorBrightness(false);
+        var highRange = FloorBrightness(true);
+
+        Assert.That(highRange, Is.InRange(plain - 12, plain + 12), $"the floor: {highRange}, in a plain frame {plain}");
+    }
+
     // The editor's ground grid lies over the sky: below the horizon its floor all along, no speck of the sky through it
     // where the floor runs past the far plane - in a high dynamic range frame as in a plain one.
     [TestCase(false)]
