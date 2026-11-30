@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
@@ -245,16 +246,20 @@ namespace Adamantium.Graphics
         /// </summary>
         /// <typeparam name="TData">The type of the T data.</typeparam>
         /// <param name="toData">To data.</param>
-        /// <exception cref="System.ArgumentException"><typeparamref name="TData"/> is larger than the buffer.</exception>
+        /// <exception cref="System.ArgumentException"><typeparamref name="TData"/> is larger than the buffer, or does not lie
+        /// in native memory as in managed memory (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
         /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
         /// <remarks>
         /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         /// </remarks>
-        public void GetData<TData>(ref TData toData) where TData : struct
+        public unsafe void GetData<TData>(ref TData toData) where TData : struct
         {
-            GCHandle handle = GCHandle.Alloc(toData, GCHandleType.Pinned);
-            GetData(new DataPointer(handle.AddrOfPinnedObject(), (ulong)Utilities.SizeOf<TData>()));
-            handle.Free();
+            RequireCopiedAsIs<TData>();
+            // Pinned where it is: a GCHandle of the struct would pin a boxed copy, and the caller's would stay as it was.
+            fixed (byte* pointer = &Unsafe.As<TData, byte>(ref toData))
+            {
+                GetData(new DataPointer((IntPtr)pointer, (ulong)Utilities.SizeOf<TData>()));
+            }
         }
 
         /// <summary>
@@ -262,16 +267,20 @@ namespace Adamantium.Graphics
         /// </summary>
         /// <typeparam name="TData">The type of the T data.</typeparam>
         /// <param name="toData">To data.</param>
-        /// <exception cref="System.ArgumentException"><paramref name="toData"/> is larger than the buffer.</exception>
+        /// <exception cref="System.ArgumentException"><paramref name="toData"/> is larger than the buffer, or
+        /// <typeparamref name="TData"/> does not lie in native memory as in managed memory
+        /// (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
         /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
         /// <remarks>
         /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         /// </remarks>
-        public void GetData<TData>(TData[] toData) where TData : struct
+        public unsafe void GetData<TData>(TData[] toData) where TData : struct
         {
-            GCHandle handle = GCHandle.Alloc(toData, GCHandleType.Pinned);
-            GetData(new DataPointer(handle.AddrOfPinnedObject(), (ulong)(toData.Length * Utilities.SizeOf<TData>())));
-            handle.Free();
+            RequireCopiedAsIs<TData>();
+            fixed (byte* pointer = &Unsafe.As<TData, byte>(ref MemoryMarshal.GetArrayDataReference(toData)))
+            {
+                GetData(new DataPointer((IntPtr)pointer, (ulong)toData.Length * (ulong)Utilities.SizeOf<TData>()));
+            }
         }
 
         /// <summary>
@@ -310,12 +319,16 @@ namespace Adamantium.Graphics
         /// <typeparam name="TData">The type of the T data.</typeparam>
         /// <param name="fromData">The data to copy from.</param>
         /// <param name="offsetInBytes">The offset in bytes to write to.</param>
-        /// <exception cref="System.ArgumentException">The data and the offset reach past the buffer's end.</exception>
-        public void SetData<TData>(ref TData fromData, uint offsetInBytes = 0) where TData : struct
+        /// <exception cref="System.ArgumentException">The data and the offset reach past the buffer's end, or
+        /// <typeparamref name="TData"/> does not lie in native memory as in managed memory
+        /// (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
+        public unsafe void SetData<TData>(ref TData fromData, uint offsetInBytes = 0) where TData : struct
         {
-            GCHandle handle = GCHandle.Alloc(fromData, GCHandleType.Pinned);
-            SetData(new DataPointer(handle.AddrOfPinnedObject(), (ulong)Utilities.SizeOf<TData>()), offsetInBytes);
-            handle.Free();
+            RequireCopiedAsIs<TData>();
+            fixed (byte* pointer = &Unsafe.As<TData, byte>(ref fromData))
+            {
+                SetData(new DataPointer((IntPtr)pointer, (ulong)Utilities.SizeOf<TData>()), offsetInBytes);
+            }
         }
 
         /// <summary>
@@ -324,18 +337,39 @@ namespace Adamantium.Graphics
         /// <typeparam name="TData">The type of the T data.</typeparam>
         /// <param name="fromData">The data to copy from.</param>
         /// <param name="startIndex">The starting index to begin setting data from.</param>
-        /// <param name="elementCount">The number of elements to set.</param>
+        /// <param name="elementCount">The number of elements to set; 0 for those from <paramref name="startIndex"/> to the
+        /// end.</param>
         /// <param name="offsetInBytes">The offset in bytes to write to.</param>
-        /// <exception cref="System.ArgumentException">The data and the offset reach past the buffer's end.</exception>
+        /// <exception cref="System.ArgumentException">The data and the offset reach past the buffer's end, or
+        /// <typeparamref name="TData"/> does not lie in native memory as in managed memory
+        /// (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException">The elements reach past the array's end.</exception>
         public unsafe void SetData<TData>(TData[] fromData, uint startIndex = 0, uint elementCount = 0, uint offsetInBytes = 0) where TData : struct
         {
-            GCHandle handle = GCHandle.Alloc(fromData, GCHandleType.Pinned);
-            byte* bytePtr = (byte*)handle.AddrOfPinnedObject();
-            var sizeOfT = Utilities.SizeOf<TData>();
-            var sourcePtr = (IntPtr)(bytePtr + startIndex * sizeOfT);
-            var sizeOfData = (elementCount == 0 ? (uint)fromData.Length : elementCount) * sizeOfT;
-            SetData(new DataPointer(sourcePtr, (ulong)sizeOfData), offsetInBytes);
-            handle.Free();
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(startIndex, (uint)fromData.Length);
+            var count = elementCount == 0 ? (uint)fromData.Length - startIndex : elementCount;
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((ulong)startIndex + count, (ulong)fromData.Length, nameof(elementCount));
+            RequireCopiedAsIs<TData>();
+            if (count == 0)
+            {
+                return;
+            }
+
+            var sizeOfT = (ulong)Utilities.SizeOf<TData>();
+            fixed (byte* pointer = &Unsafe.As<TData, byte>(ref MemoryMarshal.GetArrayDataReference(fromData)))
+            {
+                SetData(new DataPointer((IntPtr)(pointer + startIndex * sizeOfT), count * sizeOfT), offsetInBytes);
+            }
+        }
+
+        // Its bytes are copied as they lie: a type with references, or a bool or char to marshal, has other bytes natively.
+        private static void RequireCopiedAsIs<TData>() where TData : struct
+        {
+            if (!Utilities.IsCopiedAsIs<TData>())
+            {
+                throw new ArgumentException(
+                    $"{typeof(TData).Name} does not lie in native memory as in managed memory: it holds references, or a bool or char that is marshaled.");
+            }
         }
 
         /// <summary>
