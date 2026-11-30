@@ -2,21 +2,21 @@
 
 - The PBR lighting model has an effect of its own, `PBREffect`, and its shading one include, `PBRLighting.fxh`; the
   sky is `SkyEffect` (the background and the pictures the PBR surfaces take their light from), the glow and the tone
-  curve `ToneMapEffect`. `ForwardPlusEffect` keeps the clusters, the simple model, the shadow's depth passes and the
-  see-through layers' composite. What every lit effect shares is in `MeshPixel.fxh`, `ClusteredLights.fxh`,
-  `Shadows.fxh` and `ColorSpaces.fxh`; `ForwardPlusShading.fxh` is gone.
+  curve `ToneMapEffect`. `ForwardPlusEffect` keeps the clusters, the simple model and the see-through layers' composite.
+  What every lit effect shares is in `MeshPixel.fxh`, `ClusteredLights.fxh` and `ColorSpaces.fxh`;
+  `ForwardPlusShading.fxh` is gone.
 - A light's fade towards its range and its cone is worked out in one place for both lighting models: a model says what
   one light gives its surface, and the clusters sum that over every light.
-- The shadow's cascades are one array, `ShadowCascades`.
 - A scene drawn in high dynamic range goes into an `HdrRenderTarget` - a render target of half floats that makes its
   glow and lays itself onto another target through the tone curve. Drawing a picture over a whole target and readying a
   target to be drawn or read are the device's (`IGraphicsDevice.DrawOverTarget`, `DrawPicture`, `PrepareToDraw`,
   `PrepareToRead`, `PrepareToAddTo`, `KeepDepthForNextPass`).
-- The sky lights PBR surfaces from two cubes - its light round each normal, and its reflection with a rougher one at
-  each smaller level - read with seamless cube filtering, instead of whole-sky pictures clamped short of the poles.
-  `IGraphicsDevice.CreateCubeTarget` makes such a cube, and `ITexture.GetPartTarget` draws into one face at one level.
-- A scene has one sky for all its views: the first view to need its cubes makes them, and the others' frames wait on a
-  timeline semaphore for them (`IGraphicsDevice.CreateTimelineSemaphore`, `TimelineValueOf`). `Satellites.GetOrAdd`
+- The sky lights PBR surfaces through an environment map of two cubes - the light round each normal, and what is
+  mirrored with a rougher surface at each smaller level - read with seamless cube filtering, instead of whole-sky
+  pictures clamped short of the poles. `TextureCube.New` (and `IGraphicsDevice.CreateCubeTarget`) makes a cube to draw
+  into, and `ITexture.GetPartTarget` draws into one face at one level.
+- A scene has one environment map for all its views: the first view to need it makes it, and the others' frames wait on
+  a timeline semaphore for it (`IGraphicsDevice.CreateTimelineSemaphore`, `TimelineValueOf`). `Satellites.GetOrAdd`
   puts in a satellite the first of its users brings.
 - The sky, the editor's grid and the scene go into a linear frame and through one tone curve when the frame has a high
   dynamic range. What draws under the scene tells a linear frame by the format of the target it draws into
@@ -39,5 +39,8 @@
 
 ### Removed
 
+- Shadow maps: the directional light's cascaded shadow, its depth passes, `ForwardPlusRenderingProcessor.ShadowDistance`
+  and `IGraphicsDevice.CreateReadableDepthBuffer`. Shadows are to come back traced by rays. A light's `IsWithShadows`
+  and `ShadowMapResolution` stay in the scene file for now.
 - The effects compiler no longer lets two names share a binding of the shared texture table: the tone curve reads the
   multisampled frame through a binding of its own.

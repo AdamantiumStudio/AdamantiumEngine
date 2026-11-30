@@ -2,7 +2,6 @@
 // scene's environment (Includes/PBRLighting.fxh). The clusters themselves are made by ForwardPlusEffect's AssignLights.
 
 #include "Includes/MeshPixel.fxh"
-#include "Includes/Shadows.fxh"
 #include "Includes/ClusteredLights.fxh"
 #include "Includes/PBRLighting.fxh"
 

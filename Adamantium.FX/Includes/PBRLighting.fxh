@@ -161,7 +161,7 @@ float4 LitPBR(LIT_PIXEL input, float4 base)
     surface.n = NormalAt(input, copy);
     surface.toEye = normalize(-input.viewPosition);
     float3 lit = EnvironmentLight(surface, occlusion)
-                 + DirectLight(surface, input.viewPosition, surface.n, input.position.xy);
+                 + DirectLight(surface, input.viewPosition, input.position.xy);
     return float4(lit + EmissionOf(input), base.a);
 }
 

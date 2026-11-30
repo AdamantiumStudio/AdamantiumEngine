@@ -321,11 +321,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         return DepthStencilBuffer.New(this, width, height, format, msaa, imageAspect, name);
     }
 
-    public IDepthStencilBuffer CreateReadableDepthBuffer(uint width, uint height, DepthFormat format, string name = "")
-    {
-        return DepthStencilBuffer.NewReadable(this, width, height, format, name);
-    }
-
     public IRenderTarget CreateRenderTarget(
         uint width, 
         uint height, 

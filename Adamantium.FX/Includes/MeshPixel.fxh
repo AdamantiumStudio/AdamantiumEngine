@@ -1,5 +1,5 @@
 // A mesh's copies as the lit effects draw them: what each copy is, the vertex shaders that place it, and what a pixel
-// reads of its surface. Both lighting models and the shadow's depth passes share it.
+// reads of its surface. Both lighting models share it.
 
 #include "ColorSpaces.fxh"
 #include "Skinning.fxh"

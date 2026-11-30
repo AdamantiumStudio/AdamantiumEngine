@@ -44,7 +44,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private PBREffect pbrEffect;
     private ForwardPlusWireEffect wireEffect;
     private SceneSky sceneSky;
-    private ShadowCascades shadows;
     private HdrRenderTarget sceneLight;
     private IRenderTarget sceneOutput;
     private ColorComponentFlagBits outputChannels;
@@ -68,10 +67,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private bool linearFrame;
     private float exposure;
     private float glow;
-    private Light shadowCaster;
-    private int shadowLight = -1;
-    private readonly List<MeshDrawGroup> casterGroups = [];
-    private readonly Action<Matrix4x4F> drawCasters;
 
     // The weighted sums add up; the coverage is laid over what the layers before covered.
     private static readonly ColorBlendEquationEXT[] WeightedBlends =
@@ -99,11 +94,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
     /// <summary>The light every surface gets whatever the lights in the scene.</summary>
     public Vector3F Ambient { get; set; } = new(0.08f, 0.08f, 0.1f);
-
-    /// <summary>How far from the camera the shadow of a directional light reaches. The first directional light whose
-    /// <see cref="Light.IsWithShadows"/> is on casts it, in four cascades, each <see cref="Light.ShadowMapResolution"/>
-    /// texels square (1024 when it is not set).</summary>
-    public float ShadowDistance { get; set; } = 100f;
 
     /// <summary>The color of a surface that has neither a texture nor a diffuse color.</summary>
     public Vector3F UntexturedColor { get; set; } = new(0.75f, 0.75f, 0.75f);
@@ -172,7 +162,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         effect = new ForwardPlusEffect(GraphicsDevice);
         pbrEffect = new PBREffect(GraphicsDevice);
         sceneSky = new SceneSky(GraphicsDevice);
-        shadows = new ShadowCascades(GraphicsDevice);
         if (GraphicsDevice.MainDevice.FragmentBarycentricSupported)
         {
             wireEffect = new ForwardPlusWireEffect(GraphicsDevice);
@@ -190,11 +179,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         base.CreateDeviceResources();
-    }
-
-    public ForwardPlusRenderingProcessor()
-    {
-        drawCasters = DrawCasters;
     }
 
     protected override void OnAttached()
@@ -234,11 +218,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         skyStrength = environment?.SkyStrength ?? 1;
         sceneSky.Prepare(Scene, sky);
         var directional = CollectLights(camera);
-        if (shadowCaster != null)
-        {
-            shadows.Place(camera, shadowCaster, ShadowDistance);
-        }
-
         var lights = GraphicsDevice.UploadFrameData<ClusterLight>(frameLights.AsSpan(0, LightCount));
         SetFrameParameters(effect, camera, frame, directional, lights);
         SetFrameParameters(pbrEffect, camera, frame, directional, lights);
@@ -307,12 +286,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             var paletteAddress = GraphicsDevice.UploadFrameData<Matrix4x4F>(palettes.AsSpan(0, paletteMatrices));
             DrawCalls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count;
             UploadInstances(paletteAddress);
-            if (shadowCaster != null)
-            {
-                shadows.Draw(drawCasters, Window.Viewport, Window.Scissor);
-                effect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
-            }
-
             DrawGroups(groupsDrawn);
             // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
             // see-through surface's own wire goes over it.
@@ -332,8 +305,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
     private int CollectLights(Camera camera)
     {
-        shadowLight = -1;
-        shadowCaster = null;
         // The lights of the scene the output shows; a scene without them is lit by none.
         if (Scene is not { } scene || !scene.Satellites.TryGet<LightManager>(out var lightManager))
         {
@@ -341,28 +312,21 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             return 0;
         }
 
-        var count = Append(lightManager.DirectionalLights, camera, 0, castsShadow: true);
+        var count = Append(lightManager.DirectionalLights, camera, 0);
         var directional = count;
-        count = Append(lightManager.PointLights, camera, count, castsShadow: false);
-        count = Append(lightManager.SpotLights, camera, count, castsShadow: false);
+        count = Append(lightManager.PointLights, camera, count);
+        count = Append(lightManager.SpotLights, camera, count);
         LightCount = count;
         return directional;
     }
 
-    // The first light of a kind that casts shadows, and wants to, is the one whose shadow is drawn.
-    private int Append(IReadOnlyList<Light> lights, Camera camera, int count, bool castsShadow)
+    private int Append(IReadOnlyList<Light> lights, Camera camera, int count)
     {
         for (int i = 0; i < lights.Count && count < MaxLights; i++)
         {
             var light = lights[i];
             if (light.IsEnabled && light.Owner is { Visible: true })
             {
-                if (castsShadow && shadowLight < 0 && light.IsWithShadows)
-                {
-                    shadowLight = count;
-                    shadowCaster = light;
-                }
-
                 frameLights[count++] = light.ToClusterLight(camera);
             }
         }
@@ -391,7 +355,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
         parameters["sampleType"].SetResource(SamplerStates.AnisotropicRepeat);
         parameters["LinearFrame"].SetValue(linearFrame ? 1u : 0u);
-        shadows.SetParameters(target, shadowCaster != null ? shadowLight : -1);
     }
 
     /// <summary>The very first of the frame: its <see cref="SceneBackgroundProcessor"/> calls it. A high dynamic range
@@ -499,33 +462,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         sceneLight = null;
     }
 
-    // The opaque surfaces' depth from the light into one cascade, its view given: a see-through surface casts none.
-    private void DrawCasters(Matrix4x4F cascadeView)
-    {
-        effect.ViewProjection.SetValue(cascadeView);
-        DrawCasters(groupsDrawn);
-        DrawCasters(casterGroups);
-    }
-
-    private void DrawCasters(List<MeshDrawGroup> casters)
-    {
-        var device = GraphicsDevice;
-        foreach (var group in casters)
-        {
-            var key = group.Key;
-            if (!key.DepthWrite || key.WireFrame)
-            {
-                continue;
-            }
-
-            var skinned = group.Instances[0].PaletteCount > 0;
-            effect.Parameters["InstanceBase"].SetValue(group.First);
-            ShadowPassOf(skinned, group.Masked).Apply();
-            // Both sides cast: a single-sided wall still stops the light.
-            key.Geometry.Draw(device, new RenderState(false, CullModeFlagBits.None, true, true, key.Topology),
-                (uint)group.Instances.Count);
-        }
-    }
 
     private void OnDraw(Entity entity)
     {
@@ -608,14 +544,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         trianglesInScene += triangles;
         if (!inView)
         {
-            // Out of view, it may still stand between the light and what is seen: one that would be shaded in view.
-            var unseen = entity.GetComponent<Material>();
-            if (shadowCaster != null && Drawn(Display, shown).Shaded && !IsMaskedOut(unseen)
-                && unseen is not { AlphaMode: AlphaMode.Blend } && InShadowReach(entity))
-            {
-                EnqueueCaster(entity, meshData, unseen);
-            }
-
             return true;
         }
 
@@ -789,58 +717,8 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             group = spareGroups.Count > 0 ? spareGroups.Pop() : new MeshDrawGroup();
             group.Key = key;
             group.Effect = owner;
-            group.Masked = CastsMasked(alphaMode, textured);
             groups.Add(key, group);
             (seeThrough ? weightedGroups : groupsDrawn).Add(group);
-        }
-
-        group.Instances.Add(instance);
-    }
-
-    // Whether an entity's box in the scene's index lies in any cascade's box, which reaches back towards the light.
-    private bool InShadowReach(Entity entity)
-    {
-        if (sceneIndex == null || !sceneIndex.TryGetBox(entity, out var box))
-        {
-            return false;
-        }
-
-        var near = new BoundingBox<float>((box.Minimum - cameraPosition.ToVector()).As<float>(),
-            (box.Maximum - cameraPosition.ToVector()).As<float>());
-        return shadows.Reaches(near);
-    }
-
-    // A mesh out of view that only casts: drawn into the shadow map and nowhere else.
-    private void EnqueueCaster(Entity entity, MeshData meshData, Material material)
-    {
-        var transformation = entity.Transform.GetMetadata(ActiveCamera);
-        if (!transformation.Enabled)
-        {
-            return;
-        }
-
-        var world = transformation.WorldMatrixF;
-        var skinned = meshData.RenderMode == MeshRenderMode.Skinned;
-        var (first, count) = skinned ? PaletteOf(entity.GetComponent<Skin>(), world) : default;
-        var alphaMode = material?.AlphaMode ?? AlphaMode.Opaque;
-        var texture = LiveTextureOf(material);
-        var masked = CastsMasked(alphaMode, texture != null);
-        // Only a masked caster reads its color: where it is left out.
-        var instance = masked
-            ? new MeshInstance(world, AlbedoOf(material, alphaMode), first, count, IndexOf(texture), material.AlphaCutoff,
-                default, default, MaterialMaps.None)
-            : new MeshInstance(world, default, first, count, MeshInstance.NoMap, 0f, default, default, MaterialMaps.None);
-        var geometry = geometryCache.GetOrCreate(meshData.Mesh, meshData.ResolveVertexType());
-        var key = new MeshDrawKey(geometry, ShadowPassOf(skinned, masked), CullModeFlagBits.None, true, true, false,
-            meshData.TopologyOverride);
-        if (!groups.TryGetValue(key, out var group))
-        {
-            group = spareGroups.Count > 0 ? spareGroups.Pop() : new MeshDrawGroup();
-            group.Key = key;
-            group.Effect = effect;
-            group.Masked = masked;
-            groups.Add(key, group);
-            casterGroups.Add(group);
         }
 
         group.Instances.Add(instance);
@@ -850,17 +728,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         texture == null ? MeshInstance.NoMap : ((GraphicsDevice)GraphicsDevice).DescriptorManager.TextureIndex(texture);
 
     private static Texture LiveTexture(Texture texture) => texture is { IsDisposed: false } ? texture : null;
-
-    // A masked surface whose alpha changes across it - from its texture - casts a shadow with its holes; one alpha all
-    // over is drawn whole or not at all.
-    private static bool CastsMasked(AlphaMode alphaMode, bool textured) => alphaMode == AlphaMode.Mask && textured;
-
-    private IEffectPass ShadowPassOf(bool skinned, bool masked)
-    {
-        if (masked)
-            return skinned ? effect.ForwardPlusSkinnedMaskedShadowDepthPass : effect.ForwardPlusMaskedShadowDepthPass;
-        return skinned ? effect.ForwardPlusSkinnedShadowDepthPass : effect.ForwardPlusShadowDepthPass;
-    }
 
     // A PBR pass reads a texture when it has one, so one pass serves a surface with or without.
     private IEffectPass PBRPassOf(bool withWire, bool skinned, bool masked, bool seeThrough)
@@ -936,7 +803,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         var count = PlaceGroups(groupsDrawn, 0);
         count = PlaceGroups(weightedGroups, count);
-        count = PlaceGroups(casterGroups, count);
         if (count == 0)
         {
             return;
@@ -949,7 +815,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
         CopyInstances(groupsDrawn);
         CopyInstances(weightedGroups);
-        CopyInstances(casterGroups);
         var instanceAddress = GraphicsDevice.UploadFrameData<MeshInstance>(instances.AsSpan(0, count));
         foreach (var target in (ReadOnlySpan<Effect>)[effect, pbrEffect, wireEffect])
         {
@@ -1104,7 +969,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         Recycle(groupsDrawn);
         Recycle(weightedGroups);
-        Recycle(casterGroups);
         groups.Clear();
         framePalettes.Clear();
         paletteMatrices = 0;
@@ -1162,7 +1026,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         ReleaseWeightedLayers();
         ReleaseSceneLight();
-        shadows?.Dispose();
         sceneSky?.Dispose();
         geometryCache?.Dispose();
         effect?.Dispose();
@@ -1185,7 +1048,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         effect = null;
         pbrEffect = null;
         wireEffect = null;
-        shadows = null;
         sceneSky = null;
         basicEffect = null;
     }

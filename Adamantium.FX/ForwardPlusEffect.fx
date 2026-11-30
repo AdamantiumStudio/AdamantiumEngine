@@ -1,9 +1,8 @@
 // Clustered forward shading with the simple lighting model. AssignLights lists, per cluster, the point and spot lights
-// that reach it; the lit passes shade a pixel with its own cluster's list. The shadow's depth passes and the see-through
-// layers' composite serve the PBR passes too (PBREffect).
+// that reach it; the lit passes shade a pixel with its own cluster's list. The see-through layers' composite serves the
+// PBR passes too (PBREffect).
 
 #include "Includes/MeshPixel.fxh"
-#include "Includes/Shadows.fxh"
 #include "Includes/ClusteredLights.fxh"
 #include "Includes/SimpleLighting.fxh"
 #include "Includes/FullscreenTriangle.fxh"
@@ -95,19 +94,6 @@ WEIGHTED_PIXEL LitWeightedTextured_PS(LIT_PIXEL input)
     return Weighted(lit + EmissionOf(input), surface.a * input.albedo.a, input.viewPosition.z);
 }
 
-// A surface's depth from the light, into the shadow map: the lit vertex shaders seen through a cascade's view, no color.
-[shader("fragment")]
-void ShadowDepth_PS()
-{
-}
-
-// A masked surface's depth, left out where its color is, so its shadow has the holes it has.
-[shader("fragment")]
-void MaskedShadowDepth_PS(LIT_PIXEL input)
-{
-    clip(BaseColorOf(input).a - input.alphaCutoff);
-}
-
 // The see-through layers' average color, weighted, laid over the scene as much as they cover it.
 [shader("fragment")]
 float4 WeightedComposite_PS(FULLSCREEN_PIXEL input) : SV_TARGET
@@ -194,29 +180,5 @@ technique ForwardPlus
     {
         VertexShader = Fullscreen_VS;
         PixelShader = WeightedComposite_PS;
-    }
-
-    pass ShadowDepth
-    {
-        VertexShader = Lit_VS;
-        PixelShader = ShadowDepth_PS;
-    }
-
-    pass SkinnedShadowDepth
-    {
-        VertexShader = LitSkinned_VS;
-        PixelShader = ShadowDepth_PS;
-    }
-
-    pass MaskedShadowDepth
-    {
-        VertexShader = Lit_VS;
-        PixelShader = MaskedShadowDepth_PS;
-    }
-
-    pass SkinnedMaskedShadowDepth
-    {
-        VertexShader = LitSkinned_VS;
-        PixelShader = MaskedShadowDepth_PS;
     }
 }

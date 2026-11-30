@@ -32,5 +32,5 @@ float3 Shade(float3 surface, float3 position, float3 normal, float2 pixel)
     response.surface = SimpleSurface(surface);
     response.toEye = toEye;
     response.n = FacingNormal(normal, toEye);
-    return response.surface * Ambient + DirectLight(response, position, response.n, pixel);
+    return response.surface * Ambient + DirectLight(response, position, pixel);
 }

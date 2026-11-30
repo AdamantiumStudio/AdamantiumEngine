@@ -3,7 +3,6 @@
 // blended one's wire is drawn as lines.
 
 #include "Includes/MeshPixel.fxh"
-#include "Includes/Shadows.fxh"
 #include "Includes/ClusteredLights.fxh"
 #include "Includes/SimpleLighting.fxh"
 #include "Includes/PBRLighting.fxh"

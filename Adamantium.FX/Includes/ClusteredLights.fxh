@@ -1,7 +1,7 @@
 // Clustered forward lighting, whatever the surface's model. The view is cut into ClusterX x ClusterY tiles on screen and
 // ClusterZ slices in depth, spaced logarithmically; a pixel is lit by its own cluster's list of point and spot lights.
 // Directional lights reach everything and are never listed. A lighting model says what one light gives its surface
-// (ILightResponse); DirectLight sums that over every light that reaches the pixel, the shadow on its light.
+// (ILightResponse); DirectLight sums that over every light that reaches the pixel.
 
 static const uint ClusterX = 16;
 static const uint ClusterY = 9;
@@ -92,16 +92,15 @@ uint ClusterAt(float2 pixel, float depth)
     return x + y * ClusterX + z * ClusterX * ClusterY;
 }
 
-// The light of every light that reaches a pixel at a position in view space, its normal n there: the directional ones,
-// the shadowing one through its shadow, then the pixel's cluster's.
-float3 DirectLight<T : ILightResponse>(T surface, float3 position, float3 n, float2 pixel)
+// The light of every light that reaches a pixel at a position in view space: the directional ones, then the pixel's
+// cluster's.
+float3 DirectLight<T : ILightResponse>(T surface, float3 position, float2 pixel)
 {
     float3 lit = 0.0f;
-    float shadow = ShadowAt(position, n);
     for (uint i = 0; i < DirectionalCount; i++)
     {
         LightReach reach = Lights[i].ReachAt(position);
-        lit += surface.Respond(reach.toLight, reach.radiance) * (i == ShadowLight ? shadow : 1.0f);
+        lit += surface.Respond(reach.toLight, reach.radiance);
     }
 
     uint cluster = ClusterAt(pixel, position.z);
