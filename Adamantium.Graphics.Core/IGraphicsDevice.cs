@@ -315,7 +315,7 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     void AddSignalSemaphore(Semaphore semaphore, ulong timelineValue = 0);
 
     /// <summary>A timeline semaphore at 0: what work on one queue signals and work on another waits for. Let go of with
-    /// <see cref="Destroy(Semaphore)"/>.</summary>
+    /// Destroy.</summary>
     Semaphore CreateTimelineSemaphore();
 
     /// <summary>The value the GPU has brought <paramref name="timeline"/> to so far.</summary>
