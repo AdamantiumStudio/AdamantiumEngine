@@ -48,7 +48,8 @@
 ### Removed
 
 - Shadow maps: the directional light's cascaded shadow, its depth passes, `ForwardPlusRenderingProcessor.ShadowDistance`
-  and `IGraphicsDevice.CreateReadableDepthBuffer`. Shadows are to come back traced by rays. A light's `IsWithShadows`
-  and `ShadowMapResolution` stay in the scene file for now.
+  and `IGraphicsDevice.CreateReadableDepthBuffer`, with `Light.ShadowMapResolution`, its `ShadowMapResolution` in the
+  scene file (an older file that has it still reads) and the unused `Light.DepthBias`. Shadows are to come back traced
+  by rays; a light's `IsWithShadows` stays for them.
 - The effects compiler no longer lets two names share a binding of the shared texture table: the tone curve reads the
   multisampled frame through a binding of its own.

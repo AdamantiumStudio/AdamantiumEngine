@@ -37,7 +37,7 @@ public class SceneFileTests
         {
             Uid = 10, Name = "Hangar lamp", Type = LightType.Spot, Parent = Hangar,
             Position = new Vector3<double>(0, 6, 0), Color = new Vector3F(1, 0.9f, 0.8f), Intensity = 3, Range = 15,
-            InnerSpotAngle = 20, OuterSpotAngle = 35, Shadows = true, ShadowMapResolution = 2048
+            InnerSpotAngle = 20, OuterSpotAngle = 35, Shadows = true
         });
         scene.Cameras.Add(new SceneCamera
         {
@@ -351,7 +351,7 @@ public class SceneFileTests
             Assert.That(lamp.Color, Is.EqualTo(new Vector3F(1, 0.9f, 0.8f)));
             Assert.That((lamp.Intensity, lamp.Range, lamp.InnerSpotAngle, lamp.OuterSpotAngle),
                 Is.EqualTo((3f, 15f, 20f, 35f)));
-            Assert.That((lamp.Shadows, lamp.ShadowMapResolution), Is.EqualTo((true, 2048)));
+            Assert.That(lamp.Shadows, Is.True);
 
             var map = read.Cameras[0];
             Assert.That(map.Projection, Is.EqualTo(CameraProjectionType.Ortho));

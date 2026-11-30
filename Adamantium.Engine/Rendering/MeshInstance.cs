@@ -33,13 +33,13 @@ public readonly struct MeshInstance
     public readonly Vector4F Surface;
 
     /// <summary>Its maps' indices, <see cref="NoMap"/> where it has none.</summary>
-    public readonly MaterialMaps Maps;
+    public readonly MaterialMapIndices Maps;
 
     /// <summary>An index that names no texture.</summary>
     public const uint NoMap = uint.MaxValue;
 
     public MeshInstance(Matrix4x4F world, Vector4F albedo, uint paletteFirst, uint paletteCount, uint texture,
-        float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMaps maps)
+        float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps)
     {
         World = world;
         Albedo = albedo;

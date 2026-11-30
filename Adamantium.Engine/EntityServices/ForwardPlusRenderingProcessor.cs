@@ -698,9 +698,9 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         var textureIndex = texture != null ? IndexOf(texture) : physical ? MeshInstance.NoMap : 0;
         var emissive = IndexOf(LiveTexture(material?.EmissiveTexture));
         var maps = physical
-            ? new MaterialMaps(IndexOf(LiveTexture(material.MetallicRoughnessTexture)),
+            ? new MaterialMapIndices(IndexOf(LiveTexture(material.MetallicRoughnessTexture)),
                 IndexOf(LiveTexture(material.NormalTexture)), IndexOf(LiveTexture(material.OcclusionTexture)), emissive)
-            : MaterialMaps.None with { Emissive = emissive };
+            : MaterialMapIndices.None with { Emissive = emissive };
         var surface = material == null
             ? default
             : new Vector4F(material.MetallicFactor, material.RoughnessFactor, material.NormalScale, material.OcclusionStrength);

@@ -408,7 +408,6 @@ public sealed class SceneBuilder
         light.InnerSpotAngle = float.DegreesToRadians(entry.InnerSpotAngle);
         light.OuterSpotAngle = float.DegreesToRadians(entry.OuterSpotAngle);
         light.IsWithShadows = entry.Shadows;
-        light.ShadowMapResolution = entry.ShadowMapResolution;
     }
 
     private static Entity MakeCamera(SceneCamera entry)
