@@ -60,7 +60,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private IRenderTarget weightedCoverage;
     private readonly IRenderTarget[] weightedTargets = new IRenderTarget[2];
     private readonly IRenderTarget[] frameTargets = new IRenderTarget[1];
-    private SkyKind sky;
     private float skyStrength;
     private RenderingService attachedTo;
     private SceneBackgroundProcessor background;
@@ -214,18 +213,17 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         linearFrame = environment?.HighDynamicRange == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
-        sky = environment?.Sky ?? SkyKind.None;
         skyStrength = environment?.SkyStrength ?? 1;
-        sceneSky.Prepare(Scene, sky);
+        sceneSky.Prepare(Scene, environment?.Skybox);
         var directional = CollectLights(camera);
         var lights = GraphicsDevice.UploadFrameData<ClusterLight>(frameLights.AsSpan(0, LightCount));
         SetFrameParameters(effect, camera, frame, directional, lights);
         SetFrameParameters(pbrEffect, camera, frame, directional, lights);
-        sceneSky.SetParameters(pbrEffect, sky, skyStrength, camera);
+        sceneSky.SetParameters(pbrEffect, skyStrength, Ambient, camera);
         if (wireEffect != null)
         {
             SetFrameParameters(wireEffect, camera, frame, directional, lights);
-            sceneSky.SetParameters(wireEffect, sky, skyStrength, camera);
+            sceneSky.SetParameters(wireEffect, skyStrength, Ambient, camera);
             wireEffect.WireColor.SetValue(WireColor);
             wireEffect.WireWidth.SetValue(WireWidth);
         }
@@ -358,8 +356,8 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     }
 
     /// <summary>The very first of the frame: its <see cref="SceneBackgroundProcessor"/> calls it. A high dynamic range
-    /// frame is opened here, so the sky, the tools under the scene and the scene go into it alike and through one tone
-    /// curve, which the scene's draw closes it with; then the sky, behind everything. A scene switched off is not
+    /// frame is opened here, so the skybox, the tools under the scene and the scene go into it alike and through one tone
+    /// curve, which the scene's draw closes it with; then the skybox, behind everything. A scene switched off is not
     /// prepared anew, so neither is drawn for it.</summary>
     internal void DrawBackground()
     {
@@ -373,7 +371,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             EnterSceneLight();
         }
 
-        sceneSky.DrawBackground(sky, skyStrength, camera, linearFrame);
+        sceneSky.DrawBackground(skyStrength, camera, linearFrame);
     }
 
     // Leaves the output's frame for the scene's light, cleared to nothing: its alpha is how much the scene covers, which

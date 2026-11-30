@@ -44,7 +44,6 @@ public unsafe class Texture : GraphicsResource, ITexture
     public ImageAspectFlagBits ImageAspect => Description.ImageAspect;
 
     private bool _disposeImage = true;
-    private TexturePartTarget[] _partTargets;
 
     protected VulkanImage VulkanImage => vulkanImage;
     protected DeviceMemory ImageMemory => vulkanImageMemory;
@@ -695,7 +694,7 @@ public unsafe class Texture : GraphicsResource, ITexture
 
     /// <summary>A view of ONE mip level, made on first use and kept. The texture's own view spans every level, which is
     /// what SAMPLING wants; writing into a level - a blur pyramid filled by a shader, a target attached per level -
-    /// needs a view that is exactly that level and nothing else.</summary>
+    /// needs a view that is exactly that level and nothing else. A cube's level: an array of its faces.</summary>
     public ImageView GetLevelView(uint level)
     {
         var levels = Math.Max(1u, Description.MipLevels);
@@ -708,7 +707,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         var info = new ImageViewCreateInfo
         {
             Image = GetImage(),
-            ViewType = Info.ViewType,
+            ViewType = Info.ViewType is ImageViewType.Cube or ImageViewType.CubeArray ? ImageViewType._2dArray : Info.ViewType,
             Format = Info.Format,
             Components = Info.Components,
             SubresourceRange = new ImageSubresourceRange
@@ -751,36 +750,8 @@ public unsafe class Texture : GraphicsResource, ITexture
         return _levelTextures[level];
     }
 
-    /// <summary>One layer of the image - a cube's face - at one mip level as a target of its own, disposed with this
-    /// texture: drawn into one part at a time, the whole then sampled through this texture's own view. Only an image
-    /// made to be drawn into has such parts.</summary>
-    public IRenderTarget GetPartTarget(uint layer, uint level)
-    {
-        if (!Description.Usage.HasFlag(ImageUsageFlagBits.ColorAttachmentBit))
-        {
-            throw new InvalidOperationException($"{Name} is not made to be drawn into.");
-        }
-
-        var levels = Math.Max(1u, Description.MipLevels);
-        var layers = Math.Max(1u, Description.ArrayLayers);
-        level = Math.Min(level, levels - 1);
-        layer = Math.Min(layer, layers - 1);
-        _partTargets ??= new TexturePartTarget[levels * layers];
-        var index = layer * levels + level;
-        if (_partTargets[index] is not { IsDisposed: false })
-        {
-            _partTargets[index] = new TexturePartTarget(this, layer, level);
-        }
-
-        return _partTargets[index];
-    }
-
     /// <summary>Whether this texture is a view onto another texture's image rather than the owner of one.</summary>
     internal virtual bool SharesItsImage => false;
-
-    /// <summary>The part of another texture's image this one is, which a barrier on it alone covers; none for a texture
-    /// that is a whole image, or a view onto every layer of one.</summary>
-    internal virtual ImageSubresourceRange Part => null;
 
     private sealed class LevelTexture : Texture
     {
@@ -1209,7 +1180,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         return MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;
     }
 
-    public ImageViewCreateInfo Info { get; protected set; }
+    public ImageViewCreateInfo Info { get; private set; }
 
     public static implicit operator VulkanImage (Texture texture)
     {
@@ -1223,16 +1194,6 @@ public unsafe class Texture : GraphicsResource, ITexture
 
     protected override void Dispose(bool disposeManaged)
     {
-        if (_partTargets != null)
-        {
-            foreach (var part in _partTargets)
-            {
-                part?.Dispose();
-            }
-
-            _partTargets = null;
-        }
-
         if (_levelTextures != null)
         {
             foreach (var levelTexture in _levelTextures)

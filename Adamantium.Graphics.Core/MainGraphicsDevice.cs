@@ -535,6 +535,8 @@ public class MainGraphicsDevice : DisposableBase
             ShaderInt8 = true,
             RuntimeDescriptorArray = true,
             ShaderSampledImageArrayNonUniformIndexing = true,
+            // Every layer of a picture drawn at once, the vertex shader telling each instance its layer.
+            ShaderOutputLayer = true,
         };
         if (DescriptorModel == DescriptorModel.Sets)
         {

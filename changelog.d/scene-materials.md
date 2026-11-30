@@ -10,12 +10,11 @@
 - An imported material that knows its metalness, or carries a map only the physical model reads (metalness and
   roughness, normal, occlusion), is lit physically. After a device change every map is loaded again, as the base
   texture is.
-- `Scene.Environment` (`SceneEnvironment`): the scene's sky and how its frame is brought to the screen, saved in its file
-  as an `Environment` section (left out while it is as a new scene's):
-  - `Sky` - `SkyKind.None` (as before), `Studio`, `Stars` or `Even` - and `SkyStrength`: a sky made by the engine itself,
-    drawn behind the scene; the starry one has the galaxy across it, its core warm and thick, lanes of dust down its
-    middle and its stars crowding towards it. Physical surfaces take their light and reflections from it: what a matt surface gathers
-    round its normal and what a surface of each roughness mirrors, made once for the sky. The sky is drawn first in the
+- `Scene.Environment` (`SceneEnvironment`): the scene's skybox and how its frame is brought to the screen, saved in its
+  file as an `Environment` section (left out while it is as a new scene's):
+  - `Skybox` - a cube texture, kept in the file by its asset (`SkyboxAsset`); none as before - and `SkyStrength`: drawn
+    behind the scene. Physical surfaces take their light and reflections from it: what a matt surface gathers
+    round its normal and what a surface of each roughness mirrors, made once for the skybox. The skybox is drawn first in the
     frame by a `SceneBackgroundProcessor` the scene's processor attaches beside itself, so an editor's ground grid lies
     over it (`ToolsUnderlayProcessor.Order` is now one after it); with a multiple-scattering
     term, a white surface under an even sky sends back all the light it gets, metal or paint. Simple surfaces keep the

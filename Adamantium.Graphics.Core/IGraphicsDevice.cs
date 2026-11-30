@@ -330,6 +330,10 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// read.</summary>
     void DrawPicture(IEffectPass pass, IRenderTarget target, ColorBlendEquationEXT blend, bool adding);
 
+    /// <summary>A picture drawn by <paramref name="pass"/> into every layer of a <paramref name="level"/> at once, an
+    /// instance a layer (<c>SV_RenderTargetArrayIndex</c>); the level is left to be read.</summary>
+    void DrawPicture(IEffectPass pass, ITexture target, uint level);
+
     /// <summary>Readies <paramref name="target"/> to be drawn into anew: what it held is let go.</summary>
     void PrepareToDraw(IRenderTarget target);
 
@@ -423,9 +427,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
         ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal,
         string name = "");
 
-    /// <summary>A cube of six square faces <paramref name="size"/> wide with <paramref name="mipLevels"/> levels, drawn
-    /// into a face and a level at a time through <see cref="ITexture.GetPartTarget"/> and read whole as a cube.</summary>
-    ITexture CreateCubeTarget(uint size, uint mipLevels, SurfaceFormat format, string name = "");
 
     ITexture CreateTextureFromImage(Image image,
         UInt32 width, 

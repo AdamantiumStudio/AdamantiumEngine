@@ -182,7 +182,8 @@ public class ForwardPlusLightingTests
         eye.Owner.Transform.Position = new WorldPosition(0, 0, -4);
         eye.SetFreeLookAt(WorldPosition.Zero);
         var scene = _universe.EntityWorld.MainScene;
-        scene.Environment.Sky = SkyKind.Even;
+        _texture = TextureCube.OfColor(_rendering.GraphicsDevice, Vector4F.One);
+        scene.Environment.Skybox = _texture;
         scene.Environment.SkyStrength = 0.8f;
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
         cube.AddComponent(new Material
@@ -204,18 +205,18 @@ public class ForwardPlusLightingTests
         Assert.That(face, Is.InRange(expected - 12, expected + 12), $"the face sends back the sky's {expected}");
     }
 
-    // The sky's cubes face the way the sky does: under a studio sky, light overhead and dark below, a cube's top seen from
-    // above and in front is brighter than its front - matt, gathering the light round its normal, or a mirror, the top
-    // reflecting the sky and the front the floor.
+    // The environment map faces the way its skybox does: under a studio skybox, light overhead and dark below, a cube's
+    // top seen from above and in front is brighter than its front - matt, gathering the light round its normal, or a
+    // mirror, the top reflecting the light above and the front the floor.
     [TestCase(0f, 1f)]
     [TestCase(1f, 0f)]
-    public void ACubeUnderAStudioSky_HasItsTopBrighterThanItsFront(float metal, float rough)
+    public void ACubeUnderAStudioSkybox_HasItsTopBrighterThanItsFront(float metal, float rough)
     {
         var eye = _output.Camera;
         eye.Owner.Transform.Position = new WorldPosition(0, -4, -4);
         eye.SetFreeLookAt(WorldPosition.Zero);
         var scene = _universe.EntityWorld.MainScene;
-        scene.Environment.Sky = SkyKind.Studio;
+        scene.Environment.Skybox = StudioSkybox();
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
         cube.AddComponent(new Material
         {
@@ -244,36 +245,160 @@ public class ForwardPlusLightingTests
     [Test]
     public void TheEnvironmentMap_GoesWithItsUniverse()
     {
-        _universe.EntityWorld.MainScene.Environment.Sky = SkyKind.Studio;
+        _universe.EntityWorld.MainScene.Environment.Skybox = StudioSkybox();
         for (var frame = 0; frame < Frames; frame++)
         {
             RunFrame();
         }
 
         var main = _rendering.GraphicsDevice.MainDevice;
-        int EnvironmentMapsThere()
+        int EnvironmentCubesThere()
         {
             var resources = new List<Adamantium.Graphics.Core.GraphicsResource>();
             main.ResourceLoaderDevice.CollectResources(resources);
-            return resources.Count(resource => resource.Name == "Environment map");
+            return resources.Count(resource => resource.Name is "Environment light" or "Environment reflections");
         }
 
-        var whileDrawn = EnvironmentMapsThere();
+        var whileDrawn = EnvironmentCubesThere();
         _universe.ShutDown();
         main.DeviceWaitIdle();
         main.ReleaseRetired();
 
         Assert.Multiple(() =>
         {
-            Assert.That(whileDrawn, Is.EqualTo(1), "one for the scene while it is drawn");
-            Assert.That(EnvironmentMapsThere(), Is.Zero, "none once the universe stopped");
+            Assert.That(whileDrawn, Is.EqualTo(2), "the scene's two cubes while it is drawn");
+            Assert.That(EnvironmentCubesThere(), Is.Zero, "none once the universe stopped");
         });
     }
 
-    // One sky for the scene: a second view of it, its frame on a queue of its own, lights the cube by the cubes the first
-    // view made - its top under the light above brighter than its front, as in the first.
+    // Another skybox gives the scene another environment map: a cube lit by a dark skybox is lit brighter once the
+    // skybox is a bright one.
     [Test]
-    public void TwoViewsOfAScene_LightItByTheOneSky()
+    public void AnotherSkybox_RelightsTheScene()
+    {
+        var eye = _output.Camera;
+        eye.Owner.Transform.Position = new WorldPosition(0, 0, -4);
+        eye.SetFreeLookAt(WorldPosition.Zero);
+        var scene = _universe.EntityWorld.MainScene;
+        var device = _rendering.GraphicsDevice;
+        using var dark = TextureCube.OfColor(device, new Vector4F(0.1f, 0.1f, 0.1f, 1f));
+        _texture = TextureCube.OfColor(device, Vector4F.One);
+        var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
+        cube.AddComponent(new Material { Lighting = LightingModel.Physical, DiffuseColor = Vector4F.One });
+        _universe.EntityWorld.EntityManager.AddEntity(cube, scene);
+        int FaceUnder(Texture skybox, string savedAs)
+        {
+            scene.Environment.Skybox = skybox;
+            for (var frame = 0; frame < Frames; frame++)
+            {
+                RunFrame();
+            }
+
+            var pixels = Pixels(_output.ReadFrame(), savedAs);
+            var start = PixelStart(_output.Camera, new WorldPosition(0, 0, -0.5));
+            return (pixels[start] + pixels[start + 1] + pixels[start + 2]) / 3;
+        }
+
+        var underDark = FaceUnder(dark, "forward-plus-skybox-dark.png");
+        var underBright = FaceUnder(_texture, "forward-plus-skybox-bright.png");
+        // Waited for before the dark cube goes: its map was made in the frames before.
+        _rendering.GraphicsDevice.MainDevice.DeviceWaitIdle();
+
+        Assert.That(underBright, Is.GreaterThan(underDark + 60), $"under the bright one {underBright}, the dark {underDark}");
+    }
+
+    // The scene's skybox taken away, its environment cubes go once no frame reads them.
+    [Test]
+    public void TheEnvironmentCubes_GoWithTheSkybox()
+    {
+        var scene = _universe.EntityWorld.MainScene;
+        var main = _rendering.GraphicsDevice.MainDevice;
+        int EnvironmentCubesThere()
+        {
+            var resources = new List<Adamantium.Graphics.Core.GraphicsResource>();
+            main.ResourceLoaderDevice.CollectResources(resources);
+            return resources.Count(resource => resource.Name is "Environment light" or "Environment reflections");
+        }
+
+        void Draw()
+        {
+            for (var frame = 0; frame < Frames; frame++)
+            {
+                RunFrame();
+            }
+
+            main.DeviceWaitIdle();
+            main.ReleaseRetired();
+        }
+
+        scene.Environment.Skybox = StudioSkybox();
+        Draw();
+        var withSkybox = EnvironmentCubesThere();
+        scene.Environment.Skybox = null;
+        Draw();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withSkybox, Is.EqualTo(2), "with the skybox");
+            Assert.That(EnvironmentCubesThere(), Is.Zero, "once it is taken away");
+        });
+    }
+
+    // A skybox let go of while the scene still holds it - as a device lost takes one made in code - is drawn as none.
+    [Test]
+    public void ASkyboxLetGoOf_IsDrawnAsNone()
+    {
+        var scene = _universe.EntityWorld.MainScene;
+        var main = _rendering.GraphicsDevice.MainDevice;
+        byte[] Frame(string savedAs)
+        {
+            for (var frame = 0; frame < Frames; frame++)
+            {
+                RunFrame();
+            }
+
+            return Pixels(_output.ReadFrame(), savedAs);
+        }
+
+        var bare = Frame("forward-plus-skybox-bare.png");
+        var skybox = TextureCube.OfColor(_rendering.GraphicsDevice, Vector4F.One);
+        scene.Environment.Skybox = skybox;
+        Frame("forward-plus-skybox-white.png");
+        main.DeviceWaitIdle();
+        skybox.Dispose();
+        var gone = Frame("forward-plus-skybox-gone.png");
+
+        Assert.That(gone, Is.EqualTo(bare));
+    }
+
+    // A skybox that is not a cube is drawn as none: the scene looks as it does without one.
+    [Test]
+    public void ASkyboxThatIsNotACube_IsDrawnAsNone()
+    {
+        var scene = _universe.EntityWorld.MainScene;
+        byte[] Frame(string savedAs)
+        {
+            for (var frame = 0; frame < Frames; frame++)
+            {
+                RunFrame();
+            }
+
+            return Pixels(_output.ReadFrame(), savedAs);
+        }
+
+        var bare = Frame("forward-plus-skybox-none.png");
+        using var picture = SolidPng(4, 255, 255, 255);
+        _texture = Texture.LoadWithMipmaps((Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice, picture, srgb: false);
+        scene.Environment.Skybox = _texture;
+        var flat = Frame("forward-plus-skybox-flat.png");
+
+        Assert.That(flat, Is.EqualTo(bare));
+    }
+
+    // One skybox for the scene: a second view of it, its frame on a queue of its own, lights the cube by the cubes the
+    // first view made - its top under the light above brighter than its front, as in the first.
+    [Test]
+    public void TwoViewsOfAScene_LightItByTheOneSkybox()
     {
         var second = new OffscreenOutput(Size, Size);
         _universe.AddOutput(second);
@@ -287,7 +412,7 @@ public class ForwardPlusLightingTests
         }
 
         var scene = _universe.EntityWorld.MainScene;
-        scene.Environment.Sky = SkyKind.Studio;
+        scene.Environment.Skybox = StudioSkybox();
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
         cube.AddComponent(new Material { Lighting = LightingModel.Physical, DiffuseColor = Vector4F.One });
         _universe.EntityWorld.EntityManager.AddEntity(cube, scene);
@@ -383,14 +508,14 @@ public class ForwardPlusLightingTests
         Assert.That(bent, Is.GreaterThan(flat + 15), $"turned to the light: {bent}, flat {flat}");
     }
 
-    // A studio sky behind a scene with nothing in it: light overhead, darker below - whichever way the camera turns, its
-    // far plane as far as an editor's.
+    // A studio skybox behind a scene with nothing in it: light overhead, darker below - whichever way the camera turns,
+    // its far plane as far as an editor's.
     [TestCase(0.0, 1000f)]
     [TestCase(0.0, 1e9f)]
     [TestCase(37.0, 1e9f)]
     [TestCase(133.0, 1e9f)]
     [TestCase(251.0, 1e9f)]
-    public void AStudioSky_IsDrawnBehindTheScene_LightAboveAndDarkBelow(double yawDegrees, float far)
+    public void AStudioSkybox_IsDrawnBehindTheScene_LightAboveAndDarkBelow(double yawDegrees, float far)
     {
         var eye = _output.Camera;
         eye.ZFar = far;
@@ -398,7 +523,7 @@ public class ForwardPlusLightingTests
         var yaw = double.DegreesToRadians(yawDegrees);
         eye.SetFreeLookAt(new WorldPosition(10 * Math.Sin(yaw), 0, 10 * Math.Cos(yaw)));
         var scene = _universe.EntityWorld.MainScene;
-        scene.Environment.Sky = SkyKind.Studio;
+        scene.Environment.Skybox = StudioSkybox();
         for (var frame = 0; frame < Frames; frame++)
         {
             RunFrame();
@@ -471,19 +596,19 @@ public class ForwardPlusLightingTests
         var tools = _universe.EntityWorld.CreateService<ToolsService>(_universe.EntityWorld);
         tools.AttachProcessor(new GroundGrid());
         _rendering.AttachProcessor(new ToolsOverlayProcessor(tools));
-        byte[] Frame(SkyKind sky)
+        byte[] Frame(Texture skybox, string kind)
         {
-            scene.Environment.Sky = sky;
+            scene.Environment.Skybox = skybox;
             for (var frame = 0; frame < Frames; frame++)
             {
                 RunFrame();
             }
 
-            return Pixels(_output.ReadFrame(), $"forward-plus-sky-under-grid-{sky}-{highDynamicRange}.png");
+            return Pixels(_output.ReadFrame(), $"forward-plus-sky-under-grid-{kind}-{highDynamicRange}.png");
         }
 
-        var bare = Frame(SkyKind.None);
-        var starry = Frame(SkyKind.Stars);
+        var bare = Frame(null, "none");
+        var skied = Frame(StudioSkybox(), "studio");
         // Wherever the floor shows without a sky, it shows the same with one - but along its far edge, where it fades out
         // and what is behind shows through it, as it should.
         bool IsFloor(int pixel) => bare[pixel] + bare[pixel + 1] + bare[pixel + 2] >= 30;
@@ -503,7 +628,7 @@ public class ForwardPlusLightingTests
             }
 
             floorPixels++;
-            if (Math.Abs(bare[pixel] - starry[pixel]) > 6 || Math.Abs(bare[pixel + 2] - starry[pixel + 2]) > 6)
+            if (Math.Abs(bare[pixel] - skied[pixel]) > 6 || Math.Abs(bare[pixel + 2] - skied[pixel + 2]) > 6)
             {
                 differing++;
             }
@@ -692,6 +817,40 @@ public class ForwardPlusLightingTests
             ? [new Vector2F(1, 0), new Vector2F(1, 1), new Vector2F(0, 1), new Vector2F(0, 0)]
             : [new Vector2F(0, 0), new Vector2F(1, 0), new Vector2F(1, 1), new Vector2F(0, 1)]);
         return withTangents ? mesh.CalculateTangentsAndBinormals() : mesh;
+    }
+
+    // A studio's skybox, kept as the test's texture: light overhead, dark below, between them along the height - a DDS
+    // cube, loaded as an asset is. Up is -Y; a face's texel looks along the direction Vulkan gives it.
+    private Texture StudioSkybox()
+    {
+        const int side = 16;
+        using var image = Image.NewCube(side, 1, Adamantium.Vulkan.Core.Format.R32G32B32A32_SFLOAT);
+        var pixels = new float[side * side * 4];
+        for (var face = 0; face < 6; face++)
+        {
+            for (var y = 0; y < side; y++)
+            {
+                for (var x = 0; x < side; x++)
+                {
+                    var across = 2f * (x + 0.5f) / side - 1f;
+                    var down = 2f * (y + 0.5f) / side - 1f;
+                    var height = face switch { 2 => 1f, 3 => -1f, _ => -down };
+                    var towardsY = height / MathF.Sqrt(1f + across * across + down * down);
+                    var light = 0.05f + 0.95f * (1f - towardsY) / 2f;
+                    var start = (y * side + x) * 4;
+                    pixels[start] = pixels[start + 1] = pixels[start + 2] = light;
+                    pixels[start + 3] = 1f;
+                }
+            }
+
+            image.GetPixelBuffer(face, 0).SetPixels(pixels);
+        }
+
+        using var file = new MemoryStream();
+        image.Save(file, ImageFileType.Dds);
+        file.Position = 0;
+        _texture = Texture.LoadWithMipmaps((Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice, file, srgb: false);
+        return _texture;
     }
 
     // A PNG of one color.

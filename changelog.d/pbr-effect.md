@@ -1,7 +1,7 @@
 ### Changed
 
 - The PBR lighting model has an effect of its own, `PBREffect`, and its shading one include, `PBRLighting.fxh`; the
-  sky is `SkyEffect` (the background and the pictures the PBR surfaces take their light from), the glow and the tone
+  skybox is `SkyboxEffect` (the background and the environment map the PBR surfaces take their light from), the glow and the tone
   curve `ToneMapEffect`. `ForwardPlusEffect` keeps the clusters, the simple model and the see-through layers' composite.
   What every lit effect shares is in `MeshPixel.fxh`, `ClusteredLights.fxh` and `ColorSpaces.fxh`;
   `ForwardPlusShading.fxh` is gone.
@@ -11,14 +11,21 @@
   glow and lays itself onto another target through the tone curve. Drawing a picture over a whole target and readying a
   target to be drawn or read are the device's (`IGraphicsDevice.DrawOverTarget`, `DrawPicture`, `PrepareToDraw`,
   `PrepareToRead`, `PrepareToAddTo`, `KeepDepthForNextPass`).
-- The sky lights PBR surfaces through an environment map of two cubes - the light round each normal, and what is
-  mirrored with a rougher surface at each smaller level - read with seamless cube filtering, instead of whole-sky
-  pictures clamped short of the poles. `TextureCube.New` (and `IGraphicsDevice.CreateCubeTarget`) makes a cube to draw
-  into, and `ITexture.GetPartTarget` draws into one face at one level.
+- The skybox is a cube texture - a scene's is loaded from its asset by `SceneBuilder.LoadSkyboxAsync`, beside its
+  models, and only when the scene has one; `Build` takes it. It lights PBR surfaces through an environment map of two
+  cubes - the light round each normal, and what is mirrored with a rougher surface at each smaller level - read with
+  seamless cube filtering, instead of whole-sky pictures clamped short of the poles. Without a skybox they read a white
+  cube in the ambient light's color (`EnvironmentColor`), so one formula lights both. The map is made again when the
+  skybox changes, and a skybox that is not a cube is drawn as none, told once in the log.
+- `IGraphicsDevice.DrawPicture(pass, texture, level)` draws into every layer of one level at once - an instance a
+  layer, the vertex shader sending each into its own (`shaderOutputLayer`, now a required device feature): every face of
+  a cube in one draw, with no geometry shader. `TextureCube.New` makes a cube to draw into, `TextureCube.OfColor` one of
+  a single color, and `ITexture.GetLevelView` is the view of a level - for a cube, an array of its six faces.
 - A scene has one environment map for all its views: the first view to need it makes it, and the others' frames wait on
   a timeline semaphore for it (`IGraphicsDevice.CreateTimelineSemaphore`, `TimelineValueOf`). `Satellites.GetOrAdd`
   puts in a satellite the first of its users brings.
-- The sky, the editor's grid and the scene go into a linear frame and through one tone curve when the frame has a high
+- A device lost takes the skybox with it, and it is loaded again with the materials' textures.
+- The skybox, the editor's grid and the scene go into a linear frame and through one tone curve when the frame has a high
   dynamic range. What draws under the scene tells a linear frame by the format of the target it draws into
   (`SurfaceFormat.TakesLinearLight`), its lines as its cells. `Color.ToLinear` decodes a color from sRGB.
 - A material's colour and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
@@ -28,8 +35,8 @@
 
 ### Fixed
 
-- A PBR surface without a sky took its ambient light by a formula of its own, not the one it takes the sky's by: the
-  same white sphere came out differently under an even sky and under the same ambient light.
+- A PBR surface without a skybox took its ambient light by a formula of its own, not the one it takes the skybox's by:
+  the same white sphere came out differently under an even skybox and under the same ambient light.
 - A simple surface in a high dynamic range frame was lit in sRGB and then cut off at 1: it is lit in linear light, as a
   PBR one, and gives a glow when it is bright.
 - A normal map on a mesh without tangents bent the normal down where its green leans up, and its red the wrong way too:

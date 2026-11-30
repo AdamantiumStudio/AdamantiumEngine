@@ -1,21 +1,20 @@
 // The PBR lighting model: metalness and roughness, Cook-Torrance with the GGX distribution, Smith-Schlick geometry and
-// Schlick's Fresnel, lit by every light and by its environment - the scene's sky, or its ambient light from every side
-// alike where it has none. It works in linear light, the colors it is given decoded from sRGB. A light of strength 1
-// falling square on a white matt surface gives it 1, as the simple model does.
+// Schlick's Fresnel, lit by every light and by its environment map - made of the scene's skybox, or white where it has
+// none, the ambient light then its color. It works in linear light, the colors it is given decoded from sRGB. A light of
+// strength 1 falling square on a white matt surface gives it 1, as the simple model does.
 
 #include "Numbers.fxh"
 
-// Whether the scene has a sky its environment was made of: 0 none, else its kind.
-uint Sky;
-float SkyStrength;
-// From view space to the world's turn, for looking the sky up along a normal or a reflection.
+// What the environment map's light is taken times: the skybox's strength, or the ambient light over a white map.
+float3 EnvironmentColor;
+// From view space to the world's turn, for looking the environment up along a normal or a reflection.
 float4x4 WorldFromView;
-// The sky's light round each direction: what a matt surface facing it gathers.
-TextureCube<float4> SkyIrradiance;
-// The sky mirrored along each direction, by a rougher surface at each smaller level: roughness 0 at the first, 1 at the
+// The light round each direction: what a matt surface facing it gathers.
+TextureCube<float4> EnvironmentIrradiance;
+// What is mirrored along each direction, by a rougher surface at each smaller level: roughness 0 at the first, 1 at the
 // last.
-TextureCube<float4> SkyReflection;
-SamplerState skySampler;
+TextureCube<float4> EnvironmentReflection;
+SamplerState environmentSampler;
 
 // What one light gives a PBR surface: Cook-Torrance with the GGX distribution, Smith-Schlick geometry and Schlick's
 // Fresnel.
@@ -57,28 +56,19 @@ struct CookTorrance : ILightResponse
 // The environment's light a matt surface gathers round its normal, given in view space.
 float3 EnvironmentDiffuse(float3 n)
 {
-    if (Sky == 0)
-    {
-        return Ambient;
-    }
-
     float3 direction = normalize(mul(float4(n, 0.0f), WorldFromView).xyz);
-    return SkyIrradiance.SampleLevel(skySampler, direction, 0).rgb * SkyStrength;
+    return EnvironmentIrradiance.SampleLevel(environmentSampler, direction, 0).rgb * EnvironmentColor;
 }
 
 // The environment's light mirrored along a reflection, given in view space, at a roughness: between the two levels of
 // the nearest roughnesses.
 float3 EnvironmentSpecular(float3 reflection, float rough)
 {
-    if (Sky == 0)
-    {
-        return Ambient;
-    }
-
     float width, height, levels;
-    SkyReflection.GetDimensions(0, width, height, levels);
+    EnvironmentReflection.GetDimensions(0, width, height, levels);
     float3 direction = normalize(mul(float4(reflection, 0.0f), WorldFromView).xyz);
-    return SkyReflection.SampleLevel(skySampler, direction, saturate(rough) * (levels - 1.0f)).rgb * SkyStrength;
+    return EnvironmentReflection.SampleLevel(environmentSampler, direction, saturate(rough) * (levels - 1.0f)).rgb
+           * EnvironmentColor;
 }
 
 // The share of the light a surface mirrors from all round at a roughness and a view, as fitted by Karis ("Physically

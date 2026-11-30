@@ -1,14 +1,16 @@
 using System.Xml.Serialization;
 using Adamantium.ECS;
+using Adamantium.Graphics;
 
 namespace Adamantium.Engine.Scenes;
 
-/// <summary>The scene's sky and how its frame is brought to the screen, as its file keeps them; a file without the section
-/// has the defaults.</summary>
+/// <summary>The scene's skybox and how its frame is brought to the screen, as its file keeps them; a file without the
+/// section has the defaults.</summary>
 public sealed class SceneEnvironmentEntry
 {
+    /// <summary>The asset of the skybox, by its name with its extension; none for no skybox.</summary>
     [XmlAttribute]
-    public SkyKind Sky { get; set; }
+    public string Skybox { get; set; }
 
     [XmlAttribute]
     public float SkyStrength { get; set; } = 1;
@@ -28,7 +30,7 @@ public sealed class SceneEnvironmentEntry
     {
         var entry = new SceneEnvironmentEntry
         {
-            Sky = environment.Sky,
+            Skybox = environment.SkyboxAsset,
             SkyStrength = environment.SkyStrength,
             HighDynamicRange = environment.HighDynamicRange,
             Exposure = environment.Exposure,
@@ -37,16 +39,18 @@ public sealed class SceneEnvironmentEntry
         return entry.IsDefault ? null : entry;
     }
 
-    /// <summary>Gives <paramref name="environment"/> the entry's settings.</summary>
-    public void ApplyTo(SceneEnvironment environment)
+    /// <summary>Gives <paramref name="environment"/> the entry's settings and <paramref name="skybox"/>, loaded from its
+    /// asset.</summary>
+    public void ApplyTo(SceneEnvironment environment, Texture skybox)
     {
-        environment.Sky = Sky;
+        environment.SkyboxAsset = Skybox;
+        environment.Skybox = skybox;
         environment.SkyStrength = SkyStrength;
         environment.HighDynamicRange = HighDynamicRange;
         environment.Exposure = Exposure;
         environment.Glow = Glow;
     }
 
-    private bool IsDefault => Sky == SkyKind.None && SkyStrength == 1 && !HighDynamicRange && Exposure == 0
+    private bool IsDefault => string.IsNullOrEmpty(Skybox) && SkyStrength == 1 && !HighDynamicRange && Exposure == 0
                               && Glow == SceneEnvironment.DefaultGlow;
 }

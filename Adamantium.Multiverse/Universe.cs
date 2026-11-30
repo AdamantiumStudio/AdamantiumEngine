@@ -1037,8 +1037,9 @@ public class Universe : IUniverse
         deviceResourcesLost = true;
     }
 
-    // Textures died with the old device and are loaded again in every scene, shown or not; the scenes themselves stay.
-    private void ReloadMaterialTextures()
+    // Textures died with the old device and are loaded again in every scene, shown or not - its materials' and its
+    // skybox; the scenes themselves stay.
+    private void ReloadSceneTextures()
     {
         TextureLoadOptions[] options =
         [
@@ -1048,6 +1049,12 @@ public class Universe : IUniverse
 
         foreach (var scene in EntityWorld.Scenes)
         {
+            var environment = scene.Environment;
+            if (environment.Skybox is { IsDisposed: true } && environment.SkyboxAsset is { Length: > 0 } skybox)
+            {
+                environment.Skybox = Assets.Load<Texture>(skybox, SceneEnvironment.SkyboxLoadOptions);
+            }
+
             var roots = scene.RootEntities;
             for (int i = 0; i < roots.Count; i++)
             {
@@ -1209,7 +1216,7 @@ public class Universe : IUniverse
         if (deviceResourcesLost)
         {
             deviceResourcesLost = false;
-            ReloadMaterialTextures();
+            ReloadSceneTextures();
         }
         OutputsSettled?.Invoke(this, EventArgs.Empty);
     }

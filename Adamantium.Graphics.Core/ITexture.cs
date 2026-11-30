@@ -57,10 +57,9 @@ public interface ITexture : INamedObject
 
     ImageViewCreateInfo Info { get; }
 
-    /// <summary>One layer of the image - a cube's face - at one mip level as a target of its own, disposed with this
-    /// texture: drawn into one part at a time, the whole then read as this texture. Only an image made to be drawn into
-    /// has such parts.</summary>
-    IRenderTarget GetPartTarget(uint layer, uint level);
+    /// <summary>A view of one mip level and every layer of it, made on first use and kept with the texture: what is drawn
+    /// into a level. A cube's level is an array of its six faces.</summary>
+    ImageView GetLevelView(uint level);
 
     /// <summary>
     /// Releases unmanaged and - optionally - managed resources

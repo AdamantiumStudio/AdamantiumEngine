@@ -332,11 +332,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         return RenderTarget.New(this, width, height, msaa, format, usage, desiredLayout, name);
     }
 
-    public ITexture CreateCubeTarget(uint size, uint mipLevels, SurfaceFormat format, string name = "")
-    {
-        return TextureCube.New(this, size, mipLevels, format, name);
-    }
-
     public ITexture CreateTexture(TextureDescription description, byte[] pixelData)
     {
         return Texture.CreateFrom(this, description, pixelData);
@@ -592,23 +587,14 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         CurrentCommandBuffer.ClearAttachments(1, new[] { attachment }, 1, new[] { clearRect });
     }
 
-    // The size a pass draws over: its first color target's, or its depth buffer's when it draws depth alone.
-    private (uint Width, uint Height) RenderAreaSize()
-    {
-        return renderTargets is { Length: > 0 }
-            ? (renderTargets[0].Width, renderTargets[0].Height)
-            : (depthBuffer.Width, depthBuffer.Height);
-    }
-
     // A clear rect outside the render area is invalid use; callers only know the viewport, so it is cut here. False: nothing
     // is left to clear.
     private bool ClampToRenderArea(ref Rect2D rect)
     {
-        if (renderTargets is not { Length: > 0 } && depthBuffer == null) return false;
+        if (renderTargets is not { Length: > 0 }) return false;
 
-        var (width, height) = RenderAreaSize();
-        var limitX = (int)width;
-        var limitY = (int)height;
+        var limitX = (int)renderTargets[0].Width;
+        var limitY = (int)renderTargets[0].Height;
         var left = Math.Clamp(rect.Offset.X, 0, limitX);
         var top = Math.Clamp(rect.Offset.Y, 0, limitY);
         var right = Math.Clamp(rect.Offset.X + (int)rect.Extent.Width, left, limitX);
@@ -1017,17 +1003,14 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         uint baseMipLevel,
         uint levelCount)
     {
-        // A part of another texture's image - one face at one level - is moved alone; the rest of the image stays as it is.
-        var range = texture is Texture { Part: { } part } && baseMipLevel == 0 && levelCount == ~0U
-            ? part
-            : new ImageSubresourceRange
-            {
-                AspectMask = texture.ImageAspect,
-                BaseMipLevel = baseMipLevel,
-                LevelCount = levelCount,
-                BaseArrayLayer = 0,
-                LayerCount = (~0U)
-            };
+        var range = new ImageSubresourceRange
+        {
+            AspectMask = texture.ImageAspect,
+            BaseMipLevel = baseMipLevel,
+            LevelCount = levelCount,
+            BaseArrayLayer = 0,
+            LayerCount = (~0U)
+        };
 
         var barrier = new ImageMemoryBarrier2();
         barrier.SrcStageMask = sourceStageMask;
@@ -1435,39 +1418,22 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
                 colorAttachments[i] = colorAttachmentInfo;
             }
 
-            var (width, height) = RenderAreaSize();
+            var width = renderTargets[0].Width;
+            var height = renderTargets[0].Height;
 
-            var depthAttachmentInfo = new RenderingAttachmentInfo();
-            depthAttachmentInfo.ImageView = depthBuffer?.GetImageView();
-            depthAttachmentInfo.ImageLayout = ImageLayout.DepthStencilAttachmentOptimal;
-            depthAttachmentInfo.ResolveMode = ResolveModeFlagBits.None;
-            depthAttachmentInfo.LoadOp = keepDepth ? AttachmentLoadOp.Load : loadOperation;
-            depthAttachmentInfo.StoreOp = AttachmentStoreOp.Store;
-            depthAttachmentInfo.ClearValue = clearDepthValue;
-
-            var renderingInfo = new RenderingInfo();
-            if (SupportsRecordedCommands)
-            {
-                renderingInfo.Flags = RenderingFlagBits.ContentsInlineBitKhr | RenderingFlagBits.ContentsSecondaryCommandBuffersBit;
-            }
-
-            renderingInfo.RenderArea = new Rect2D();
-            renderingInfo.RenderArea.Extent = new Extent2D(){ Width = width, Height = height};
-            renderingInfo.RenderArea.Offset = new Offset2D();
-            renderingInfo.PColorAttachments = colorAttachments;
-            renderingInfo.ColorAttachmentCount = (uint)colorAttachments.Length;
+            RenderingAttachmentInfo depthAttachmentInfo = null;
             if (depthBuffer != null)
             {
-                renderingInfo.PDepthAttachment = depthAttachmentInfo;
-                // A buffer of depth alone, as a readable one is, has no stencil to attach.
-                if (depthBuffer.ImageAspect.HasFlag(ImageAspectFlagBits.StencilBit))
-                {
-                    renderingInfo.PStencilAttachment = depthAttachmentInfo;
-                }
+                depthAttachmentInfo = new RenderingAttachmentInfo();
+                depthAttachmentInfo.ImageView = depthBuffer.GetImageView();
+                depthAttachmentInfo.ImageLayout = ImageLayout.DepthStencilAttachmentOptimal;
+                depthAttachmentInfo.ResolveMode = ResolveModeFlagBits.None;
+                depthAttachmentInfo.LoadOp = keepDepth ? AttachmentLoadOp.Load : loadOperation;
+                depthAttachmentInfo.StoreOp = AttachmentStoreOp.Store;
+                depthAttachmentInfo.ClearValue = clearDepthValue;
             }
 
-            renderingInfo.LayerCount = 1;
-            
+
             // InsertImageMemoryBarrier(commandBuffer,
             //     renderTargets[0],
             //     0,
@@ -1487,10 +1453,36 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             //     PipelineStageFlagBits.EarlyFragmentTestsBit | PipelineStageFlagBits.LateFragmentTestsBit,
             //     PipelineStageFlagBits.EarlyFragmentTestsBit | PipelineStageFlagBits.LateFragmentTestsBit
             // );
-            
-            commandBuffer.BeginRendering(renderingInfo);
-            DescriptorManager.BindTo(this);
+
+            BeginRendering(commandBuffer, colorAttachments, depthAttachmentInfo, width, height, 1);
         }
+    }
+
+    // Opens rendering into the attachments - the depth one, if any, as the stencil too - over width by height, into
+    // every one of their layers at once.
+    private void BeginRendering(CommandBuffer commandBuffer, RenderingAttachmentInfo[] colorAttachments,
+        RenderingAttachmentInfo depthAttachment, uint width, uint height, uint layers)
+    {
+        var renderingInfo = new RenderingInfo();
+        if (SupportsRecordedCommands)
+        {
+            renderingInfo.Flags = RenderingFlagBits.ContentsInlineBitKhr | RenderingFlagBits.ContentsSecondaryCommandBuffersBit;
+        }
+
+        renderingInfo.RenderArea = new Rect2D();
+        renderingInfo.RenderArea.Extent = new Extent2D(){ Width = width, Height = height};
+        renderingInfo.RenderArea.Offset = new Offset2D();
+        renderingInfo.PColorAttachments = colorAttachments;
+        renderingInfo.ColorAttachmentCount = (uint)colorAttachments.Length;
+        if (depthAttachment != null)
+        {
+            renderingInfo.PDepthAttachment = depthAttachment;
+            renderingInfo.PStencilAttachment = depthAttachment;
+        }
+
+        renderingInfo.LayerCount = layers;
+        commandBuffer.BeginRendering(renderingInfo);
+        DescriptorManager.BindTo(this);
     }
 
     /// <summary>Whether this frame holds a swapchain image. False when the acquire below failed - the caller must then

@@ -276,12 +276,14 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
             var physics = _launch.ProjectPhysicsPath is { } physicsPath ? ProjectPhysics.Read(physicsPath) : null;
             var assemblies = LoadCode();
             var builder = new SceneBuilder(_universe.EntityWorld.MainScene, _universe.Assets);
+            var loadingSkybox = builder.LoadSkyboxAsync(scene);
             var models = await builder.LoadModelsAsync(scene);
+            var skybox = await loadingSkybox;
             _universe.Post(() =>
             {
                 try
                 {
-                    Start(scene, physics, assemblies, builder, models);
+                    Start(scene, physics, assemblies, builder, models, skybox);
                 }
                 catch (Exception exception)
                 {
@@ -296,13 +298,13 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
     }
 
     private void Start(SceneFile file, ProjectPhysics physics, IReadOnlyList<Assembly> assemblies, SceneBuilder builder,
-        IReadOnlyDictionary<string, Adamantium.Graphics.Core.Models.SceneData> models)
+        IReadOnlyDictionary<string, Adamantium.Graphics.Core.Models.SceneData> models, Adamantium.Graphics.Texture skybox)
     {
         var world = _universe.EntityWorld;
         foreach (var problem in SceneCode.Replace(world, [], assemblies))
             Console.Error.WriteLine("Game code: " + problem);
 
-        builder.Build(file, models);
+        builder.Build(file, models, skybox);
         foreach (var problem in builder.Problems)
             Console.Error.WriteLine("Scene: " + problem);
 

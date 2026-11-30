@@ -98,8 +98,8 @@ public class SceneBuilderTests
         return entities;
     }
 
-    // The scene's sky and frame are built into it and written back; a scene as a new one is writes no section, and a file
-    // without one sets them back to the defaults.
+    // The scene's skybox and frame are built into it and written back - a skybox that did not load keeps its asset; a
+    // scene as a new one is writes no section, and a file without one sets them back to the defaults.
     [Test]
     public async Task TheEnvironment_IsBuiltIntoTheScene_AndWrittenBack()
     {
@@ -107,24 +107,43 @@ public class SceneBuilderTests
         {
             Environment = new SceneEnvironmentEntry
             {
-                Sky = SkyKind.Stars, SkyStrength = 2, HighDynamicRange = true, Exposure = -1, Glow = 0.1f
+                Skybox = "missing.dds", SkyStrength = 2, HighDynamicRange = true, Exposure = -1, Glow = 0.1f
             }
         };
         await Build(scene);
         var environment = universe.EntityWorld.MainScene.Environment;
 
         var back = SceneCapture.Capture(universe.EntityWorld.MainScene).Environment;
-        var built = (environment.Sky, environment.SkyStrength, environment.HighDynamicRange, environment.Exposure,
+        var built = (environment.SkyboxAsset, environment.SkyStrength, environment.HighDynamicRange, environment.Exposure,
             environment.Glow);
+        var skybox = environment.Skybox;
         await Build(new SceneFile());
 
         Assert.Multiple(() =>
         {
-            Assert.That(built, Is.EqualTo((SkyKind.Stars, 2f, true, -1f, 0.1f)));
-            Assert.That((back.Sky, back.SkyStrength, back.HighDynamicRange, back.Exposure, back.Glow),
-                Is.EqualTo((SkyKind.Stars, 2f, true, -1f, 0.1f)));
-            Assert.That(environment.Sky, Is.EqualTo(SkyKind.None), "a file without the section");
+            Assert.That(built, Is.EqualTo(("missing.dds", 2f, true, -1f, 0.1f)));
+            Assert.That(skybox, Is.Null, "a skybox that did not load");
+            Assert.That((back.Skybox, back.SkyStrength, back.HighDynamicRange, back.Exposure, back.Glow),
+                Is.EqualTo(("missing.dds", 2f, true, -1f, 0.1f)));
+            Assert.That(environment.SkyboxAsset, Is.Null, "a file without the section");
             Assert.That(SceneCapture.Capture(universe.EntityWorld.MainScene).Environment, Is.Null);
+        });
+    }
+
+    // A scene with no skybox loads none: the asset service is not asked for one.
+    [Test]
+    public async Task ASceneWithoutASkybox_LoadsNone()
+    {
+        var builder = new SceneBuilder(universe.EntityWorld.MainScene, assets);
+
+        var none = await builder.LoadSkyboxAsync(new SceneFile());
+        var empty = await builder.LoadSkyboxAsync(new SceneFile { Environment = new SceneEnvironmentEntry { Skybox = "" } });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(none, Is.Null);
+            Assert.That(empty, Is.Null);
+            Assert.That(assets.Loads, Is.Empty);
         });
     }
 

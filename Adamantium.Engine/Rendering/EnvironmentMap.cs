@@ -1,130 +1,217 @@
+using System;
 using Adamantium.ECS;
 using Adamantium.FX;
+using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Core.EffectsFramework;
+using Adamantium.Multiverse;
 using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.Rendering;
 
-/// <summary>What surrounds a scene, as its PBR surfaces take light from it: a cube of the light round each normal - what
-/// the sides away from the sun gather - and a cube of what is mirrored at each roughness, a rougher surface at each
-/// smaller level. Made, for now, from one kind of sky. One view makes it in its frame, which signals its timeline once
-/// the GPU has; the frame of any other view - each goes to a queue of its own - waits for that before it reads it. Let go
-/// of whole, once no frame in flight reads it - or with its device, as its resource.</summary>
-internal sealed class EnvironmentMap : GraphicsResource
+/// <summary>A scene's skybox as its PBR surfaces take light from it - a cube of the light round each normal and one of
+/// what is mirrored at each roughness - shared by every view of the scene and made by the first that needs it.</summary>
+internal sealed class EnvironmentMap
 {
-    // The light round a normal changes slowly and is small; the mirrored sky is sharp at its first level.
+    // The light round a normal changes slowly and is small; the mirrored skybox is sharp at its first level.
     private const uint IrradianceWidth = 32;
     private const uint ReflectionWidth = 128;
     private const uint ReflectionLevels = 6;
-    private const uint Faces = 6;
-    private const ulong Made = 1;
 
-    private readonly IGraphicsDevice home;
-    private readonly Semaphore timeline;
-    private readonly IRenderTarget[] frameTargets = new IRenderTarget[1];
-    private bool isMade;
+    private readonly object sync = new();
+    private readonly Scene scene;
+    private readonly EventHandler sceneRemoved;
+    private readonly EventHandler<EventArgs> universeStopping;
+    private IUniverse universe;
+    private bool watching;
+    private bool released;
+    private IGraphicsDevice home;
+    private Timeline timeline;
+    private ulong madeAt;
+    private ITexture source;
+    private TextureCube irradiance;
+    private TextureCube reflection;
 
-    /// <summary>An environment map of <paramref name="sky"/> on <paramref name="home"/>, the device the scene's views share
-    /// textures on; nothing in it until one view makes it.</summary>
-    public EnvironmentMap(IGraphicsDevice home, SkyKind sky) : base(home, "Environment map")
+    // Nothing is watched until a view takes it: two views at once may each make one, and only one is kept.
+    public EnvironmentMap(Scene scene)
     {
-        this.home = home;
-        Sky = sky;
-        Irradiance = home.CreateCubeTarget(IrradianceWidth, 1, Format.R16G16B16A16_SFLOAT, "Environment light");
-        Reflection = home.CreateCubeTarget(ReflectionWidth, ReflectionLevels, Format.R16G16B16A16_SFLOAT,
-            "Environment reflections");
-        timeline = home.CreateTimelineSemaphore();
+        this.scene = scene;
+        sceneRemoved = (_, _) => Release();
+        universeStopping = (_, _) => Release();
     }
 
-    public SkyKind Sky { get; }
-
-    public IGraphicsDevice Home => home;
-
-    /// <summary>The cube of the light round each normal.</summary>
-    public ITexture Irradiance { get; }
-
-    /// <summary>The cube of what is mirrored, a rougher surface at each smaller level.</summary>
-    public ITexture Reflection { get; }
-
-    /// <summary>Whether a view has made it: it holds the sky once the frame it was made in is done.</summary>
-    public bool IsMade => isMade;
-
-    /// <summary>Lets go of it once no frame in flight reads it.</summary>
-    public void Retire()
+    /// <summary>The cubes of <paramref name="skybox"/> the frame <paramref name="device"/> is recording reads: made in it
+    /// by <paramref name="effect"/> when the map was not of that skybox, else waited for when another view's frame made
+    /// them. None once the scene is removed or its universe stops.</summary>
+    public void Take(IGraphicsDevice device, SkyboxEffect effect, ITexture skybox, out ITexture irradianceCube,
+        out ITexture reflectionCube)
     {
-        home.AddToDeferDisposeQueue(this);
-    }
-
-    /// <summary>Draws the sky into both cubes in the frame <paramref name="device"/> is recording, before its pass, by
-    /// <paramref name="effect"/>, that frame then signalling it is made; the device's targets as they were after.
-    /// </summary>
-    public void Make(IGraphicsDevice device, SkyEffect effect)
-    {
-        var targets = device.CurrentRenderTarget;
-        var depth = device.CurrentDepthStencilBuffer;
-        var samples = device.MSAALevel;
-        effect.Sky.SetValue((uint)Sky);
-        device.SetDepthBuffer(null);
-        device.MSAALevel = MSAALevel.None;
-        try
+        lock (sync)
         {
-            for (var face = 0u; face < Faces; face++)
+            Watch();
+            irradianceCube = null;
+            reflectionCube = null;
+            if (released)
             {
-                effect.SkyFace.SetValue(face);
-                DrawFace(device, effect, effect.SkyIrradiancePass, Irradiance.GetPartTarget(face, 0));
-                for (var level = 0u; level < ReflectionLevels; level++)
-                {
-                    effect.SkyRoughness.SetValue(level / (float)(ReflectionLevels - 1));
-                    DrawFace(device, effect, effect.SkyReflectionPass, Reflection.GetPartTarget(face, level));
-                }
+                return;
             }
 
-            device.AddSignalSemaphore(timeline, Made);
-            isMade = true;
-        }
-        finally
-        {
-            device.SetDepthBuffer(depth);
-            device.MSAALevel = samples;
-            frameTargets[0] = targets;
-            device.SetRenderTargets(frameTargets);
+            var shared = device.MainDevice.ResourceLoaderDevice ?? device;
+            if (!ReferenceEquals(home, shared))
+            {
+                LetGo();
+                home = shared;
+                timeline = new Timeline(home);
+                madeAt = 0;
+            }
+
+            if (irradiance != null && ReferenceEquals(source, skybox))
+            {
+                Await(device);
+            }
+            else
+            {
+                Make(device, effect, skybox);
+            }
+
+            irradianceCube = irradiance;
+            reflectionCube = reflection;
         }
     }
 
-    /// <summary>Has the frame <paramref name="device"/> is recording wait for the map to be made, unless the GPU has made
-    /// it already. Not for the frame that makes it, which would wait for itself.</summary>
-    public void Await(IGraphicsDevice device)
+    /// <summary>Lets go of the cubes, once no frame in flight reads them: the scene has no skybox now.</summary>
+    public void Clear()
     {
-        if (isMade && device.TimelineValueOf(timeline) < Made)
+        lock (sync)
         {
-            device.AddWaitSemaphore(timeline, PipelineStageFlagBits2.FragmentShaderBit, Made);
+            RetireCubes();
         }
     }
 
-    protected override void Dispose(bool disposeManagedResources)
+    // New cubes drawn in the frame being recorded, before its pass, which then signals them made; the cubes of the skybox
+    // before let go of once no frame in flight reads them.
+    private void Make(IGraphicsDevice device, SkyboxEffect effect, ITexture skybox)
     {
-        if (disposeManagedResources)
+        RetireCubes();
+        source = skybox;
+        irradiance = TextureCube.New(home, IrradianceWidth, 1, Format.R16G16B16A16_SFLOAT, "Environment light");
+        reflection = TextureCube.New(home, ReflectionWidth, ReflectionLevels, Format.R16G16B16A16_SFLOAT,
+            "Environment reflections");
+        effect.Skybox.SetResource(skybox);
+        effect.SkyboxSampler.SetResource(SamplerStates.LinearClampToEdge);
+        effect.Roughness.SetValue(0f);
+        effect.FaceStep.SetValue(1f / IrradianceWidth);
+        device.DrawPicture(effect.SkyboxIrradiancePass, irradiance, 0);
+        for (var level = 0u; level < ReflectionLevels; level++)
         {
-            Release(Irradiance);
-            Release(Reflection);
-            home.Destroy(timeline);
+            effect.Roughness.SetValue(level / (float)(ReflectionLevels - 1));
+            effect.FaceStep.SetValue(1f / Math.Max(1u, ReflectionWidth >> (int)level));
+            device.DrawPicture(effect.SkyboxReflectionPass, reflection, level);
         }
 
-        base.Dispose(disposeManagedResources);
+        madeAt++;
+        device.AddSignalSemaphore(timeline.Semaphore, madeAt);
     }
 
-    private void DrawFace(IGraphicsDevice device, SkyEffect effect, IEffectPass pass, IRenderTarget face)
+    // The frame being recorded waits for the cubes to be made, unless the GPU has made them already.
+    private void Await(IGraphicsDevice device)
     {
-        effect.SkyStep.SetValue(1f / face.Width);
-        device.DrawPicture(pass, face, ColorBlendEquations.Opaque, false);
-    }
-
-    private static void Release(ITexture cube)
-    {
-        if (!cube.IsDisposed)
+        if (device.TimelineValueOf(timeline.Semaphore) < madeAt)
         {
-            cube.Dispose();
+            device.AddWaitSemaphore(timeline.Semaphore, PipelineStageFlagBits2.FragmentShaderBit, madeAt);
+        }
+    }
+
+    // The first view to take the map starts watching for the scene's removal and its universe's stop.
+    private void Watch()
+    {
+        if (watching || released)
+        {
+            return;
+        }
+
+        watching = true;
+        scene.Removed += sceneRemoved;
+        if (scene.World.Satellites.TryGet(out universe))
+        {
+            universe.ShuttingDown += universeStopping;
+        }
+
+        if (scene.IsRemoved)
+        {
+            ReleaseWhileLocked();
+        }
+    }
+
+    private void Release()
+    {
+        lock (sync)
+        {
+            ReleaseWhileLocked();
+        }
+    }
+
+    private void ReleaseWhileLocked()
+    {
+        released = true;
+        LetGo();
+        if (!watching)
+        {
+            return;
+        }
+
+        watching = false;
+        scene.Removed -= sceneRemoved;
+        if (universe != null)
+        {
+            universe.ShuttingDown -= universeStopping;
+            universe = null;
+        }
+    }
+
+    // The cubes and the timeline, once no frame in flight reads them - unless their device went first, taking them.
+    private void LetGo()
+    {
+        RetireCubes();
+        Retire(timeline);
+        timeline = null;
+        home = null;
+    }
+
+    private void RetireCubes()
+    {
+        Retire(irradiance);
+        Retire(reflection);
+        irradiance = null;
+        reflection = null;
+        source = null;
+    }
+
+    private void Retire(GraphicsResource resource)
+    {
+        if (resource is { IsDisposed: false })
+        {
+            home.AddToDeferDisposeQueue(resource);
+        }
+    }
+
+    // The map's timeline as a resource of its device, so it goes with the device if the device goes first.
+    private sealed class Timeline : GraphicsResource
+    {
+        public Timeline(IGraphicsDevice home) : base(home, "Environment map timeline")
+        {
+            Semaphore = home.CreateTimelineSemaphore();
+        }
+
+        public Semaphore Semaphore { get; }
+
+        protected override void Dispose(bool disposeManagedResources)
+        {
+            if (disposeManagedResources)
+            {
+                GraphicsDevice.Destroy(Semaphore);
+            }
+
+            base.Dispose(disposeManagedResources);
         }
     }
 }
