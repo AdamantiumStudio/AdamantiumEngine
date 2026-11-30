@@ -35,7 +35,9 @@ internal sealed class LiveConnection : IDisposable
     public int Bitrate { get; }
 
     /// <summary>Connects, and reads what the station says of itself.</summary>
+    /// <param name="address">The station's stream, over http or https.</param>
     /// <param name="titleChanged">Told each new title the stream says, on the thread that reads it.</param>
+    /// <param name="cancellation">Ends the connecting, and every read of the stream after it.</param>
     /// <exception cref="HttpRequestException">It could not be reached, or answered that it would not send.</exception>
     /// <exception cref="InvalidDataException">It sends what is not played: AAC, a list of other addresses.</exception>
     /// <exception cref="OperationCanceledException">It was cancelled, or took too long to answer.</exception>

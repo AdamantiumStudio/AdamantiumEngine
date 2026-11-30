@@ -28,6 +28,7 @@ internal sealed class LiveFeed : IDisposable
     // Of the feed's thread: the frames the connection now gave.
     private long _cameThisConnection;
 
+    /// <param name="address">The station's stream, over http or https.</param>
     /// <param name="waits">Before each connection again, after a drop; the default's are 1, 2 and 4 s, five in all.
     /// </param>
     public LiveFeed(Uri address, IReadOnlyList<TimeSpan> waits = null)
