@@ -23,6 +23,45 @@ public sealed record SoundInfo(string Codec, AudioFormat Format, TimeSpan Durati
     /// <exception cref="InvalidDataException">It is no sound file, or one that can not be read.</exception>
     public static SoundInfo Read(ISoundStorage storage) => Read(storage, out _);
 
+    /// <summary>What the station at <paramref name="address"/> is - its codec, format, name, the bitrate it says, and the
+    /// song of an Ogg station's tags - connected to for as long as its first frame takes to come, and let go: for a list
+    /// of stations to say what each is before it plays.</summary>
+    /// <param name="address">The station's stream, over http or https.</param>
+    /// <param name="cancellation">Ends the connecting, as a list closed does.</param>
+    /// <exception cref="ArgumentException">It is no http or https address.</exception>
+    /// <exception cref="HttpRequestException">It could not be reached, or answered that it would not send.</exception>
+    /// <exception cref="InvalidDataException">It sends what is not played: AAC, a list of addresses, no sound.</exception>
+    /// <exception cref="IOException">It answered, then sent nothing in time, or broke off.</exception>
+    /// <exception cref="OperationCanceledException">It was cancelled, or did not answer in time.</exception>
+    public static SoundInfo Read(Uri address, CancellationToken cancellation = default)
+    {
+        ArgumentNullException.ThrowIfNull(address);
+        if (!address.IsAbsoluteUri || address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps)
+        {
+            throw new ArgumentException("A station is at an http or https address.", nameof(address));
+        }
+
+        Live.LiveConnection connection;
+        try
+        {
+            connection = Live.LiveConnection.Open(address, null, cancellation);
+        }
+        catch (Live.StationRefusedException refused)
+        {
+            throw new InvalidDataException(refused.Message, refused);
+        }
+
+        using (connection)
+        {
+            using var decoder = SoundFile.OpenForward(connection.Sound);
+            return new SoundInfo(decoder.Codec, decoder.Format, TimeSpan.Zero, connection.Bitrate, decoder.Tags)
+            {
+                IsLive = true,
+                Station = connection.Station,
+            };
+        }
+    }
+
     /// <param name="storage">Where the file is.</param>
     /// <param name="length">The file's bytes.</param>
     internal static SoundInfo Read(ISoundStorage storage, out long length)

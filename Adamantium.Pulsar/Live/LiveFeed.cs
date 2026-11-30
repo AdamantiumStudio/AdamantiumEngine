@@ -23,7 +23,9 @@ internal sealed class LiveFeed : IDisposable
     private long _read;
     private int _readyFrames;
     private bool _hasEnded;
-    private string _problem;
+    private int _problem;
+    private string _problemDetail;
+    private int _reconnecting;
     private int _leaving;
     // Of the feed's thread: the frames the connection now gave.
     private long _cameThisConnection;
@@ -48,6 +50,13 @@ internal sealed class LiveFeed : IDisposable
     /// the feed's thread.</summary>
     public event Action<LiveFeed> Ended;
 
+    /// <summary>It dropped and is connecting again, or came back: <see cref="Reconnecting"/> changed. On the feed's
+    /// thread.</summary>
+    public event Action<LiveFeed> ReconnectingChanged;
+
+    /// <summary>How many times a feed of the default waits connects again.</summary>
+    public static int DefaultTries => DefaultWaits.Length;
+
     public IReadOnlyList<TimeSpan> Waits { get; }
 
     /// <summary>Known once it <see cref="Began"/>.</summary>
@@ -64,8 +73,21 @@ internal sealed class LiveFeed : IDisposable
     /// <summary>No more samples come than those it has.</summary>
     public bool HasEnded => Volatile.Read(ref _hasEnded);
 
-    /// <summary>Why it ended; null while it goes on, or where it was disposed.</summary>
-    public string Problem => Volatile.Read(ref _problem);
+    /// <summary>Why it ended; none while it goes on, or where it was disposed.</summary>
+    public AudioPlaybackProblem Problem => (AudioPlaybackProblem)Volatile.Read(ref _problem);
+
+    /// <summary>What failed, as the network or the decoder said it: for a log, not for people.</summary>
+    public string ProblemDetail => Volatile.Read(ref _problemDetail);
+
+    /// <summary>Dropped, the try of connecting again it is at, from 1 to as many as <see cref="Waits"/> has; 0 while
+    /// connected, or connecting the first time.</summary>
+    public int Reconnecting => Volatile.Read(ref _reconnecting);
+
+    /// <summary>The frames it decoded, all of them.</summary>
+    public long Written => Volatile.Read(ref _written);
+
+    /// <summary>The frames a voice took of them.</summary>
+    public long Taken => Volatile.Read(ref _read);
 
     /// <summary>It has enough to begin playing without a gap, or ended.</summary>
     public bool IsReady => HasEnded ||
@@ -106,6 +128,7 @@ internal sealed class LiveFeed : IDisposable
         Began = null;
         TitleChanged = null;
         Ended = null;
+        ReconnectingChanged = null;
         _cancellation.Cancel();
         // Never started, its thread will not leave.
         if ((_thread.ThreadState & ThreadState.Unstarted) != 0)
@@ -141,7 +164,8 @@ internal sealed class LiveFeed : IDisposable
     private void ReadAll(CancellationToken token)
     {
         var tries = 0;
-        var problem = (string)null;
+        var problem = AudioPlaybackProblem.None;
+        var detail = (string)null;
         while (!token.IsCancellationRequested)
         {
             _cameThisConnection = 0;
@@ -149,13 +173,16 @@ internal sealed class LiveFeed : IDisposable
             {
                 using var connection = LiveConnection.Open(_address, title => TitleChanged?.Invoke(this, title), token);
                 using var decoder = SoundFile.OpenForward(connection.Sound);
-                if (!Begin(decoder, connection, out problem))
+                if (!Begin(decoder, connection))
                 {
+                    problem = AudioPlaybackProblem.FormatChanged;
+                    detail = "The station's sound is of another format now.";
                     break;
                 }
 
                 ReadOn(decoder, token);
-                problem = "The station stopped sending.";
+                problem = AudioPlaybackProblem.Lost;
+                detail = "The station stopped sending.";
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
@@ -165,8 +192,14 @@ internal sealed class LiveFeed : IDisposable
             {
                 // Whatever it was - the network, damage a decoder could not take, what one told of it did - it is a
                 // drop: this thread is the feed's alone, and takes no application down.
-                problem = e is OperationCanceledException ? "The station did not answer." : e.Message;
-                if (e is InvalidDataException && Format == default)
+                detail = e is OperationCanceledException ? "The station did not answer." : e.Message;
+                problem = Format != default ? AudioPlaybackProblem.Lost : e switch
+                {
+                    StationRefusedException refused => refused.Problem,
+                    InvalidDataException => AudioPlaybackProblem.NotSound,
+                    _ => AudioPlaybackProblem.Unreachable,
+                };
+                if (e is InvalidDataException or StationRefusedException && Format == default)
                 {
                     // What it sends is no sound that plays: connecting again sends the same.
                     break;
@@ -180,7 +213,18 @@ internal sealed class LiveFeed : IDisposable
                 tries = 0;
             }
 
-            if (token.IsCancellationRequested || tries == Waits.Count || token.WaitHandle.WaitOne(Waits[tries++]))
+            if (token.IsCancellationRequested || tries == Waits.Count)
+            {
+                break;
+            }
+
+            // Once it played, a drop is said: what it has plays on meanwhile.
+            if (Format != default)
+            {
+                SetReconnecting(tries + 1);
+            }
+
+            if (token.WaitHandle.WaitOne(Waits[tries++]))
             {
                 break;
             }
@@ -188,16 +232,25 @@ internal sealed class LiveFeed : IDisposable
 
         if (!token.IsCancellationRequested)
         {
-            Volatile.Write(ref _problem, problem);
+            // The try it gave up at stays said while what came plays out, until its player says the problem.
+            Volatile.Write(ref _problem, (int)problem);
+            Volatile.Write(ref _problemDetail, detail);
             Volatile.Write(ref _hasEnded, true);
             Ended?.Invoke(this);
         }
     }
 
-    // The first connection says the format; one again must say the same, as the voice plays on in it.
-    private bool Begin(ISoundDecoder decoder, LiveConnection connection, out string problem)
+    private void SetReconnecting(int attempt)
     {
-        problem = null;
+        if (Interlocked.Exchange(ref _reconnecting, attempt) != attempt)
+        {
+            ReconnectingChanged?.Invoke(this);
+        }
+    }
+
+    // The first connection says the format; one again must say the same, as the voice plays on in it.
+    private bool Begin(ISoundDecoder decoder, LiveConnection connection)
+    {
         if (Format == default)
         {
             Format = decoder.Format;
@@ -210,13 +263,7 @@ internal sealed class LiveFeed : IDisposable
             return true;
         }
 
-        if (decoder.Format == Format && decoder.Codec == Codec)
-        {
-            return true;
-        }
-
-        problem = "The station's sound is of another format now.";
-        return false;
+        return decoder.Format == Format && decoder.Codec == Codec;
     }
 
     // "Artist - Title", as ICY's titles are; the one where the other is not said.
@@ -269,6 +316,12 @@ internal sealed class LiveFeed : IDisposable
             }
 
             Volatile.Write(ref _written, _written + got);
+            // Back once it played on as long as a play waits for: one that answers and closes again is still dropped.
+            if (_cameThisConnection < _readyFrames && _cameThisConnection + got >= _readyFrames)
+            {
+                SetReconnecting(0);
+            }
+
             _cameThisConnection += got;
         }
     }

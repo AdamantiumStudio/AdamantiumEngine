@@ -94,6 +94,8 @@ public class LiveStreamTests
     public void ADrop_IsConnectedAgain_AndItPlaysOn()
     {
         using var station = new StationServer(Mp3("cbr128")) { Drops = 1, DropAfter = 200_000 };
+        var mostAttempt = 0;
+        _playback.StateChanged += (_, _) => InterlockedMax(ref mostAttempt, _playback.ReconnectAttempt);
 
         _playback.Open(station.Address);
         _playback.Play();
@@ -103,8 +105,68 @@ public class LiveStreamTests
         Render(100);
 
         Assert.That(_playback.State, Is.EqualTo(AudioPlaybackState.Playing));
-        Assert.That(_playback.Problem, Is.Null);
+        Assert.That(_playback.Problem, Is.EqualTo(AudioPlaybackProblem.None));
         Assert.That(Loudest(Render(20)), Is.GreaterThan(0.01f));
+        // The drop was said, its first try, and so was its coming back.
+        Assert.That(Volatile.Read(ref mostAttempt), Is.EqualTo(1));
+        // Back once the connection again played on two seconds: played, room is made for them.
+        RenderInTimeUntil(() => _playback.ReconnectAttempt == 0);
+        Assert.That(_playback.ReconnectAttempts, Is.EqualTo(ShortWaits.Length));
+    }
+
+    // What came and was not played: the two seconds it begins with, more while paused.
+    [Test]
+    public void WhatCameAndWasNotPlayed_IsSaid()
+    {
+        using var station = new StationServer(Mp3("cbr128"));
+        _playback.Open(station.Address);
+        _playback.Play();
+        WaitUntil(() => _playback.State == AudioPlaybackState.Playing);
+        Assert.That(_playback.Buffered.TotalSeconds, Is.GreaterThan(1.5));
+
+        _playback.Pause();
+        var paused = _playback.Buffered;
+        WaitUntil(() => _playback.Buffered > paused + TimeSpan.FromSeconds(1));
+
+        // What the feed holds, and what the voice's stream read ahead of it.
+        Assert.That(_playback.Buffered.TotalSeconds, Is.LessThanOrEqualTo(MostBufferedSeconds));
+    }
+
+    // Asked of a station before it plays, as a list asks of each.
+    [Test]
+    public void WhatAStationIs_IsReadBeforeItPlays()
+    {
+        using var station = new StationServer(Mp3("cbr128"));
+
+        var info = SoundInfo.Read(station.Address);
+
+        Assert.That(info.IsLive, Is.True);
+        Assert.That(info.Station, Is.EqualTo("Test Radio"));
+        Assert.That(info.Codec, Is.EqualTo("MP3"));
+        Assert.That(info.Bitrate, Is.EqualTo(128000));
+        Assert.That(info.Format, Is.EqualTo(new AudioFormat(44100, 2)));
+    }
+
+    [Test]
+    public void WhatAStationOfAacIs_IsNotRead()
+    {
+        using var station = new StationServer(Mp3("cbr128")) { ContentType = "audio/aac" };
+
+        Assert.Throws<InvalidDataException>(() => SoundInfo.Read(station.Address));
+    }
+
+    // A list of addresses is said as one, not as a station that did not answer.
+    [Test]
+    public void AListOfAddresses_IsSaidAsOne()
+    {
+        using var station = new StationServer(Mp3("cbr128")) { ContentType = "audio/x-mpegurl" };
+
+        _playback.Open(station.Address);
+        _playback.Play();
+        WaitUntil(() => _playback.State == AudioPlaybackState.Stopped);
+
+        Assert.That(_playback.Problem, Is.EqualTo(AudioPlaybackProblem.Playlist));
+        Assert.That(_playback.ProblemDetail, Is.Not.Null);
     }
 
     // Once what came was played; a station does not end as a file does, and a player does not go on to the next.
@@ -114,16 +176,28 @@ public class LiveStreamTests
         using var station = new StationServer(Mp3("cbr128")) { Drops = 1, DropAfter = 60_000, Answers = 1 };
         var ended = 0;
         _playback.Ended += (_, _) => Interlocked.Increment(ref ended);
+        // Given up, it is not said to be connected while what came plays out: the try stays until the problem is said.
+        var wasReconnecting = false;
+        var saidConnectedMeanwhile = false;
+        _playback.StateChanged += (_, _) =>
+        {
+            var attempt = _playback.ReconnectAttempt;
+            wasReconnecting |= attempt > 0;
+            saidConnectedMeanwhile |= wasReconnecting && attempt == 0 && _playback.Problem == AudioPlaybackProblem.None &&
+                _playback.State == AudioPlaybackState.Playing;
+        };
 
         _playback.Open(station.Address);
         _playback.Play();
         WaitUntil(() => _playback.State == AudioPlaybackState.Playing);
         RenderInTimeUntil(() => _playback.State == AudioPlaybackState.Stopped);
 
-        Assert.That(_playback.Problem, Is.Not.Null);
+        Assert.That(_playback.Problem, Is.EqualTo(AudioPlaybackProblem.Lost));
         // Tried again - HTTP itself tries a connection closed before it answered more than once.
         Assert.That(station.Connections, Is.GreaterThan(1));
         Assert.That(ended, Is.Zero);
+        Assert.That(wasReconnecting, Is.True);
+        Assert.That(saidConnectedMeanwhile, Is.False);
     }
 
     // Connecting again would send the same: it is not.
@@ -136,7 +210,7 @@ public class LiveStreamTests
         _playback.Play();
         WaitUntil(() => _playback.State == AudioPlaybackState.Stopped);
 
-        Assert.That(_playback.Problem, Does.Contain("AAC"));
+        Assert.That(_playback.Problem, Is.EqualTo(AudioPlaybackProblem.Aac));
         Assert.That(_playback.Info, Is.Null);
         Assert.That(station.Connections, Is.EqualTo(1));
     }
@@ -152,8 +226,9 @@ public class LiveStreamTests
         _playback.StateChanged += (_, _) => Interlocked.Increment(ref changes);
 
         _playback.Open(address);
-        WaitUntil(() => _playback.Problem != null);
+        WaitUntil(() => _playback.Problem != AudioPlaybackProblem.None);
 
+        Assert.That(_playback.Problem, Is.EqualTo(AudioPlaybackProblem.Unreachable));
         Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref changes) > 0, Patience), Is.True);
         Assert.That(_playback.State, Is.EqualTo(AudioPlaybackState.Stopped));
     }
@@ -168,7 +243,7 @@ public class LiveStreamTests
         _playback.Play();
         RenderInTimeUntil(() => _playback.State == AudioPlaybackState.Stopped);
 
-        Assert.That(_playback.Problem, Is.Not.Null);
+        Assert.That(_playback.Problem, Is.EqualTo(AudioPlaybackProblem.Lost));
     }
 
     // Another opened, the song of the one before is said to be gone.
@@ -205,7 +280,8 @@ public class LiveStreamTests
         WaitUntil(() => _playback.StreamTitle != null);
         Thread.Sleep(500);
 
-        Assert.That(_playback.State, Is.Not.EqualTo(AudioPlaybackState.Stopped).Or.Property(nameof(AudioPlayback.Problem)).Not.Null);
+        // Still here: playing on, or stopped and saying why.
+        Assert.That(_playback.State == AudioPlaybackState.Playing || _playback.Problem != AudioPlaybackProblem.None, Is.True);
     }
 
     [Test]
@@ -219,7 +295,7 @@ public class LiveStreamTests
         _playback.Play();
         WaitUntil(() => _playback.State == AudioPlaybackState.Stopped);
 
-        Assert.That(_playback.Problem, Is.Not.Null);
+        Assert.That(_playback.Problem, Is.EqualTo(AudioPlaybackProblem.Unreachable));
     }
 
     // Stopped, nothing is held; played again, it connects again.
@@ -272,7 +348,19 @@ public class LiveStreamTests
         return copy.ToArray();
     }
 
+    // A feed and a voice's stream hold this much at 44.1 kHz.
+    private const double MostBufferedSeconds =
+        (Live.LiveFeed.Capacity + Mixing.SoundStream.Capacity) / 44100.0;
+
     private static float Loudest(float[] samples) => samples.Max(Math.Abs);
+
+    private static void InterlockedMax(ref int most, int value)
+    {
+        int seen;
+        while (value > (seen = Volatile.Read(ref most)) && Interlocked.CompareExchange(ref most, value, seen) != seen)
+        {
+        }
+    }
 
     // Asked of the playback, which looks at the station each time it is.
     private static void WaitUntil(Func<bool> condition) =>
