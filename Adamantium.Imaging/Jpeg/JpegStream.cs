@@ -189,7 +189,7 @@ internal sealed class JpegStream
     }
 
     /// <summary>The quantization and Huffman tables of an abbreviated stream that holds only them (B.5), for
-    /// <see cref="Decode(ReadOnlySpan{byte}, bool, JpegStream)"/>.</summary>
+    /// <see cref="Decode(ReadOnlySpan{byte}, bool, JpegStream, bool)"/>.</summary>
     public static JpegStream Tables(ReadOnlySpan<byte> data)
     {
         var stream = new JpegStream(false, null);
@@ -1180,10 +1180,10 @@ internal sealed class JpegStream
         return rows;
     }
 
-    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     /// <summary>A block's <paramref name="coefficients"/> (natural order; <paramref name="rows"/> the
     /// <see cref="JpegIdct.Mask"/> of its AC terms) into <paramref name="component"/>'s samples, its block
     /// <paramref name="across"/> and <paramref name="down"/>.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal void Store(JpegComponent component, ReadOnlySpan<short> coefficients, int rows, int across, int down)
     {
         var quantization = component.Quantization;

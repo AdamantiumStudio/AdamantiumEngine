@@ -86,29 +86,137 @@ public class PlayerSupportTests
         Assert.That(decoder.Tags.IsEmpty, Is.True);
     }
 
-    // The last frames mixed, the newest last, across the end of the ring too.
+    // Of a bus, what came into it: before its volume, and mixed though muted; silent in the output.
+    [Test]
+    public void ABussFramesKept_AreBeforeItsVolumeAndMute()
+    {
+        using var engine = new AudioEngine();
+        var bus = engine.AddBus(BusId.Master);
+        engine.KeepPlayed(bus);
+        engine.SetVolume(bus, 0.5f);
+        var samples = Enumerable.Repeat(0.4f, 2 * 4800).ToArray();
+        engine.Play(engine.AddSound(new SoundData(AudioFormat.Default, samples)), new VoiceSettings { Bus = bus });
+        var block = new float[2 * 480];
+        engine.Render(block, AudioFormat.Default);
+        engine.Render(block, AudioFormat.Default);
+
+        var kept = new float[2 * 100];
+        Assert.That(engine.CopyPlayed(bus, kept), Is.EqualTo(100));
+        Assert.That(kept, Is.All.EqualTo(0.4f).Within(1e-6f));
+        Assert.That(block[^1], Is.EqualTo(0.2f).Within(1e-6f));
+
+        engine.SetMuted(bus, true);
+        engine.Render(block, AudioFormat.Default);
+        engine.Render(block, AudioFormat.Default);
+        engine.CopyPlayed(bus, kept);
+        Assert.That(kept, Is.All.EqualTo(0.4f).Within(1e-6f));
+        Assert.That(block, Is.All.Zero);
+    }
+
+    [Test]
+    public void ABusNotKept_HasNoFrames()
+    {
+        using var engine = new AudioEngine();
+        var bus = engine.AddBus(BusId.Master);
+        var removed = engine.AddBus(BusId.Master);
+        engine.KeepPlayed(removed);
+        engine.RemoveBus(removed);
+
+        Assert.That(engine.CopyPlayed(bus, new float[20]), Is.Zero);
+        Assert.That(engine.CopyPlayed(removed, new float[20]), Is.Zero);
+    }
+
+    // A silent bus's voice is mixed to be shown, but ranks as silent: it takes no heard voice's place.
+    [Test]
+    public void AVoiceOfASilentKeptBus_TakesNoHeardOnesPlace()
+    {
+        using var engine = new AudioEngine(new AudioEngineSettings { AudibleVoices = 1 });
+        var bus = engine.AddBus(BusId.Master);
+        engine.KeepPlayed(bus);
+        engine.SetVolume(bus, 0);
+        var sound = engine.AddSound(new SoundData(AudioFormat.Default, Enumerable.Repeat(0.4f, 2 * 4800).ToArray()));
+        engine.Play(sound, new VoiceSettings { Bus = bus });
+        engine.Play(sound, new VoiceSettings { Volume = 0.5f });
+        var block = new float[2 * 480];
+        engine.Render(block, AudioFormat.Default);
+        engine.Render(block, AudioFormat.Default);
+
+        Assert.That(block[^1], Is.EqualTo(0.2f).Within(1e-6f));
+    }
+
+    // Whatever the priorities: one heard of a low priority keeps its place over one not heard.
+    [Test]
+    public void AVoiceOfASilentKeptBus_GivesPlaceToOneOfLowerPriority()
+    {
+        using var engine = new AudioEngine(new AudioEngineSettings { AudibleVoices = 1 });
+        var bus = engine.AddBus(BusId.Master);
+        engine.KeepPlayed(bus);
+        engine.SetVolume(bus, 0);
+        var sound = engine.AddSound(new SoundData(AudioFormat.Default, Enumerable.Repeat(0.4f, 2 * 4800).ToArray()));
+        engine.Play(sound, new VoiceSettings { Bus = bus });
+        engine.Play(sound, new VoiceSettings { Priority = -1 });
+        var block = new float[2 * 512];
+        engine.Render(block, AudioFormat.Default);
+        engine.Render(block, AudioFormat.Default);
+
+        Assert.That(block[^1], Is.EqualTo(0.4f).Within(1e-6f));
+        Assert.That(engine.AudibleVoices, Is.EqualTo(1));
+    }
+
+    // Of a muted master, the kept bus's sound is still there to be shown.
+    [Test]
+    public void AKeptBusUnderAMutedMaster_KeepsItsFrames()
+    {
+        using var engine = new AudioEngine();
+        var bus = engine.AddBus(BusId.Master);
+        engine.KeepPlayed(bus);
+        engine.SetMuted(BusId.Master, true);
+        engine.Play(engine.AddSound(new SoundData(AudioFormat.Default, Enumerable.Repeat(0.4f, 2 * 4800).ToArray())),
+            new VoiceSettings { Bus = bus });
+        var block = new float[2 * 480];
+        engine.Render(block, AudioFormat.Default);
+        engine.Render(block, AudioFormat.Default);
+
+        var kept = new float[2 * 100];
+        engine.CopyPlayed(bus, kept);
+        Assert.That(kept, Is.All.EqualTo(0.4f).Within(1e-6f));
+        Assert.That(block, Is.All.Zero);
+    }
+
+    // A bus's last frames, the newest last, across the end of the ring too.
     [Test]
     public void ThePlayedFrames_AreTheLastMixed()
     {
         using var engine = new AudioEngine();
+        var bus = engine.AddBus(BusId.Master);
+        engine.KeepPlayed(bus);
         var samples = new float[2 * 6000];
         for (var frame = 0; frame < 6000; frame++)
         {
             samples[2 * frame] = samples[2 * frame + 1] = frame / 6000f;
         }
 
-        engine.Play(engine.AddSound(new SoundData(AudioFormat.Default, samples)));
-        var block = new float[2 * 1000];
+        engine.Play(engine.AddSound(new SoundData(AudioFormat.Default, samples)), new VoiceSettings { Bus = bus });
+        // Whole blocks of the mixer's, so what is kept is what was rendered.
+        var block = new float[2 * 1024];
         for (var round = 0; round < 5; round++)
         {
             engine.Render(block, AudioFormat.Default);
         }
 
         var played = new float[2 * 300];
-        Assert.That(engine.CopyPlayed(played), Is.EqualTo(300));
+        Assert.That(engine.CopyPlayed(bus, played), Is.EqualTo(300));
         Assert.That(played[^2], Is.EqualTo(block[^2]));
-        Assert.That(played[0], Is.EqualTo(block[2 * 700]));
-        Assert.That(engine.CopyPlayed(new float[2 * 10000]), Is.EqualTo(AudioEngine.PlayedCapacity));
+        Assert.That(played[0], Is.EqualTo(block[2 * (1024 - 300)]));
+        // 5120 frames kept round 4096: the last of them run across the ring's end.
+        var all = new float[2 * AudioEngine.PlayedCapacity];
+        engine.CopyPlayed(bus, all);
+        Assert.That(all[^2], Is.EqualTo(block[^2]));
+        for (var frame = 0; frame < AudioEngine.PlayedCapacity; frame++)
+        {
+            Assert.That(all[2 * frame], Is.EqualTo((5120 - AudioEngine.PlayedCapacity + frame) / 6000f).Within(1e-6f));
+        }
+        Assert.That(engine.CopyPlayed(bus, new float[2 * 10000]), Is.EqualTo(AudioEngine.PlayedCapacity));
     }
 
     [Test]
@@ -136,6 +244,59 @@ public class PlayerSupportTests
             Assert.That(peaks.MaximumOf(0, bucket), Is.EqualTo(part.Max(frame => samples[2 * frame])));
             Assert.That(peaks.MaximumOf(1, bucket), Is.EqualTo((bucket * 100 + 99) / 1000f));
         }
+    }
+
+    // A full-scale sine is about 0.707 loud on average, whatever its peaks; a square of half scale, 0.5.
+    [Test]
+    public void TheLoudnessOfEachPart_IsTheRootOfItsMeanSquare()
+    {
+        var samples = new float[2 * 4800];
+        for (var frame = 0; frame < 4800; frame++)
+        {
+            samples[2 * frame] = MathF.Sin(frame * 2 * MathF.PI / 48);
+            samples[2 * frame + 1] = frame % 2 == 0 ? .5f : -.5f;
+        }
+
+        using var decoder = SoundFile.Open(new MemoryStream(WavFiles.Floats(48000, 2, samples)));
+        var waveform = SoundWaveform.Of(decoder, 4);
+        while (waveform.ReadOn(decoder, 1000))
+        {
+        }
+
+        for (var part = 0; part < 4; part++)
+        {
+            Assert.That(waveform.LoudnessOf(0, part), Is.EqualTo(1 / MathF.Sqrt(2)).Within(1e-3));
+            Assert.That(waveform.LoudnessOf(1, part), Is.EqualTo(.5f).Within(1e-6));
+        }
+    }
+
+    // A part not read yet, or of no frames, is silent.
+    [Test]
+    public void TheLoudnessOfAPartOfNoFrames_IsZero()
+    {
+        using var decoder = SoundFile.Open(new MemoryStream(WavFiles.Floats(48000, 1, [.5f, .5f])));
+        var waveform = SoundWaveform.Of(decoder, 4);
+        Assert.That(waveform.LoudnessOf(0, 2), Is.Zero);
+        waveform.ReadOn(decoder, 10);
+
+        Assert.That(waveform.LoudnessOf(0, 1), Is.Zero);
+        Assert.That(waveform.LoudnessOf(0, 2), Is.EqualTo(.5f));
+    }
+
+    // Shorter than it said: the rest of the part cut short is silence, not more of what was read.
+    [Test]
+    public void ThePartCutShort_IsAsLoudAsItsSilenceMakesIt()
+    {
+        var samples = Enumerable.Repeat(1f, 1300).ToArray();
+        using var decoder = new ShortDecoder(SoundFile.Open(new MemoryStream(WavFiles.Floats(48000, 1, samples))), 4800);
+        var waveform = SoundWaveform.Of(decoder, 4);
+        while (waveform.ReadOn(decoder, 1000))
+        {
+        }
+
+        Assert.That(waveform.LoudnessOf(0, 0), Is.EqualTo(1f));
+        Assert.That(waveform.LoudnessOf(0, 1), Is.EqualTo(MathF.Sqrt(100f / 1200)).Within(1e-6));
+        Assert.That(waveform.LoudnessOf(0, 3), Is.Zero);
     }
 
     // The least of a part all above zero is above zero too.

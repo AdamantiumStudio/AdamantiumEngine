@@ -9,6 +9,8 @@ internal sealed class Mixer
 {
     // 5 ms: how finely a gain moves, and how fast one with no time of its own does.
     private const int BlockFrames = 256;
+    // The rank of a voice mixed only to be shown: below every one heard, whatever its priority.
+    private const long NotHeard = long.MinValue;
     private const int Channels = 2;
     // -80 dB.
     private const float LeastHeard = 0.0001f;
@@ -120,6 +122,9 @@ internal sealed class Mixer
             case CommandKind.SetBusPaused:
                 _buses[command.Slot].Paused = command.Flag;
                 break;
+            case CommandKind.KeepBusPlayed:
+                _buses[command.Slot].Played = command.Played;
+                break;
         }
     }
 
@@ -227,12 +232,14 @@ internal sealed class Mixer
             bus.Loudness = bus.Volume.Highest;
             bus.IsPaused = bus.Paused;
             bus.IsSolo = bus.Solo || !anySolo;
+            bus.IsKept = bus.Played != null;
             if (bus.Parent >= 0)
             {
                 ref var parent = ref _buses[bus.Parent];
                 bus.Loudness *= parent.Loudness;
                 bus.IsPaused |= parent.IsPaused;
                 bus.IsSolo |= parent.IsSolo;
+                bus.IsKept |= parent.IsKept;
                 bus.Removing |= parent.Removing;
             }
 
@@ -264,12 +271,17 @@ internal sealed class Mixer
             var loudness = voice.Volume.Highest * voice.Fade.Highest * bus.Loudness * (voice.Selected ? KeepHeard : 1) *
                 (voice.IsSpatial ? voice.SpaceGain : 1);
             voice.IsReady = voice.Stream == null || voice.Stream.IsReady;
-            voice.Selected = loudness > LeastHeard && bus.IsSolo && !voice.Paused && !bus.IsPaused &&
+            // Of a bus whose frames are kept, mixed however quiet, to be shown; ranked by how loud it is heard, so a
+            // silent one is the first to give its place up.
+            voice.Selected = (loudness > LeastHeard || bus.IsKept && !bus.Removing) && bus.IsSolo && !voice.Paused &&
+                !bus.IsPaused &&
                 (voice.Started || (voice.StartFrame < _frame + BlockFrames && voice.IsReady));
             if (voice.Selected)
             {
-                // A positive float's bits are in its order.
-                var rank = ((long)voice.Priority << 32) + BitConverter.SingleToInt32Bits(loudness);
+                // A positive float's bits are in its order, and more than 0: one heard ranks above NotHeard.
+                var rank = loudness > LeastHeard
+                    ? ((long)voice.Priority << 32) + BitConverter.SingleToInt32Bits(loudness)
+                    : NotHeard;
                 var dropped = _loudest.Add(rank, _active[index]);
                 if (dropped >= 0)
                 {
@@ -278,7 +290,8 @@ internal sealed class Mixer
             }
         }
 
-        Volatile.Write(ref _heard, _loudest.Count);
+        // Those mixed only to be shown are not heard.
+        Volatile.Write(ref _heard, _loudest.CountAbove(NotHeard));
     }
 
     private void MixVoice(ref Voice voice)
@@ -445,6 +458,8 @@ internal sealed class Mixer
         for (var index = _busCount - 1; index >= 0; index--)
         {
             ref var bus = ref _buses[_busOrder[index]];
+            // What went into it before its gain: its children were added into it before it.
+            bus.Played?.Keep(bus.HasSamples ? bus.Samples : default, BlockFrames);
             var gain = bus.Muted || bus.Removing ? 0 : bus.Volume.Value;
             if (!bus.HadSamples)
             {

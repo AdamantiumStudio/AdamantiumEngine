@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
@@ -241,45 +242,53 @@ namespace Adamantium.Graphics
         }
 
         /// <summary>
-        /// Copies the content of this buffer from GPU memory to an array of data on CPU memory using a specific staging resource.
+        /// Copies the content of this buffer from GPU memory to a structure on CPU memory.
         /// </summary>
         /// <typeparam name="TData">The type of the T data.</typeparam>
-        /// <param name="stagingTexture">The staging buffer used to transfer the buffer.</param>
         /// <param name="toData">To data.</param>
-        /// <exception cref="System.ArgumentException">When strides is different from optimal strides, and TData is not the same size as the pixel format, or Width * Height != toData.Length</exception>
+        /// <exception cref="System.ArgumentException"><typeparamref name="TData"/> is larger than the buffer, or does not lie
+        /// in native memory as in managed memory (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
+        /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
         /// <remarks>
         /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         /// </remarks>
-        public void GetData<TData>(ref TData toData) where TData : struct
+        public unsafe void GetData<TData>(ref TData toData) where TData : struct
         {
-            GCHandle handle = GCHandle.Alloc(toData, GCHandleType.Pinned);
-            GetData(new DataPointer(handle.AddrOfPinnedObject(), (ulong)Utilities.SizeOf<TData>()));
-            handle.Free();
+            RequireCopiedAsIs<TData>();
+            // Pinned where it is: a GCHandle of the struct would pin a boxed copy, and the caller's would stay as it was.
+            fixed (byte* pointer = &Unsafe.As<TData, byte>(ref toData))
+            {
+                GetData(new DataPointer((IntPtr)pointer, (ulong)Utilities.SizeOf<TData>()));
+            }
         }
 
         /// <summary>
-        /// Copies the content of this buffer from GPU memory to an array of data on CPU memory using a specific staging resource.
+        /// Copies the content of this buffer from GPU memory to an array of data on CPU memory.
         /// </summary>
         /// <typeparam name="TData">The type of the T data.</typeparam>
-        /// <param name="stagingTexture">The staging buffer used to transfer the buffer.</param>
         /// <param name="toData">To data.</param>
-        /// <exception cref="System.ArgumentException">When strides is different from optimal strides, and TData is not the same size as the pixel format, or Width * Height != toData.Length</exception>
+        /// <exception cref="System.ArgumentException"><paramref name="toData"/> is larger than the buffer, or
+        /// <typeparamref name="TData"/> does not lie in native memory as in managed memory
+        /// (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
+        /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
         /// <remarks>
         /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         /// </remarks>
-        public void GetData<TData>(TData[] toData) where TData : struct
+        public unsafe void GetData<TData>(TData[] toData) where TData : struct
         {
-            GCHandle handle = GCHandle.Alloc(toData, GCHandleType.Pinned);
-            GetData(new DataPointer(handle.AddrOfPinnedObject(), (ulong)(toData.Length * Utilities.SizeOf<TData>())));
-            handle.Free();
+            RequireCopiedAsIs<TData>();
+            fixed (byte* pointer = &Unsafe.As<TData, byte>(ref MemoryMarshal.GetArrayDataReference(toData)))
+            {
+                GetData(new DataPointer((IntPtr)pointer, (ulong)toData.Length * (ulong)Utilities.SizeOf<TData>()));
+            }
         }
 
         /// <summary>
-        /// Copies the content of this buffer from GPU memory to a CPU memory using a specific staging resource.
+        /// Copies the content of this buffer from GPU memory to a CPU memory.
         /// </summary>
-        /// <param name="stagingTexture">The staging buffer used to transfer the buffer.</param>
         /// <param name="toData">To data pointer.</param>
-        /// <exception cref="System.ArgumentException">When strides is different from optimal strides, and TData is not the same size as the pixel format, or Width * Height != toData.Length</exception>
+        /// <exception cref="System.ArgumentException"><paramref name="toData"/> is larger than the buffer.</exception>
+        /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
         /// <remarks>
         /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
         /// </remarks>
@@ -310,12 +319,16 @@ namespace Adamantium.Graphics
         /// <typeparam name="TData">The type of the T data.</typeparam>
         /// <param name="fromData">The data to copy from.</param>
         /// <param name="offsetInBytes">The offset in bytes to write to.</param>
-        /// <exception cref="System.ArgumentException"></exception>
-        public void SetData<TData>(ref TData fromData, uint offsetInBytes = 0) where TData : struct
+        /// <exception cref="System.ArgumentException">The data and the offset reach past the buffer's end, or
+        /// <typeparamref name="TData"/> does not lie in native memory as in managed memory
+        /// (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
+        public unsafe void SetData<TData>(ref TData fromData, uint offsetInBytes = 0) where TData : struct
         {
-            GCHandle handle = GCHandle.Alloc(fromData, GCHandleType.Pinned);
-            SetData(new DataPointer(handle.AddrOfPinnedObject(), (ulong)Utilities.SizeOf<TData>()), offsetInBytes);
-            handle.Free();
+            RequireCopiedAsIs<TData>();
+            fixed (byte* pointer = &Unsafe.As<TData, byte>(ref fromData))
+            {
+                SetData(new DataPointer((IntPtr)pointer, (ulong)Utilities.SizeOf<TData>()), offsetInBytes);
+            }
         }
 
         /// <summary>
@@ -324,18 +337,39 @@ namespace Adamantium.Graphics
         /// <typeparam name="TData">The type of the T data.</typeparam>
         /// <param name="fromData">The data to copy from.</param>
         /// <param name="startIndex">The starting index to begin setting data from.</param>
-        /// <param name="elementCount">The number of elements to set.</param>
+        /// <param name="elementCount">The number of elements to set; 0 for those from <paramref name="startIndex"/> to the
+        /// end.</param>
         /// <param name="offsetInBytes">The offset in bytes to write to.</param>
-        /// <exception cref="System.ArgumentException"></exception>
+        /// <exception cref="System.ArgumentException">The data and the offset reach past the buffer's end, or
+        /// <typeparamref name="TData"/> does not lie in native memory as in managed memory
+        /// (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
+        /// <exception cref="System.ArgumentOutOfRangeException">The elements reach past the array's end.</exception>
         public unsafe void SetData<TData>(TData[] fromData, uint startIndex = 0, uint elementCount = 0, uint offsetInBytes = 0) where TData : struct
         {
-            GCHandle handle = GCHandle.Alloc(fromData, GCHandleType.Pinned);
-            byte* bytePtr = (byte*)handle.AddrOfPinnedObject();
-            var sizeOfT = Utilities.SizeOf<TData>();
-            var sourcePtr = (IntPtr)(bytePtr + startIndex * sizeOfT);
-            var sizeOfData = (elementCount == 0 ? (uint)fromData.Length : elementCount) * sizeOfT;
-            SetData(new DataPointer(sourcePtr, (ulong)sizeOfData), offsetInBytes);
-            handle.Free();
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(startIndex, (uint)fromData.Length);
+            var count = elementCount == 0 ? (uint)fromData.Length - startIndex : elementCount;
+            ArgumentOutOfRangeException.ThrowIfGreaterThan((ulong)startIndex + count, (ulong)fromData.Length, nameof(elementCount));
+            RequireCopiedAsIs<TData>();
+            if (count == 0)
+            {
+                return;
+            }
+
+            var sizeOfT = (ulong)Utilities.SizeOf<TData>();
+            fixed (byte* pointer = &Unsafe.As<TData, byte>(ref MemoryMarshal.GetArrayDataReference(fromData)))
+            {
+                SetData(new DataPointer((IntPtr)(pointer + startIndex * sizeOfT), count * sizeOfT), offsetInBytes);
+            }
+        }
+
+        // Its bytes are copied as they lie: a type with references, or a bool or char to marshal, has other bytes natively.
+        private static void RequireCopiedAsIs<TData>() where TData : struct
+        {
+            if (!Utilities.IsCopiedAsIs<TData>())
+            {
+                throw new ArgumentException(
+                    $"{typeof(TData).Name} does not lie in native memory as in managed memory: it holds references, or a bool or char that is marshaled.");
+            }
         }
 
         /// <summary>
@@ -359,11 +393,9 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Copies the content an array of data on CPU memory to this buffer into GPU memory.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
         /// <param name="fromData">A data pointer.</param>
         /// <param name="offsetInBytes">The offset in bytes to write to.</param>
-        /// <param name="options">Buffer data behavior.</param>
-        /// <exception cref="System.ArgumentException"></exception>
+        /// <exception cref="System.ArgumentException">The data and the offset reach past the buffer's end.</exception>
         public void SetData(DataPointer fromData, ulong offsetInBytes = 0)
         {
             if ((fromData.Size + offsetInBytes) > TotalSize)
@@ -398,6 +430,8 @@ namespace Adamantium.Graphics
         /// </summary>
         /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
         /// <param name="description">The description of the buffer.</param>
+        /// <param name="count">How many elements the buffer holds.</param>
+        /// <param name="memoryFlags">The memoryFlags.</param>
         /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
         public static Buffer New(IGraphicsDevice device, BufferCreateInfo description, uint count, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal)
         {
@@ -452,6 +486,7 @@ namespace Adamantium.Graphics
         /// <param name="elementSize">Size of an element in the buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
+        /// <param name="sharingMode">Sharing mode</param>
         /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
         public static Buffer New(IGraphicsDevice device, ulong bufferSize, int elementSize, BufferUsageFlags bufferFlags, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal, SharingMode sharingMode = SharingMode.Exclusive)
         {
@@ -522,6 +557,7 @@ namespace Adamantium.Graphics
         /// <param name="initialValue">The initial value of this buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
+        /// <param name="sharingMode">Sharing mode</param>
         /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
         public static Buffer<T> New<T>(IGraphicsDevice device, T[] initialValue, BufferUsageFlags bufferFlags, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal, SharingMode sharingMode = SharingMode.Exclusive) where T : struct
         {
@@ -585,6 +621,7 @@ namespace Adamantium.Graphics
         /// <param name="dataPointer">The data pointer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
+        /// <param name="sharingMode">Sharing mode</param>
         /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
         public static Buffer New(IGraphicsDevice device, DataPointer dataPointer, BufferUsageFlags bufferFlags, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal, SharingMode sharingMode = SharingMode.Exclusive)
         {
