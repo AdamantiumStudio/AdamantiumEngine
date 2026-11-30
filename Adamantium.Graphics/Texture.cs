@@ -223,6 +223,11 @@ public unsafe class Texture : GraphicsResource, ITexture
         if (Description.ArrayLayers > 1 || Description.MipLevels > 1 || Description.Depth > 1)
         {
             using var image = Image.From(bitmap);
+            if (srgb && Description.Format == Format.R16G16B16A16_UNORM)
+            {
+                DecodeSrgb16(new Span<byte>((void*)image.DataPointer, checked((int)image.TotalSizeInBytes)));
+            }
+
             CopyDataToImage(image.TotalSizeInBytes, image.DataPointer, Regions(image));
             return;
         }
@@ -937,9 +942,16 @@ public unsafe class Texture : GraphicsResource, ITexture
     // A copy of RGBA pixels of 16 bits a channel, each color decoded from sRGB into linear light; the alpha as it is.
     private static byte[] LinearOfSrgb16Pixels(byte[] pixels)
     {
-        var table = LinearOfSrgb16.Value;
         var decoded = (byte[])pixels.Clone();
-        var values = MemoryMarshal.Cast<byte, ushort>(decoded.AsSpan());
+        DecodeSrgb16(decoded);
+        return decoded;
+    }
+
+    // RGBA pixels of 16 bits a channel decoded where they are: each color from sRGB into linear light, the alpha kept.
+    private static void DecodeSrgb16(Span<byte> pixels)
+    {
+        var table = LinearOfSrgb16.Value;
+        var values = MemoryMarshal.Cast<byte, ushort>(pixels);
         for (var i = 0; i < values.Length; i++)
         {
             if (i % 4 != 3)
@@ -947,8 +959,6 @@ public unsafe class Texture : GraphicsResource, ITexture
                 values[i] = table[values[i]];
             }
         }
-
-        return decoded;
     }
 
     private static ushort[] MakeLinearOfSrgb16()

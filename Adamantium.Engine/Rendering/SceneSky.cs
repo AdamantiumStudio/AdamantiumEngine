@@ -42,7 +42,8 @@ internal sealed class SceneSky
     }
 
     /// <summary>Tells a PBR effect the environment it is lit by: the sky's cubes once made, else none - its ambient
-    /// light from every side alike. The cubes are handed over either way, as every resource a shader names is bound.
+    /// light from every side alike. The scene's cubes are handed over made or not, as every resource a shader names is
+    /// bound; there are none only where there is no scene to draw - none taken, removed, or its universe stopped.
     /// </summary>
     public void SetParameters(Effect target, SkyKind sky, float strength, Camera camera)
     {

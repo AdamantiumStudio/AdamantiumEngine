@@ -1,3 +1,4 @@
+using System;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.FX;
@@ -12,17 +13,21 @@ namespace Adamantium.Engine.Rendering;
 internal sealed class SkyEnvironment
 {
     private readonly object sync = new();
+    private readonly Scene scene;
+    private readonly EventHandler sceneRemoved;
+    private readonly EventHandler<EventArgs> universeStopping;
+    private IUniverse universe;
     private SkyCubes cubes;
     private int views;
+    private bool watching;
     private bool removed;
 
+    // Nothing is watched until a view joins: two views at once may each make one, and only one is kept.
     private SkyEnvironment(Scene scene)
     {
-        scene.Removed += (_, _) => Release();
-        if (scene.World.Satellites.TryGet<IUniverse>(out var universe))
-        {
-            universe.ShuttingDown += (_, _) => Release();
-        }
+        this.scene = scene;
+        sceneRemoved = (_, _) => Release();
+        universeStopping = (_, _) => Release();
     }
 
     /// <summary>The sky environment of <paramref name="scene"/>, made with the first view that asks.</summary>
@@ -30,7 +35,7 @@ internal sealed class SkyEnvironment
 
     /// <summary>The cubes the frame <paramref name="device"/> is recording reads for <paramref name="sky"/>: made in it
     /// by <paramref name="effect"/> when there were none of that sky, else waited for when another view's frame made them.
-    /// None once the scene is removed.</summary>
+    /// None once the scene is removed or its universe stops.</summary>
     public SkyCubes TakeCubes(IGraphicsDevice device, SkyEffect effect, SkyKind sky)
     {
         lock (sync)
@@ -41,7 +46,8 @@ internal sealed class SkyEnvironment
             }
 
             var home = device.MainDevice.ResourceLoaderDevice ?? device;
-            if (cubes is { IsDisposed: false } && cubes.Sky == sky && ReferenceEquals(cubes.Home, home))
+            var made = cubes is { IsDisposed: false } && (cubes.IsMade || sky == SkyKind.None);
+            if (made && cubes.Sky == sky && ReferenceEquals(cubes.Home, home))
             {
                 cubes.Await(device);
                 return cubes;
@@ -58,12 +64,29 @@ internal sealed class SkyEnvironment
         }
     }
 
-    /// <summary>A view starts taking the scene's sky.</summary>
+    /// <summary>A view starts taking the scene's sky; the first to join starts watching for the scene's removal and its
+    /// universe's stop.</summary>
     public void Join()
     {
         lock (sync)
         {
             views++;
+            if (watching || removed)
+            {
+                return;
+            }
+
+            watching = true;
+            scene.Removed += sceneRemoved;
+            if (scene.World.Satellites.TryGet(out universe))
+            {
+                universe.ShuttingDown += universeStopping;
+            }
+
+            if (scene.IsRemoved)
+            {
+                ReleaseWhileLocked();
+            }
         }
     }
 
@@ -84,8 +107,25 @@ internal sealed class SkyEnvironment
     {
         lock (sync)
         {
-            removed = true;
-            LetGo(cubes?.Home);
+            ReleaseWhileLocked();
+        }
+    }
+
+    private void ReleaseWhileLocked()
+    {
+        removed = true;
+        LetGo(cubes?.Home);
+        if (!watching)
+        {
+            return;
+        }
+
+        watching = false;
+        scene.Removed -= sceneRemoved;
+        if (universe != null)
+        {
+            universe.ShuttingDown -= universeStopping;
+            universe = null;
         }
     }
 
