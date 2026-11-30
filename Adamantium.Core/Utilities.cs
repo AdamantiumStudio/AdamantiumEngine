@@ -57,6 +57,10 @@ public static unsafe class Utilities
     /// <summary>The bytes a <typeparamref name="T"/> takes in native memory.</summary>
     public static int SizeOf<T>() where T : struct => NativeLayout<T>.Size;
 
+    /// <summary>Whether a <typeparamref name="T"/> lies in native memory byte for byte as in managed memory: no
+    /// references, no bool and no char to marshal.</summary>
+    public static bool IsCopiedAsIs<T>() where T : struct => NativeLayout<T>.SameInMemory;
+
     /// <summary>The bytes <paramref name="array"/> takes in native memory; 0 for none.</summary>
     public static int SizeOf<T>(T[] array) where T : struct => array == null ? 0 : array.Length * SizeOf<T>();
 

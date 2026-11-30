@@ -35,30 +35,13 @@ namespace Adamantium.Graphics
             return GetData<T>();
         }
 
-        /// <summary>
-        /// Copies the content of a single structure data from CPU memory to this buffer into GPU memory.
-        /// </summary>
-        /// <param name="fromData">The data to copy from.</param>
-        /// <param name="offsetInBytes">The offset in bytes to write to.</param>
-        /// <exception cref="System.ArgumentException">The data and the offset reach past the buffer's end.</exception>
-        /// <remarks>
-        /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
-        /// </remarks>
+        /// <inheritdoc cref="Buffer.SetData{TData}(ref TData, uint)"/>
         public void SetData(ref T fromData, uint offsetInBytes = 0)
         {
             base.SetData(ref fromData, offsetInBytes);
         }
 
-        /// <summary>
-        /// Copies the content an array of data from CPU memory to this buffer into GPU memory.
-        /// </summary>
-        /// <param name="fromData">The data to copy from.</param>
-        /// <param name="startIndex">Index to start copying from.</param>
-        /// <param name="elementCount">Number of elements to copy.</param>
-        /// <param name="offsetInBytes">The offset in bytes to write to.</param>
-        /// <remarks>
-        /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
-        /// </remarks>
+        /// <inheritdoc cref="Buffer.SetData{TData}(TData[], uint, uint, uint)"/>
         public void SetData(T[] fromData, uint startIndex = 0, uint elementCount = 0, uint offsetInBytes = 0)
         {
             base.SetData(fromData, startIndex, elementCount, offsetInBytes);
