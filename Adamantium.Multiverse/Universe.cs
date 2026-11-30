@@ -1041,11 +1041,15 @@ public class Universe : IUniverse
     // skybox; the scenes themselves stay.
     private void ReloadSceneTextures()
     {
-        TextureLoadOptions[] options =
-        [
-            new() { AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Linear },
-            new() { AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Srgb }
-        ];
+        var data = new TextureLoadOptions
+        {
+            AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Linear
+        };
+        var colors = new TextureLoadOptions
+        {
+            AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Srgb
+        };
+        var slots = Enum.GetValues<MaterialTexture>();
 
         foreach (var scene in EntityWorld.Scenes)
         {
@@ -1066,11 +1070,12 @@ public class Universe : IUniverse
                     }
 
                     // A texture the old device took with it is loaded again from where it came from, as it was.
-                    foreach (var map in MaterialMap.All)
+                    foreach (var slot in slots)
                     {
-                        if (map.TextureOf(material) is { IsDisposed: true } && map.PathOf(material) is { Length: > 0 } path)
+                        if (material.GetTexture(slot) is { IsDisposed: true }
+                            && material.GetTexturePath(slot) is { Length: > 0 } path)
                         {
-                            map.SetTexture(material, Assets.Load<Texture>(path, options[map.HoldsColors ? 1 : 0]));
+                            material.SetTexture(slot, Assets.Load<Texture>(path, slot.HoldsColors() ? colors : data));
                         }
                     }
                 });

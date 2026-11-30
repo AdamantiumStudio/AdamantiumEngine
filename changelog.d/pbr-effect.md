@@ -30,7 +30,9 @@
   dynamic range. What draws under the scene tells a linear frame by the format of the target it draws into
   (`SurfaceFormat.TakesLinearLight`), its lines as its cells. `Color.ToLinear` decodes a color from sRGB.
 - A material's colour and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
-  its data maps as they are (`TextureLoadOptions.ColorSpace`, `TextureColorSpace.Srgb` or `Linear`).
+  its data maps as they are (`TextureLoadOptions.ColorSpace`, `TextureColorSpace.Srgb` or `Linear`). A material's
+  textures are reached by slot as well as by property: `Material.GetTexture`, `SetTexture` and `GetTexturePath` take a
+  `MaterialTexture`, whose `HoldsColors()` tells colors from data.
 - Mesh tangents are weighted by the angle at each corner, as MikkTSpace weights them, and the PBR normal map is turned
   by the vertex tangent; a mesh without tangents still has its frame found in the pixel.
 
