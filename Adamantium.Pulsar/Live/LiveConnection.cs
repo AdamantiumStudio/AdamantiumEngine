@@ -39,7 +39,7 @@ internal sealed class LiveConnection : IDisposable
     /// <param name="titleChanged">Told each new title the stream says, on the thread that reads it.</param>
     /// <param name="cancellation">Ends the connecting, and every read of the stream after it.</param>
     /// <exception cref="HttpRequestException">It could not be reached, or answered that it would not send.</exception>
-    /// <exception cref="InvalidDataException">It sends what is not played: AAC, a list of other addresses.</exception>
+    /// <exception cref="StationRefusedException">It sends what is not played: AAC, a list of other addresses.</exception>
     /// <exception cref="OperationCanceledException">It was cancelled, or took too long to answer.</exception>
     public static LiveConnection Open(Uri address, Action<string> titleChanged, CancellationToken cancellation)
     {
@@ -85,10 +85,11 @@ internal sealed class LiveConnection : IDisposable
         switch (type?.ToLowerInvariant())
         {
             case "audio/aac" or "audio/aacp" or "audio/x-aac" or "audio/mp4":
-                throw new InvalidDataException("The station sends AAC, which is not played.");
+                throw new StationRefusedException(AudioPlaybackProblem.Aac, "The station sends AAC, which is not played.");
             case "audio/x-mpegurl" or "audio/mpegurl" or "application/vnd.apple.mpegurl" or "audio/x-scpls" or
                 "application/pls+xml":
-                throw new InvalidDataException("It is a list of addresses, not a station's stream.");
+                throw new StationRefusedException(AudioPlaybackProblem.Playlist,
+                    "It is a list of addresses, not a station's stream.");
         }
     }
 

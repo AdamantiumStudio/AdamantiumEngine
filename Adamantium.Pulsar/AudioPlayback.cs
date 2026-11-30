@@ -29,6 +29,8 @@ public sealed class AudioPlayback : IDisposable
     // Of a station: where it is, and what connects to it and reads it, from when it is opened or told to play again.
     private Uri _address;
     private LiveFeed _feed;
+    // Of the station's feed, the frames taken before its voice began: the voice's position counts on from them.
+    private long _voiceTaken;
     private Sound _sound;
     private SoundId _soundId;
     private VoiceId _voice;
@@ -101,8 +103,62 @@ public sealed class AudioPlayback : IDisposable
     public string StreamTitle { get; private set; }
 
     /// <summary>Why a station stopped by itself - it could not be reached, sends what does not play, or did not come
-    /// back after a drop; null while nothing went wrong.</summary>
-    public string Problem { get; private set; }
+    /// back after a drop; none while nothing went wrong. Raised by <see cref="StateChanged"/>.</summary>
+    public AudioPlaybackProblem Problem { get; private set; }
+
+    /// <summary>What failed, as the network or the decoder said it: for a log, not for people; null with no
+    /// <see cref="Problem"/>.</summary>
+    public string ProblemDetail { get; private set; }
+
+    /// <summary>A station that dropped: the try of connecting again it is at, from 1 to
+    /// <see cref="ReconnectAttempts"/>, while what came plays on; 0 while it is connected. Raised by
+    /// <see cref="StateChanged"/>.</summary>
+    public int ReconnectAttempt
+    {
+        get
+        {
+            lock (_lock)
+            {
+                // A station not told to play that drops is connected again unseen: it is said only of one that plays.
+                return _state is AudioPlaybackState.Playing or AudioPlaybackState.Paused or AudioPlaybackState.Connecting
+                    ? _feed?.Reconnecting ?? 0
+                    : 0;
+            }
+        }
+    }
+
+    /// <summary>How many times a station that dropped is connected again before it is given up.</summary>
+    public int ReconnectAttempts
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _feed?.Waits.Count ?? ReconnectWaits?.Count ?? LiveFeed.DefaultTries;
+            }
+        }
+    }
+
+    /// <summary>Of a station, what came and was not played yet: what plays on through a drop. Zero of a file.</summary>
+    public TimeSpan Buffered
+    {
+        get
+        {
+            lock (_lock)
+            {
+                if (_feed == null || _sound is not LiveSound sound)
+                {
+                    return TimeSpan.Zero;
+                }
+
+                // A voice that just ended - six hours on, before the next began - has no position: what it took was
+                // played.
+                var played = _voice == default ? -1 : _engine.PositionOf(_voice);
+                var taken = played < 0 ? _feed.Taken : _voiceTaken + played;
+                return sound.Format.DurationOf(Math.Max(0, _feed.Written - taken));
+            }
+        }
+    }
 
     /// <summary>Waited before each connection again after a station drops; null for 1, 2 and 4 s, five in all. For
     /// tests, which do not wait so long.</summary>
@@ -488,12 +544,13 @@ public sealed class AudioPlayback : IDisposable
     // and whether a station's title was said, now cleared.
     private bool Release(out bool titleCleared)
     {
-        var changed = StopVoice() || _address != null && (Info != null || Problem != null);
+        var changed = StopVoice() || _address != null && (Info != null || Problem != AudioPlaybackProblem.None);
         titleCleared = StreamTitle != null;
         DropFeed();
         _address = null;
         StreamTitle = null;
-        Problem = null;
+        Problem = AudioPlaybackProblem.None;
+        ProblemDetail = null;
         if (_sound != null)
         {
             _engine.RemoveSound(_soundId);
@@ -508,11 +565,13 @@ public sealed class AudioPlayback : IDisposable
     // Under the lock: a feed of the station, listened to; what it tells of comes on its thread.
     private void Connect()
     {
-        Problem = null;
+        Problem = AudioPlaybackProblem.None;
+        ProblemDetail = null;
         _feed = new LiveFeed(_address, ReconnectWaits);
         _feed.Began += OnFeedBegan;
         _feed.TitleChanged += OnFeedTitleChanged;
         _feed.Ended += _ => Refresh();
+        _feed.ReconnectingChanged += OnFeedReconnectingChanged;
         _feed.Start();
     }
 
@@ -554,6 +613,19 @@ public sealed class AudioPlayback : IDisposable
         Raise(StateChanged);
     }
 
+    private void OnFeedReconnectingChanged(LiveFeed feed)
+    {
+        lock (_lock)
+        {
+            if (feed != _feed)
+            {
+                return;
+            }
+        }
+
+        Raise(StateChanged);
+    }
+
     private void OnFeedTitleChanged(LiveFeed feed, string title)
     {
         lock (_lock)
@@ -586,7 +658,7 @@ public sealed class AudioPlayback : IDisposable
                 return false;
             }
 
-            StopLive(_feed.Problem);
+            StopLive(_feed.Problem, _feed.ProblemDetail);
             return true;
         }
 
@@ -599,7 +671,7 @@ public sealed class AudioPlayback : IDisposable
 
             if (_feed.HasEnded)
             {
-                StopLive(_feed.Problem);
+                StopLive(_feed.Problem, _feed.ProblemDetail);
                 return true;
             }
 
@@ -613,7 +685,7 @@ public sealed class AudioPlayback : IDisposable
 
         if (_feed.HasEnded)
         {
-            StopLive(_feed.Problem);
+            StopLive(_feed.Problem, _feed.ProblemDetail);
             return true;
         }
 
@@ -623,10 +695,12 @@ public sealed class AudioPlayback : IDisposable
     // Under the lock: whether a voice of the station began.
     private bool BeginLiveVoice()
     {
+        // Taken before the voice's first frame: no other takes of the feed.
+        _voiceTaken = _feed.Taken;
         _voice = TryPlayVoice(0, TimeSpan.Zero);
         if (_voice == default)
         {
-            StopLive("The engine has no voice to spare.");
+            StopLive(AudioPlaybackProblem.NoVoice, "The engine has no voice to spare.");
             return false;
         }
 
@@ -634,15 +708,15 @@ public sealed class AudioPlayback : IDisposable
         return true;
     }
 
-    private void StopLive(string problem)
+    private void StopLive(AudioPlaybackProblem problem, string detail)
     {
         _voice = default;
         _state = AudioPlaybackState.Stopped;
         _endCheck.Change(Timeout.Infinite, Timeout.Infinite);
         DropFeed();
         Problem = problem;
+        ProblemDetail = detail;
     }
-
 
     // Whether it was playing or paused.
     private bool StopVoice()
