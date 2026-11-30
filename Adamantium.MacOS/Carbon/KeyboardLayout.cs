@@ -19,6 +19,15 @@ public static unsafe class KeyboardLayout
     private static readonly IntPtr LanguagesProperty = Marshal.ReadIntPtr(
         NativeLibrary.GetExport(NativeLibrary.Load(Carbon), "kTISPropertyInputSourceLanguages"));
 
+    private static readonly IntPtr CategoryProperty = Marshal.ReadIntPtr(
+        NativeLibrary.GetExport(NativeLibrary.Load(Carbon), "kTISPropertyInputSourceCategory"));
+
+    private static readonly IntPtr KeyboardCategory = Marshal.ReadIntPtr(
+        NativeLibrary.GetExport(NativeLibrary.Load(Carbon), "kTISCategoryKeyboardInputSource"));
+
+    private static readonly IntPtr SelectableProperty = Marshal.ReadIntPtr(
+        NativeLibrary.GetExport(NativeLibrary.Load(Carbon), "kTISPropertyInputSourceIsSelectCapable"));
+
     /// <summary>The notification, told to every application, of the user adding or taking away a layout.</summary>
     public const string EnabledChangedNotification = "com.apple.Carbon.TISNotifyEnabledKeyboardInputSourcesChanged";
 
@@ -37,14 +46,23 @@ public static unsafe class KeyboardLayout
             CFRelease(layout);
     }
 
-    /// <summary>The languages of the layouts and input methods the user switches between, each one's own first.</summary>
+    /// <summary>The languages of the layouts and input methods the user switches between, each one's own first; the
+    /// emoji palette and other sources that are no keyboard, and an input method's own entry, not switched to, left out.
+    /// </summary>
     public static string[] EnabledLanguages()
     {
         var sources = TISCreateInputSourceList(IntPtr.Zero, 0);
         var languages = new System.Collections.Generic.List<string>();
         for (var i = 0; i < NSArray.CountOf(sources); i++)
         {
-            var listed = TISGetInputSourceProperty(NSArray.ObjectAt(sources, i), LanguagesProperty);
+            var source = NSArray.ObjectAt(sources, i);
+            var category = TISGetInputSourceProperty(source, CategoryProperty);
+            var selectable = TISGetInputSourceProperty(source, SelectableProperty);
+            if (category == IntPtr.Zero || CFEqual(category, KeyboardCategory) == 0 ||
+                selectable == IntPtr.Zero || CFBooleanGetValue(selectable) == 0)
+                continue;
+
+            var listed = TISGetInputSourceProperty(source, LanguagesProperty);
             if (NSArray.CountOf(listed) > 0)
                 languages.Add(NSString.ToManaged(NSArray.ObjectAt(listed, 0)));
         }
@@ -92,6 +110,9 @@ public static unsafe class KeyboardLayout
 
     [DllImport(CoreFoundation)]
     private static extern byte CFEqual(IntPtr first, IntPtr second);
+
+    [DllImport(CoreFoundation)]
+    private static extern byte CFBooleanGetValue(IntPtr boolean);
 
     [DllImport(CoreFoundation)]
     private static extern void CFRelease(IntPtr value);
