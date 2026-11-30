@@ -321,6 +321,27 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <summary>The value the GPU has brought <paramref name="timeline"/> to so far.</summary>
     ulong TimelineValueOf(Semaphore timeline);
 
+    /// <summary>One triangle over the whole of the current target by <paramref name="pass"/>, blended so, neither tested
+    /// against depth nor writing it: a picture rather than meshes. The device's drawing state is as it was after.</summary>
+    void DrawOverTarget(IEffectPass pass, ColorBlendEquationEXT blendEquation);
+
+    /// <summary>A picture with neither depth nor samples drawn whole into <paramref name="target"/> by
+    /// <paramref name="pass"/>, which replaces what it holds or, <paramref name="adding"/>, is added to it; left to be
+    /// read.</summary>
+    void DrawPicture(IEffectPass pass, IRenderTarget target, ColorBlendEquationEXT blend, bool adding);
+
+    /// <summary>Readies <paramref name="target"/> to be drawn into anew: what it held is let go.</summary>
+    void PrepareToDraw(IRenderTarget target);
+
+    /// <summary>Readies <paramref name="target"/>, drawn into, to be read by a shader.</summary>
+    void PrepareToRead(IRenderTarget target);
+
+    /// <summary>Readies <paramref name="target"/>, read before, to be drawn over what it holds.</summary>
+    void PrepareToAddTo(IRenderTarget target);
+
+    /// <summary>The depth one pass wrote, seen by the next that loads it: passes are not ordered by themselves.</summary>
+    void KeepDepthForNextPass();
+
     nuint MapMemory(DeviceMemory memory, ulong offset, ulong size, MemoryMapFlagBits flags);
 
     public void UnmapMemory(DeviceMemory memory);

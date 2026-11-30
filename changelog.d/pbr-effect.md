@@ -8,6 +8,10 @@
 - A light's fade towards its range and its cone is worked out in one place for both lighting models: a model says what
   one light gives its surface, and the clusters sum that over every light.
 - The shadow's cascades are one array, `ShadowCascades`.
+- A scene drawn in high dynamic range goes into an `HdrRenderTarget` - a render target of half floats that makes its
+  glow and lays itself onto another target through the tone curve. Drawing a picture over a whole target and readying a
+  target to be drawn or read are the device's (`IGraphicsDevice.DrawOverTarget`, `DrawPicture`, `PrepareToDraw`,
+  `PrepareToRead`, `PrepareToAddTo`, `KeepDepthForNextPass`).
 - The sky lights PBR surfaces from two cubes - its light round each normal, and its reflection with a rougher one at
   each smaller level - read with seamless cube filtering, instead of whole-sky pictures clamped short of the poles.
   `IGraphicsDevice.CreateCubeTarget` makes such a cube, and `ITexture.GetPartTarget` draws into one face at one level.

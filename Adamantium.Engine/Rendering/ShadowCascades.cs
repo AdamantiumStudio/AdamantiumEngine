@@ -4,13 +4,12 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
-using GraphicsDevice = Adamantium.Graphics.GraphicsDevice;
 
 namespace Adamantium.Engine.Rendering;
 
 /// <summary>The shadow of one directional light over a view: four cascades side by side in one depth map, each a quarter
 /// of it - placed round the view's slices, drawn from the light, and read by the lit effects.</summary>
-internal sealed class ShadowCascades
+internal sealed class ShadowCascades : IDisposable
 {
     public const int Count = 4;
 
@@ -127,7 +126,7 @@ internal sealed class ShadowCascades
         var parameters = target.Parameters;
         var shadowed = light >= 0 && map != null;
         parameters["ShadowMap"].SetValue(shadowed
-            ? ((GraphicsDevice)device).DescriptorManager.TextureIndex(map)
+            ? device.MainDevice.DescriptorManager.TextureIndex(map)
             : MeshInstance.NoMap);
         parameters["ShadowLight"].SetValue(shadowed ? (uint)light : MeshInstance.NoMap);
         if (!shadowed)
@@ -154,7 +153,7 @@ internal sealed class ShadowCascades
         device.SuspendRendering();
         try
         {
-            FrameDrawing.KeepDepthForNextPass(device);
+            device.KeepDepthForNextPass();
             device.InsertImageMemoryBarrier(device.CurrentCommandBuffer, map, AccessFlagBits2.ShaderReadBit,
                 AccessFlagBits2.DepthStencilAttachmentWriteBit, ImageLayout.Undefined,
                 ImageLayout.DepthStencilAttachmentOptimal, PipelineStageFlagBits2.FragmentShaderBit,
@@ -207,11 +206,9 @@ internal sealed class ShadowCascades
     }
 
     /// <summary>Lets go of the map once the frames in flight are done with it.</summary>
-    public void Release()
+    public void Dispose()
     {
-        if (map is IDisposable disposable && !map.IsDisposed)
-            map.GraphicsDevice.AddToDeferDisposeQueue(disposable);
-        map = null;
+        ReleaseMap();
     }
 
     // A map of four cascades, each the light's resolution square: made anew when that changes.
@@ -223,9 +220,19 @@ internal sealed class ShadowCascades
             return;
         }
 
-        Release();
+        ReleaseMap();
         side = wanted;
         map = device.CreateReadableDepthBuffer(side * 2, side * 2, DepthFormat.Depth32, "Shadow map");
+    }
+
+    private void ReleaseMap()
+    {
+        if (map is IDisposable disposable && !map.IsDisposed)
+        {
+            map.GraphicsDevice.AddToDeferDisposeQueue(disposable);
+        }
+
+        map = null;
     }
 
     // Where along the view's ray through two corners its depth is the given one.

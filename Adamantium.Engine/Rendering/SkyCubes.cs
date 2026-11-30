@@ -21,7 +21,6 @@ internal sealed class SkyCubes : GraphicsResource
 
     private readonly IGraphicsDevice home;
     private readonly Semaphore timeline;
-    private readonly IRenderTarget[] pictureTargets = new IRenderTarget[1];
     private readonly IRenderTarget[] frameTargets = new IRenderTarget[1];
     private bool isMade;
 
@@ -114,7 +113,7 @@ internal sealed class SkyCubes : GraphicsResource
     private void DrawFace(IGraphicsDevice device, SkyEffect effect, IEffectPass pass, IRenderTarget face)
     {
         effect.SkyStep.SetValue(1f / face.Width);
-        FrameDrawing.DrawPicture(device, pass, face, ColorBlendEquations.Opaque, false, pictureTargets);
+        device.DrawPicture(pass, face, ColorBlendEquations.Opaque, false);
     }
 
     private static void Release(ITexture cube)

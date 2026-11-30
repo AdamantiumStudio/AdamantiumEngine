@@ -1,3 +1,4 @@
+using System;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.FX;
@@ -10,7 +11,7 @@ namespace Adamantium.Engine.Rendering;
 /// <summary>A scene's sky as a view draws it: behind everything, and as the light its PBR surfaces take - from the cubes
 /// the scene's every view shares (<see cref="SkyEnvironment"/>), which this view makes when it is the first to need them.
 /// </summary>
-internal sealed class SceneSky
+internal sealed class SceneSky : IDisposable
 {
     private readonly IGraphicsDevice device;
     private readonly SkyEffect effect;
@@ -77,11 +78,11 @@ internal sealed class SceneSky
         effect.WorldFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
         effect.InverseScale.SetValue(new Vector2F(1f / projection.M11, 1f / projection.M22));
         effect.FlatView.SetValue(projection.M44 > 0f ? 1u : 0u);
-        FrameDrawing.DrawOverTarget(device, effect.SkyBackgroundPass, ColorBlendEquations.Opaque);
+        device.DrawOverTarget(effect.SkyBackgroundPass, ColorBlendEquations.Opaque);
     }
 
     /// <summary>Leaves the scene's sky - the last view to leave lets go of its cubes - and lets go of the effect.</summary>
-    public void Release()
+    public void Dispose()
     {
         environment?.Leave();
         environment = null;

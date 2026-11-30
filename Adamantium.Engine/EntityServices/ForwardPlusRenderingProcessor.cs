@@ -18,6 +18,7 @@ using Adamantium.Vulkan.Core;
 using Serilog;
 using Buffer = Adamantium.Graphics.Buffer;
 using GraphicsDevice = Adamantium.Graphics.GraphicsDevice;
+using HdrRenderTarget = Adamantium.Graphics.HdrRenderTarget;
 using Texture = Adamantium.Graphics.Texture;
 
 namespace Adamantium.Engine.EntityServices;
@@ -44,7 +45,10 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private ForwardPlusWireEffect wireEffect;
     private SceneSky sceneSky;
     private ShadowCascades shadows;
-    private HighDynamicRangeFrame linearLight;
+    private HdrRenderTarget sceneLight;
+    private IRenderTarget sceneOutput;
+    private ColorComponentFlagBits outputChannels;
+    private Color outputClearColor;
     private readonly Stack<WalkStep> walk = new();
     private BasicEffect basicEffect;
     private MeshGeometryCache geometryCache;
@@ -169,7 +173,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         pbrEffect = new PBREffect(GraphicsDevice);
         sceneSky = new SceneSky(GraphicsDevice);
         shadows = new ShadowCascades(GraphicsDevice);
-        linearLight = new HighDynamicRangeFrame(GraphicsDevice);
         if (GraphicsDevice.MainDevice.FragmentBarycentricSupported)
         {
             wireEffect = new ForwardPlusWireEffect(GraphicsDevice);
@@ -268,8 +271,8 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
         finally
         {
-            // Opened by the sky before the grid, closed after the scene: whatever the scene drew.
-            linearLight?.Close(exposure, glow, Window.Viewport, Window.Scissor);
+            // Entered by the sky before the grid, left after the scene: whatever the scene drew.
+            LeaveSceneLight();
         }
     }
 
@@ -404,10 +407,96 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
         if (linearFrame)
         {
-            linearLight.Open();
+            EnterSceneLight();
         }
 
         sceneSky.DrawBackground(sky, skyStrength, camera, linearFrame);
+    }
+
+    // Leaves the output's frame for the scene's light, cleared to nothing: its alpha is how much the scene covers, which
+    // the tone curve lays it over the output's frame by.
+    private void EnterSceneLight()
+    {
+        var device = GraphicsDevice;
+        var output = device.CurrentRenderTarget;
+        EnsureSceneLight(output, device.MSAALevel);
+        outputChannels = device.ColorComponentFlags;
+        outputClearColor = device.ClearColor;
+        device.SuspendRendering();
+        try
+        {
+            device.KeepDepthForNextPass();
+            device.PrepareToDraw(sceneLight);
+            frameTargets[0] = sceneLight;
+            device.SetRenderTargets(frameTargets);
+            device.ClearColor = Colors.Transparent;
+            device.ColorComponentFlags = AllChannels;
+            device.BeginRendering(device.CurrentCommandBuffer, keepDepth: true);
+        }
+        catch
+        {
+            ReturnToOutput(output);
+            throw;
+        }
+
+        sceneOutput = output;
+    }
+
+    // Brings the scene's light onto the output's frame through the tone curve, with its glow; nothing while it is not
+    // entered.
+    private void LeaveSceneLight()
+    {
+        if (sceneOutput is not { } output)
+        {
+            return;
+        }
+
+        sceneOutput = null;
+        GraphicsDevice.SuspendRendering();
+        try
+        {
+            sceneLight.FinishDrawing(glow, Window.Viewport, Window.Scissor);
+        }
+        finally
+        {
+            ReturnToOutput(output);
+        }
+
+        sceneLight.DrawOnto(exposure);
+    }
+
+    private void ReturnToOutput(IRenderTarget output)
+    {
+        var device = GraphicsDevice;
+        device.ColorComponentFlags = outputChannels;
+        device.ClearColor = outputClearColor;
+        frameTargets[0] = output;
+        device.SetRenderTargets(frameTargets);
+        device.ResumeRendering();
+    }
+
+    // The scene's light the size and samples of the output's frame: made anew when that changes, the old one let go once
+    // the frames in flight are done with it.
+    private void EnsureSceneLight(IRenderTarget output, MSAALevel samples)
+    {
+        if (sceneLight is { IsDisposed: false } && sceneLight.Width == output.Width
+            && sceneLight.Height == output.Height && sceneLight.MSAALevel == samples)
+        {
+            return;
+        }
+
+        ReleaseSceneLight();
+        sceneLight = HdrRenderTarget.New(GraphicsDevice, output.Width, output.Height, samples, "Scene light");
+    }
+
+    private void ReleaseSceneLight()
+    {
+        if (sceneLight is { IsDisposed: false })
+        {
+            GraphicsDevice.AddToDeferDisposeQueue(sceneLight);
+        }
+
+        sceneLight = null;
     }
 
     // The opaque surfaces' depth from the light into one cascade, its view given: a see-through surface casts none.
@@ -918,9 +1007,9 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         var layersOpen = false;
         try
         {
-            FrameDrawing.KeepDepthForNextPass(device);
-            FrameDrawing.PrepareToDraw(device, weightedSums);
-            FrameDrawing.PrepareToDraw(device, weightedCoverage);
+            device.KeepDepthForNextPass();
+            device.PrepareToDraw(weightedSums);
+            device.PrepareToDraw(weightedCoverage);
             weightedTargets[0] = weightedSums;
             weightedTargets[1] = weightedCoverage;
             device.SetRenderTargets(weightedTargets);
@@ -938,11 +1027,11 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             if (layersOpen)
             {
                 device.SuspendRendering();
-                FrameDrawing.PrepareToRead(device, weightedSums);
-                FrameDrawing.PrepareToRead(device, weightedCoverage);
+                device.PrepareToRead(weightedSums);
+                device.PrepareToRead(weightedCoverage);
             }
 
-            FrameDrawing.KeepDepthForNextPass(device);
+            device.KeepDepthForNextPass();
             device.TargetBlendEquations = null;
             device.ColorComponentFlags = channels;
             frameTargets[0] = frame;
@@ -957,10 +1046,10 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
     private void Composite()
     {
-        var descriptors = ((GraphicsDevice)GraphicsDevice).DescriptorManager;
+        var descriptors = GraphicsDevice.MainDevice.DescriptorManager;
         effect.Parameters["AccumulatedTexture"].SetValue(descriptors.TextureIndex(weightedSums.ResolveTexture));
         effect.Parameters["CoverageTexture"].SetValue(descriptors.TextureIndex(weightedCoverage.ResolveTexture));
-        FrameDrawing.DrawOverTarget(GraphicsDevice, effect.ForwardPlusWeightedCompositePass, ColorBlendEquations.AlphaBlend);
+        GraphicsDevice.DrawOverTarget(effect.ForwardPlusWeightedCompositePass, ColorBlendEquations.AlphaBlend);
     }
 
     // The layers the size and samples of the frame they go over: made anew when it changes, the old ones let go once the
@@ -1072,9 +1161,9 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private void ReleaseDeviceResources()
     {
         ReleaseWeightedLayers();
-        linearLight?.Release();
-        shadows?.Release();
-        sceneSky?.Release();
+        ReleaseSceneLight();
+        shadows?.Dispose();
+        sceneSky?.Dispose();
         geometryCache?.Dispose();
         effect?.Dispose();
         pbrEffect?.Dispose();
@@ -1096,7 +1185,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         effect = null;
         pbrEffect = null;
         wireEffect = null;
-        linearLight = null;
         shadows = null;
         sceneSky = null;
         basicEffect = null;
