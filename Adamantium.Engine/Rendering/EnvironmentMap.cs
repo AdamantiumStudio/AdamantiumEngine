@@ -25,7 +25,7 @@ internal sealed class EnvironmentMap
     private bool watching;
     private bool released;
     private IGraphicsDevice home;
-    private Timeline timeline;
+    private EnvironmentMapTimeline timeline;
     private ulong madeAt;
     private ITexture source;
     private TextureCube irradiance;
@@ -60,7 +60,7 @@ internal sealed class EnvironmentMap
             {
                 LetGo();
                 home = shared;
-                timeline = new Timeline(home);
+                timeline = new EnvironmentMapTimeline(home);
                 madeAt = 0;
             }
 
@@ -191,27 +191,6 @@ internal sealed class EnvironmentMap
         if (resource is { IsDisposed: false })
         {
             home.AddToDeferDisposeQueue(resource);
-        }
-    }
-
-    // The map's timeline as a resource of its device, so it goes with the device if the device goes first.
-    private sealed class Timeline : GraphicsResource
-    {
-        public Timeline(IGraphicsDevice home) : base(home, "Environment map timeline")
-        {
-            Semaphore = home.CreateTimelineSemaphore();
-        }
-
-        public Semaphore Semaphore { get; }
-
-        protected override void Dispose(bool disposeManagedResources)
-        {
-            if (disposeManagedResources)
-            {
-                GraphicsDevice.Destroy(Semaphore);
-            }
-
-            base.Dispose(disposeManagedResources);
         }
     }
 }
