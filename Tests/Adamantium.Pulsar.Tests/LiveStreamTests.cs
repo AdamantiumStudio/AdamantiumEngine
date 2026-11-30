@@ -99,7 +99,7 @@ public class LiveStreamTests
         _playback.Play();
         WaitUntil(() => _playback.State == AudioPlaybackState.Playing);
         // Played, what came is taken, and more is read until the drop.
-        RenderUntil(() => station.Connections == 2);
+        RenderInTimeUntil(() => station.Connections == 2);
         Render(100);
 
         Assert.That(_playback.State, Is.EqualTo(AudioPlaybackState.Playing));
@@ -118,7 +118,7 @@ public class LiveStreamTests
         _playback.Open(station.Address);
         _playback.Play();
         WaitUntil(() => _playback.State == AudioPlaybackState.Playing);
-        RenderUntil(() => _playback.State == AudioPlaybackState.Stopped);
+        RenderInTimeUntil(() => _playback.State == AudioPlaybackState.Stopped);
 
         Assert.That(_playback.Problem, Is.Not.Null);
         // Tried again - HTTP itself tries a connection closed before it answered more than once.
@@ -291,7 +291,8 @@ public class LiveStreamTests
         return all;
     }
 
-    // As a device takes blocks, in time: the station's waits between connections are of the clock.
+    // As a device takes blocks, in time: what the station sends, and its waits between connections, are of the clock -
+    // blocks taken as fast as the test can are done before any came, on a fast machine.
     private void RenderInTimeUntil(Func<bool> condition)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -299,16 +300,6 @@ public class LiveStreamTests
         {
             Render(1);
             Thread.Sleep(2);
-        }
-
-        Assert.That(condition(), Is.True);
-    }
-
-    private void RenderUntil(Func<bool> condition)
-    {
-        for (var count = 0; count < 3000 && !condition(); count++)
-        {
-            Render(1);
         }
 
         Assert.That(condition(), Is.True);
