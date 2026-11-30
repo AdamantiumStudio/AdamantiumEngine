@@ -122,6 +122,22 @@ public struct Color : IEquatable<Color>, IFormattable
     /// <summary>Red, green, blue and alpha as fractions from 0 to 1.</summary>
     public readonly Vector4<float> ToVector4() => new(R / 255f, G / 255f, B / 255f, A / 255f);
 
+    /// <summary>The color, as the screen shows it, in linear light: red, green and blue decoded from sRGB, the alpha as
+    /// it is.</summary>
+    public readonly Vector4<float> ToLinear() => ToLinear(ToVector4());
+
+    /// <summary>One channel of a color as the screen shows it, 0 to 1, in linear light.</summary>
+    public static float ToLinear(float srgb) =>
+        srgb <= 0.04045f ? srgb / 12.92f : MathF.Pow((srgb + 0.055f) / 1.055f, 2.4f);
+
+    /// <summary>Red, green and blue as the screen shows them, in linear light.</summary>
+    public static Vector3<float> ToLinear(Vector3<float> srgb) =>
+        new(ToLinear(srgb.X), ToLinear(srgb.Y), ToLinear(srgb.Z));
+
+    /// <summary>A color as the screen shows it in linear light, its alpha as it is.</summary>
+    public static Vector4<float> ToLinear(Vector4<float> srgb) =>
+        new(ToLinear(srgb.X), ToLinear(srgb.Y), ToLinear(srgb.Z), srgb.W);
+
     /// <summary>The color as four fractions.</summary>
     public readonly Color4F ToColor4() => new(this);
 

@@ -175,7 +175,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
         {
             for (var i = 0; i < parts.Count; i++)
             {
-                parts[i] = parts[i] with { Color = SrgbColors.ToLinear(parts[i].Color) };
+                parts[i] = parts[i] with { Color = Color.ToLinear(parts[i].Color) };
             }
         }
 
@@ -247,12 +247,12 @@ public class ToolsOverlayProcessor : RenderingProcessor
             grid.ShownCellPointsOrDefault * pointPixels));
         // Under the scene, into the frame it is drawn into: a linear one takes its colors decoded from sRGB.
         var linear = DrawsIntoLinearLight();
-        gridEffect.MinorColor.SetValue(linear ? SrgbColors.ToLinear(grid.MinorColor) : grid.MinorColor);
-        gridEffect.MajorColor.SetValue(linear ? SrgbColors.ToLinear(grid.MajorColor) : grid.MajorColor);
-        gridEffect.AxisXColor.SetValue(linear ? SrgbColors.ToLinear(grid.AxisXColor) : grid.AxisXColor);
-        gridEffect.AxisZColor.SetValue(linear ? SrgbColors.ToLinear(grid.AxisZColor) : grid.AxisZColor);
+        gridEffect.MinorColor.SetValue(linear ? Color.ToLinear(grid.MinorColor) : grid.MinorColor);
+        gridEffect.MajorColor.SetValue(linear ? Color.ToLinear(grid.MajorColor) : grid.MajorColor);
+        gridEffect.AxisXColor.SetValue(linear ? Color.ToLinear(grid.AxisXColor) : grid.AxisXColor);
+        gridEffect.AxisZColor.SetValue(linear ? Color.ToLinear(grid.AxisZColor) : grid.AxisZColor);
         var floor = grid.ShowsFloor ? grid.FloorColor : Vector4F.Zero;
-        gridEffect.FloorColor.SetValue(linear ? SrgbColors.ToLinear(floor) : floor);
+        gridEffect.FloorColor.SetValue(linear ? Color.ToLinear(floor) : floor);
         gridEffect.GridGroundPass.Apply();
 
         // Clamped, not clipped, at the far plane: with the eye far off the ground runs on past it, drawn at the farthest
@@ -404,7 +404,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
 
     // Whether the frame drawn into now takes linear light, as the scene's high dynamic range frame does.
     private bool DrawsIntoLinearLight() =>
-        GraphicsDevice.CurrentRenderTarget is { } target && SrgbColors.TakeLinearLight(target.SurfaceFormat);
+        GraphicsDevice.CurrentRenderTarget is { SurfaceFormat.TakesLinearLight: true };
 
     private static Vector4F ColorOf(Entity current, TransformMetaData transformation)
     {

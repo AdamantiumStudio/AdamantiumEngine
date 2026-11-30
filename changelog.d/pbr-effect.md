@@ -16,7 +16,7 @@
   puts in a satellite the first of its users brings.
 - The sky, the editor's grid and the scene go into a linear frame and through one tone curve when the frame has a high
   dynamic range. What draws under the scene tells a linear frame by the format of the target it draws into
-  (`SrgbColors.TakeLinearLight`), its lines as its cells.
+  (`SurfaceFormat.TakesLinearLight`), its lines as its cells. `Color.ToLinear` decodes a color from sRGB.
 - A material's colour and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
   its data maps as they are (`TextureLoadOptions.Srgb`).
 - Mesh tangents are weighted by the angle at each corner, as MikkTSpace weights them, and the PBR normal map is turned

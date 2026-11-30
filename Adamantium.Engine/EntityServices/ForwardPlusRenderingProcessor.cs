@@ -1052,7 +1052,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     // A color given as the screen shows it, as the frame takes it: decoded from sRGB for a linear frame.
     private Vector3F InFrame(Vector3F color)
     {
-        return linearFrame ? SrgbColors.ToLinear(color) : color;
+        return linearFrame ? Color.ToLinear(color) : color;
     }
 
     // The diffuse color's alpha counts unless the material is opaque.
