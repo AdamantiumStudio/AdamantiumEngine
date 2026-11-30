@@ -6,12 +6,20 @@
 #include "Includes/Sky.fxh"
 #include "Includes/FullscreenTriangle.fxh"
 
+// The directions each light of the cubes is gathered from.
+static const uint SkySamples = 256;
+
 // From view space to the world's turn, for the pixel's ray.
 float4x4 WorldFromView;
 // The inverse of the projection's x and y scales, for the pixel's ray in perspective.
 float2 InverseScale;
 // 1 for a flat view, whose every ray goes straight ahead.
 uint FlatView;
+// The cube's face drawn - +X, -X, +Y, -Y, +Z, -Z - one over its width at the level drawn, and the roughness it mirrors
+// at.
+uint SkyFace;
+float SkyStep;
+float SkyRoughness;
 
 // The sky along the pixel's direction, as the frame takes it: its light into a linear frame, which the tone curve brings
 // to the screen with the scene over it; as the screen shows it into any other.
@@ -25,12 +33,6 @@ float4 Background_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     float3 light = SkyLight(direction, false) * SkyStrength;
     return float4(LinearFrame != 0 ? light : Srgb(light), 1.0f);
 }
-
-// The cube's face drawn - +X, -X, +Y, -Y, +Z, -Z - one over its width at the level drawn, and the roughness it mirrors
-// at.
-uint SkyFace;
-float SkyStep;
-float SkyRoughness;
 
 // The direction through a place on a cube's face, 0 to 1 across it and down from its top, as Vulkan's cube sampling
 // lays the faces out.
@@ -67,8 +69,6 @@ float3 AroundNormal(float3 local, float3 normal)
     float3 bitangent = cross(normal, tangent);
     return tangent * local.x + bitangent * local.y + normal * local.z;
 }
-
-static const uint SkySamples = 256;
 
 // The sky's light round a normal, weighted by how square it falls: what a matt white surface sends back.
 [shader("fragment")]

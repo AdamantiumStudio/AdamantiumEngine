@@ -2,6 +2,22 @@
 // reads of its surface. Both lighting models and the shadow's depth passes share it.
 
 #include "ColorSpaces.fxh"
+#include "Skinning.fxh"
+
+// A map slot or texture index that names no texture.
+static const uint NoMap = 0xFFFFFFFFu;
+
+MeshInstance* Instances;
+float4x4* Palettes;
+uint InstanceBase;
+
+float4x4 view;
+float4x4 viewProjection;
+SamplerState sampleType;
+// Every texture of the resource heap - or of the shared texture set - by its slot there: the copies of one draw each name
+// their own. A set of its own, which descriptor sets bind apart from the pass's other resources.
+[[vk::binding(0, 1)]]
+Texture2D meshTextures[];
 
 // One drawn copy of a mesh: a draw takes InstanceBase + its instance index.
 struct MeshInstance
@@ -32,21 +48,6 @@ struct MeshInstance
     }
 };
 
-// A map slot or texture index that names no texture.
-static const uint NoMap = 0xFFFFFFFFu;
-
-MeshInstance* Instances;
-float4x4* Palettes;
-uint InstanceBase;
-
-float4x4 view;
-float4x4 viewProjection;
-SamplerState sampleType;
-// Every texture of the resource heap - or of the shared texture set - by its slot there: the copies of one draw each name
-// their own. A set of its own, which descriptor sets bind apart from the pass's other resources.
-[[vk::binding(0, 1)]]
-Texture2D meshTextures[];
-
 struct MESH_VERTEX
 {
     float4 position : POSITION;
@@ -73,6 +74,13 @@ struct LIT_PIXEL
     nointerpolation float alphaCutoff : TEXCOORD3;
     // The copy's place in Instances, for what only some pixels read: its emission and its maps.
     nointerpolation uint instance : TEXCOORD4;
+};
+
+// A see-through pixel's share of the two targets it is summed into.
+struct WEIGHTED_PIXEL
+{
+    float4 accumulated : SV_TARGET0;
+    float4 coverage : SV_TARGET1;
 };
 
 float4 SurfaceOf(LIT_PIXEL input)
@@ -149,8 +157,6 @@ LIT_PIXEL Lit_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
         input.tan, input.uv0);
 }
 
-#include "Skinning.fxh"
-
 // The vertex goes where its joints carry it first, then the copy places it.
 [shader("vertex")]
 LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
@@ -166,12 +172,6 @@ LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
 // and Bavoil 2013): its color and alpha, weighted, summed into the first target; its alpha laid over the coverage in the
 // second, 1 - the product of (1 - alpha). The weight, their equation (7), favours the near layers at the scale of metres;
 // it stops at 300 and a layer's light at 16, so a dozen bright layers at the eye still fit a half float.
-struct WEIGHTED_PIXEL
-{
-    float4 accumulated : SV_TARGET0;
-    float4 coverage : SV_TARGET1;
-};
-
 WEIGHTED_PIXEL Weighted(float3 lit, float alpha, float viewDepth)
 {
     float depth = abs(viewDepth);

@@ -14,6 +14,17 @@ Texture2D pictures[];
 uint GlowSource;
 // xy: one over the size of the target drawn, zw: one over the size of the source read.
 float4 GlowStep;
+// The linear frame - of one sample in pictures for ToneMap, of more bound apart for ToneMapSamples, as the shared table
+// holds plain textures only - and its glow in pictures, which a share of 0 leaves out.
+uint SceneLight;
+Texture2DMS<float4> SceneSamples;
+uint SceneLightSamples;
+uint Glow;
+// x: what the light is multiplied by before the curve, y: the share of the glow, z: what the glow is divided by - the
+// copies it sums - w unused.
+float4 ToneMapping;
+// One over the size of the frame.
+float2 FrameStep;
 
 float3 GlowAt(float2 uv)
 {
@@ -56,18 +67,6 @@ float4 GlowUp_PS(FULLSCREEN_PIXEL input) : SV_TARGET
                    + GlowAt(uv + t * float2(1.0f, 0.0f)) + GlowAt(uv + t * float2(0.0f, 1.0f));
     return float4((GlowAt(uv) * 4.0f + sides * 2.0f + corners) / 16.0f, 0.0f);
 }
-
-// The linear frame - of one sample in pictures for ToneMap, of more bound apart for ToneMapSamples, as the shared table
-// holds plain textures only - and its glow in pictures, which a share of 0 leaves out.
-uint SceneLight;
-Texture2DMS<float4> SceneSamples;
-uint SceneLightSamples;
-uint Glow;
-// x: what the light is multiplied by before the curve, y: the share of the glow, z: what the glow is divided by - the
-// copies it sums - w unused.
-float4 ToneMapping;
-// One over the size of the frame.
-float2 FrameStep;
 
 // One sample of the frame as the screen shows it, premultiplied by how much the scene covers it: the light of what
 // covers it through the curve, then by its share; where nothing covers it, its glow over what is behind.

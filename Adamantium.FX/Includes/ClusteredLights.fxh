@@ -9,6 +9,23 @@ static const uint ClusterZ = 24;
 static const uint ClusterCount = ClusterX * ClusterY * ClusterZ;
 static const uint MaxLightsPerCluster = 128;
 
+ClusterLight* Lights;
+// How many lights each cluster has, and for each the lights it has, MaxLightsPerCluster per cluster.
+uint* ClusterCounts;
+uint* ClusterLights;
+uint LightCount;
+uint DirectionalCount;
+// x near, y far, z slices per unit of log depth, w log(near).
+float4 ClusterDepth;
+// The inverse of the projection's x and y scales.
+float2 InverseScale;
+// The projection's w at a depth, as depth * x + y: the depth itself in perspective, 1 in a flat view.
+float2 ClusterW;
+// The viewport in framebuffer pixels: x, y, width, height.
+float4 ViewportRect;
+// The light that comes from every side alike where nothing else gives it.
+float3 Ambient;
+
 enum class LightKind : uint
 {
     Point,
@@ -59,22 +76,11 @@ struct ClusterLight
     }
 };
 
-ClusterLight* Lights;
-// How many lights each cluster has, and for each the lights it has, MaxLightsPerCluster per cluster.
-uint* ClusterCounts;
-uint* ClusterLights;
-uint LightCount;
-uint DirectionalCount;
-// x near, y far, z slices per unit of log depth, w log(near).
-float4 ClusterDepth;
-// The inverse of the projection's x and y scales.
-float2 InverseScale;
-// The projection's w at a depth, as depth * x + y: the depth itself in perspective, 1 in a flat view.
-float2 ClusterW;
-// The viewport in framebuffer pixels: x, y, width, height.
-float4 ViewportRect;
-// The light that comes from every side alike where nothing else gives it.
-float3 Ambient;
+// What one light gives a surface of a lighting model, from the way to it and the light it sends.
+interface ILightResponse
+{
+    float3 Respond(float3 toLight, float3 radiance);
+}
 
 uint ClusterAt(float2 pixel, float depth)
 {
@@ -84,12 +90,6 @@ uint ClusterAt(float2 pixel, float depth)
     float slice = (log(max(depth, ClusterDepth.x)) - ClusterDepth.w) * ClusterDepth.z;
     uint z = min((uint)max(slice, 0.0f), ClusterZ - 1);
     return x + y * ClusterX + z * ClusterX * ClusterY;
-}
-
-// What one light gives a surface of a lighting model, from the way to it and the light it sends.
-interface ILightResponse
-{
-    float3 Respond(float3 toLight, float3 radiance);
 }
 
 // The light of every light that reaches a pixel at a position in view space, its normal n there: the directional ones,

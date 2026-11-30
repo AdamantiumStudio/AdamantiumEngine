@@ -1,6 +1,10 @@
 // Colors between the screen's sRGB and linear light, and the AgX tone curve that brings linear light without a ceiling to
 // the screen.
 
+// 1 when the frame holds linear light without a ceiling, for the tone curve to bring to the screen; 0 when it holds what
+// the screen shows.
+uint LinearFrame;
+
 float3 Linear(float3 srgb)
 {
     return srgb <= 0.04045f ? srgb / 12.92f : pow((srgb + 0.055f) / 1.055f, 2.4f);
@@ -11,10 +15,6 @@ float3 Srgb(float3 linear)
     float3 c = saturate(linear);
     return c <= 0.0031308f ? c * 12.92f : 1.055f * pow(c, 1.0f / 2.4f) - 0.055f;
 }
-
-// 1 when the frame holds linear light without a ceiling, for the tone curve to bring to the screen; 0 when it holds what
-// the screen shows.
-uint LinearFrame;
 
 // AgX (Troy Sobotka), as fitted for real time by Benjamin Wrensch: the light into a log space a little narrower than the
 // sRGB gamut, a sigmoid over it, and back - bright colors go to white as film does, not to a flat hue.

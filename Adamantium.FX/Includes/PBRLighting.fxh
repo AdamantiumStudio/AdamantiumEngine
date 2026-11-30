@@ -17,6 +17,43 @@ TextureCube<float4> SkyIrradiance;
 TextureCube<float4> SkyReflection;
 SamplerState skySampler;
 
+// What one light gives a PBR surface: Cook-Torrance with the GGX distribution, Smith-Schlick geometry and Schlick's
+// Fresnel.
+struct CookTorrance : ILightResponse
+{
+    float3 base;
+    float metal;
+    float rough;
+    float3 n;
+    float3 toEye;
+
+    float3 Respond(float3 toLight, float3 radiance)
+    {
+        float nl = saturate(dot(n, toLight));
+        if (nl <= 0.0f)
+        {
+            return 0.0f;
+        }
+
+        float3 h = normalize(toLight + toEye);
+        float nh = saturate(dot(n, h));
+        float nv = max(dot(n, toEye), 1e-4f);
+        float vh = saturate(dot(toEye, h));
+        float a = max(rough * rough, 2e-3f);
+        float a2 = a * a;
+        float d = nh * nh * (a2 - 1.0f) + 1.0f;
+        float distribution = a2 / (Pi * d * d);
+        float k = (rough + 1.0f) * (rough + 1.0f) / 8.0f;
+        float geometry = nv / (nv * (1.0f - k) + k) * (nl / (nl * (1.0f - k) + k));
+        float3 f0 = lerp(0.04f, base, metal);
+        float3 fresnel = f0 + (1.0f - f0) * pow(1.0f - vh, 5.0f);
+        float3 specular = distribution * geometry * fresnel / (4.0f * nv * nl + 1e-4f);
+        float3 diffuse = (1.0f - fresnel) * (1.0f - metal) * base / Pi;
+        // Scaled by pi so a light of strength 1 on a white wall gives what the simple model gives.
+        return (diffuse + specular) * Pi * radiance * nl;
+    }
+};
+
 // The environment's light a matt surface gathers round its normal, given in view space.
 float3 EnvironmentDiffuse(float3 n)
 {
@@ -54,41 +91,6 @@ float2 EnvironmentShare(float rough, float nv)
     float a004 = min(r.x * r.x, exp2(-9.28f * nv)) * r.x + r.y;
     return float2(-1.04f, 1.04f) * a004 + r.zw;
 }
-
-struct CookTorrance : ILightResponse
-{
-    float3 base;
-    float metal;
-    float rough;
-    float3 n;
-    float3 toEye;
-
-    float3 Respond(float3 toLight, float3 radiance)
-    {
-        float nl = saturate(dot(n, toLight));
-        if (nl <= 0.0f)
-        {
-            return 0.0f;
-        }
-
-        float3 h = normalize(toLight + toEye);
-        float nh = saturate(dot(n, h));
-        float nv = max(dot(n, toEye), 1e-4f);
-        float vh = saturate(dot(toEye, h));
-        float a = max(rough * rough, 2e-3f);
-        float a2 = a * a;
-        float d = nh * nh * (a2 - 1.0f) + 1.0f;
-        float distribution = a2 / (Pi * d * d);
-        float k = (rough + 1.0f) * (rough + 1.0f) / 8.0f;
-        float geometry = nv / (nv * (1.0f - k) + k) * (nl / (nl * (1.0f - k) + k));
-        float3 f0 = lerp(0.04f, base, metal);
-        float3 fresnel = f0 + (1.0f - f0) * pow(1.0f - vh, 5.0f);
-        float3 specular = distribution * geometry * fresnel / (4.0f * nv * nl + 1e-4f);
-        float3 diffuse = (1.0f - fresnel) * (1.0f - metal) * base / Pi;
-        // Scaled by pi so a light of strength 1 on a white wall gives what the simple model gives.
-        return (diffuse + specular) * Pi * radiance * nl;
-    }
-};
 
 // The environment's light on a surface: what it gathers round its normal, and what it mirrors along its reflection -
 // one bounce, and what the rough surface's further bounces give back of what it misses (Fdez-Aguera, "A

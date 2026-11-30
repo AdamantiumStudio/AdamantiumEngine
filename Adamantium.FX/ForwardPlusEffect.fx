@@ -8,6 +8,10 @@
 #include "Includes/SimpleLighting.fxh"
 #include "Includes/FullscreenTriangle.fxh"
 
+// The see-through layers' textures in meshTextures, resolved: the weighted sums and the coverage.
+uint AccumulatedTexture;
+uint CoverageTexture;
+
 float SliceDepth(uint slice)
 {
     return exp(slice / ClusterDepth.z + ClusterDepth.w);
@@ -103,10 +107,6 @@ void MaskedShadowDepth_PS(LIT_PIXEL input)
 {
     clip(BaseColorOf(input).a - input.alphaCutoff);
 }
-
-// The see-through layers' textures in meshTextures, resolved: the weighted sums and the coverage.
-uint AccumulatedTexture;
-uint CoverageTexture;
 
 // The see-through layers' average color, weighted, laid over the scene as much as they cover it.
 [shader("fragment")]

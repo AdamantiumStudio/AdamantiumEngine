@@ -1,5 +1,12 @@
 // The sky round a scene, made here rather than read from a picture.
 
+// The galaxy's plane, seen from inside it: its pole, and the way to its core within it.
+static const float3 GalaxyPole = float3(0.2982f, 0.2485f, 0.9216f);
+static const float3 GalaxyCore = float3(0.9545f, -0.0795f, -0.2873f);
+
+uint Sky;
+float SkyStrength;
+
 // The kinds of sky, as the engine's SkyKind names them.
 enum class SkyKind : uint
 {
@@ -8,9 +15,6 @@ enum class SkyKind : uint
     Stars,
     Even
 };
-
-uint Sky;
-float SkyStrength;
 
 // A number 0 to 1 of a cell and a salt, the same on every GPU: integer mixing, as a sine of a large number loses its
 // digits and draws patterns.
@@ -66,10 +70,6 @@ float SkyClouds(float3 place, uint octaves, uint salt)
 
     return sum / (1.0f - strength * 2.0f);
 }
-
-// The galaxy's plane, seen from inside it: its pole, and the way to its core within it.
-static const float3 GalaxyPole = float3(0.2982f, 0.2485f, 0.9216f);
-static const float3 GalaxyCore = float3(0.9545f, -0.0795f, -0.2873f);
 
 // How near the galaxy's band a direction lies, 0 to 1, for the stars to crowd towards it.
 float GalaxyNearness(float3 direction)
