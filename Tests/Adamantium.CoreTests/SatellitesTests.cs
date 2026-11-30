@@ -55,6 +55,28 @@ public class SatellitesTests
     }
 
     [Test]
+    public void GetOrAdd_MakesOneOnlyWhenNoneIsThere_AndKeepsIt()
+    {
+        var satellites = new Satellites();
+        var made = 0;
+        IProbe Make()
+        {
+            made++;
+            return new Probe();
+        }
+
+        var first = satellites.GetOrAdd(Make);
+        var second = satellites.GetOrAdd(Make);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(second, Is.SameAs(first));
+            Assert.That(satellites.Get<IProbe>(), Is.SameAs(first));
+            Assert.That(made, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
     public void Add_Throws_WhenTheTypeIsAlreadyThere()
     {
         var satellites = new Satellites();

@@ -28,6 +28,17 @@ public sealed class Satellites
     }
 
     /// <summary>
+    /// The satellite put in under <typeparamref name="T"/>, made by <paramref name="make"/> and put in when there is none:
+    /// for one the first of its users brings. Two at once may both make one, and both get the one put in.
+    /// </summary>
+    public T GetOrAdd<T>(Func<T> make) where T : class
+    {
+        ArgumentNullException.ThrowIfNull(make);
+        return (T)items.GetOrAdd(typeof(T), _ => make() ?? throw new InvalidOperationException(
+            $"{typeof(T).Name} was made as nothing."));
+    }
+
+    /// <summary>
     /// The satellite put in under <typeparamref name="T"/>, for something that may be absent; false when there is none.
     /// </summary>
     public bool TryGet<T>(out T satellite) where T : class

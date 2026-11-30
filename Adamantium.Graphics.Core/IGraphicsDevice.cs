@@ -311,6 +311,13 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <summary>Register a semaphore the next <see cref="Submit"/> must signal (timelineValue=0 for binary).</summary>
     void AddSignalSemaphore(Semaphore semaphore, ulong timelineValue = 0);
 
+    /// <summary>A timeline semaphore at 0: what work on one queue signals and work on another waits for. Let go of with
+    /// <see cref="Destroy(Semaphore)"/>.</summary>
+    Semaphore CreateTimelineSemaphore();
+
+    /// <summary>The value the GPU has brought <paramref name="timeline"/> to so far.</summary>
+    ulong TimelineValueOf(Semaphore timeline);
+
     nuint MapMemory(DeviceMemory memory, ulong offset, ulong size, MemoryMapFlagBits flags);
 
     public void UnmapMemory(DeviceMemory memory);

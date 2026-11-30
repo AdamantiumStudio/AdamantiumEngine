@@ -168,6 +168,18 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         _extraSignalSemaphores.Add(semaphore);
         _extraSignalValues.Add(timelineValue);
     }
+
+    public Semaphore CreateTimelineSemaphore() =>
+        LogicalDevice.CreateSemaphore(new SemaphoreCreateInfo
+        {
+            PNext = new SemaphoreTypeCreateInfo { SemaphoreType = SemaphoreType.Timeline, InitialValue = 0 }
+        });
+
+    public ulong TimelineValueOf(Semaphore timeline)
+    {
+        LogicalDevice.GetSemaphoreCounterValue(timeline, out var value);
+        return value;
+    }
         
     private SyncObject _submissionSync;
     private static string SyncGuid = Guid.NewGuid().ToString();

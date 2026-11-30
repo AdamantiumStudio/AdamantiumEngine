@@ -234,7 +234,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             attachedTo.LinearFrame = linearFrame;
         }
 
-        sceneSky.Make(sky);
+        sceneSky.Prepare(Scene, sky);
         var directional = CollectLights(camera);
         if (shadowCaster != null)
         {

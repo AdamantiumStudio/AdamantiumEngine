@@ -574,8 +574,8 @@ public sealed unsafe class SharedSurface : Texture
         try
         {
             surface.TransitionImageLayout(description.DesiredImageLayout);
-            surface._produceSemaphore = surface.CreateTimelineSemaphore();
-            surface._consumeSemaphore = surface.CreateTimelineSemaphore();
+            surface._produceSemaphore = surface.GraphicsDevice.CreateTimelineSemaphore();
+            surface._consumeSemaphore = surface.GraphicsDevice.CreateTimelineSemaphore();
         }
         catch
         {
@@ -593,12 +593,6 @@ public sealed unsafe class SharedSurface : Texture
         };
         return surface;
     }
-
-    private Semaphore CreateTimelineSemaphore() =>
-        GraphicsDevice.LogicalDevice.CreateSemaphore(new SemaphoreCreateInfo
-        {
-            PNext = new SemaphoreTypeCreateInfo { SemaphoreType = SemaphoreType.Timeline, InitialValue = 0 }
-        });
 
     /// <summary>Whether the device exports the timeline semaphores a surface shared through handles of this type
     /// signals its frames with - the platform's opaque type when none is given. The memory is checked as it is made.

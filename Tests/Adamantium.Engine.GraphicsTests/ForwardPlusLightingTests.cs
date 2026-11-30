@@ -405,6 +405,86 @@ public class ForwardPlusLightingTests
         Assert.That(top, Is.GreaterThan(front + 30), $"the top {top} under the light above, the front {front}");
     }
 
+    // The sky's cubes are on the device every universe shares textures on: when the universe stops, they go.
+    [Test]
+    public void TheSkysCubes_GoWithTheirUniverse()
+    {
+        _universe.EntityWorld.MainScene.Environment.Sky = SkyKind.Studio;
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            RunFrame();
+        }
+
+        var main = _rendering.GraphicsDevice.MainDevice;
+        int SkyCubesThere()
+        {
+            var resources = new List<Adamantium.Graphics.Core.GraphicsResource>();
+            main.ResourceLoaderDevice.CollectResources(resources);
+            return resources.Count(resource => resource.Name == "Sky cubes");
+        }
+
+        var whileDrawn = SkyCubesThere();
+        _universe.ShutDown();
+        main.DeviceWaitIdle();
+        main.ReleaseRetired();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(whileDrawn, Is.EqualTo(1), "one set for the scene while it is drawn");
+            Assert.That(SkyCubesThere(), Is.Zero, "none once the universe stopped");
+        });
+    }
+
+    // One sky for the scene: a second view of it, its frame on a queue of its own, lights the cube by the cubes the first
+    // view made - its top under the light above brighter than its front, as in the first.
+    [Test]
+    public void TwoViewsOfAScene_LightItByTheOneSky()
+    {
+        var second = new OffscreenOutput(Size, Size);
+        _universe.AddOutput(second);
+        RunFrame();
+        var secondRendering = _universe.CreateRenderService<RenderingService>(second);
+        secondRendering.AttachProcessor(new ForwardPlusRenderingProcessor());
+        foreach (var output in new[] { _output, second })
+        {
+            output.Camera.Owner.Transform.Position = new WorldPosition(0, -4, -4);
+            output.Camera.SetFreeLookAt(WorldPosition.Zero);
+        }
+
+        var scene = _universe.EntityWorld.MainScene;
+        scene.Environment.Sky = SkyKind.Studio;
+        var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
+        cube.AddComponent(new Material { Lighting = LightingModel.Physical, DiffuseColor = Vector4F.One });
+        _universe.EntityWorld.EntityManager.AddEntity(cube, scene);
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            second.Camera.Update(default);
+            RunFrame();
+        }
+
+        (int Top, int Front) Faces(OffscreenOutput output, string savedAs)
+        {
+            var pixels = Pixels(output.ReadFrame(), savedAs);
+            int BrightnessAt(WorldPosition position)
+            {
+                var start = PixelStart(output.Camera, position);
+                return (pixels[start] + pixels[start + 1] + pixels[start + 2]) / 3;
+            }
+
+            return (BrightnessAt(new WorldPosition(0, -0.5, 0)), BrightnessAt(new WorldPosition(0, 0, -0.5)));
+        }
+
+        var first = Faces(_output, "forward-plus-one-sky-first.png");
+        var other = Faces(second, "forward-plus-one-sky-second.png");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(secondRendering.GraphicsDevice, Is.Not.SameAs(_rendering.GraphicsDevice), "a device each");
+            Assert.That(first.Top, Is.GreaterThan(first.Front + 30), $"the first view: {first}");
+            Assert.That(other, Is.EqualTo(first), "the second view, lit alike");
+        });
+    }
+
     // A normal map bends the normal the way glTF draws it, its red along the picture's right and its green up it: a quad
     // facing the camera, lit from above and in front, its map leaning every normal up the screen, is brighter than the
     // same quad flat - its picture upright and the map's green leaning, or its picture turned a quarter so its right
