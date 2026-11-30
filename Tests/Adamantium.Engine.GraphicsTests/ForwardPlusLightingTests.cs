@@ -405,9 +405,9 @@ public class ForwardPlusLightingTests
         Assert.That(top, Is.GreaterThan(front + 30), $"the top {top} under the light above, the front {front}");
     }
 
-    // The sky's cubes are on the device every universe shares textures on: when the universe stops, they go.
+    // A scene's environment map is on the device every universe shares textures on: when the universe stops, it goes.
     [Test]
-    public void TheSkysCubes_GoWithTheirUniverse()
+    public void TheEnvironmentMap_GoesWithItsUniverse()
     {
         _universe.EntityWorld.MainScene.Environment.Sky = SkyKind.Studio;
         for (var frame = 0; frame < Frames; frame++)
@@ -416,22 +416,22 @@ public class ForwardPlusLightingTests
         }
 
         var main = _rendering.GraphicsDevice.MainDevice;
-        int SkyCubesThere()
+        int EnvironmentMapsThere()
         {
             var resources = new List<Adamantium.Graphics.Core.GraphicsResource>();
             main.ResourceLoaderDevice.CollectResources(resources);
-            return resources.Count(resource => resource.Name == "Sky cubes");
+            return resources.Count(resource => resource.Name == "Environment map");
         }
 
-        var whileDrawn = SkyCubesThere();
+        var whileDrawn = EnvironmentMapsThere();
         _universe.ShutDown();
         main.DeviceWaitIdle();
         main.ReleaseRetired();
 
         Assert.Multiple(() =>
         {
-            Assert.That(whileDrawn, Is.EqualTo(1), "one set for the scene while it is drawn");
-            Assert.That(SkyCubesThere(), Is.Zero, "none once the universe stopped");
+            Assert.That(whileDrawn, Is.EqualTo(1), "one for the scene while it is drawn");
+            Assert.That(EnvironmentMapsThere(), Is.Zero, "none once the universe stopped");
         });
     }
 

@@ -339,26 +339,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     public ITexture CreateCubeTarget(uint size, uint mipLevels, SurfaceFormat format, string name = "")
     {
-        var description = new TextureDescription
-        {
-            Width = size,
-            Height = size,
-            Depth = 1,
-            Dimension = TextureDimension.TextureCube,
-            ArrayLayers = 6,
-            Usage = ImageUsageFlagBits.ColorAttachmentBit | ImageUsageFlagBits.SampledBit,
-            Format = format,
-            Flags = ImageCreateFlagBits.CubeCompatibleBit,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageTiling = ImageTiling.Optimal,
-            ImageType = ImageType._2d,
-            MipLevels = Math.Max(1u, mipLevels),
-            SharingMode = SharingMode.Exclusive,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            Samples = MSAALevel.None
-        };
-        return Texture.New(this, description, name);
+        return TextureCube.New(this, size, mipLevels, format, name);
     }
 
     public ITexture CreateTexture(TextureDescription description, byte[] pixelData)

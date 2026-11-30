@@ -7,9 +7,9 @@ using Adamantium.Multiverse;
 
 namespace Adamantium.Engine.Rendering;
 
-/// <summary>A scene's sky as its PBR surfaces take its light: one set of cubes for every view of the scene, made by the
-/// first view to find them not of the scene's sky. The cubes are on the device every universe shares textures on, so they
-/// are let go of when the last view of the scene leaves, the scene is removed, or its universe stops.</summary>
+/// <summary>A scene's environment map, one for every view of the scene, made by the first view to find it not of the
+/// scene's sky. It is on the device every universe shares textures on, so it is let go of when the last view of the scene
+/// leaves, the scene is removed, or its universe stops.</summary>
 internal sealed class SkyEnvironment
 {
     private readonly object sync = new();
@@ -17,7 +17,7 @@ internal sealed class SkyEnvironment
     private readonly EventHandler sceneRemoved;
     private readonly EventHandler<EventArgs> universeStopping;
     private IUniverse universe;
-    private SkyCubes cubes;
+    private EnvironmentMap map;
     private int views;
     private bool watching;
     private bool removed;
@@ -33,10 +33,10 @@ internal sealed class SkyEnvironment
     /// <summary>The sky environment of <paramref name="scene"/>, made with the first view that asks.</summary>
     public static SkyEnvironment Of(Scene scene) => scene.Satellites.GetOrAdd(() => new SkyEnvironment(scene));
 
-    /// <summary>The cubes the frame <paramref name="device"/> is recording reads for <paramref name="sky"/>: made in it
-    /// by <paramref name="effect"/> when there were none of that sky, else waited for when another view's frame made them.
-    /// None once the scene is removed or its universe stops.</summary>
-    public SkyCubes TakeCubes(IGraphicsDevice device, SkyEffect effect, SkyKind sky)
+    /// <summary>The environment map the frame <paramref name="device"/> is recording reads for <paramref name="sky"/>:
+    /// made in it by <paramref name="effect"/> when there was none of that sky, else waited for when another view's frame
+    /// made it. None once the scene is removed or its universe stops.</summary>
+    public EnvironmentMap TakeMap(IGraphicsDevice device, SkyEffect effect, SkyKind sky)
     {
         lock (sync)
         {
@@ -46,26 +46,26 @@ internal sealed class SkyEnvironment
             }
 
             var home = device.MainDevice.ResourceLoaderDevice ?? device;
-            var made = cubes is { IsDisposed: false } && (cubes.IsMade || sky == SkyKind.None);
-            if (made && cubes.Sky == sky && ReferenceEquals(cubes.Home, home))
+            var made = map is { IsDisposed: false } && (map.IsMade || sky == SkyKind.None);
+            if (made && map.Sky == sky && ReferenceEquals(map.Home, home))
             {
-                cubes.Await(device);
-                return cubes;
+                map.Await(device);
+                return map;
             }
 
             LetGo(home);
-            cubes = new SkyCubes(home, sky);
+            map = new EnvironmentMap(home, sky);
             if (sky != SkyKind.None)
             {
-                cubes.Make(device, effect);
+                map.Make(device, effect);
             }
 
-            return cubes;
+            return map;
         }
     }
 
-    /// <summary>A view starts taking the scene's sky; the first to join starts watching for the scene's removal and its
-    /// universe's stop.</summary>
+    /// <summary>A view starts taking the scene's environment map; the first to join starts watching for the scene's
+    /// removal and its universe's stop.</summary>
     public void Join()
     {
         lock (sync)
@@ -90,7 +90,7 @@ internal sealed class SkyEnvironment
         }
     }
 
-    /// <summary>A view stops taking the scene's sky: the last to leave lets go of the cubes.</summary>
+    /// <summary>A view stops taking the scene's environment map: the last to leave lets go of it.</summary>
     public void Leave()
     {
         lock (sync)
@@ -98,7 +98,7 @@ internal sealed class SkyEnvironment
             views--;
             if (views == 0)
             {
-                LetGo(cubes?.Home);
+                LetGo(map?.Home);
             }
         }
     }
@@ -114,7 +114,7 @@ internal sealed class SkyEnvironment
     private void ReleaseWhileLocked()
     {
         removed = true;
-        LetGo(cubes?.Home);
+        LetGo(map?.Home);
         if (!watching)
         {
             return;
@@ -129,15 +129,15 @@ internal sealed class SkyEnvironment
         }
     }
 
-    // The cubes there were, once no frame in flight reads them - unless they were on a device other than home, one made
-    // anew since, which they went with.
+    // The map there was, once no frame in flight reads it - unless it was on a device other than home, one made anew
+    // since, which it went with.
     private void LetGo(IGraphicsDevice home)
     {
-        if (cubes is { IsDisposed: false } old && ReferenceEquals(old.Home, home))
+        if (map is { IsDisposed: false } old && ReferenceEquals(old.Home, home))
         {
             old.Retire();
         }
 
-        cubes = null;
+        map = null;
     }
 }

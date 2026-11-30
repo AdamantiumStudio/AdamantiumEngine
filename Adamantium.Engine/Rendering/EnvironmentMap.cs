@@ -6,11 +6,12 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.Rendering;
 
-/// <summary>The cubes a scene's PBR surfaces take one kind of sky's light from: its light round each normal, and the sky
-/// mirrored at each roughness, a rougher one at each smaller level. One view makes them in its frame, which signals their
-/// timeline once the GPU has; the frame of any other view - each goes to a queue of its own - waits for that before it
-/// reads them. Let go of whole, once no frame in flight reads them - or with their device, as its resource.</summary>
-internal sealed class SkyCubes : GraphicsResource
+/// <summary>What surrounds a scene, as its PBR surfaces take light from it: a cube of the light round each normal - what
+/// the sides away from the sun gather - and a cube of what is mirrored at each roughness, a rougher surface at each
+/// smaller level. Made, for now, from one kind of sky. One view makes it in its frame, which signals its timeline once
+/// the GPU has; the frame of any other view - each goes to a queue of its own - waits for that before it reads it. Let go
+/// of whole, once no frame in flight reads it - or with its device, as its resource.</summary>
+internal sealed class EnvironmentMap : GraphicsResource
 {
     // The light round a normal changes slowly and is small; the mirrored sky is sharp at its first level.
     private const uint IrradianceWidth = 32;
@@ -24,14 +25,15 @@ internal sealed class SkyCubes : GraphicsResource
     private readonly IRenderTarget[] frameTargets = new IRenderTarget[1];
     private bool isMade;
 
-    /// <summary>Cubes for <paramref name="sky"/> on <paramref name="home"/>, the device the scene's views share textures
-    /// on; nothing in them until one view makes them.</summary>
-    public SkyCubes(IGraphicsDevice home, SkyKind sky) : base(home, "Sky cubes")
+    /// <summary>An environment map of <paramref name="sky"/> on <paramref name="home"/>, the device the scene's views share
+    /// textures on; nothing in it until one view makes it.</summary>
+    public EnvironmentMap(IGraphicsDevice home, SkyKind sky) : base(home, "Environment map")
     {
         this.home = home;
         Sky = sky;
-        Irradiance = home.CreateCubeTarget(IrradianceWidth, 1, Format.R16G16B16A16_SFLOAT, "Sky light");
-        Reflection = home.CreateCubeTarget(ReflectionWidth, ReflectionLevels, Format.R16G16B16A16_SFLOAT, "Sky mirrored");
+        Irradiance = home.CreateCubeTarget(IrradianceWidth, 1, Format.R16G16B16A16_SFLOAT, "Environment light");
+        Reflection = home.CreateCubeTarget(ReflectionWidth, ReflectionLevels, Format.R16G16B16A16_SFLOAT,
+            "Environment reflections");
         timeline = home.CreateTimelineSemaphore();
     }
 
@@ -39,21 +41,23 @@ internal sealed class SkyCubes : GraphicsResource
 
     public IGraphicsDevice Home => home;
 
-    /// <summary>Lets go of the cubes once no frame in flight reads them.</summary>
+    /// <summary>The cube of the light round each normal.</summary>
+    public ITexture Irradiance { get; }
+
+    /// <summary>The cube of what is mirrored, a rougher surface at each smaller level.</summary>
+    public ITexture Reflection { get; }
+
+    /// <summary>Whether a view has made it: it holds the sky once the frame it was made in is done.</summary>
+    public bool IsMade => isMade;
+
+    /// <summary>Lets go of it once no frame in flight reads it.</summary>
     public void Retire()
     {
         home.AddToDeferDisposeQueue(this);
     }
 
-    public ITexture Irradiance { get; }
-
-    public ITexture Reflection { get; }
-
-    /// <summary>Whether a view has made them: they hold the sky once the frame it made them in is done.</summary>
-    public bool IsMade => isMade;
-
-    /// <summary>Draws the sky into the cubes in the frame <paramref name="device"/> is recording, before its pass, by
-    /// <paramref name="effect"/>, that frame then signalling they are made; the device's targets as they were after.
+    /// <summary>Draws the sky into both cubes in the frame <paramref name="device"/> is recording, before its pass, by
+    /// <paramref name="effect"/>, that frame then signalling it is made; the device's targets as they were after.
     /// </summary>
     public void Make(IGraphicsDevice device, SkyEffect effect)
     {
@@ -88,8 +92,8 @@ internal sealed class SkyCubes : GraphicsResource
         }
     }
 
-    /// <summary>Has the frame <paramref name="device"/> is recording wait for the cubes to be made, unless the GPU has
-    /// made them already. Not for the frame that makes them, which would wait for itself.</summary>
+    /// <summary>Has the frame <paramref name="device"/> is recording wait for the map to be made, unless the GPU has made
+    /// it already. Not for the frame that makes it, which would wait for itself.</summary>
     public void Await(IGraphicsDevice device)
     {
         if (isMade && device.TimelineValueOf(timeline) < Made)

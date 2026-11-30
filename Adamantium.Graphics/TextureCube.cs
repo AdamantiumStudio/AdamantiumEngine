@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using Image = Adamantium.Imaging.Image;
@@ -11,6 +12,38 @@ public class TextureCube : Texture
     internal TextureCube(GraphicsDevice device, Image image, ImageUsageFlagBits usage, ImageLayout desiredLayout)
         : base(device, image, usage, desiredLayout)
     {
+    }
+
+    private TextureCube(IGraphicsDevice device, TextureDescription description, string name)
+        : base(device, description, name)
+    {
+    }
+
+    /// <summary>A cube of six square faces <paramref name="size"/> wide with <paramref name="mipLevels"/> levels, drawn
+    /// into a face and a level at a time through <see cref="Texture.GetPartTarget"/> and read whole as a cube.</summary>
+    public static TextureCube New(IGraphicsDevice device, uint size, uint mipLevels, SurfaceFormat format,
+        string name = "")
+    {
+        var description = new TextureDescription
+        {
+            Width = size,
+            Height = size,
+            Depth = 1,
+            Dimension = TextureDimension.TextureCube,
+            ArrayLayers = 6,
+            Usage = ImageUsageFlagBits.ColorAttachmentBit | ImageUsageFlagBits.SampledBit,
+            Format = format,
+            Flags = ImageCreateFlagBits.CubeCompatibleBit,
+            InitialLayout = ImageLayout.Undefined,
+            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
+            ImageTiling = ImageTiling.Optimal,
+            ImageType = ImageType._2d,
+            MipLevels = Math.Max(1u, mipLevels),
+            SharingMode = SharingMode.Exclusive,
+            ImageAspect = ImageAspectFlagBits.ColorBit,
+            Samples = MSAALevel.None
+        };
+        return new TextureCube(device, description, name);
     }
 
     /// <summary>A cube of the six square pictures in <paramref name="files"/>, one face each, of one size and format.
