@@ -11,6 +11,9 @@
 - The sky lights PBR surfaces from two cubes - its light round each normal, and its reflection with a rougher one at
   each smaller level - read with seamless cube filtering, instead of whole-sky pictures clamped short of the poles.
   `IGraphicsDevice.CreateCubeTarget` makes such a cube, and `ITexture.GetPartTarget` draws into one face at one level.
+- A scene has one sky for all its views: the first view to need its cubes makes them, and the others' frames wait on a
+  timeline semaphore for them (`IGraphicsDevice.CreateTimelineSemaphore`, `TimelineValueOf`). `Satellites.GetOrAdd`
+  puts in a satellite the first of its users brings.
 - The sky, the editor's grid and the scene go into a linear frame and through one tone curve when the frame has a high
   dynamic range (`RenderingService.LinearFrame`).
 - A material's colour and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
