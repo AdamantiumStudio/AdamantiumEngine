@@ -31,6 +31,24 @@ public class AdamantiumCollectionTests
         Assert.That(c, Is.EqualTo(items));
     }
 
+    // Regression: the indexer read and wrote the storage, which is larger than the collection, so an index past Count
+    // gave a default (or a removed item's stale slot) instead of the ArgumentOutOfRangeException its contract states.
+    [TestCase(3)]
+    [TestCase(-1)]
+    public void AnIndexOutsideTheItems_IsRefused(int index)
+    {
+        var c = Of("A", "B", "C");
+        c.RemoveAt(2);
+        c.Add("C");
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = c[index]);
+            Assert.Throws<ArgumentOutOfRangeException>(() => c[index] = "X");
+            Assert.That(c[2], Is.EqualTo("C"));
+        });
+    }
+
     [Test]
     public void Insert_InTheMiddle_PutsItemAtIndex_NotAtTheEnd()
     {
