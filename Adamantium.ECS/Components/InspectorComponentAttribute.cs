@@ -24,8 +24,9 @@ public sealed class InspectorComponentAttribute : Attribute
     /// null for a game's component listed under its namespace.</summary>
     public string Group { get; }
 
-    /// <summary>The key of the editor's icon for it. A game's component names one of <see cref="GameIcons"/>, drawn in
-    /// its namespace's color - any other key, or none, is <see cref="GameIcons.Code"/>; an engine component names its
-    /// own picture, null for the editor's icon of a component.</summary>
+    /// <summary>The key of the editor's icon for it. A game's component names one of <see cref="GameIcons"/> or of the
+    /// game's own icons - the file of icons its code project names - drawn in its namespace's color; any other key, or
+    /// none, is <see cref="GameIcons.Code"/>. An engine component names its own picture, null for the editor's icon of a
+    /// component.</summary>
     public string Icon { get; set; }
 }

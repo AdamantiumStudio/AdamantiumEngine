@@ -3,8 +3,9 @@ using System.Collections.Generic;
 namespace Adamantium.ECS.Components;
 
 /// <summary>The icons a game's component can name in <see cref="InspectorComponentAttribute.Icon"/>: outlines the editor
-/// draws in the color of the component's namespace, on a tile of a dark tone of it. A game's component naming none of
-/// these - or no icon - is drawn as <see cref="Code"/>.</summary>
+/// draws in the color of the component's namespace, on a tile of a dark tone of it. A game draws its own in a file of
+/// icons its code project names, and names their keys the same way; a key that is neither - or no icon - is drawn as
+/// <see cref="Code"/>.</summary>
 public static class GameIcons
 {
     /// <summary>Angle brackets around a slash: code of the game's own.</summary>
