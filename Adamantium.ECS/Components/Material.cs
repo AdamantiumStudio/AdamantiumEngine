@@ -105,8 +105,8 @@ namespace Adamantium.ECS.Components
       [Bindable]
       public partial Single RoughnessFactor { get; set; }
 
-      /// <summary>How the surface is lit: the simple model, cheap and needing nothing prepared, or the physical one, with
-      /// metalness, roughness and the maps.</summary>
+      /// <summary>How the surface is lit: by Blinn-Phong, cheap, or physically based, with metalness, roughness and the
+      /// maps.</summary>
       [Bindable]
       public partial LightingModel Lighting { get; set; }
 

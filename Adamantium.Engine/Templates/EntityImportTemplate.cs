@@ -379,7 +379,7 @@ public class EntityImportTemplate : IEntityTemplate
                 if (materialData.MetallicFactor > 0 || material.MetallicRoughnessTexture != null
                     || material.NormalTexture != null || material.OcclusionTexture != null)
                 {
-                    material.Lighting = LightingModel.Physical;
+                    material.Lighting = LightingModel.PBR;
                 }
 
                 entity.AddComponent(material);
@@ -425,7 +425,11 @@ public class EntityImportTemplate : IEntityTemplate
 
         try
         {
-            var options = new TextureLoadOptions { AllowDuplication = false, IgnoreRootDirectory = true, Srgb = srgb };
+            var options = new TextureLoadOptions
+            {
+                AllowDuplication = false, IgnoreRootDirectory = true,
+                ColorSpace = srgb ? TextureColorSpace.Srgb : TextureColorSpace.Linear
+            };
             if (File.Exists(image.FilePath))
             {
                 return assets.Load<Texture>(image.FilePath, options);

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core.Assets;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
@@ -889,25 +890,22 @@ public unsafe class Texture : GraphicsResource, ITexture
         return new Texture(device, image, usage, initialLayout);
     }
 
-    /// <summary>A picture read from <paramref name="stream"/> as a texture a scene samples: its smaller levels made from
-    /// it on the GPU, each half the one before, so a surface seen far off or at a slant does not shimmer. A picture that
-    /// has levels of its own, or whose format the device cannot halve, keeps what it has. Of colors in sRGB
-    /// (<paramref name="srgb"/>), it is read through an sRGB format: the GPU decodes it before filtering and halving it,
-    /// in linear light.</summary>
-    public static Texture LoadWithMipmaps(GraphicsDevice device, Stream stream, bool srgb)
+    /// <summary>A picture read from <paramref name="stream"/> as a texture a scene samples, as
+    /// <paramref name="options"/> say: in its color space, with its mip levels made on the GPU or not.</summary>
+    public static Texture Load(GraphicsDevice device, Stream stream, TextureLoadOptions options)
     {
         var image = BitmapLoader.Load(stream);
         return new Texture(device, image, ImageUsageFlagBits.SampledBit, ImageLayout.ShaderReadOnlyOptimal,
-            withMipmaps: true, srgb);
+            options.GenerateMipmaps, options.ColorSpace == TextureColorSpace.Srgb);
     }
 
     /// <summary>A picture read from <paramref name="filePath"/> as a texture a scene samples, as
-    /// <see cref="LoadWithMipmaps(GraphicsDevice, Stream, bool)"/> makes it.</summary>
-    public static Texture LoadWithMipmaps(GraphicsDevice device, string filePath, bool srgb)
+    /// <paramref name="options"/> say.</summary>
+    public static Texture Load(GraphicsDevice device, string filePath, TextureLoadOptions options)
     {
         var image = BitmapLoader.Load(filePath);
         return new Texture(device, image, ImageUsageFlagBits.SampledBit, ImageLayout.ShaderReadOnlyOptimal,
-            withMipmaps: true, srgb);
+            options.GenerateMipmaps, options.ColorSpace == TextureColorSpace.Srgb);
     }
 
     // A copy of RGBA pixels of 16 bits a channel, each color decoded from sRGB into linear light; the alpha as it is.

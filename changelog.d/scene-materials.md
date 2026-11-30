@@ -1,7 +1,7 @@
 ### Added
 
-- `Material.Lighting`: how a surface is lit, `LightingModel.Simple` (the Blinn-Phong model, as before, and the default)
-  or `LightingModel.Physical` - metalness and roughness by the Cook-Torrance model, its color, metalness, roughness and
+- `Material.Lighting`: how a surface is lit, `LightingModel.BlinnPhong` (as before, and the default) or
+  `LightingModel.PBR` - metalness and roughness by the Cook-Torrance model, its color, metalness, roughness and
   emission worked in linear light. A simple scene keeps the cheaper model; each material chooses.
 - `Material.MetallicRoughnessTexture`, `NormalTexture`, `OcclusionTexture` and `EmissiveTexture`: the maps of a
   physical material, loaded from their paths on import. A normal map needs no tangents in the mesh.
@@ -12,7 +12,7 @@
   texture is.
 - `Scene.Environment` (`SceneEnvironment`): the scene's skybox and how its frame is brought to the screen, saved in its
   file as an `Environment` section (left out while it is as a new scene's):
-  - `Skybox` - a cube texture, kept in the file by its asset (`SkyboxAsset`); none as before - and `SkyStrength`: drawn
+  - `Skybox` - a cube texture, kept in the file by its asset (`SkyboxAsset`); none as before - and `SkyboxStrength`: drawn
     behind the scene. Physical surfaces take their light and reflections from it: what a matt surface gathers
     round its normal and what a surface of each roughness mirrors, made once for the skybox. The skybox is drawn first in the
     frame by a `SceneBackgroundProcessor` the scene's processor attaches beside itself, so an editor's ground grid lies
@@ -33,9 +33,10 @@
 - A pass may draw depth alone: with no color target, it takes its size from the depth buffer, and a buffer without
   stencil is attached as depth only.
 
-- `Texture.LoadWithMipmaps`: a picture loaded with its smaller levels made on the GPU, each half the one before, so a
-  surface seen far off or at a slant does not shimmer; a picture with levels of its own, or of a format the device
-  cannot halve, keeps what it has. `TextureAssetReader` - a scene's material maps - loads with it.
+- `Texture.Load(device, picture, TextureLoadOptions)`: a picture loaded as a texture a scene samples, in its color
+  space, with its smaller levels made on the GPU (`GenerateMipmaps`, on by default) so a surface seen far off or at a
+  slant does not shimmer; a picture with levels of its own, or of a format the device cannot halve, keeps what it has.
+  `TextureAssetReader` - a scene's material maps - loads with it.
 
 ### Changed
 

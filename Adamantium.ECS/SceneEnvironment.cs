@@ -14,7 +14,7 @@ public sealed partial class SceneEnvironment
 
     public SceneEnvironment()
     {
-        SkyStrength = 1;
+        SkyboxStrength = 1;
         Glow = DefaultGlow;
     }
 
@@ -30,11 +30,11 @@ public sealed partial class SceneEnvironment
 
     /// <summary>How <see cref="SkyboxAsset"/> is loaded: kept, as a picture of colors - an 8-bit one decoded from sRGB, a
     /// floating one linear already.</summary>
-    public static TextureLoadOptions SkyboxLoadOptions => new() { AllowDuplication = false, Srgb = true };
+    public static TextureLoadOptions SkyboxLoadOptions => new() { AllowDuplication = false, ColorSpace = TextureColorSpace.Srgb };
 
     /// <summary>How bright the skybox is, as a light and as a background: 1 as it is.</summary>
     [Bindable]
-    public partial float SkyStrength { get; set; }
+    public partial float SkyboxStrength { get; set; }
 
     /// <summary>Whether the scene is lit in linear light without a ceiling, then brought to the screen by the AgX tone
     /// curve - bright colors go to white as on film - its brightest light spreading into a glow. Off, every surface is

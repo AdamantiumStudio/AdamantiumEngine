@@ -1,11 +1,26 @@
 namespace Adamantium.Graphics.Core.Assets;
 
-/// <summary>How a picture is taken as a texture: a color, which the GPU decodes from sRGB as it reads and filters it, or
-/// data - normals, roughness, occlusion - read as it is.</summary>
+/// <summary>How a picture is loaded as a texture.</summary>
 public class TextureLoadOptions : AssetLoadOptions
 {
-    /// <summary>Whether the picture holds colors in sRGB.</summary>
-    public bool Srgb { get; set; }
+    /// <summary>What the picture's values are; linear by default.</summary>
+    public TextureColorSpace ColorSpace { get; set; }
 
-    public override string Variant => Srgb ? "sRGB" : null;
+    /// <summary>Whether the smaller mip levels are made on the GPU; a picture with levels of its own keeps them.</summary>
+    public bool GenerateMipmaps { get; set; } = true;
+
+    // Each way of loading the same picture is a texture of its own.
+    public override string Variant
+    {
+        get
+        {
+            var colors = ColorSpace == TextureColorSpace.Srgb ? "sRGB" : null;
+            if (GenerateMipmaps)
+            {
+                return colors;
+            }
+
+            return colors == null ? "no mipmaps" : colors + ", no mipmaps";
+        }
+    }
 }

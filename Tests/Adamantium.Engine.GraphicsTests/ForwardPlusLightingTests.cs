@@ -8,6 +8,7 @@ using Adamantium.Core.DependencyInjection;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Graphics;
+using Adamantium.Graphics.Core.Assets;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
@@ -32,6 +33,9 @@ public class ForwardPlusLightingTests
     private const int EvenWithin = 4;
     // The rows of the ground's far edge, in this view, where it fades out.
     private const int FloorFade = 16;
+
+    private static readonly TextureLoadOptions LinearPicture = new();
+    private static readonly TextureLoadOptions SrgbPicture = new() { ColorSpace = TextureColorSpace.Srgb };
 
     private Universe _universe;
     private OffscreenOutput _output;
@@ -123,8 +127,8 @@ public class ForwardPlusLightingTests
         sun.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(150));
         lights.AddLight(sun);
 
-        var simple = TopOf(LightingModel.Simple, "forward-plus-metal-simple.png");
-        var physical = TopOf(LightingModel.Physical, "forward-plus-metal-physical.png");
+        var simple = TopOf(LightingModel.BlinnPhong, "forward-plus-metal-simple.png");
+        var physical = TopOf(LightingModel.PBR, "forward-plus-metal-physical.png");
 
         Assert.Multiple(() =>
         {
@@ -176,7 +180,7 @@ public class ForwardPlusLightingTests
     // brighter nor darker than the light - whether it is a rough paint or a metal.
     [TestCase(0f, 1f)]
     [TestCase(1f, 0.5f)]
-    public void AWhiteCube_UnderAnEvenSky_SendsBackTheLightItGets(float metal, float rough)
+    public void AWhiteCube_UnderAnEvenSkybox_SendsBackTheLightItGets(float metal, float rough)
     {
         var eye = _output.Camera;
         eye.Owner.Transform.Position = new WorldPosition(0, 0, -4);
@@ -184,11 +188,11 @@ public class ForwardPlusLightingTests
         var scene = _universe.EntityWorld.MainScene;
         _texture = TextureCube.OfColor(_rendering.GraphicsDevice, Vector4F.One);
         scene.Environment.Skybox = _texture;
-        scene.Environment.SkyStrength = 0.8f;
+        scene.Environment.SkyboxStrength = 0.8f;
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
         cube.AddComponent(new Material
         {
-            Lighting = LightingModel.Physical, DiffuseColor = Vector4F.One, MetallicFactor = metal, RoughnessFactor = rough
+            Lighting = LightingModel.PBR, DiffuseColor = Vector4F.One, MetallicFactor = metal, RoughnessFactor = rough
         });
         _universe.EntityWorld.EntityManager.AddEntity(cube, scene);
         for (var frame = 0; frame < Frames; frame++)
@@ -199,10 +203,10 @@ public class ForwardPlusLightingTests
         var pixels = Pixels(_output.ReadFrame(), $"forward-plus-furnace-{metal}-{rough}.png");
         var start = PixelStart(_output.Camera, new WorldPosition(0, 0, -0.5));
         var face = (pixels[start] + pixels[start + 1] + pixels[start + 2]) / 3;
-        // The sky's 0.8 as the screen shows it.
+        // The skybox's 0.8 as the screen shows it.
         var expected = (int)(255 * (1.055 * Math.Pow(0.8, 1 / 2.4) - 0.055));
 
-        Assert.That(face, Is.InRange(expected - 12, expected + 12), $"the face sends back the sky's {expected}");
+        Assert.That(face, Is.InRange(expected - 12, expected + 12), $"the face sends back the skybox's {expected}");
     }
 
     // The environment map faces the way its skybox does: under a studio skybox, light overhead and dark below, a cube's
@@ -220,7 +224,7 @@ public class ForwardPlusLightingTests
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
         cube.AddComponent(new Material
         {
-            Lighting = LightingModel.Physical, DiffuseColor = Vector4F.One, MetallicFactor = metal, RoughnessFactor = rough
+            Lighting = LightingModel.PBR, DiffuseColor = Vector4F.One, MetallicFactor = metal, RoughnessFactor = rough
         });
         _universe.EntityWorld.EntityManager.AddEntity(cube, scene);
         for (var frame = 0; frame < Frames; frame++)
@@ -284,7 +288,7 @@ public class ForwardPlusLightingTests
         using var dark = TextureCube.OfColor(device, new Vector4F(0.1f, 0.1f, 0.1f, 1f));
         _texture = TextureCube.OfColor(device, Vector4F.One);
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
-        cube.AddComponent(new Material { Lighting = LightingModel.Physical, DiffuseColor = Vector4F.One });
+        cube.AddComponent(new Material { Lighting = LightingModel.PBR, DiffuseColor = Vector4F.One });
         _universe.EntityWorld.EntityManager.AddEntity(cube, scene);
         int FaceUnder(Texture skybox, string savedAs)
         {
@@ -388,7 +392,7 @@ public class ForwardPlusLightingTests
 
         var bare = Frame("forward-plus-skybox-none.png");
         using var picture = SolidPng(4, 255, 255, 255);
-        _texture = Texture.LoadWithMipmaps((Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice, picture, srgb: false);
+        _texture = Texture.Load((Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice, picture, LinearPicture);
         scene.Environment.Skybox = _texture;
         var flat = Frame("forward-plus-skybox-flat.png");
 
@@ -414,7 +418,7 @@ public class ForwardPlusLightingTests
         var scene = _universe.EntityWorld.MainScene;
         scene.Environment.Skybox = StudioSkybox();
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
-        cube.AddComponent(new Material { Lighting = LightingModel.Physical, DiffuseColor = Vector4F.One });
+        cube.AddComponent(new Material { Lighting = LightingModel.PBR, DiffuseColor = Vector4F.One });
         _universe.EntityWorld.EntityManager.AddEntity(cube, scene);
         for (var frame = 0; frame < Frames; frame++)
         {
@@ -434,8 +438,8 @@ public class ForwardPlusLightingTests
             return (BrightnessAt(new WorldPosition(0, -0.5, 0)), BrightnessAt(new WorldPosition(0, 0, -0.5)));
         }
 
-        var first = Faces(_output, "forward-plus-one-sky-first.png");
-        var other = Faces(second, "forward-plus-one-sky-second.png");
+        var first = Faces(_output, "forward-plus-one-skybox-first.png");
+        var other = Faces(second, "forward-plus-one-skybox-second.png");
 
         Assert.Multiple(() =>
         {
@@ -474,7 +478,7 @@ public class ForwardPlusLightingTests
         var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
         // Every normal leant halfway up the picture, (0, 0.71, 0.71), or along its right, (0.71, 0, 0.71).
         using var leaning = turned ? SolidPng(4, 218, 128, 218) : SolidPng(4, 128, 218, 218);
-        using var map = Adamantium.Graphics.Texture.LoadWithMipmaps(device, leaning, srgb: false);
+        using var map = Adamantium.Graphics.Texture.Load(device, leaning, LinearPicture);
 
         int QuadBrightness(Texture normals, string savedAs)
         {
@@ -482,7 +486,7 @@ public class ForwardPlusLightingTests
             quad.AddComponent(new MeshData { Mesh = QuadFacingTheCamera(withTangents, turned) });
             quad.AddComponent(new Material
             {
-                Lighting = LightingModel.Physical, DiffuseColor = Vector4F.One, RoughnessFactor = 1,
+                Lighting = LightingModel.PBR, DiffuseColor = Vector4F.One, RoughnessFactor = 1,
                 NormalTexture = normals, Faces = MaterialFaces.Both
             });
             if (mirrored)
@@ -529,7 +533,7 @@ public class ForwardPlusLightingTests
             RunFrame();
         }
 
-        var pixels = Pixels(_output.ReadFrame(), $"forward-plus-studio-sky-{yawDegrees}-{far}.png");
+        var pixels = Pixels(_output.ReadFrame(), $"forward-plus-studio-skybox-{yawDegrees}-{far}.png");
         int BrightnessAt(int x, int y)
         {
             var start = (y * (int)Size + x) * 4;
@@ -541,7 +545,7 @@ public class ForwardPlusLightingTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(top, Is.GreaterThan(150), "the sky above");
+            Assert.That(top, Is.GreaterThan(150), "the skybox above");
             Assert.That(bottom, Is.LessThan(top - 40), "the floor below, darker");
         });
     }
@@ -579,11 +583,11 @@ public class ForwardPlusLightingTests
         Assert.That(highRange, Is.InRange(plain - 12, plain + 12), $"the floor: {highRange}, in a plain frame {plain}");
     }
 
-    // The editor's ground grid lies over the sky: below the horizon its floor all along, no speck of the sky through it
+    // The editor's ground grid lies over the skybox: below the horizon its floor all along, no speck of the skybox through it
     // where the floor runs past the far plane - in a high dynamic range frame as in a plain one.
     [TestCase(false)]
     [TestCase(true)]
-    public void TheGroundGrid_LiesOverTheSky_WithNoSpeckAtTheHorizon(bool highDynamicRange)
+    public void TheGroundGrid_LiesOverTheSkybox_WithNoSpeckAtTheHorizon(bool highDynamicRange)
     {
         var eye = _output.Camera;
         // So near that the far floor's depth, pushed back a little, comes to the far end itself - where nothing was drawn.
@@ -604,12 +608,12 @@ public class ForwardPlusLightingTests
                 RunFrame();
             }
 
-            return Pixels(_output.ReadFrame(), $"forward-plus-sky-under-grid-{kind}-{highDynamicRange}.png");
+            return Pixels(_output.ReadFrame(), $"forward-plus-skybox-under-grid-{kind}-{highDynamicRange}.png");
         }
 
         var bare = Frame(null, "none");
         var skied = Frame(StudioSkybox(), "studio");
-        // Wherever the floor shows without a sky, it shows the same with one - but along its far edge, where it fades out
+        // Wherever the floor shows without a skybox, it shows the same with one - but along its far edge, where it fades out
         // and what is behind shows through it, as it should.
         bool IsFloor(int pixel) => bare[pixel] + bare[pixel + 1] + bare[pixel + 2] >= 30;
         var farEdge = 0;
@@ -637,7 +641,7 @@ public class ForwardPlusLightingTests
         Assert.Multiple(() =>
         {
             Assert.That(floorPixels, Is.GreaterThan(Size * Size / 8), "the floor fills the lower part");
-            Assert.That(differing, Is.EqualTo(0), $"floor pixels the sky shows through, of {floorPixels}");
+            Assert.That(differing, Is.EqualTo(0), $"floor pixels the skybox shows through, of {floorPixels}");
         });
     }
 
@@ -665,8 +669,8 @@ public class ForwardPlusLightingTests
         var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
         using var colorPicture = CheckerPng(16);
         using var dataPicture = CheckerPng(16);
-        using var colors = Adamantium.Graphics.Texture.LoadWithMipmaps(device, colorPicture, srgb: true);
-        using var data = Adamantium.Graphics.Texture.LoadWithMipmaps(device, dataPicture, srgb: false);
+        using var colors = Adamantium.Graphics.Texture.Load(device, colorPicture, SrgbPicture);
+        using var data = Adamantium.Graphics.Texture.Load(device, dataPicture, LinearPicture);
 
         Assert.Multiple(() =>
         {
@@ -692,7 +696,7 @@ public class ForwardPlusLightingTests
         using var png = new MemoryStream();
         image.Save(png, ImageFileType.Png);
         png.Position = 0;
-        using var texture = Adamantium.Graphics.Texture.LoadWithMipmaps(device, png, srgb);
+        using var texture = Adamantium.Graphics.Texture.Load(device, png, srgb ? SrgbPicture : LinearPicture);
         using var back = texture.ToImage();
         var pixels = back.GetPixelBuffer(0, 0).GetPixels<ushort>();
 
@@ -781,8 +785,8 @@ public class ForwardPlusLightingTests
         using var picture = CheckerPng(256);
         var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
         using var texture = withMipmaps
-            ? Adamantium.Graphics.Texture.LoadWithMipmaps(device, picture, srgb: true)
-            : Adamantium.Graphics.Texture.Load(device, picture);
+            ? Adamantium.Graphics.Texture.Load(device, picture, SrgbPicture)
+            : Adamantium.Graphics.Texture.Load(device, picture, new TextureLoadOptions { GenerateMipmaps = false });
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
         cube.AddComponent(new Material { DiffuseColor = Vector4F.One, Texture = texture });
         _universe.EntityWorld.EntityManager.AddEntity(cube, scene);
@@ -849,7 +853,7 @@ public class ForwardPlusLightingTests
         using var file = new MemoryStream();
         image.Save(file, ImageFileType.Dds);
         file.Position = 0;
-        _texture = Texture.LoadWithMipmaps((Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice, file, srgb: false);
+        _texture = Texture.Load((Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice, file, LinearPicture);
         return _texture;
     }
 

@@ -13,7 +13,7 @@ public sealed class SceneEnvironmentEntry
     public string Skybox { get; set; }
 
     [XmlAttribute]
-    public float SkyStrength { get; set; } = 1;
+    public float SkyboxStrength { get; set; } = 1;
 
     [XmlAttribute]
     public bool HighDynamicRange { get; set; }
@@ -31,7 +31,7 @@ public sealed class SceneEnvironmentEntry
         var entry = new SceneEnvironmentEntry
         {
             Skybox = environment.SkyboxAsset,
-            SkyStrength = environment.SkyStrength,
+            SkyboxStrength = environment.SkyboxStrength,
             HighDynamicRange = environment.HighDynamicRange,
             Exposure = environment.Exposure,
             Glow = environment.Glow
@@ -45,12 +45,12 @@ public sealed class SceneEnvironmentEntry
     {
         environment.SkyboxAsset = Skybox;
         environment.Skybox = skybox;
-        environment.SkyStrength = SkyStrength;
+        environment.SkyboxStrength = SkyboxStrength;
         environment.HighDynamicRange = HighDynamicRange;
         environment.Exposure = Exposure;
         environment.Glow = Glow;
     }
 
-    private bool IsDefault => string.IsNullOrEmpty(Skybox) && SkyStrength == 1 && !HighDynamicRange && Exposure == 0
+    private bool IsDefault => string.IsNullOrEmpty(Skybox) && SkyboxStrength == 1 && !HighDynamicRange && Exposure == 0
                               && Glow == SceneEnvironment.DefaultGlow;
 }

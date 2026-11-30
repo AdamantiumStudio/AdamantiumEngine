@@ -107,14 +107,14 @@ public class SceneBuilderTests
         {
             Environment = new SceneEnvironmentEntry
             {
-                Skybox = "missing.dds", SkyStrength = 2, HighDynamicRange = true, Exposure = -1, Glow = 0.1f
+                Skybox = "missing.dds", SkyboxStrength = 2, HighDynamicRange = true, Exposure = -1, Glow = 0.1f
             }
         };
         await Build(scene);
         var environment = universe.EntityWorld.MainScene.Environment;
 
         var back = SceneCapture.Capture(universe.EntityWorld.MainScene).Environment;
-        var built = (environment.SkyboxAsset, environment.SkyStrength, environment.HighDynamicRange, environment.Exposure,
+        var built = (environment.SkyboxAsset, environment.SkyboxStrength, environment.HighDynamicRange, environment.Exposure,
             environment.Glow);
         var skybox = environment.Skybox;
         await Build(new SceneFile());
@@ -123,7 +123,7 @@ public class SceneBuilderTests
         {
             Assert.That(built, Is.EqualTo(("missing.dds", 2f, true, -1f, 0.1f)));
             Assert.That(skybox, Is.Null, "a skybox that did not load");
-            Assert.That((back.Skybox, back.SkyStrength, back.HighDynamicRange, back.Exposure, back.Glow),
+            Assert.That((back.Skybox, back.SkyboxStrength, back.HighDynamicRange, back.Exposure, back.Glow),
                 Is.EqualTo(("missing.dds", 2f, true, -1f, 0.1f)));
             Assert.That(environment.SkyboxAsset, Is.Null, "a file without the section");
             Assert.That(SceneCapture.Capture(universe.EntityWorld.MainScene).Environment, Is.Null);

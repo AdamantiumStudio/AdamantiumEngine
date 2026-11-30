@@ -1043,8 +1043,8 @@ public class Universe : IUniverse
     {
         TextureLoadOptions[] options =
         [
-            new() { AllowDuplication = false, IgnoreRootDirectory = true, Srgb = false },
-            new() { AllowDuplication = false, IgnoreRootDirectory = true, Srgb = true }
+            new() { AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Linear },
+            new() { AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Srgb }
         ];
 
         foreach (var scene in EntityWorld.Scenes)

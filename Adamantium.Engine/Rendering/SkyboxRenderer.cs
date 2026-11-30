@@ -11,9 +11,9 @@ using Serilog;
 
 namespace Adamantium.Engine.Rendering;
 
-/// <summary>A scene's skybox as a view draws it: behind everything, and as the scene's <see cref="EnvironmentMap"/>;
+/// <summary>Draws a scene's skybox for a view: behind everything, and as the light of its <see cref="EnvironmentMap"/>;
 /// without one the PBR surfaces read a white cube in the ambient light's color.</summary>
-internal sealed class SceneSky : IDisposable
+internal sealed class SkyboxRenderer : IDisposable
 {
     private readonly IGraphicsDevice device;
     private readonly SkyboxEffect effect;
@@ -25,7 +25,7 @@ internal sealed class SceneSky : IDisposable
     private ITexture irradiance;
     private ITexture reflection;
 
-    public SceneSky(IGraphicsDevice device)
+    public SkyboxRenderer(IGraphicsDevice device)
     {
         this.device = device;
         effect = new SkyboxEffect(device);
@@ -67,7 +67,7 @@ internal sealed class SceneSky : IDisposable
     public void SetParameters(Effect target, float strength, Vector3F ambient, Camera camera)
     {
         var parameters = target.Parameters;
-        parameters["EnvironmentColor"].SetValue(skybox != null ? new Vector3F(strength) : ambient);
+        parameters["EnvironmentIntensity"].SetValue(skybox != null ? new Vector3F(strength) : ambient);
         parameters["WorldFromView"].SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
         parameters["EnvironmentIrradiance"].SetResource(irradiance ?? white);
         parameters["EnvironmentReflection"].SetResource(reflection ?? white);
@@ -87,11 +87,11 @@ internal sealed class SceneSky : IDisposable
         effect.Skybox.SetResource(skybox);
         effect.SkyboxSampler.SetResource(SamplerStates.LinearClampToEdge);
         effect.LinearFrame.SetValue(linearFrame ? 1u : 0u);
-        effect.SkyStrength.SetValue(strength);
+        effect.SkyboxStrength.SetValue(strength);
         effect.WorldFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
         effect.InverseScale.SetValue(new Vector2F(1f / projection.M11, 1f / projection.M22));
         effect.FlatView.SetValue(projection.M44 > 0f ? 1u : 0u);
-        device.DrawOverTarget(effect.SkyboxBackgroundPass, ColorBlendEquations.Opaque);
+        device.DrawScreenTriangle(effect.SkyboxBackgroundPass, ColorBlendEquations.Opaque);
     }
 
     /// <summary>Lets go of the effect and the white cube; the environment map stays with its scene.</summary>

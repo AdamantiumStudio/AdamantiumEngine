@@ -100,12 +100,12 @@ internal sealed class EnvironmentMap
         effect.SkyboxSampler.SetResource(SamplerStates.LinearClampToEdge);
         effect.Roughness.SetValue(0f);
         effect.FaceStep.SetValue(1f / IrradianceWidth);
-        device.DrawPicture(effect.SkyboxIrradiancePass, irradiance, 0);
+        device.DrawScreenPass(effect.SkyboxIrradiancePass, irradiance, 0);
         for (var level = 0u; level < ReflectionLevels; level++)
         {
             effect.Roughness.SetValue(level / (float)(ReflectionLevels - 1));
             effect.FaceStep.SetValue(1f / Math.Max(1u, ReflectionWidth >> (int)level));
-            device.DrawPicture(effect.SkyboxReflectionPass, reflection, level);
+            device.DrawScreenPass(effect.SkyboxReflectionPass, reflection, level);
         }
 
         madeAt++;

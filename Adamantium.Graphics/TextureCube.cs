@@ -23,7 +23,7 @@ public class TextureCube : Texture
     }
 
     /// <summary>A cube of six square faces <paramref name="size"/> wide with <paramref name="mipLevels"/> levels, drawn
-    /// into a level at a time - every face at once - by the device's <c>DrawPicture</c> of a level, and read whole as a
+    /// into a level at a time - every face at once - by the device's <c>DrawScreenPass</c> of a level, and read whole as a
     /// cube.</summary>
     public static TextureCube New(IGraphicsDevice device, uint size, uint mipLevels, SurfaceFormat format,
         string name = "")

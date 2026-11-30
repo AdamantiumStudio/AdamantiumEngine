@@ -958,6 +958,51 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         return MainDevice.Observe(LogicalDevice.WaitForFences((uint)InFlightFences.Length, InFlightFences, true, timeout));
     }
 
+    public void TransitionToRenderTarget(IRenderTarget target)
+    {
+        var commands = CurrentCommandBuffer;
+        InsertImageMemoryBarrier(commands, target, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
+            ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
+            PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ColorAttachmentOutputBit,
+            PipelineStageFlagBits2.ColorAttachmentOutputBit);
+        if (!ReferenceEquals(target.ResolveTexture, target))
+        {
+            InsertImageMemoryBarrier(commands, target.ResolveTexture, AccessFlagBits2.ShaderReadBit,
+                AccessFlagBits2.ColorAttachmentWriteBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
+                PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ColorAttachmentOutputBit,
+                PipelineStageFlagBits2.ColorAttachmentOutputBit);
+        }
+    }
+
+    public void TransitionToShaderRead(IRenderTarget target)
+    {
+        InsertImageMemoryBarrier(CurrentCommandBuffer, target.ResolveTexture, AccessFlagBits2.ColorAttachmentWriteBit,
+            AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
+            PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
+    }
+
+    public void TransitionToBlend(IRenderTarget target)
+    {
+        InsertImageMemoryBarrier(CurrentCommandBuffer, target, AccessFlagBits2.ShaderReadBit,
+            AccessFlagBits2.ColorAttachmentReadBit | AccessFlagBits2.ColorAttachmentWriteBit,
+            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal, PipelineStageFlagBits2.FragmentShaderBit,
+            PipelineStageFlagBits2.ColorAttachmentOutputBit);
+    }
+
+    public void PreserveDepthBetweenPasses()
+    {
+        if (CurrentDepthStencilBuffer is not { } depth)
+        {
+            return;
+        }
+
+        const PipelineStageFlagBits2 depthTests =
+            PipelineStageFlagBits2.EarlyFragmentTestsBit | PipelineStageFlagBits2.LateFragmentTestsBit;
+        InsertImageMemoryBarrier(CurrentCommandBuffer, depth, AccessFlagBits2.DepthStencilAttachmentWriteBit,
+            AccessFlagBits2.DepthStencilAttachmentReadBit | AccessFlagBits2.DepthStencilAttachmentWriteBit,
+            ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.DepthStencilAttachmentOptimal, depthTests, depthTests);
+    }
+
     public void InsertImageMemoryBarrier(
         CommandBuffer commandBuffer,
         ITexture texture,

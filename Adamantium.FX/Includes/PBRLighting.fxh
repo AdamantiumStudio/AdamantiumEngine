@@ -6,7 +6,7 @@
 #include "Numbers.fxh"
 
 // What the environment map's light is taken times: the skybox's strength, or the ambient light over a white map.
-float3 EnvironmentColor;
+float3 EnvironmentIntensity;
 // From view space to the world's turn, for looking the environment up along a normal or a reflection.
 float4x4 WorldFromView;
 // The light round each direction: what a matt surface facing it gathers.
@@ -57,7 +57,7 @@ struct CookTorrance : ILightResponse
 float3 EnvironmentDiffuse(float3 n)
 {
     float3 direction = normalize(mul(float4(n, 0.0f), WorldFromView).xyz);
-    return EnvironmentIrradiance.SampleLevel(environmentSampler, direction, 0).rgb * EnvironmentColor;
+    return EnvironmentIrradiance.SampleLevel(environmentSampler, direction, 0).rgb * EnvironmentIntensity;
 }
 
 // The environment's light mirrored along a reflection, given in view space, at a roughness: between the two levels of
@@ -68,7 +68,7 @@ float3 EnvironmentSpecular(float3 reflection, float rough)
     EnvironmentReflection.GetDimensions(0, width, height, levels);
     float3 direction = normalize(mul(float4(reflection, 0.0f), WorldFromView).xyz);
     return EnvironmentReflection.SampleLevel(environmentSampler, direction, saturate(rough) * (levels - 1.0f)).rgb
-           * EnvironmentColor;
+           * EnvironmentIntensity;
 }
 
 // The share of the light a surface mirrors from all round at a roughness and a view, as fitted by Karis ("Physically

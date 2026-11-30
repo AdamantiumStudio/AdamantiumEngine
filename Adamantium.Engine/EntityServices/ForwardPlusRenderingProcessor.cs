@@ -43,7 +43,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private ForwardPlusEffect effect;
     private PBREffect pbrEffect;
     private ForwardPlusWireEffect wireEffect;
-    private SceneSky sceneSky;
+    private SkyboxRenderer skyboxRenderer;
     private HdrRenderTarget sceneLight;
     private IRenderTarget sceneOutput;
     private ColorComponentFlagBits outputChannels;
@@ -60,7 +60,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private IRenderTarget weightedCoverage;
     private readonly IRenderTarget[] weightedTargets = new IRenderTarget[2];
     private readonly IRenderTarget[] frameTargets = new IRenderTarget[1];
-    private float skyStrength;
+    private float skyboxStrength;
     private RenderingService attachedTo;
     private SceneBackgroundProcessor background;
     private bool linearFrame;
@@ -160,7 +160,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         basicEffect = new BasicEffect(GraphicsDevice);
         effect = new ForwardPlusEffect(GraphicsDevice);
         pbrEffect = new PBREffect(GraphicsDevice);
-        sceneSky = new SceneSky(GraphicsDevice);
+        skyboxRenderer = new SkyboxRenderer(GraphicsDevice);
         if (GraphicsDevice.MainDevice.FragmentBarycentricSupported)
         {
             wireEffect = new ForwardPlusWireEffect(GraphicsDevice);
@@ -213,17 +213,17 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         linearFrame = environment?.HighDynamicRange == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
-        skyStrength = environment?.SkyStrength ?? 1;
-        sceneSky.Prepare(Scene, environment?.Skybox);
+        skyboxStrength = environment?.SkyboxStrength ?? 1;
+        skyboxRenderer.Prepare(Scene, environment?.Skybox);
         var directional = CollectLights(camera);
         var lights = GraphicsDevice.UploadFrameData<ClusterLight>(frameLights.AsSpan(0, LightCount));
         SetFrameParameters(effect, camera, frame, directional, lights);
         SetFrameParameters(pbrEffect, camera, frame, directional, lights);
-        sceneSky.SetParameters(pbrEffect, skyStrength, Ambient, camera);
+        skyboxRenderer.SetParameters(pbrEffect, skyboxStrength, Ambient, camera);
         if (wireEffect != null)
         {
             SetFrameParameters(wireEffect, camera, frame, directional, lights);
-            sceneSky.SetParameters(wireEffect, skyStrength, Ambient, camera);
+            skyboxRenderer.SetParameters(wireEffect, skyboxStrength, Ambient, camera);
             wireEffect.WireColor.SetValue(WireColor);
             wireEffect.WireWidth.SetValue(WireWidth);
         }
@@ -248,7 +248,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
         finally
         {
-            // Entered by the sky before the grid, left after the scene: whatever the scene drew.
+            // Entered by the skybox before the grid, left after the scene: whatever the scene drew.
             LeaveSceneLight();
         }
     }
@@ -371,7 +371,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             EnterSceneLight();
         }
 
-        sceneSky.DrawBackground(skyStrength, camera, linearFrame);
+        skyboxRenderer.DrawBackground(skyboxStrength, camera, linearFrame);
     }
 
     // Leaves the output's frame for the scene's light, cleared to nothing: its alpha is how much the scene covers, which
@@ -386,8 +386,8 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         device.SuspendRendering();
         try
         {
-            device.KeepDepthForNextPass();
-            device.PrepareToDraw(sceneLight);
+            device.PreserveDepthBetweenPasses();
+            device.TransitionToRenderTarget(sceneLight);
             frameTargets[0] = sceneLight;
             device.SetRenderTargets(frameTargets);
             device.ClearColor = Colors.Transparent;
@@ -689,7 +689,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         // it; its wire is drawn as lines.
         var seeThrough = alphaMode == AlphaMode.Blend;
         withWire &= !seeThrough;
-        var physical = material?.Lighting == LightingModel.Physical;
+        var physical = material?.Lighting == LightingModel.PBR;
         var pass = physical
             ? PBRPassOf(withWire, skinned, masked: alphaMode == AlphaMode.Mask, seeThrough)
             : PassOf(withWire, skinned, textured, masked: alphaMode == AlphaMode.Mask, seeThrough);
@@ -870,9 +870,9 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         var layersOpen = false;
         try
         {
-            device.KeepDepthForNextPass();
-            device.PrepareToDraw(weightedSums);
-            device.PrepareToDraw(weightedCoverage);
+            device.PreserveDepthBetweenPasses();
+            device.TransitionToRenderTarget(weightedSums);
+            device.TransitionToRenderTarget(weightedCoverage);
             weightedTargets[0] = weightedSums;
             weightedTargets[1] = weightedCoverage;
             device.SetRenderTargets(weightedTargets);
@@ -890,11 +890,11 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             if (layersOpen)
             {
                 device.SuspendRendering();
-                device.PrepareToRead(weightedSums);
-                device.PrepareToRead(weightedCoverage);
+                device.TransitionToShaderRead(weightedSums);
+                device.TransitionToShaderRead(weightedCoverage);
             }
 
-            device.KeepDepthForNextPass();
+            device.PreserveDepthBetweenPasses();
             device.TargetBlendEquations = null;
             device.ColorComponentFlags = channels;
             frameTargets[0] = frame;
@@ -912,7 +912,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         var descriptors = GraphicsDevice.MainDevice.DescriptorManager;
         effect.Parameters["AccumulatedTexture"].SetValue(descriptors.TextureIndex(weightedSums.ResolveTexture));
         effect.Parameters["CoverageTexture"].SetValue(descriptors.TextureIndex(weightedCoverage.ResolveTexture));
-        GraphicsDevice.DrawOverTarget(effect.ForwardPlusWeightedCompositePass, ColorBlendEquations.AlphaBlend);
+        GraphicsDevice.DrawScreenTriangle(effect.ForwardPlusWeightedCompositePass, ColorBlendEquations.AlphaBlend);
     }
 
     // The layers the size and samples of the frame they go over: made anew when it changes, the old ones let go once the
@@ -1024,7 +1024,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         ReleaseWeightedLayers();
         ReleaseSceneLight();
-        sceneSky?.Dispose();
+        skyboxRenderer?.Dispose();
         geometryCache?.Dispose();
         effect?.Dispose();
         pbrEffect?.Dispose();
@@ -1046,7 +1046,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         effect = null;
         pbrEffect = null;
         wireEffect = null;
-        sceneSky = null;
+        skyboxRenderer = null;
         basicEffect = null;
     }
 }

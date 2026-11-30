@@ -70,8 +70,14 @@ public class AssetServiceTests
     public void LoadsOfOneNameInTwoVariants_AreKeptApart_AndUnloadedTogether()
     {
         var assets = CreateService(new CountingReader());
-        var colors = new TextureLoadOptions { AllowDuplication = false, IgnoreRootDirectory = true, Srgb = true };
-        var data = new TextureLoadOptions { AllowDuplication = false, IgnoreRootDirectory = true, Srgb = false };
+        var colors = new TextureLoadOptions
+        {
+            AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Srgb
+        };
+        var data = new TextureLoadOptions
+        {
+            AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Linear
+        };
 
         var asColors = assets.Load<Asset>("a", colors);
         var asData = assets.Load<Asset>("a", data);

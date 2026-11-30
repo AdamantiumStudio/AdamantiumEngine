@@ -58,7 +58,7 @@ public sealed class HdrRenderTarget : RenderTarget
     public void FinishDrawing(float glow, Viewport viewport, Rect2D scissor)
     {
         var device = GraphicsDevice;
-        device.PrepareToRead(this);
+        device.TransitionToShaderRead(this);
         if (!ReferenceEquals(ResolveTexture, this))
         {
             // The tone curve reads each sample of it; the glow, the resolved copy.
@@ -67,7 +67,7 @@ public sealed class HdrRenderTarget : RenderTarget
                 PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
         }
 
-        device.KeepDepthForNextPass();
+        device.PreserveDepthBetweenPasses();
         glowShare = glow > 0 && glowCopies.Length > 0 ? Math.Clamp(glow, 0f, 1f) : 0f;
         if (glowShare > 0)
         {
@@ -91,12 +91,12 @@ public sealed class HdrRenderTarget : RenderTarget
         {
             effect.SceneSamples.SetResource(this);
             effect.SceneLightSamples.SetValue((uint)MSAALevel);
-            device.DrawOverTarget(effect.ToneMapToneMapSamplesPass, ColorBlendEquations.Premultiplied);
+            device.DrawScreenTriangle(effect.ToneMapToneMapSamplesPass, ColorBlendEquations.Premultiplied);
         }
         else
         {
             effect.SceneLight.SetValue(descriptors.TextureIndex(ResolveTexture));
-            device.DrawOverTarget(effect.ToneMapToneMapPass, ColorBlendEquations.Premultiplied);
+            device.DrawScreenTriangle(effect.ToneMapToneMapPass, ColorBlendEquations.Premultiplied);
         }
     }
 
@@ -158,7 +158,7 @@ public sealed class HdrRenderTarget : RenderTarget
     {
         effect.GlowSource.SetValue(GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(source));
         effect.GlowStep.SetValue(new Vector4F(1f / copy.Width, 1f / copy.Height, 1f / source.Width, 1f / source.Height));
-        GraphicsDevice.DrawPicture(pass, copy, blend, adding);
+        GraphicsDevice.DrawScreenPass(pass, copy, blend, adding);
     }
 
     // The glow's copies, each half the one before, from half the target's size.

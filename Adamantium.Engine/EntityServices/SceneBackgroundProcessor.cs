@@ -3,7 +3,7 @@ using Adamantium.Core;
 namespace Adamantium.Engine.EntityServices;
 
 /// <summary>
-/// The very first thing in an output's frame: the sky of the scene a <see cref="ForwardPlusRenderingProcessor"/> draws,
+/// The very first thing in an output's frame: the skybox of the scene a <see cref="ForwardPlusRenderingProcessor"/> draws,
 /// behind everything else - an editor's ground grid too, which lies over it. The scene's processor attaches it beside
 /// itself and draws through its own resources.
 /// </summary>

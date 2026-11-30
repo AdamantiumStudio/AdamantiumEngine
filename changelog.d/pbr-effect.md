@@ -8,16 +8,17 @@
 - A light's fade towards its range and its cone is worked out in one place for both lighting models: a model says what
   one light gives its surface, and the clusters sum that over every light.
 - A scene drawn in high dynamic range goes into an `HdrRenderTarget` - a render target of half floats that makes its
-  glow and lays itself onto another target through the tone curve. Drawing a picture over a whole target and readying a
-  target to be drawn or read are the device's (`IGraphicsDevice.DrawOverTarget`, `DrawPicture`, `PrepareToDraw`,
-  `PrepareToRead`, `PrepareToAddTo`, `KeepDepthForNextPass`).
+  glow and lays itself onto another target through the tone curve. Screen passes - a shader over a whole target by one
+  triangle - and the layout transitions between drawing and reading a target are the device's
+  (`IGraphicsDevice.DrawScreenTriangle`, `DrawScreenPass`, `TransitionToRenderTarget`, `TransitionToShaderRead`,
+  `TransitionToBlend`, `PreserveDepthBetweenPasses`).
 - The skybox is a cube texture - a scene's is loaded from its asset by `SceneBuilder.LoadSkyboxAsync`, beside its
   models, and only when the scene has one; `Build` takes it. It lights PBR surfaces through an environment map of two
   cubes - the light round each normal, and what is mirrored with a rougher surface at each smaller level - read with
   seamless cube filtering, instead of whole-sky pictures clamped short of the poles. Without a skybox they read a white
-  cube in the ambient light's color (`EnvironmentColor`), so one formula lights both. The map is made again when the
+  cube in the ambient light's color (`EnvironmentIntensity`), so one formula lights both. The map is made again when the
   skybox changes, and a skybox that is not a cube is drawn as none, told once in the log.
-- `IGraphicsDevice.DrawPicture(pass, texture, level)` draws into every layer of one level at once - an instance a
+- `IGraphicsDevice.DrawScreenPass(pass, texture, level)` draws into every layer of one level at once - an instance a
   layer, the vertex shader sending each into its own (`shaderOutputLayer`, now a required device feature): every face of
   a cube in one draw, with no geometry shader. `TextureCube.New` makes a cube to draw into, `TextureCube.OfColor` one of
   a single color, and `ITexture.GetLevelView` is the view of a level - for a cube, an array of its six faces.
@@ -29,7 +30,7 @@
   dynamic range. What draws under the scene tells a linear frame by the format of the target it draws into
   (`SurfaceFormat.TakesLinearLight`), its lines as its cells. `Color.ToLinear` decodes a color from sRGB.
 - A material's colour and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
-  its data maps as they are (`TextureLoadOptions.Srgb`).
+  its data maps as they are (`TextureLoadOptions.ColorSpace`, `TextureColorSpace.Srgb` or `Linear`).
 - Mesh tangents are weighted by the angle at each corner, as MikkTSpace weights them, and the PBR normal map is turned
   by the vertex tangent; a mesh without tangents still has its frame found in the pixel.
 
