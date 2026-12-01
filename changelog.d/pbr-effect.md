@@ -12,8 +12,8 @@
   triangle - and the layout transitions between drawing and reading a target are the device's
   (`IGraphicsDevice.DrawScreenTriangle`, `DrawScreenPass`, `TransitionToRenderTarget`, `TransitionToShaderRead`,
   `TransitionToBlend`, `PreserveDepthBetweenPasses`).
-- The skybox is a cube texture - a scene's is loaded from its asset by `SceneBuilder.LoadSkyboxAsync`, beside its
-  models, and only when the scene has one; `Build` takes it. It lights PBR surfaces through an environment map of two
+- The skybox is a cube texture - it is loaded from its asset by `SceneBuilder.LoadSkyboxAsync` - a scene's beside
+  its models, and only when the scene names one; `Build` takes it. It lights PBR surfaces through an environment map of two
   cubes - the light round each normal, and what is mirrored with a rougher surface at each smaller level - read with
   seamless cube filtering, instead of whole-sky pictures clamped short of the poles. Without a skybox they read a white
   cube in the ambient light's color (`EnvironmentIntensity`), so one formula lights both. The map is made again when the

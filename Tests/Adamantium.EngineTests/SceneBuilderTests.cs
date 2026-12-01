@@ -130,14 +130,14 @@ public class SceneBuilderTests
         });
     }
 
-    // A scene with no skybox loads none: the asset service is not asked for one.
+    // No skybox asset loads none: the asset service is not asked for one.
     [Test]
-    public async Task ASceneWithoutASkybox_LoadsNone()
+    public async Task NoSkyboxAsset_LoadsNone()
     {
         var builder = new SceneBuilder(universe.EntityWorld.MainScene, assets);
 
-        var none = await builder.LoadSkyboxAsync(new SceneFile());
-        var empty = await builder.LoadSkyboxAsync(new SceneFile { Environment = new SceneEnvironmentEntry { Skybox = "" } });
+        var none = await builder.LoadSkyboxAsync(null);
+        var empty = await builder.LoadSkyboxAsync("");
 
         Assert.Multiple(() =>
         {

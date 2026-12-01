@@ -58,14 +58,13 @@ public sealed class SceneBuilder
     /// running in. A running universe loads with <see cref="LoadModelsAsync"/> and <see cref="LoadSkyboxAsync"/>
     /// anywhere and builds on its own thread.</summary>
     public async Task<IReadOnlyList<Entity>> Build(SceneFile scene) =>
-        Build(scene, await LoadModelsAsync(scene), await LoadSkyboxAsync(scene));
+        Build(scene, await LoadModelsAsync(scene), await LoadSkyboxAsync(scene.Environment?.Skybox));
 
-    /// <summary>The skybox <paramref name="scene"/> names, loaded; null when it names none - nothing is loaded then - or
-    /// when it did not load. From any thread.</summary>
-    public async Task<Texture> LoadSkyboxAsync(SceneFile scene)
+    /// <summary>The skybox in <paramref name="asset"/>, loaded; null for no asset - nothing is loaded then - or when it
+    /// did not load. From any thread.</summary>
+    public async Task<Texture> LoadSkyboxAsync(string asset)
     {
-        ArgumentNullException.ThrowIfNull(scene);
-        if (scene.Environment?.Skybox is not { Length: > 0 } asset)
+        if (string.IsNullOrEmpty(asset))
         {
             return null;
         }

@@ -276,7 +276,7 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
             var physics = _launch.ProjectPhysicsPath is { } physicsPath ? ProjectPhysics.Read(physicsPath) : null;
             var assemblies = LoadCode();
             var builder = new SceneBuilder(_universe.EntityWorld.MainScene, _universe.Assets);
-            var loadingSkybox = builder.LoadSkyboxAsync(scene);
+            var loadingSkybox = builder.LoadSkyboxAsync(scene.Environment?.Skybox);
             var models = await builder.LoadModelsAsync(scene);
             var skybox = await loadingSkybox;
             _universe.Post(() =>
