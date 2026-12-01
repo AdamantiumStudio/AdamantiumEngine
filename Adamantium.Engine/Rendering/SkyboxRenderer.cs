@@ -4,7 +4,6 @@ using Adamantium.ECS.Components;
 using Adamantium.FX;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 using Serilog;
@@ -64,14 +63,13 @@ internal sealed class SkyboxRenderer : IDisposable
 
     /// <summary>Tells a PBR effect the environment it is lit by: the skybox's map at its strength once made, else a white
     /// cube in the ambient light's color.</summary>
-    public void SetParameters(Effect target, float strength, Vector3F ambient, Camera camera)
+    public void SetParameters(PBREffect target, float strength, Vector3F ambient, Camera camera)
     {
-        var parameters = target.Parameters;
-        parameters["EnvironmentIntensity"].SetValue(skybox != null ? new Vector3F(strength) : ambient);
-        parameters["WorldFromView"].SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
-        parameters["EnvironmentIrradiance"].SetResource(irradiance ?? white);
-        parameters["EnvironmentReflection"].SetResource(reflection ?? white);
-        parameters["environmentSampler"].SetResource(SamplerStates.LinearClampToEdge);
+        target.EnvironmentIntensity.SetValue(skybox != null ? new Vector3F(strength) : ambient);
+        target.WorldFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
+        target.EnvironmentIrradiance.SetResource(irradiance ?? white);
+        target.EnvironmentReflection.SetResource(reflection ?? white);
+        target.EnvironmentSampler.SetResource(SamplerStates.LinearClampToEdge);
     }
 
     /// <summary>The skybox over the whole of the frame drawn into, before anything else: its light into a linear frame,
