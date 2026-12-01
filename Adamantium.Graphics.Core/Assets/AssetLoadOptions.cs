@@ -11,6 +11,6 @@ public class AssetLoadOptions
     public bool IgnoreRootDirectory { get; set; }
 
     /// <summary>What keeps loads of one asset apart, each kept on its own - a picture taken as colors from the same one
-    /// taken as data; none where every load of it reads it alike.</summary>
-    public virtual string Variant => null;
+    /// taken as data - compared by value; none where every load of it reads it alike.</summary>
+    public virtual object Variant => null;
 }

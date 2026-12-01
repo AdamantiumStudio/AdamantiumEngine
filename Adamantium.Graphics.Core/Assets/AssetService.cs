@@ -138,19 +138,14 @@ public class AssetService : DisposableObject, IAssetService
         var loads = new List<Task<object>>();
         lock (sync)
         {
-            var keys = new List<AssetKey>();
-            foreach (var key in kept.Keys)
+            foreach (var (key, load) in kept)
             {
                 if (key.Type == assetType && key.Name == assetName)
                 {
-                    keys.Add(key);
+                    // A dictionary lets an entry go while it is walked.
+                    kept.Remove(key);
+                    loads.Add(load);
                 }
-            }
-
-            foreach (var key in keys)
-            {
-                kept.Remove(key, out var load);
-                loads.Add(load);
             }
         }
 
@@ -264,5 +259,5 @@ public class AssetService : DisposableObject, IAssetService
             TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
     }
 
-    private readonly record struct AssetKey(Type Type, string Name, string Variant);
+    private readonly record struct AssetKey(Type Type, string Name, object Variant);
 }

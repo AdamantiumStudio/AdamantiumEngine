@@ -91,6 +91,24 @@ public class AssetServiceTests
         });
     }
 
+    // A variant is compared by its values, not by the options object: new options of the same values give the same
+    // asset, a load without mip levels another.
+    [Test]
+    public void AVariant_IsComparedByItsValues()
+    {
+        var assets = CreateService(new CountingReader());
+        var first = assets.Load<Asset>("a", TextureLoadOptions.Colors);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(assets.Load<Asset>("a", TextureLoadOptions.Colors), Is.SameAs(first), "the same values");
+            Assert.That(assets.Load<Asset>("a", new TextureLoadOptions
+            {
+                AllowDuplication = false, ColorSpace = TextureColorSpace.Srgb, GenerateMipmaps = false
+            }), Is.Not.SameAs(first), "without mip levels");
+        });
+    }
+
     [Test]
     public void ADisposedAsset_IsReadAgain()
     {

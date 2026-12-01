@@ -12,18 +12,8 @@ public class TextureLoadOptions : AssetLoadOptions
     /// <summary>Whether the smaller mip levels are made on the GPU; a picture with levels of its own keeps them.</summary>
     public bool GenerateMipmaps { get; set; } = true;
 
-    // Each way of loading the same picture is a texture of its own.
-    public override string Variant
-    {
-        get
-        {
-            var colors = ColorSpace == TextureColorSpace.Srgb ? "sRGB" : null;
-            if (GenerateMipmaps)
-            {
-                return colors;
-            }
-
-            return colors == null ? "no mipmaps" : colors + ", no mipmaps";
-        }
-    }
+    // Each way of loading the same picture is a texture of its own; the default way is a plain load's.
+    public override object Variant => ColorSpace == TextureColorSpace.Linear && GenerateMipmaps
+        ? null
+        : new TextureVariant(ColorSpace, GenerateMipmaps);
 }

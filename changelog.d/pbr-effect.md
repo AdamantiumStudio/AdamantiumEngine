@@ -48,7 +48,8 @@
   PBR one, and gives a glow when it is bright.
 - A normal map on a mesh without tangents bent the normal down where its green leans up, and its red the wrong way too:
   it bends as glTF draws it, with tangents and without, on a mirrored copy and on the back of a two-sided surface.
-- A picture loaded as colors and the same one loaded as data are kept as two textures (`AssetLoadOptions.Variant`).
+- A picture loaded as colors and the same one loaded as data are kept as two textures (`AssetLoadOptions.Variant`, a
+  value compared by its fields: a texture's color space and whether its mip levels are made).
 - A picture of colors of 16 bits a channel is decoded into linear light as it is loaded, as no sRGB format holds it.
 
 ### Removed
