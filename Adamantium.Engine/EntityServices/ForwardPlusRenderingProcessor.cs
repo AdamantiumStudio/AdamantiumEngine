@@ -44,9 +44,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private PBREffect pbrEffect;
     private ToneMapEffect toneMapEffect;
     private HdrRenderTarget sceneLight;
-    private IRenderTarget sceneOutput;
-    private ColorComponentFlagBits outputChannels;
-    private Color outputClearColor;
+    private bool sceneLightEntered;
     private readonly Stack<WalkStep> walk = new();
     private BasicEffect basicEffect;
     private MeshGeometryCache geometryCache;
@@ -58,7 +56,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private IRenderTarget weightedSums;
     private IRenderTarget weightedCoverage;
     private readonly IRenderTarget[] weightedTargets = new IRenderTarget[2];
-    private readonly IRenderTarget[] frameTargets = new IRenderTarget[1];
+    private readonly IRenderTarget[] sceneLightTarget = new IRenderTarget[1];
     private RenderingService attachedTo;
     private SceneBackgroundProcessor background;
     private bool highDynamicRange;
@@ -70,8 +68,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private static readonly ColorBlendEquationEXT[] WeightedBlends =
         [ColorBlendEquations.Sum, ColorBlendEquations.Premultiplied];
 
-    private const ColorComponentFlagBits AllChannels = ColorComponentFlagBits.RBit | ColorComponentFlagBits.GBit
-                                                       | ColorComponentFlagBits.BBit | ColorComponentFlagBits.ABit;
     private readonly Dictionary<(Skeleton Skeleton, Matrix4x4F Mesh), (uint First, uint Count)> framePalettes = new();
     private MeshInstance[] instances = new MeshInstance[256];
     private Matrix4x4F[] palettes = [];
@@ -370,41 +366,22 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     // the tone curve lays it over the output's frame by.
     private void EnterSceneLight()
     {
-        var device = GraphicsDevice;
-        var output = device.CurrentRenderTarget;
-        EnsureSceneLight(output, device.MSAALevel);
-        outputChannels = device.ColorComponentFlags;
-        outputClearColor = device.ClearColor;
-        device.SuspendRendering();
-        try
-        {
-            device.PreserveDepthBetweenPasses();
-            device.TransitionToRenderTarget(sceneLight);
-            frameTargets[0] = sceneLight;
-            device.SetRenderTargets(frameTargets);
-            device.ClearColor = Colors.Transparent;
-            device.ColorComponentFlags = AllChannels;
-            device.BeginRendering(device.CurrentCommandBuffer, keepDepth: true);
-        }
-        catch
-        {
-            ReturnToOutput(output);
-            throw;
-        }
-
-        sceneOutput = output;
+        EnsureSceneLight(GraphicsDevice.CurrentRenderTarget, GraphicsDevice.MSAALevel);
+        sceneLightTarget[0] = sceneLight;
+        LeaveFrameFor(sceneLightTarget);
+        sceneLightEntered = true;
     }
 
     // Brings the scene's light onto the output's frame through the tone curve, with its glow; nothing while it is not
     // entered.
     private void LeaveSceneLight()
     {
-        if (sceneOutput is not { } output)
+        if (!sceneLightEntered)
         {
             return;
         }
 
-        sceneOutput = null;
+        sceneLightEntered = false;
         GraphicsDevice.SuspendRendering();
         try
         {
@@ -412,7 +389,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
         finally
         {
-            ReturnToOutput(output);
+            ReturnToFrame();
         }
 
         ToneMapSceneLight();
@@ -431,7 +408,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
                 PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
         }
 
-        device.PreserveDepthBetweenPasses();
         var copies = sceneLight.GlowCopies;
         glowShare = glow > 0 && copies.Count > 0 ? Math.Clamp(glow, 0f, 1f) : 0f;
         if (glowShare > 0)
@@ -490,16 +466,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             toneMapEffect.SceneLight.SetValue(descriptors.TextureIndex(sceneLight.ResolveTexture));
             DrawOverTarget(toneMapEffect.ToneMapFramePass, ColorBlendEquations.Premultiplied);
         }
-    }
-
-    private void ReturnToOutput(IRenderTarget output)
-    {
-        var device = GraphicsDevice;
-        device.ColorComponentFlags = outputChannels;
-        device.ClearColor = outputClearColor;
-        frameTargets[0] = output;
-        device.SetRenderTargets(frameTargets);
-        device.ResumeRendering();
     }
 
     // The scene's light the size and samples of the output's frame: made anew when that changes, the old one let go once
@@ -902,45 +868,24 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         var device = GraphicsDevice;
-        var frame = device.CurrentRenderTarget;
-        var clearColor = device.ClearColor;
-        var channels = device.ColorComponentFlags;
-        EnsureWeightedLayers(frame, device.MSAALevel);
-        device.SuspendRendering();
-        var layersOpen = false;
+        EnsureWeightedLayers(device.CurrentRenderTarget, device.MSAALevel);
+        weightedTargets[0] = weightedSums;
+        weightedTargets[1] = weightedCoverage;
+        // Every channel: the sums' alpha is the sum of the weights the color is divided by, whatever the frame's mask.
+        LeaveFrameFor(weightedTargets);
         try
         {
-            device.PreserveDepthBetweenPasses();
-            device.TransitionToRenderTarget(weightedSums);
-            device.TransitionToRenderTarget(weightedCoverage);
-            weightedTargets[0] = weightedSums;
-            weightedTargets[1] = weightedCoverage;
-            device.SetRenderTargets(weightedTargets);
-            device.ClearColor = Colors.Transparent;
-            // The sums' alpha is the sum of the weights the color is divided by: written whatever the frame's mask.
-            device.ColorComponentFlags = AllChannels;
             device.TargetBlendEquations = WeightedBlends;
-            device.BeginRendering(device.CurrentCommandBuffer, keepDepth: true);
-            layersOpen = true;
             DrawGroups(weightedGroups);
         }
         finally
         {
             // Closed before the frame opens again, even when a draw threw.
-            if (layersOpen)
-            {
-                device.SuspendRendering();
-                device.TransitionToShaderRead(weightedSums);
-                device.TransitionToShaderRead(weightedCoverage);
-            }
-
-            device.PreserveDepthBetweenPasses();
             device.TargetBlendEquations = null;
-            device.ColorComponentFlags = channels;
-            frameTargets[0] = frame;
-            device.SetRenderTargets(frameTargets);
-            device.ClearColor = clearColor;
-            device.ResumeRendering();
+            device.SuspendRendering();
+            device.TransitionToShaderRead(weightedSums);
+            device.TransitionToShaderRead(weightedCoverage);
+            ReturnToFrame();
         }
 
         Composite();

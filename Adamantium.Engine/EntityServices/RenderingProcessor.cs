@@ -16,8 +16,13 @@ namespace Adamantium.Engine.EntityServices;
 
 public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
 {
+    private const ColorComponentFlagBits AllChannels = ColorComponentFlagBits.RBit | ColorComponentFlagBits.GBit
+                                                       | ColorComponentFlagBits.BBit | ColorComponentFlagBits.ABit;
+
     private readonly IRenderTarget[] sideTarget = new IRenderTarget[1];
     private readonly IRenderTarget[] returnTarget = new IRenderTarget[1];
+    // The frames left for targets beside them, the last left on top, with what is given back on return.
+    private readonly Stack<(IRenderTarget Target, Color ClearColor, ColorComponentFlagBits Channels)> leftFrames = new();
     private Viewport[] keptViewports = [];
     private Rect2D[] keptScissors = [];
 
@@ -178,6 +183,48 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
             device.SetViewports(keptViewports);
             device.SetScissors(keptScissors);
         }
+    }
+
+    /// <summary>Leaves the frame drawn into for <paramref name="targets"/> beside it, keeping its depth: they are cleared
+    /// to nothing, every channel of them written, and drawn into until <see cref="ReturnToFrame"/>. A frame left so may
+    /// be left again.</summary>
+    protected void LeaveFrameFor(IRenderTarget[] targets)
+    {
+        var device = GraphicsDevice;
+        leftFrames.Push((device.CurrentRenderTarget, device.ClearColor, device.ColorComponentFlags));
+        device.SuspendRendering();
+        try
+        {
+            device.PreserveDepthBetweenPasses();
+            foreach (var target in targets)
+            {
+                device.TransitionToRenderTarget(target);
+            }
+
+            device.SetRenderTargets(targets);
+            device.ClearColor = Colors.Transparent;
+            device.ColorComponentFlags = AllChannels;
+            device.BeginRendering(device.CurrentCommandBuffer, keepDepth: true);
+        }
+        catch
+        {
+            ReturnToFrame();
+            throw;
+        }
+    }
+
+    /// <summary>Back to the frame <see cref="LeaveFrameFor"/> left - the targets beside it suspended already, its depth
+    /// as they left it - with its clear color and channels as they were, its rendering resumed.</summary>
+    protected void ReturnToFrame()
+    {
+        var device = GraphicsDevice;
+        var (frame, clearColor, channels) = leftFrames.Pop();
+        device.PreserveDepthBetweenPasses();
+        device.ColorComponentFlags = channels;
+        device.ClearColor = clearColor;
+        returnTarget[0] = frame;
+        device.SetRenderTargets(returnTarget);
+        device.ResumeRendering();
     }
 
     // A copy of what the device holds now, in an array kept for it: the device refills its own in place.

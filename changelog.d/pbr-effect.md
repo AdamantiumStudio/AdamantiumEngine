@@ -11,7 +11,8 @@
   its glow is made in (`GlowCopies`); the scene's processor draws the glow and the tone curve. The layout transitions
   between drawing and reading a target are the device's (`IGraphicsDevice.TransitionToRenderTarget`,
   `TransitionToShaderRead`, `TransitionToBlend`, `PreserveDepthBetweenPasses`). A processor draws a pass over its whole
-  target with `RenderingProcessor.DrawOverTarget`, and into a target beside the frame with `DrawInto`.
+  target with `RenderingProcessor.DrawOverTarget`, and into a target beside the frame with `DrawInto`; it leaves the frame
+  for targets beside it, keeping its depth, with `LeaveFrameFor` and comes back with `ReturnToFrame`.
 - The skybox is a cube texture - it is loaded from its asset by `SceneBuilder.LoadSkyboxAsync` - a scene's beside
   its models, and only when the scene names one; `Build` takes it. It lights PBR surfaces through an environment map of two
   cubes - the light round each normal, and what is mirrored with a rougher surface at each smaller level - read with
