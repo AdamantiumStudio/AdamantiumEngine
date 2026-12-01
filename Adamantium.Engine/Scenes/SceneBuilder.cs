@@ -30,12 +30,6 @@ public sealed class SceneBuilder
     private const int DefaultViewWidth = 800;
     private const int DefaultViewHeight = 600;
 
-    // A skybox is kept once and read as colors: an 8-bit one decoded from sRGB, a floating one linear already.
-    private static readonly TextureLoadOptions SkyboxLoadOptions = new()
-    {
-        AllowDuplication = false, ColorSpace = TextureColorSpace.Srgb
-    };
-
     private readonly Scene target;
     private readonly EntityWorld world;
     private readonly IAssetService assets;
@@ -71,7 +65,7 @@ public sealed class SceneBuilder
 
         try
         {
-            return await assets.LoadAsync<Texture>(asset, SkyboxLoadOptions);
+            return await assets.LoadAsync<Texture>(asset, TextureLoadOptions.Colors);
         }
         catch (Exception exception)
         {

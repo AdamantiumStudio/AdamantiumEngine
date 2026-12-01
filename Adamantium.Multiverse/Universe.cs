@@ -1041,15 +1041,6 @@ public class Universe : IUniverse
     // skybox; the scenes themselves stay.
     private void ReloadSceneTextures()
     {
-        var data = new TextureLoadOptions
-        {
-            AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Linear
-        };
-        var colors = new TextureLoadOptions
-        {
-            AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Srgb
-        };
-        var skyboxColors = new TextureLoadOptions { AllowDuplication = false, ColorSpace = TextureColorSpace.Srgb };
         var slots = Enum.GetValues<MaterialTexture>();
 
         foreach (var scene in EntityWorld.Scenes)
@@ -1057,7 +1048,7 @@ public class Universe : IUniverse
             var environment = scene.Environment;
             if (environment.Skybox is { IsDisposed: true } && environment.SkyboxAsset is { Length: > 0 } skybox)
             {
-                environment.Skybox = Assets.Load<Texture>(skybox, skyboxColors);
+                environment.Skybox = Assets.Load<Texture>(skybox, TextureLoadOptions.Colors);
             }
 
             var roots = scene.RootEntities;
@@ -1076,7 +1067,7 @@ public class Universe : IUniverse
                         if (material.GetTexture(slot) is { IsDisposed: true }
                             && material.GetTexturePath(slot) is { Length: > 0 } path)
                         {
-                            material.SetTexture(slot, Assets.Load<Texture>(path, slot.HoldsColors() ? colors : data));
+                            material.SetTexture(slot, Assets.Load<Texture>(path, slot.LoadOptions()));
                         }
                     }
                 });

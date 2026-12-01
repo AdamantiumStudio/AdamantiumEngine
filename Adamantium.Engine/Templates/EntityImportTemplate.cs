@@ -412,7 +412,7 @@ public class EntityImportTemplate : IEntityTemplate
 
     // An image carried inside the model is embedded under its path, so the asset service owns its texture as it owns
     // one read from a file, and loads it again for a new device. A picture that cannot be read leaves the part untextured.
-    // A picture of colors is read through an sRGB format; one of data as it is.
+    // Loaded as its slot's textures are.
     private Texture LoadTexture(SceneData.Image image, string path, MaterialTexture slot)
     {
         if (assets == null)
@@ -422,11 +422,7 @@ public class EntityImportTemplate : IEntityTemplate
 
         try
         {
-            var options = new TextureLoadOptions
-            {
-                AllowDuplication = false, IgnoreRootDirectory = true,
-                ColorSpace = slot.HoldsColors() ? TextureColorSpace.Srgb : TextureColorSpace.Linear
-            };
+            var options = slot.LoadOptions();
             if (File.Exists(image.FilePath))
             {
                 return assets.Load<Texture>(image.FilePath, options);

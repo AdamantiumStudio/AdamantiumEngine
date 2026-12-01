@@ -32,7 +32,8 @@
 - A material's colour and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
   its data maps as they are (`TextureLoadOptions.ColorSpace`, `TextureColorSpace.Srgb` or `Linear`). A material's
   textures are reached by slot as well as by property: `Material.GetTexture`, `SetTexture` and `GetTexturePath` take a
-  `MaterialTexture`, whose `HoldsColors()` tells colors from data.
+  `MaterialTexture`, whose `HoldsColors()` tells colors from data and `LoadOptions()` says how the slot's texture is
+  loaded. `TextureLoadOptions.Colors` loads a picture of colors kept once, as the skybox is.
 - Mesh tangents are weighted by the angle at each corner, as MikkTSpace weights them, and the PBR normal map is turned
   by the vertex tangent; a mesh without tangents still has its frame found in the pixel.
 
