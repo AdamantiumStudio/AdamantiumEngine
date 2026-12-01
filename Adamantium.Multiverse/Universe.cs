@@ -1049,6 +1049,7 @@ public class Universe : IUniverse
         {
             AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Srgb
         };
+        var skyboxColors = new TextureLoadOptions { AllowDuplication = false, ColorSpace = TextureColorSpace.Srgb };
         var slots = Enum.GetValues<MaterialTexture>();
 
         foreach (var scene in EntityWorld.Scenes)
@@ -1056,7 +1057,7 @@ public class Universe : IUniverse
             var environment = scene.Environment;
             if (environment.Skybox is { IsDisposed: true } && environment.SkyboxAsset is { Length: > 0 } skybox)
             {
-                environment.Skybox = Assets.Load<Texture>(skybox, SceneEnvironment.SkyboxLoadOptions);
+                environment.Skybox = Assets.Load<Texture>(skybox, skyboxColors);
             }
 
             var roots = scene.RootEntities;

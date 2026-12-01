@@ -1,5 +1,4 @@
 using Adamantium.Graphics;
-using Adamantium.Graphics.Core.Assets;
 using Adamantium.MVVM;
 
 namespace Adamantium.ECS;
@@ -27,10 +26,6 @@ public sealed partial class SceneEnvironment
     /// </summary>
     [Bindable]
     public partial string SkyboxAsset { get; set; }
-
-    /// <summary>How <see cref="SkyboxAsset"/> is loaded: kept, as a picture of colors - an 8-bit one decoded from sRGB, a
-    /// floating one linear already.</summary>
-    public static TextureLoadOptions SkyboxLoadOptions => new() { AllowDuplication = false, ColorSpace = TextureColorSpace.Srgb };
 
     /// <summary>How bright the skybox is, as a light and as a background: 1 as it is.</summary>
     [Bindable]

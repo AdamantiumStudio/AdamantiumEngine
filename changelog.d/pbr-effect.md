@@ -25,7 +25,7 @@
 - A scene has one environment map for all its views: the first view to need it makes it, and the others' frames wait on
   a timeline semaphore for it (`IGraphicsDevice.CreateTimelineSemaphore`, `TimelineValueOf`). `Satellites.GetOrAdd`
   puts in a satellite the first of its users brings.
-- A device lost takes the skybox with it, and it is loaded again with the materials' textures.
+- A device lost takes the skybox with it, and it is loaded again with the materials' textures, as colors.
 - The skybox, the editor's grid and the scene go into a linear frame and through one tone curve when the frame has a high
   dynamic range. What draws under the scene tells a linear frame by the format of the target it draws into
   (`SurfaceFormat.TakesLinearLight`), its lines as its cells. `Color.ToLinear` decodes a color from sRGB.
