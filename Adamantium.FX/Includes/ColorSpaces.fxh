@@ -16,6 +16,12 @@ float3 Srgb(float3 linear)
     return c <= 0.0031308f ? c * 12.92f : 1.055f * pow(c, 1.0f / 2.4f) - 0.055f;
 }
 
+// Linear light as the frame takes it: as it is into a linear frame, in sRGB into one the screen shows.
+float3 LightInFrame(float3 light)
+{
+    return LinearFrame != 0 ? light : Srgb(light);
+}
+
 // AgX (Troy Sobotka), as fitted for real time by Benjamin Wrensch: the light into a log space a little narrower than the
 // sRGB gamut, a sigmoid over it, and back - bright colors go to white as film does, not to a flat hue.
 float3 AgxContrast(float3 x)

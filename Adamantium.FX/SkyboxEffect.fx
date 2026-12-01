@@ -53,7 +53,7 @@ float4 Background_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     float3 ray = FlatView != 0 ? float3(0.0f, 0.0f, 1.0f) : float3(input.clip * InverseScale, 1.0f);
     float3 direction = normalize(mul(float4(ray, 0.0f), WorldFromView).xyz);
     float3 light = Skybox.SampleLevel(skyboxSampler, direction, 0).rgb * SkyboxStrength;
-    return float4(LinearFrame != 0 ? light : Srgb(light), 1.0f);
+    return float4(LightInFrame(light), 1.0f);
 }
 
 // The direction through a place on a cube's face, 0 to 1 across it and down from its top, as Vulkan's cube sampling

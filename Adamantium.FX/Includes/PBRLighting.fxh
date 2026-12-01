@@ -154,9 +154,3 @@ float4 LitPBR(LIT_PIXEL input, float4 base)
                  + DirectLight(surface, input.viewPosition, input.position.xy);
     return float4(lit + EmissionOf(input), base.a);
 }
-
-// A PBR surface's linear light as the frame takes it.
-float3 PBRInFrame(float3 lit)
-{
-    return LinearFrame != 0 ? lit : Srgb(lit);
-}
