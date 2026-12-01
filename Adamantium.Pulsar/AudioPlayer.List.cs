@@ -230,15 +230,22 @@ public sealed partial class AudioPlayer
     private void Shuffle()
     {
         _shuffled = [];
-        if (!IsShuffled || _tracks is not { } tracks)
-            return;
+        if (IsShuffled && _tracks is { } tracks)
+        {
+            var others = tracks.Where(track => track != _currentTrack).ToArray();
+            _random.Shuffle(others);
+            if (_currentTrack != null && tracks.Contains(_currentTrack))
+                _shuffled.Add(_currentTrack);
 
-        var others = tracks.Where(track => track != _currentTrack).ToArray();
-        _random.Shuffle(others);
-        if (_currentTrack != null && tracks.Contains(_currentTrack))
-            _shuffled.Add(_currentTrack);
+            _shuffled.AddRange(others);
+        }
 
-        _shuffled.AddRange(others);
+        if (_isCurrentTakenOff)
+        {
+            var order = GetOrder();
+            _takenOffBefore = null;
+            _takenOffAfter = order.Count > 0 ? order[0] : null;
+        }
     }
 
     private void KeepShuffledOrder()

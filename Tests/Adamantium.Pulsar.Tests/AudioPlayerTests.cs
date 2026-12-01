@@ -424,6 +424,26 @@ public class AudioPlayerTests
         Assert.That(next, Is.EquivalentTo(tracks.Except(played).Append(added)));
     }
 
+    // Shuffled anew after the track playing was taken off, the list goes on from the start of the new order: no track is
+    // passed by.
+    [Test]
+    public void ShuffledAfterTheTrackPlayingWasTakenOff_PlaysEveryOtherTrack()
+    {
+        var tracks = Add(("1", 1), ("2", 1), ("3", 1), ("4", 1), ("5", 1));
+        _player.CurrentTrack = tracks[1];
+        _player.Remove(tracks[1]);
+
+        _player.IsShuffled = true;
+        var next = new List<AudioTrack>();
+        for (var step = 0; step < 4; step++)
+        {
+            _player.PlayNext();
+            next.Add(_player.CurrentTrack);
+        }
+
+        Assert.That(next, Is.EquivalentTo(tracks.Where(track => track != tracks[1])));
+    }
+
     // Shuffle set on again changes nothing: the order to come stays.
     [Test]
     public void ShuffleSetAgain_KeepsTheOrder()
