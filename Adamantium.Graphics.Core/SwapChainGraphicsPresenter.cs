@@ -189,8 +189,8 @@ public class SwapChainGraphicsPresenter : GraphicsPresenter
 
         if (wantsAlpha && !canDoAlpha)
         {
-            Console.WriteLine("[Swapchain] transparency requested but this surface only offers " +
-                              $"{supportedAlpha} - the window will be opaque.");
+            Log.Logger.Warning("[Swapchain] transparency requested but this surface only offers {Alpha} - the window will be opaque.",
+                supportedAlpha);
         }
         createInfo.PresentMode = presentMode;
         createInfo.Clipped = true;
@@ -324,8 +324,8 @@ public class SwapChainGraphicsPresenter : GraphicsPresenter
         }
         else
         {
-            Console.WriteLine($"[Swapchain] this surface offers {scaling.SupportedPresentScaling} scaling - " +
-                              "neither one-to-one nor stretch, so resize will look as it did before.");
+            Log.Logger.Debug("[Swapchain] this surface offers {Scaling} scaling - neither one-to-one nor stretch, so resize will " +
+                             "look as it did before.", scaling.SupportedPresentScaling);
         }
 
         if (!_presentInfoReported)
@@ -335,9 +335,8 @@ public class SwapChainGraphicsPresenter : GraphicsPresenter
             // Resize recreates the swapchain, so this reports the first build and then stays quiet.
             _presentInfoReported = true;
             var modes = compatibleModes == null ? "none" : string.Join(", ", compatibleModes);
-            Console.WriteLine($"[Swapchain] scaling offered={scaling.SupportedPresentScaling}, " +
-                              $"chosen={(oneToOne ? "OneToOne+topLeft" : "Stretch")}, " +
-                              $"switchable present modes for {presentMode}: {modes}");
+            Log.Logger.Debug("[Swapchain] scaling offered={Scaling}, chosen={Chosen}, switchable present modes for {Mode}: {Modes}",
+                scaling.SupportedPresentScaling, oneToOne ? "OneToOne+topLeft" : "Stretch", presentMode, modes);
         }
 
         return chain;
@@ -689,7 +688,7 @@ public class SwapChainGraphicsPresenter : GraphicsPresenter
         // The first swapchain has no previous mode to have moved away from - reporting one would be a fiction.
         if (!wasKnown || had == mode) return;
 
-        Console.WriteLine($"[Swapchain] present mode {had} -> {mode} ({how}).");
+        Log.Logger.Debug("[Swapchain] present mode {Had} -> {Mode} ({How}).", had, mode, how);
     }
 
     private void RecreateSwapchain()

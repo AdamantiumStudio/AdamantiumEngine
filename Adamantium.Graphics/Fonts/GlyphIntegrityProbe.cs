@@ -115,7 +115,7 @@ namespace Adamantium.Graphics.Fonts
             Findings.Enqueue(message);
 
             var line = $"[GLYPH-PROBE] {DateTime.Now:HH:mm:ss} {message}";
-            Console.WriteLine(line);
+            Serilog.Log.Logger.Warning("[GLYPH-PROBE] {Finding}", message);
 
             try
             {
