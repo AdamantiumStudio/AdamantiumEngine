@@ -710,6 +710,9 @@ namespace Adamantium.Core.Collections
             {
                 lock (SyncRoot)
                 {
+                    // The storage is larger than what the collection holds: past Count it holds stale slots or defaults.
+                    if ((uint)index >= (uint)currentIndex)
+                        throw new ArgumentOutOfRangeException(nameof(index));
                     return items[index];
                 }
             }
@@ -717,6 +720,8 @@ namespace Adamantium.Core.Collections
             {
                 lock (SyncRoot)
                 {
+                    if ((uint)index >= (uint)currentIndex)
+                        throw new ArgumentOutOfRangeException(nameof(index));
                     T oldItem = items[index];
                     SetItem(index, value);
                     OnSet(index, oldItem, value);
