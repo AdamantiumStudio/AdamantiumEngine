@@ -533,7 +533,7 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         try
         {
             _toldProblem = AudioPlaybackProblem.None;
-            if (_currentTrack is { IsLive: true } && _currentTrack == FailedTrack)
+            if (_currentTrack != null && _currentTrack == FailedTrack)
                 HasFailed = false;
 
             _playback.Play();

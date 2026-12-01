@@ -693,6 +693,30 @@ public class AudioPlayerTests
         Assert.That(player.CannotRead(track), Is.False);
     }
 
+    // A track that could not play - no voice to spare - and then plays is said to have failed no more.
+    [Test]
+    public void AFailedTrackThatThenPlays_IsSaidNoMore()
+    {
+        using var engine = new AudioEngine(new AudioEngineSettings { Voices = 1 });
+        using var playback = new AudioPlayback(engine);
+        using var player = new AudioPlayer(playback);
+        player.Tracks.Add(new AudioTrack(new SoundMemoryStorage(WavFiles.Tone(2, "one")), "one"));
+        player.PlayOrPause();
+        player.Position = TimeSpan.FromSeconds(1);
+        Assert.That(player.HasFailed, Is.True);
+
+        var block = new float[2 * 480];
+        Assert.That(SpinWait.SpinUntil(() =>
+        {
+            engine.Render(block, AudioFormat.Default);
+            return engine.Voices == 0;
+        }, Patience), Is.True);
+        player.PlayOrPause();
+
+        Assert.That(player.IsPlaying, Is.True);
+        Assert.That(player.HasFailed, Is.False);
+    }
+
     // Next on a list of one changes nothing, and leaves nothing to play the one chosen later.
     [Test]
     public void ANextThatChangedNothing_DoesNotPlayALaterChoice()
