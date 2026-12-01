@@ -372,6 +372,63 @@ public class AudioPlayerTests
         Assert.That(played, Is.EquivalentTo(tracks));
     }
 
+    // A track added to a shuffled list goes among those still to play: none played comes again before the rest.
+    [Test]
+    public void AShuffledListGrownWhilePlaying_PlaysNoTrackTwice()
+    {
+        var tracks = Add(("1", 1), ("2", 1), ("3", 1), ("4", 1), ("5", 1));
+        _player.CurrentTrack = tracks[2];
+        _player.IsShuffled = true;
+        var played = new List<AudioTrack> { _player.CurrentTrack };
+        for (var step = 0; step < 2; step++)
+        {
+            _player.PlayNext();
+            played.Add(_player.CurrentTrack);
+        }
+
+        var added = Add(("6", 1))[0];
+        var next = new List<AudioTrack>();
+        for (var step = 0; step < 3; step++)
+        {
+            _player.PlayNext();
+            next.Add(_player.CurrentTrack);
+        }
+
+        Assert.That(next, Is.EquivalentTo(tracks.Except(played).Append(added)));
+    }
+
+    // Shuffle set on again changes nothing: the order to come stays.
+    [Test]
+    public void ShuffleSetAgain_KeepsTheOrder()
+    {
+        var tracks = Add(("1", 1), ("2", 1), ("3", 1), ("4", 1), ("5", 1));
+        _player.CurrentTrack = tracks[0];
+        _player.IsShuffled = true;
+        var first = PlayNextFour();
+        _player.CurrentTrack = tracks[0];
+
+        _player.IsShuffled = true;
+
+        Assert.That(PlayNextFour(), Is.EqualTo(first));
+    }
+
+    // Two tracks that say the same - untagged tones of one length - are each told as they open.
+    [Test]
+    public void TracksThatSayTheSame_AreEachToldAsTheyOpen()
+    {
+        var one = new AudioTrack(new SoundMemoryStorage(WavFiles.Floats(48000, 2, new float[9600])), "one");
+        var two = new AudioTrack(new SoundMemoryStorage(WavFiles.Floats(48000, 2, new float[9600])), "two");
+        _player.Tracks.Add(one);
+        _player.Tracks.Add(two);
+        _player.CurrentTrack = one;
+        var told = 0;
+        _player.PropertyChanged += (_, e) => told += e.PropertyName == nameof(AudioPlayer.Info) ? 1 : 0;
+
+        _player.CurrentTrack = two;
+
+        Assert.That(told, Is.EqualTo(1));
+    }
+
     [Test]
     public void APositionSet_IsWhereItPlays()
     {
@@ -570,6 +627,18 @@ public class AudioPlayerTests
         }
 
         return tracks;
+    }
+
+    private List<AudioTrack> PlayNextFour()
+    {
+        var played = new List<AudioTrack>();
+        for (var step = 0; step < 4; step++)
+        {
+            _player.PlayNext();
+            played.Add(_player.CurrentTrack);
+        }
+
+        return played;
     }
 
     private void RunUntil(Func<bool> condition)

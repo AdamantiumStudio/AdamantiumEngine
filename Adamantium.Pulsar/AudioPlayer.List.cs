@@ -61,7 +61,7 @@ public sealed partial class AudioPlayer
         else if (e.OldItems?.Contains(current) == true)
             KnowTakenOff(true, e.Action == NotifyCollectionChangedAction.Remove ? e.OldStartingIndex : -1);
 
-        Shuffle();
+        KeepShuffledOrder();
         TellList();
         if (e.OldItems != null || e.Action == NotifyCollectionChangedAction.Reset)
             ForgetUnlisted();
@@ -187,6 +187,9 @@ public sealed partial class AudioPlayer
 
     private void ReadInfo(AudioTrack track, CancellationToken cancellation = default)
     {
+        if (_isDisposed)
+            return;
+
         SoundInfo info = null;
         var isBroken = false;
         try
@@ -236,6 +239,43 @@ public sealed partial class AudioPlayer
             _shuffled.Add(_currentTrack);
 
         _shuffled.AddRange(others);
+    }
+
+    private void KeepShuffledOrder()
+    {
+        if (!IsShuffled || _tracks is not { } tracks)
+        {
+            _shuffled = [];
+            return;
+        }
+
+        var unplaced = new Dictionary<AudioTrack, int>();
+        foreach (var track in tracks)
+        {
+            unplaced[track] = unplaced.GetValueOrDefault(track) + 1;
+        }
+
+        var kept = new List<AudioTrack>(tracks.Count);
+        foreach (var track in _shuffled)
+        {
+            if (unplaced.GetValueOrDefault(track) > 0)
+            {
+                kept.Add(track);
+                unplaced[track]--;
+            }
+        }
+
+        var after = IndexOf(kept, _currentTrack) + 1;
+        foreach (var track in tracks)
+        {
+            if (unplaced.GetValueOrDefault(track) == 0)
+                continue;
+
+            kept.Insert(_random.Next(after, kept.Count + 1), track);
+            unplaced[track]--;
+        }
+
+        _shuffled = kept;
     }
 
     private IReadOnlyList<AudioTrack> GetOrder() => IsShuffled ? _shuffled : _tracks ?? (IReadOnlyList<AudioTrack>)[];

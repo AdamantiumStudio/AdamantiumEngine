@@ -8,8 +8,9 @@ namespace Adamantium.Pulsar;
 /// <see cref="Tracks"/>, as a player does: play and pause, stop, the previous and the next, repeat and shuffle, the
 /// position and the volume. It needs no view: the list goes on to its next track whether anything shows it or not. A
 /// view shows its properties and calls its methods. Made on a thread with a <see cref="SynchronizationContext"/>, it says
-/// everything there; made with none, it reads the files it lists on the thread that lists them, and reads no station
-/// before it is played.</summary>
+/// everything there, as its <see cref="AudioPlayback"/> does. Made with none, it reads the files it lists on the thread
+/// that lists them, reads no station before it is played, and goes on along the list on the thread its playback says a
+/// track ended on: an application with no context keeps the player to one thread itself.</summary>
 public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
 {
     private const int StationsReadAtOnce = 3;
@@ -183,11 +184,12 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         private set => Set(ref _totalDuration, value);
     }
 
-    /// <summary>Of the track open; null while none is.</summary>
+    /// <summary>Of the track open; null while none is. Raised as each track opens, though it says the same as the last.
+    /// </summary>
     public SoundInfo Info
     {
         get => _info;
-        private set => Set(ref _info, value);
+        private set => SetInfo(value);
     }
 
     /// <summary>The track that could not be played, while <see cref="HasFailed"/>.</summary>
@@ -660,9 +662,22 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
 
     private void SetShuffled(bool isShuffled)
     {
-        Set(ref _isShuffled, isShuffled, nameof(IsShuffled));
+        if (isShuffled == _isShuffled)
+            return;
+
+        _isShuffled = isShuffled;
+        Raise(nameof(IsShuffled));
         Shuffle();
         TellCommands();
+    }
+
+    private void SetInfo(SoundInfo info)
+    {
+        if (ReferenceEquals(info, _info))
+            return;
+
+        _info = info;
+        Raise(nameof(Info));
     }
 
     private AudioPlayback PlaybackToUse() => _playback ?? (_ownsPlayback && !_isDisposed ? MakePlayback() : null);
