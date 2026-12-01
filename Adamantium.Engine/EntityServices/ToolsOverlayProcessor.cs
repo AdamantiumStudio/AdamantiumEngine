@@ -170,12 +170,13 @@ public class ToolsOverlayProcessor : RenderingProcessor
     public void DrawFlatUnderScene(Entity root)
     {
         Collect(root);
-        // Under the scene, into the frame it is drawn into: a linear one takes the colors decoded from sRGB, as the grid's.
-        if (DrawsIntoLinearLight())
+        // Under the scene, in the color space of the target it is drawn into, as the grid's colors.
+        var target = GraphicsDevice.CurrentRenderTarget;
+        if (target.SupportsLinearColorSpace())
         {
             for (var i = 0; i < parts.Count; i++)
             {
-                parts[i] = parts[i] with { Color = Color.ToLinear(parts[i].Color) };
+                parts[i] = parts[i] with { Color = target.ToTargetColorSpace(parts[i].Color) };
             }
         }
 
@@ -245,14 +246,13 @@ public class ToolsOverlayProcessor : RenderingProcessor
         gridEffect.Layout.SetValue(new Vector4F(layout.Cell, layout.Reach, layout.Center.X, layout.Center.Y));
         gridEffect.Lines.SetValue(new Vector4F(layout.Axes, MathF.Max(1, MathF.Round(grid.LineWidth * pointPixels)),
             grid.ShownCellPointsOrDefault * pointPixels));
-        // Under the scene, into the frame it is drawn into: a linear one takes its colors decoded from sRGB.
-        var linear = DrawsIntoLinearLight();
-        gridEffect.MinorColor.SetValue(linear ? Color.ToLinear(grid.MinorColor) : grid.MinorColor);
-        gridEffect.MajorColor.SetValue(linear ? Color.ToLinear(grid.MajorColor) : grid.MajorColor);
-        gridEffect.AxisXColor.SetValue(linear ? Color.ToLinear(grid.AxisXColor) : grid.AxisXColor);
-        gridEffect.AxisZColor.SetValue(linear ? Color.ToLinear(grid.AxisZColor) : grid.AxisZColor);
-        var floor = grid.ShowsFloor ? grid.FloorColor : Vector4F.Zero;
-        gridEffect.FloorColor.SetValue(linear ? Color.ToLinear(floor) : floor);
+        // Under the scene, in the color space of the target it is drawn into.
+        var target = GraphicsDevice.CurrentRenderTarget;
+        gridEffect.MinorColor.SetValue(target.ToTargetColorSpace(grid.MinorColor));
+        gridEffect.MajorColor.SetValue(target.ToTargetColorSpace(grid.MajorColor));
+        gridEffect.AxisXColor.SetValue(target.ToTargetColorSpace(grid.AxisXColor));
+        gridEffect.AxisZColor.SetValue(target.ToTargetColorSpace(grid.AxisZColor));
+        gridEffect.FloorColor.SetValue(target.ToTargetColorSpace(grid.ShowsFloor ? grid.FloorColor : Vector4F.Zero));
         gridEffect.GridGroundPass.Apply();
 
         // Clamped, not clipped, at the far plane: with the eye far off the ground runs on past it, drawn at the farthest
@@ -401,10 +401,6 @@ public class ToolsOverlayProcessor : RenderingProcessor
             return descend;
         });
     }
-
-    // Whether the frame drawn into now takes linear light, as the scene's high dynamic range frame does.
-    private bool DrawsIntoLinearLight() =>
-        GraphicsDevice.CurrentRenderTarget is { SurfaceFormat.TakesLinearLight: true };
 
     private static Vector4F ColorOf(Entity current, TransformMetaData transformation)
     {

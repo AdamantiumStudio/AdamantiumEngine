@@ -1,9 +1,8 @@
 // Colors between the screen's sRGB and linear light, and the AgX tone curve that brings linear light without a ceiling to
 // the screen.
 
-// 1 when the frame holds linear light without a ceiling, for the tone curve to bring to the screen; 0 when it holds what
-// the screen shows.
-uint LinearFrame;
+// 1 when the target drawn into is in the linear color space, 0 when it is in sRGB.
+uint LinearColorSpace;
 
 float3 Linear(float3 srgb)
 {
@@ -16,10 +15,10 @@ float3 Srgb(float3 linear)
     return c <= 0.0031308f ? c * 12.92f : 1.055f * pow(c, 1.0f / 2.4f) - 0.055f;
 }
 
-// Linear light as the frame takes it: as it is into a linear frame, in sRGB into one the screen shows.
-float3 LightInFrame(float3 light)
+// A linear color in the color space of the target drawn into: as it is for a linear one, encoded to sRGB otherwise.
+float3 ToTargetColorSpace(float3 color)
 {
-    return LinearFrame != 0 ? light : Srgb(light);
+    return LinearColorSpace != 0 ? color : Srgb(color);
 }
 
 // AgX (Troy Sobotka), as fitted for real time by Benjamin Wrensch: the light into a log space a little narrower than the

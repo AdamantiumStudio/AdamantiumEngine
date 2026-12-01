@@ -8,7 +8,7 @@
 [shader("fragment")]
 float4 Opaque_PS(LIT_PIXEL input) : SV_TARGET
 {
-    return float4(LightInFrame(LitPBR(input, BaseColorOf(input)).rgb), 1.0f);
+    return float4(ToTargetColorSpace(LitPBR(input, BaseColorOf(input)).rgb), 1.0f);
 }
 
 [shader("fragment")]
@@ -16,14 +16,14 @@ float4 Masked_PS(LIT_PIXEL input) : SV_TARGET
 {
     float4 base = BaseColorOf(input);
     clip(base.a - input.alphaCutoff);
-    return float4(LightInFrame(LitPBR(input, base).rgb), 1.0f);
+    return float4(ToTargetColorSpace(LitPBR(input, base).rgb), 1.0f);
 }
 
 [shader("fragment")]
 WEIGHTED_PIXEL Weighted_PS(LIT_PIXEL input)
 {
     float4 lit = LitPBR(input, BaseColorOf(input));
-    return Weighted(LightInFrame(lit.rgb), lit.a, input.viewPosition.z);
+    return Weighted(ToTargetColorSpace(lit.rgb), lit.a, input.viewPosition.z);
 }
 
 technique PBR

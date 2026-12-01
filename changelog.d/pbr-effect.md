@@ -26,9 +26,10 @@
   a timeline semaphore for it (`IGraphicsDevice.CreateTimelineSemaphore`, `TimelineValueOf`). `Satellites.GetOrAdd`
   puts in a satellite the first of its users brings.
 - A device lost takes the skybox with it, and it is loaded again with the materials' textures, as colors.
-- The skybox, the editor's grid and the scene go into a linear frame and through one tone curve when the frame has a high
-  dynamic range. What draws under the scene tells a linear frame by the format of the target it draws into
-  (`SurfaceFormat.TakesLinearLight`), its lines as its cells. `Color.ToLinear` decodes a color from sRGB.
+- The skybox, the editor's grid and the scene go into one high dynamic range target and through one tone curve when
+  the scene has a high dynamic range. Everything drawn - the scene's shaders, its wires and colliders, the grid - takes
+  the color space of the target it draws into from that target's format (`SurfaceFormat.SupportsLinearColorSpace`).
+  `Color.ToLinear` decodes a color from sRGB.
 - A material's colour and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
   its data maps as they are (`TextureLoadOptions.ColorSpace`, `TextureColorSpace.Srgb` or `Linear`). A material's
   textures are reached by slot as well as by property: `Material.GetTexture`, `SetTexture` and `GetTexturePath` take a

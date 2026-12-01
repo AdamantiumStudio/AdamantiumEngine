@@ -62,7 +62,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private float skyboxStrength;
     private RenderingService attachedTo;
     private SceneBackgroundProcessor background;
-    private bool linearFrame;
+    private bool highDynamicRange;
     private float exposure;
     private float glow;
 
@@ -198,9 +198,9 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         var frame = (int)(GraphicsDevice.CurrentFrame % (uint)clusterCounts.Length);
-        // Held for the frame: the shaders were told it here, the draw must not go otherwise.
+        // Held for the frame: whether it is drawn into a high dynamic range target is decided once, here.
         var environment = Scene?.Environment;
-        linearFrame = environment?.HighDynamicRange == true;
+        highDynamicRange = environment?.HighDynamicRange == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
         skyboxStrength = environment?.SkyboxStrength ?? 1;
@@ -249,6 +249,9 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
         pbrEffect.View.SetValue(ActiveCamera.ViewMatrix);
         pbrEffect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
+        var linearColorSpace = GraphicsDevice.CurrentRenderTarget.SupportsLinearColorSpace() ? 1u : 0u;
+        effect.LinearColorSpace.SetValue(linearColorSpace);
+        pbrEffect.LinearColorSpace.SetValue(linearColorSpace);
         trianglesCounted = 0;
         trianglesInScene = 0;
         sceneIndex = Scene?.Index;
@@ -333,7 +336,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         parameters["Ambient"].SetValue(Ambient);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
         parameters["sampleType"].SetResource(SamplerStates.AnisotropicRepeat);
-        parameters["LinearFrame"].SetValue(linearFrame ? 1u : 0u);
     }
 
     /// <summary>The very first of the frame: its <see cref="SceneBackgroundProcessor"/> calls it. A high dynamic range
@@ -347,12 +349,12 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             return;
         }
 
-        if (linearFrame)
+        if (highDynamicRange)
         {
             EnterSceneLight();
         }
 
-        skyboxRenderer.DrawBackground(skyboxStrength, camera, linearFrame);
+        skyboxRenderer.DrawBackground(skyboxStrength, camera);
     }
 
     // Leaves the output's frame for the scene's light, cleared to nothing: its alpha is how much the scene covers, which
@@ -616,14 +618,15 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             basicEffect.View.SetValue(ActiveCamera.ViewMatrix);
             basicEffect.Joints.SetValue(paletteAddress + wire.PaletteFirst * (ulong)Unsafe.SizeOf<Matrix4x4F>());
             basicEffect.JointCount.SetValue(wire.PaletteCount);
-            GizmoInstance[] copy = [new GizmoInstance(wire.World, new Vector4F(InFrame(WireColor), 1f))];
+            GizmoInstance[] copy =
+                [new GizmoInstance(wire.World, new Vector4F(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(WireColor), 1f))];
             basicEffect.Instances.SetValue(GraphicsDevice.UploadFrameData<GizmoInstance>(copy));
             basicEffect.BasicSkinnedFlatInstancedPass.Apply();
         }
         else
         {
             basicEffect.Wvp.SetValue(wire.World * ActiveCamera.ViewProjectionMatrix);
-            basicEffect.MeshColor.SetValue(InFrame(WireColor));
+            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(WireColor));
             basicEffect.BasicColoredPass.Apply();
         }
 
@@ -946,18 +949,12 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         var transform = entity.Transform.GetMetadata(ActiveCamera);
         basicEffect.Wvp.SetValue(transform.WorldMatrixF * ActiveCamera.ViewProjectionMatrix);
-        basicEffect.MeshColor.SetValue(InFrame(ColliderColor));
+        basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor));
         basicEffect.BasicColoredPass.Apply();
         if (collider.GetVisualRepresentation() is { } outline)
         {
             geometryCache.GetOrCreate(outline, typeof(MeshVertex)).Draw(GraphicsDevice, RenderState.Default);
         }
-    }
-
-    // A color given as the screen shows it, as the frame takes it: decoded from sRGB for a linear frame.
-    private Vector3F InFrame(Vector3F color)
-    {
-        return linearFrame ? Color.ToLinear(color) : color;
     }
 
     // The diffuse color's alpha counts unless the material is opaque.

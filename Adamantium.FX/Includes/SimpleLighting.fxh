@@ -23,7 +23,7 @@ float3 Shade(float3 surface, float3 position, float3 normal, float2 pixel)
 {
     float3 toEye = normalize(-position);
     BlinnPhong response;
-    response.surface = LightInFrame(surface);
+    response.surface = ToTargetColorSpace(surface);
     response.toEye = toEye;
     response.n = FacingNormal(normal, toEye);
     return response.surface * Ambient + DirectLight(response, position, pixel);

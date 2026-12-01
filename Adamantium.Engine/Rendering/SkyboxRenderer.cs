@@ -72,9 +72,9 @@ internal sealed class SkyboxRenderer : IDisposable
         target.EnvironmentSampler.SetResource(SamplerStates.LinearClampToEdge);
     }
 
-    /// <summary>The skybox over the whole of the frame drawn into, before anything else: its light into a linear frame,
-    /// as the screen shows it into any other. Nothing without a skybox.</summary>
-    public void DrawBackground(float strength, Camera camera, bool linearFrame)
+    /// <summary>The skybox over the whole of the target drawn into, before anything else, in its color space. Nothing
+    /// without a skybox.</summary>
+    public void DrawBackground(float strength, Camera camera)
     {
         if (skybox == null)
         {
@@ -84,7 +84,7 @@ internal sealed class SkyboxRenderer : IDisposable
         var projection = camera.ProjectionMatrix;
         effect.Skybox.SetResource(skybox);
         effect.SkyboxSampler.SetResource(SamplerStates.LinearClampToEdge);
-        effect.LinearFrame.SetValue(linearFrame ? 1u : 0u);
+        effect.LinearColorSpace.SetValue(device.CurrentRenderTarget.SupportsLinearColorSpace() ? 1u : 0u);
         effect.SkyboxStrength.SetValue(strength);
         effect.WorldFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
         effect.InverseScale.SetValue(new Vector2F(1f / projection.M11, 1f / projection.M22));

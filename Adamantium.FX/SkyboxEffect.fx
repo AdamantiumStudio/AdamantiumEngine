@@ -43,8 +43,7 @@ FACE_PIXEL Faces_VS(uint vertexId : SV_VertexID, uint instance : SV_InstanceID)
     return output;
 }
 
-// The skybox along the pixel's direction, as the frame takes it: its light into a linear frame, which the tone curve
-// brings to the screen with the scene over it; as the screen shows it into any other.
+// The skybox along the pixel's direction, in the color space of the target drawn into.
 [shader("fragment")]
 float4 Background_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 {
@@ -52,8 +51,8 @@ float4 Background_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     // then turned to the world.
     float3 ray = FlatView != 0 ? float3(0.0f, 0.0f, 1.0f) : float3(input.clip * InverseScale, 1.0f);
     float3 direction = normalize(mul(float4(ray, 0.0f), WorldFromView).xyz);
-    float3 light = Skybox.SampleLevel(skyboxSampler, direction, 0).rgb * SkyboxStrength;
-    return float4(LightInFrame(light), 1.0f);
+    float3 color = Skybox.SampleLevel(skyboxSampler, direction, 0).rgb * SkyboxStrength;
+    return float4(ToTargetColorSpace(color), 1.0f);
 }
 
 // The direction through a place on a cube's face, 0 to 1 across it and down from its top, as Vulkan's cube sampling
