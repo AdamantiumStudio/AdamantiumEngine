@@ -397,6 +397,33 @@ public class AudioPlayerTests
         Assert.That(next, Is.EquivalentTo(tracks.Except(played).Append(added)));
     }
 
+    // The track playing, taken off a shuffled list: the list goes on from where it was in the shuffled order, and a track
+    // added meanwhile comes among those still to play.
+    [Test]
+    public void ThePlayingTrackTakenOffAShuffledList_GoesOnWithTheRest()
+    {
+        var tracks = Add(("1", 1), ("2", 1), ("3", 1), ("4", 1), ("5", 1));
+        _player.CurrentTrack = tracks[2];
+        _player.IsShuffled = true;
+        var played = new List<AudioTrack> { _player.CurrentTrack };
+        for (var step = 0; step < 2; step++)
+        {
+            _player.PlayNext();
+            played.Add(_player.CurrentTrack);
+        }
+
+        _player.Remove(_player.CurrentTrack);
+        var added = Add(("6", 1))[0];
+        var next = new List<AudioTrack>();
+        for (var step = 0; step < 3; step++)
+        {
+            _player.PlayNext();
+            next.Add(_player.CurrentTrack);
+        }
+
+        Assert.That(next, Is.EquivalentTo(tracks.Except(played).Append(added)));
+    }
+
     // Shuffle set on again changes nothing: the order to come stays.
     [Test]
     public void ShuffleSetAgain_KeepsTheOrder()

@@ -64,7 +64,7 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
     private AudioTrack _open;
     private AudioPlaybackProblem _toldProblem;
     private bool _playsChosen;
-    private bool _isDisposed;
+    private volatile bool _isDisposed;
 
     /// <summary>To the default device of the system, through a playback of its own: made at once, so the first play is
     /// heard at once, and let go by <see cref="Close"/> and <see cref="Dispose"/>. Where the system has no device output,

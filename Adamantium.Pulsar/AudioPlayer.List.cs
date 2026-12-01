@@ -266,6 +266,12 @@ public sealed partial class AudioPlayer
         }
 
         var after = IndexOf(kept, _currentTrack) + 1;
+        if (after == 0 && WasTakenOff(_currentTrack))
+        {
+            var next = IndexOf(kept, _takenOffAfter);
+            after = next >= 0 ? next + 1 : kept.Count;
+        }
+
         foreach (var track in tracks)
         {
             if (unplaced.GetValueOrDefault(track) == 0)
@@ -303,14 +309,47 @@ public sealed partial class AudioPlayer
         return index > 0 ? order[index - 1] : null;
     }
 
-    private bool WasTakenOff(AudioTrack track) => _isCurrentTakenOff && track == _currentTrack && !IsShuffled;
+    private bool WasTakenOff(AudioTrack track) => _isCurrentTakenOff && track == _currentTrack;
 
     private void KnowTakenOff(bool isTakenOff, int wasAt)
     {
         _isCurrentTakenOff = isTakenOff;
+        _takenOffBefore = null;
+        _takenOffAfter = null;
+        if (!isTakenOff)
+            return;
+
+        if (IsShuffled)
+        {
+            var at = IndexOf(_shuffled, _currentTrack);
+            _takenOffBefore = FindListedInShuffled(at, -1);
+            _takenOffAfter = FindListedInShuffled(at, 1);
+            return;
+        }
+
         var tracks = _tracks;
-        _takenOffBefore = isTakenOff && tracks != null && wasAt > 0 && wasAt <= tracks.Count ? tracks[wasAt - 1] : null;
-        _takenOffAfter = isTakenOff && tracks != null && wasAt >= 0 && wasAt < tracks.Count ? tracks[wasAt] : null;
+        if (tracks == null)
+            return;
+
+        if (wasAt > 0 && wasAt <= tracks.Count)
+            _takenOffBefore = tracks[wasAt - 1];
+
+        if (wasAt >= 0 && wasAt < tracks.Count)
+            _takenOffAfter = tracks[wasAt];
+    }
+
+    private AudioTrack FindListedInShuffled(int from, int step)
+    {
+        if (from < 0)
+            return null;
+
+        for (var at = from + step; at >= 0 && at < _shuffled.Count; at += step)
+        {
+            if (IsListed(_shuffled[at]))
+                return _shuffled[at];
+        }
+
+        return null;
     }
 
     private static int IndexOf(IReadOnlyList<AudioTrack> order, AudioTrack track)
