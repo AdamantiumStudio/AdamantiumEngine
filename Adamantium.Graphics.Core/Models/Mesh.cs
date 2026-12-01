@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using Adamantium.Core;
 using Adamantium.Core.Collections;
@@ -1505,7 +1506,7 @@ public class Mesh
         var normal = Normals[index];
         var first = InPlaneOf(normal, edge);
         var second = InPlaneOf(normal, otherEdge);
-        var angle = System.MathF.Acos(System.Math.Clamp(Vector3F.Dot(first, second), -1f, 1f));
+        var angle = MathF.Acos(Math.Clamp(Vector3F.Dot(first, second), -1f, 1f));
         tan1[index] += InPlaneOf(normal, uDirection) * angle;
         tan2[index] += InPlaneOf(normal, vDirection) * angle;
     }

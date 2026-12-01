@@ -426,7 +426,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
         ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal,
         string name = "");
 
-
     ITexture CreateTextureFromImage(Image image,
         UInt32 width, 
         UInt32 height, 

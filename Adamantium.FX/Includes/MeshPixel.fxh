@@ -26,7 +26,7 @@ struct MeshInstance
     // rgb: the surface color when it has no texture; a: its alpha, which a texture's alpha multiplies.
     float4 albedo;
     // x: the first matrix of its joints' palette in Palettes, y: how many joints it has (a skinned copy only);
-    // z: its texture in meshTextures (a textured pass only).
+    // z: its texture in meshTextures, NoMap when it has none.
     uint3 slots;
     // Below this alpha an opaque pass leaves the pixel out.
     float alphaCutoff;

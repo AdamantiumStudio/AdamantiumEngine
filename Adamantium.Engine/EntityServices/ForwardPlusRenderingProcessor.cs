@@ -441,7 +441,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         sceneLight = null;
     }
 
-
     private void OnDraw(Entity entity)
     {
         try
@@ -589,7 +588,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     // A masked color without a texture is the same alpha all over: below the cutoff, none of it is drawn.
     private static bool IsMaskedOut(Material material)
     {
-        return material is { IsMasked: true } && LiveTextureOf(material) == null
+        return material is { IsMasked: true } && LiveTexture(material.Texture) == null
                && material.DiffuseColor.W < material.AlphaCutoff;
     }
 
@@ -650,12 +649,9 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
     }
 
-    private static Texture LiveTextureOf(Material material) =>
-        material?.Texture is { IsDisposed: false } live ? live : null;
-
     private void Enqueue(Entity entity, MeshData meshData, Material material, in Matrix4x4F world)
     {
-        var texture = LiveTextureOf(material);
+        var texture = LiveTexture(material?.Texture);
         var skinned = meshData.RenderMode == MeshRenderMode.Skinned;
         var textured = texture != null;
         var alphaMode = material?.AlphaMode ?? AlphaMode.Opaque;
@@ -670,7 +666,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             : PassOf(skinned, textured, masked: alphaMode == AlphaMode.Mask, seeThrough);
         var geometry = geometryCache.GetOrCreate(meshData.Mesh, meshData.ResolveVertexType());
         var (first, count) = skinned ? PaletteOf(entity.GetComponent<Skin>(), world) : default;
-        var textureIndex = texture != null ? IndexOf(texture) : physical ? MeshInstance.NoMap : 0;
+        var textureIndex = IndexOf(texture);
         var emissive = IndexOf(LiveTexture(material?.EmissiveTexture));
         var maps = physical
             ? new MaterialMapIndices(IndexOf(LiveTexture(material.MetallicRoughnessTexture)),
@@ -698,7 +694,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     }
 
     private uint IndexOf(Texture texture) =>
-        texture == null ? MeshInstance.NoMap : ((GraphicsDevice)GraphicsDevice).DescriptorManager.TextureIndex(texture);
+        texture == null ? MeshInstance.NoMap : GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(texture);
 
     private static Texture LiveTexture(Texture texture) => texture is { IsDisposed: false } ? texture : null;
 

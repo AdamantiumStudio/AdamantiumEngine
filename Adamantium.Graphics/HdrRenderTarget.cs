@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Adamantium.FX;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
@@ -91,12 +92,12 @@ public sealed class HdrRenderTarget : RenderTarget
         {
             effect.SceneSamples.SetResource(this);
             effect.SceneLightSamples.SetValue((uint)MSAALevel);
-            device.DrawScreenTriangle(effect.ToneMapToneMapSamplesPass, ColorBlendEquations.Premultiplied);
+            device.DrawScreenTriangle(effect.ToneMapFrameSamplesPass, ColorBlendEquations.Premultiplied);
         }
         else
         {
             effect.SceneLight.SetValue(descriptors.TextureIndex(ResolveTexture));
-            device.DrawScreenTriangle(effect.ToneMapToneMapPass, ColorBlendEquations.Premultiplied);
+            device.DrawScreenTriangle(effect.ToneMapFramePass, ColorBlendEquations.Premultiplied);
         }
     }
 
@@ -164,7 +165,7 @@ public sealed class HdrRenderTarget : RenderTarget
     // The glow's copies, each half the one before, from half the target's size.
     private static IRenderTarget[] MakeGlowCopies(IGraphicsDevice device, uint width, uint height, string name)
     {
-        var copies = new System.Collections.Generic.List<IRenderTarget>();
+        var copies = new List<IRenderTarget>();
         width /= 2;
         height /= 2;
         while (copies.Count < MostGlowCopies && Math.Min(width, height) >= SmallestGlow)

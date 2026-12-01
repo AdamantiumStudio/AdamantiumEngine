@@ -49,12 +49,9 @@
 
 ### Removed
 
-- Shadow maps: the directional light's cascaded shadow, its depth passes, `ForwardPlusRenderingProcessor.ShadowDistance`
-  and `IGraphicsDevice.CreateReadableDepthBuffer`, with `Light.ShadowMapResolution`, its `ShadowMapResolution` in the
-  scene file (an older file that has it still reads) and the unused `Light.DepthBias`. Shadows are to come back traced
-  by rays; a light's `IsWithShadows` stays for them.
+- `Light.ShadowMapResolution`, its `ShadowMapResolution` in the scene file (an older file that has it still reads) and
+  the unused `Light.DepthBias`: shadows are to come traced by rays, not from shadow maps; a light's `IsWithShadows`
+  stays for them.
 - `ForwardPlusWireEffect` and `ForwardPlusRenderingProcessor.WireWidth`: a mesh's wireframe is drawn by the line pass
   on every GPU, over a shaded mesh too, and the device no longer asks for `VK_KHR_fragment_shader_barycentric`
   (`MainGraphicsDevice.FragmentBarycentricSupported` is gone).
-- The effects compiler no longer lets two names share a binding of the shared texture table: the tone curve reads the
-  multisampled frame through a binding of its own.

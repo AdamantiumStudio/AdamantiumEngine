@@ -23,16 +23,7 @@
     to the screen by the AgX tone curve - bright colors go to white as on film - with `Exposure` in stops. Its brightest
     light spreads into a glow, `Glow` its share: the frame copied smaller and smaller and added back up. Off by default,
     every surface drawn straight into the frame as before.
-- Shadows of a directional light: the first one whose `Light.IsWithShadows` is on casts the opaque surfaces' shadow in
-  four cascades, the near ones fine and the far ones coarse, as far as `ForwardPlusRenderingProcessor.ShadowDistance`;
-  each cascade `Light.ShadowMapResolution` texels square, 1024 when it is not set. The edge is softened over a few texels,
-  and it does not crawl as the camera moves. What stands out of view between the light and what is seen casts too. A
-  surface masked by its texture casts a shadow with its holes. Both lighting models take it.
-- `IGraphicsDevice.CreateReadableDepthBuffer`: a depth buffer a shader can read once it is drawn, as a shadow map is - of
-  depth alone, resting in `ShaderReadOnlyOptimal`. `SurfaceFormat.HasDepthFormat`.
-- A pass may draw depth alone: with no color target, it takes its size from the depth buffer, and a buffer without
-  stencil is attached as depth only.
-
+- `SurfaceFormat.HasDepthFormat`. A depth buffer without stencil is attached as depth only.
 - `Texture.Load(device, picture, TextureLoadOptions)`: a picture loaded as a texture a scene samples, in its color
   space, with its smaller levels made on the GPU (`GenerateMipmaps`, on by default) so a surface seen far off or at a
   slant does not shimmer; a picture with levels of its own, or of a format the device cannot halve, keeps what it has.
@@ -41,9 +32,6 @@
 ### Changed
 
 - The scene's surfaces are sampled anisotropically (`SamplerStates.AnisotropicRepeat`), sharp along a slant.
-
-- An effect may read the shared table of textures - an array of no length - both as plain textures and as
-  multisampled ones, under two names on one binding; any other two resources on one binding are still an error.
 
 ### Fixed
 

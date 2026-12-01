@@ -1478,7 +1478,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
                 depthAttachmentInfo.ClearValue = clearDepthValue;
             }
 
-
             // InsertImageMemoryBarrier(commandBuffer,
             //     renderTargets[0],
             //     0,
@@ -1503,8 +1502,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         }
     }
 
-    // Opens rendering into the attachments - the depth one, if any, as the stencil too - over width by height, into
-    // every one of their layers at once.
+    // Opens rendering into the attachments over width by height, into every one of their layers at once. The depth
+    // buffer, if any, is attached as the stencil too when it has one: a buffer of depth alone has none to attach.
     private void BeginRendering(CommandBuffer commandBuffer, RenderingAttachmentInfo[] colorAttachments,
         RenderingAttachmentInfo depthAttachment, uint width, uint height, uint layers)
     {
@@ -1522,7 +1521,10 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         if (depthAttachment != null)
         {
             renderingInfo.PDepthAttachment = depthAttachment;
-            renderingInfo.PStencilAttachment = depthAttachment;
+            if (depthBuffer.ImageAspect.HasFlag(ImageAspectFlagBits.StencilBit))
+            {
+                renderingInfo.PStencilAttachment = depthAttachment;
+            }
         }
 
         renderingInfo.LayerCount = layers;

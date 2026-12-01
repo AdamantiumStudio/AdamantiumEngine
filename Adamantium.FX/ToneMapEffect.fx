@@ -85,7 +85,7 @@ float3 GlowOver(FULLSCREEN_PIXEL input)
 }
 
 [shader("fragment")]
-float4 ToneMap_PS(FULLSCREEN_PIXEL input) : SV_TARGET
+float4 Frame_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 {
     float4 held = pictures[NonUniformResourceIndex(SceneLight)].Load(int3(int2(input.position.xy), 0));
     return OnScreen(held, GlowOver(input), ToneMapping.y);
@@ -95,7 +95,7 @@ float4 ToneMap_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 // over a quarter of a pixel gives it a quarter of its white, not its light shared out and then brightened, which makes
 // a thin bright line thicken and thin as it moves across the pixels.
 [shader("fragment")]
-float4 ToneMapSamples_PS(FULLSCREEN_PIXEL input) : SV_TARGET
+float4 FrameSamples_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 {
     float3 glow = GlowOver(input);
     int2 pixel = int2(input.position.xy);
@@ -122,15 +122,15 @@ technique ToneMap
         PixelShader = GlowUp_PS;
     }
 
-    pass ToneMap
+    pass Frame
     {
         VertexShader = Fullscreen_VS;
-        PixelShader = ToneMap_PS;
+        PixelShader = Frame_PS;
     }
 
-    pass ToneMapSamples
+    pass FrameSamples
     {
         VertexShader = Fullscreen_VS;
-        PixelShader = ToneMapSamples_PS;
+        PixelShader = FrameSamples_PS;
     }
 }

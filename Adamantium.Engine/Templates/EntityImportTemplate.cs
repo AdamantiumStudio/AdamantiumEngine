@@ -363,19 +363,16 @@ public class EntityImportTemplate : IEntityTemplate
                 material.AlphaCutoff = materialData.AlphaCutoff;
                 material.Faces = materialData.Faces;
 
-                if (!String.IsNullOrEmpty(materialData.DiffuseMap)
-                    && sceneData.Images.TryGetValue(materialData.DiffuseMap, out var image))
-                {
-                    material.TexturePath = PathOf(materialData.DiffuseMap);
-                    material.Texture = LoadTexture(image, material.TexturePath, srgb: true);
-                }
+                material.TexturePath = PathOf(materialData.DiffuseMap);
+                material.Texture = LoadMap(materialData.DiffuseMap, material.TexturePath, MaterialTexture.Albedo);
 
                 // A model that knows its metalness or carries a map only the physical model reads is lit physically.
                 material.MetallicRoughnessTexture = LoadMap(materialData.MetallicRoughnessMap, material.MetallicRoughnessPath,
-                    srgb: false);
-                material.NormalTexture = LoadMap(materialData.NormalMap, material.NormalMapPath, srgb: false);
-                material.OcclusionTexture = LoadMap(materialData.OcclusionMap, material.OcclusionMapPath, srgb: false);
-                material.EmissiveTexture = LoadMap(materialData.EmissiveMap, material.EmissiveMapPath, srgb: true);
+                    MaterialTexture.MetallicRoughness);
+                material.NormalTexture = LoadMap(materialData.NormalMap, material.NormalMapPath, MaterialTexture.Normal);
+                material.OcclusionTexture = LoadMap(materialData.OcclusionMap, material.OcclusionMapPath,
+                    MaterialTexture.Occlusion);
+                material.EmissiveTexture = LoadMap(materialData.EmissiveMap, material.EmissiveMapPath, MaterialTexture.Emissive);
                 if (materialData.MetallicFactor > 0 || material.MetallicRoughnessTexture != null
                     || material.NormalTexture != null || material.OcclusionTexture != null)
                 {
@@ -397,9 +394,9 @@ public class EntityImportTemplate : IEntityTemplate
         }
     }
 
-    private Texture LoadMap(string imageKey, string path, bool srgb) =>
+    private Texture LoadMap(string imageKey, string path, MaterialTexture slot) =>
         !string.IsNullOrEmpty(imageKey) && sceneData.Images.TryGetValue(imageKey, out var image)
-            ? LoadTexture(image, path, srgb)
+            ? LoadTexture(image, path, slot)
             : null;
 
     private string PathOf(string imageKey)
@@ -415,8 +412,8 @@ public class EntityImportTemplate : IEntityTemplate
 
     // An image carried inside the model is embedded under its path, so the asset service owns its texture as it owns
     // one read from a file, and loads it again for a new device. A picture that cannot be read leaves the part untextured.
-    // A picture of colors (srgb) is read through an sRGB format; one of data as it is.
-    private Texture LoadTexture(SceneData.Image image, string path, bool srgb)
+    // A picture of colors is read through an sRGB format; one of data as it is.
+    private Texture LoadTexture(SceneData.Image image, string path, MaterialTexture slot)
     {
         if (assets == null)
         {
@@ -428,7 +425,7 @@ public class EntityImportTemplate : IEntityTemplate
             var options = new TextureLoadOptions
             {
                 AllowDuplication = false, IgnoreRootDirectory = true,
-                ColorSpace = srgb ? TextureColorSpace.Srgb : TextureColorSpace.Linear
+                ColorSpace = slot.HoldsColors() ? TextureColorSpace.Srgb : TextureColorSpace.Linear
             };
             if (File.Exists(image.FilePath))
             {

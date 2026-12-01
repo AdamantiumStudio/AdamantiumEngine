@@ -9,6 +9,7 @@ using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using VulkanImage = Adamantium.Vulkan.Core.Image;
 using Image = Adamantium.Imaging.Image;
+using Color = Adamantium.Mathematics.Color;
 using VkBuffer = Adamantium.Vulkan.Core.Buffer;
 
 namespace Adamantium.Graphics;
@@ -935,9 +936,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         var table = new ushort[65536];
         for (var i = 0; i < table.Length; i++)
         {
-            var srgb = i / 65535.0;
-            var linear = srgb <= 0.04045 ? srgb / 12.92 : Math.Pow((srgb + 0.055) / 1.055, 2.4);
-            table[i] = (ushort)Math.Round(linear * 65535.0);
+            table[i] = (ushort)MathF.Round(Color.ToLinear(i / 65535f) * 65535f);
         }
 
         return table;
