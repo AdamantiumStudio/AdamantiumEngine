@@ -61,3 +61,10 @@
 - `ForwardPlusWireEffect` and `ForwardPlusRenderingProcessor.WireWidth`: a mesh's wireframe is drawn by the line pass
   on every GPU, over a shaded mesh too, and the device no longer asks for `VK_KHR_fragment_shader_barycentric`
   (`MainGraphicsDevice.FragmentBarycentricSupported` is gone).
+- `CameraGizmo.DrawDebugCamera` and `CameraGizmo.SetSelected`: nothing called them, and the debug drawing named a pass
+  no effect has.
+
+### Changed (API)
+
+- `SpriteBatch.Begin` takes a `SpriteEffect` of the caller's, not any `Effect`: its parameters and its pass are set by
+  their properties, not looked up by name.
