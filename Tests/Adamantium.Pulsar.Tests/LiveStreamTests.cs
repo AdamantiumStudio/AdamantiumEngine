@@ -28,6 +28,19 @@ public class LiveStreamTests
     }
 
     [Test]
+    public void AStation_SaysItsAddress_UntilClosed()
+    {
+        using var station = new StationServer(Mp3("cbr128"));
+
+        _playback.Open(station.Address);
+        Assert.That(_playback.Address, Is.EqualTo(station.Address));
+        Assert.That(_playback.Storage, Is.Null);
+
+        _playback.Close();
+        Assert.That(_playback.Address, Is.Null);
+    }
+
+    [Test]
     public void AStation_SaysWhatItIs_AndIsHeard()
     {
         using var station = new StationServer(Mp3("cbr128"));

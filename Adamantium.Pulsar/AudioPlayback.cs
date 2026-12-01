@@ -179,6 +179,30 @@ public sealed class AudioPlayback : IDisposable
     /// <summary>Of the sound open; null while none is.</summary>
     public SoundInfo Info { get; private set; }
 
+    /// <summary>Where the sound open is read from; null while none is, and of a station.</summary>
+    public ISoundStorage Storage
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _storage;
+            }
+        }
+    }
+
+    /// <summary>The station open; null while none is, and of a file.</summary>
+    public Uri Address
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _address;
+            }
+        }
+    }
+
     public TimeSpan Duration => Info?.Duration ?? TimeSpan.Zero;
 
     /// <summary>Where in the sound it is; where it plays from while stopped.</summary>
