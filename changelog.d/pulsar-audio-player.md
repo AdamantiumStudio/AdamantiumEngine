@@ -5,3 +5,14 @@
   next track while nothing shows the player. It reads what each track is, says what went wrong with a track or a station,
   and reports every change through `INotifyPropertyChanged`. `AudioTrack` and `AudioRepeat` came with it from the
   Adamantium UI audio library.
+
+### Fixed
+
+These were in the UI control's list logic and are fixed in `AudioPlayer`:
+
+- The player goes on from the place in the list it plays, not from the first place of its track. A track listed twice is
+  played at each place, and with Repeat off the list ends after the last.
+- After the track playing is taken off, taking off the track that took its place too no longer stops the list: it goes
+  on from the next.
+- A shuffled list keeps its order as tracks are added or taken off. New tracks go among those still to play, so tracks
+  already played do not come again.

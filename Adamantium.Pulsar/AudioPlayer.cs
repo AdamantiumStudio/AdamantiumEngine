@@ -57,9 +57,9 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
     private bool _canPlayNext;
     private bool _canChangeRepeat = true;
     private AudioTrack _passedOnTo;
+    private int _currentAt = -1;
+    private int _chosenAt = -1;
     private bool _isCurrentTakenOff;
-    private AudioTrack _takenOffBefore;
-    private AudioTrack _takenOffAfter;
     private AudioTrack _played;
     private AudioTrack _open;
     private AudioPlaybackProblem _toldProblem;
@@ -304,7 +304,7 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         _passedOnTo = null;
         if (_currentTrack == null)
         {
-            Choose(TrackAfter(null, wraps: false), plays: true);
+            ChooseAt(GetOrder().Count > 0 ? 0 : -1, plays: true);
             return;
         }
 
@@ -349,18 +349,18 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
     /// beginning to go back to: the previous is played however long it was listened to.</summary>
     public void PlayPrevious()
     {
-        var before = TrackBefore(_currentTrack);
-        if (before == null || Position > RestartAfter && !IsLive)
+        var before = IndexBeforeCurrent();
+        if (before < 0 || Position > RestartAfter && !IsLive)
         {
             SeekTo(TimeSpan.Zero);
             return;
         }
 
-        Choose(before, IsPlaybackPlaying());
+        ChooseAt(before, IsPlaybackPlaying());
     }
 
     /// <summary>The next track; after the last, the first.</summary>
-    public void PlayNext() => Choose(TrackAfter(_currentTrack, wraps: true), IsPlaybackPlaying());
+    public void PlayNext() => ChooseAt(IndexAfterCurrent(wraps: true), IsPlaybackPlaying());
 
     /// <summary>Repeat goes on: off, then the list, then the track, then off again.</summary>
     public void ChangeRepeat() => Repeat = Repeat switch
@@ -433,7 +433,8 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         TellTitles();
         IsLive = track is { IsLive: true };
         _passedOnTo = null;
-        KnowTakenOff(false, -1);
+        _currentAt = _chosenAt >= 0 ? _chosenAt : IndexOf(GetOrder(), track);
+        _isCurrentTakenOff = false;
         var plays = _playsChosen || IsPlaybackPlaying();
         _playsChosen = false;
         if (Open(track) && plays)
@@ -442,10 +443,18 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         TellState();
     }
 
-    private bool Choose(AudioTrack track, bool plays)
+    private bool ChooseAt(int at, bool plays) => Choose(at >= 0 ? GetOrder()[at] : null, plays, at);
+
+    private bool Choose(AudioTrack track, bool plays, int at = -1)
     {
         if (track == _currentTrack)
         {
+            if (at >= 0)
+            {
+                _currentAt = at;
+                _isCurrentTakenOff = false;
+            }
+
             if (track != null && plays && (IsCurrentOpen() || Open(track)))
             {
                 SeekTo(TimeSpan.Zero);
@@ -457,6 +466,7 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         }
 
         _playsChosen = plays;
+        _chosenAt = at;
         try
         {
             CurrentTrack = track;
@@ -464,6 +474,7 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         finally
         {
             _playsChosen = false;
+            _chosenAt = -1;
         }
 
         return IsCurrentOpen();
@@ -616,25 +627,26 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
 
     private void PlayAfter(AudioTrack ended)
     {
-        var track = ended;
+        var wraps = Repeat == AudioRepeat.List;
         var order = GetOrder();
-        for (var tried = 0; tried < order.Count; tried++)
+        var wasTakenOff = _isCurrentTakenOff;
+        var endedAt = wasTakenOff ? -1 : _currentAt;
+        var at = IndexAfterCurrent(wraps);
+        for (var tried = 0; tried < order.Count && at >= 0 && at != endedAt; tried++)
         {
-            track = TrackAfter(track, wraps: Repeat == AudioRepeat.List);
-            if (track == null || track == ended)
-                break;
-
-            if (!CannotRead(track) && Choose(track, plays: true))
+            var track = order[at];
+            if (!CannotRead(track) && Choose(track, plays: true, at))
             {
                 _passedOnTo = track.IsLive ? track : null;
                 return;
             }
+
+            at = at + 1 < order.Count ? at + 1 : wraps ? 0 : -1;
         }
 
-        if (Repeat == AudioRepeat.List && !CannotRead(ended) && !_isCurrentTakenOff &&
-            (track == ended || order.Count == 0))
+        if (wraps && !CannotRead(ended) && !wasTakenOff && (at >= 0 && at == endedAt || order.Count == 0))
         {
-            Choose(ended, plays: true);
+            Choose(ended, plays: true, endedAt);
             return;
         }
 
@@ -739,8 +751,8 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
     {
         CanPlay = _currentTrack != null || _tracks is { Count: > 0 };
         CanStop = State != AudioPlaybackState.Stopped;
-        CanPlayPrevious = _currentTrack != null && (!IsLive || TrackBefore(_currentTrack) != null);
-        CanPlayNext = TrackAfter(_currentTrack, wraps: true) != null;
+        CanPlayPrevious = _currentTrack != null && (!IsLive || IndexBeforeCurrent() >= 0);
+        CanPlayNext = IndexAfterCurrent(wraps: true) >= 0;
         CanChangeRepeat = !IsLive;
     }
 

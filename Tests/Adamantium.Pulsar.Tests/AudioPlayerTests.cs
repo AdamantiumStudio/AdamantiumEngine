@@ -444,6 +444,90 @@ public class AudioPlayerTests
         Assert.That(next, Is.EquivalentTo(tracks.Where(track => track != tracks[1])));
     }
 
+    // One track listed twice is played at each of its places, and the list ends after the last: the player goes on from
+    // the place it plays, not from the first place of that track.
+    [Test]
+    public void ATrackListedTwice_IsPlayedAtEachPlace_AndTheListEnds()
+    {
+        var tracks = Add(("one", 0.2), ("two", 0.2));
+        _player.Tracks.Add(tracks[0]);
+        var ended = 0;
+        _playback.Ended += (_, _) => ended++;
+        _player.PlayOrPause();
+
+        RenderUntil(() => _player.State == AudioPlaybackState.Stopped && ended == 3);
+
+        Assert.That(_player.CurrentTrack, Is.SameAs(tracks[0]));
+        Assert.That(_player.CanPlayPrevious, Is.True);
+        _player.PlayPrevious();
+        Assert.That(_player.CurrentTrack, Is.SameAs(tracks[1]), "before the second place is the track between");
+    }
+
+    // Next and previous, by hand, go along the places of a track listed twice too.
+    [Test]
+    public void NextAndPrevious_GoAlongATrackListedTwice()
+    {
+        var tracks = Add(("one", 5), ("two", 5));
+        _player.Tracks.Add(tracks[0]);
+        var three = Add(("three", 5))[0];
+        _player.CurrentTrack = tracks[0];
+
+        _player.PlayNext();
+        _player.PlayNext();
+        Assert.That(_player.CurrentTrack, Is.SameAs(tracks[0]));
+        _player.PlayNext();
+
+        Assert.That(_player.CurrentTrack, Is.SameAs(three));
+    }
+
+    // The track playing taken off, then the one that took its place: the list goes on from the one after.
+    [Test]
+    public void ThePlayingTrackAndTheOneInItsPlaceTakenOff_GoOnFromTheNext()
+    {
+        var tracks = Add(("1", 5), ("2", 5), ("3", 5), ("4", 5));
+        _player.CurrentTrack = tracks[1];
+        _player.Remove(tracks[1]);
+
+        _player.Remove(tracks[2]);
+
+        _player.PlayNext();
+
+        Assert.That(_player.CurrentTrack, Is.SameAs(tracks[3]));
+    }
+
+    // The track playing taken off, then the one before its place: previous is the one before that.
+    [Test]
+    public void ThePlayingTrackAndTheOneBeforeTakenOff_PreviousIsTheOneBeforeThat()
+    {
+        var tracks = Add(("1", 5), ("2", 5), ("3", 5), ("4", 5));
+        _player.CurrentTrack = tracks[2];
+        _player.Remove(tracks[2]);
+
+        _player.Remove(tracks[1]);
+        _player.PlayPrevious();
+
+        Assert.That(_player.CurrentTrack, Is.SameAs(tracks[0]));
+    }
+
+    // In a shuffled list too: the track playing taken off, then the one to come after it, the list goes on with the
+    // next in the shuffled order.
+    [Test]
+    public void TakenOffTwiceFromAShuffledList_GoesOnWithTheNextInTheOrder()
+    {
+        var tracks = Add(("1", 1), ("2", 1), ("3", 1), ("4", 1), ("5", 1));
+        _player.CurrentTrack = tracks[0];
+        _player.IsShuffled = true;
+        var order = new List<AudioTrack> { tracks[0] };
+        order.AddRange(PlayNextFour());
+        _player.CurrentTrack = order[1];
+
+        _player.Remove(order[1]);
+        _player.Remove(order[2]);
+        _player.PlayNext();
+
+        Assert.That(_player.CurrentTrack, Is.SameAs(order[3]));
+    }
+
     // Shuffle set on again changes nothing: the order to come stays.
     [Test]
     public void ShuffleSetAgain_KeepsTheOrder()
