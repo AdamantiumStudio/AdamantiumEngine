@@ -1,10 +1,11 @@
 ### Changed
 
-- The PBR lighting model has an effect of its own, `PBREffect`, and its shading one include, `PBRLighting.fxh`; the
-  skybox is `SkyboxEffect` (the background and the environment map the PBR surfaces take their light from), the glow and the tone
-  curve `ToneMapEffect`. `ForwardPlusEffect` keeps the clusters, the simple model and the see-through layers' composite.
-  What every lit effect shares is in `MeshPixel.fxh`, `ClusteredLights.fxh` and `ColorSpaces.fxh`;
-  `ForwardPlusShading.fxh` is gone.
+- The PBR shading is one include, `PBRLighting.fxh`, and `ForwardPlusEffect` draws it as a technique of its own, `PBR`,
+  beside the simple model's `ForwardPlus` technique, the clusters and the see-through layers' composite: one effect, its
+  parameters set once by their properties. Another rendering technique takes the same include with its own light loop.
+  The skybox is `SkyboxEffect` (the background and the environment map the PBR surfaces take their light from), the glow
+  and the tone curve `ToneMapEffect`. What the lit techniques share is in `MeshPixel.fxh`, `ClusteredLights.fxh` and
+  `ColorSpaces.fxh`; `ForwardPlusShading.fxh` is gone. `MeshDrawGroup.Effect` is gone: every group is the one effect's.
 - A light's fade towards its range and its cone is worked out in one place for both lighting models: a model says what
   one light gives its surface, and the clusters sum that over every light.
 - A scene drawn in high dynamic range goes into an `HdrRenderTarget` - a render target of half floats with the copies

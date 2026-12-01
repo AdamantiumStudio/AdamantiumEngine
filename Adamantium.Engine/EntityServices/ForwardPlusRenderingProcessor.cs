@@ -41,7 +41,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private Buffer[] clusterCounts = [];
     private Buffer[] clusterLists = [];
     private ForwardPlusEffect effect;
-    private PBREffect pbrEffect;
     private ToneMapEffect toneMapEffect;
     private HdrRenderTarget sceneLight;
     private bool sceneLightEntered;
@@ -150,7 +149,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         ReleaseDeviceResources();
         basicEffect = new BasicEffect(GraphicsDevice);
         effect = new ForwardPlusEffect(GraphicsDevice);
-        pbrEffect = new PBREffect(GraphicsDevice);
         toneMapEffect = new ToneMapEffect(GraphicsDevice);
         geometryCache = new MeshGeometryCache(GraphicsDevice);
 
@@ -201,8 +199,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         glow = environment?.Glow ?? 0;
         var directional = CollectLights(camera);
         var lights = GraphicsDevice.UploadFrameData<ClusterLight>(frameLights.AsSpan(0, LightCount));
-        SetFrameParameters(effect, camera, frame, directional, lights);
-        SetFrameParameters(pbrEffect, camera, frame, directional, lights);
+        SetFrameParameters(camera, frame, directional, lights);
         SetEnvironment(camera);
 
         var device = (GraphicsDevice)GraphicsDevice;
@@ -241,11 +238,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
         effect.View.SetValue(ActiveCamera.ViewMatrix);
         effect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
-        pbrEffect.View.SetValue(ActiveCamera.ViewMatrix);
-        pbrEffect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
-        var linearColorSpace = GraphicsDevice.CurrentRenderTarget.SupportsLinearColorSpace() ? 1u : 0u;
-        effect.LinearColorSpace.SetValue(linearColorSpace);
-        pbrEffect.LinearColorSpace.SetValue(linearColorSpace);
+        effect.LinearColorSpace.SetValue(GraphicsDevice.CurrentRenderTarget.SupportsLinearColorSpace() ? 1u : 0u);
         trianglesCounted = 0;
         trianglesInScene = 0;
         sceneIndex = Scene?.Index;
@@ -310,37 +303,36 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         return count;
     }
 
-    private void SetFrameParameters(Effect target, Camera camera, int frame, int directional, ulong lights)
+    private void SetFrameParameters(Camera camera, int frame, int directional, ulong lights)
     {
         var near = Math.Max(camera.ZNear, 1e-3f);
         var far = Math.Max(Math.Min(camera.ZFar, ClusterFar), near * 2);
         var projection = camera.ProjectionMatrix;
         var viewport = Window.Viewport;
-        var parameters = target.Parameters;
 
-        parameters["Lights"].SetValue(lights);
-        parameters["ClusterCounts"].SetValue(clusterCounts[frame].GetDeviceAddress());
-        parameters["ClusterLights"].SetValue(clusterLists[frame].GetDeviceAddress());
-        parameters["LightCount"].SetValue((uint)LightCount);
-        parameters["DirectionalCount"].SetValue((uint)directional);
-        parameters["ClusterDepth"].SetValue(new Vector4F(near, far, ClusterSlices / MathF.Log(far / near), MathF.Log(near)));
-        parameters["InverseScale"].SetValue(new Vector2F(1f / projection.M11, 1f / projection.M22));
-        parameters["ClusterW"].SetValue(new Vector2F(projection.M34, projection.M44));
-        parameters["ViewportRect"].SetValue(new Vector4F(viewport.X, viewport.Y, viewport.Width, viewport.Height));
-        parameters["Ambient"].SetValue(Ambient);
+        effect.Lights.SetValue(lights);
+        effect.ClusterCounts.SetValue(clusterCounts[frame].GetDeviceAddress());
+        effect.ClusterLights.SetValue(clusterLists[frame].GetDeviceAddress());
+        effect.LightCount.SetValue((uint)LightCount);
+        effect.DirectionalCount.SetValue((uint)directional);
+        effect.ClusterDepth.SetValue(new Vector4F(near, far, ClusterSlices / MathF.Log(far / near), MathF.Log(near)));
+        effect.InverseScale.SetValue(new Vector2F(1f / projection.M11, 1f / projection.M22));
+        effect.ClusterW.SetValue(new Vector2F(projection.M34, projection.M44));
+        effect.ViewportRect.SetValue(new Vector4F(viewport.X, viewport.Y, viewport.Width, viewport.Height));
+        effect.Ambient.SetValue(Ambient);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
-        parameters["sampleType"].SetResource(SamplerStates.AnisotropicRepeat);
+        effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
     }
 
     // The environment PBR surfaces are lit by: the skybox's map at its strength, or a white cube in the ambient light's
     // color.
     private void SetEnvironment(Camera camera)
     {
-        pbrEffect.EnvironmentIntensity.SetValue(background.Skybox != null ? new Vector3F(background.SkyboxStrength) : Ambient);
-        pbrEffect.WorldFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
-        pbrEffect.EnvironmentIrradiance.SetResource(background.EnvironmentIrradiance);
-        pbrEffect.EnvironmentReflection.SetResource(background.EnvironmentReflection);
-        pbrEffect.EnvironmentSampler.SetResource(SamplerStates.LinearClampToEdge);
+        effect.EnvironmentIntensity.SetValue(background.Skybox != null ? new Vector3F(background.SkyboxStrength) : Ambient);
+        effect.WorldFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
+        effect.EnvironmentIrradiance.SetResource(background.EnvironmentIrradiance);
+        effect.EnvironmentReflection.SetResource(background.EnvironmentReflection);
+        effect.EnvironmentSampler.SetResource(SamplerStates.LinearClampToEdge);
     }
 
     /// <summary>The very first of the frame: its <see cref="SceneBackgroundProcessor"/> calls it before the skybox. A high
@@ -730,14 +722,12 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         var emission = material == null ? default : material.Emission with { W = 0 };
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps);
 
-        Effect owner = physical ? pbrEffect : effect;
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);
         if (!groups.TryGetValue(key, out var group))
         {
             group = spareGroups.Count > 0 ? spareGroups.Pop() : new MeshDrawGroup();
             group.Key = key;
-            group.Effect = owner;
             groups.Add(key, group);
             (seeThrough ? weightedGroups : groupsDrawn).Add(group);
         }
@@ -754,10 +744,10 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private IEffectPass PBRPassOf(bool skinned, bool masked, bool seeThrough)
     {
         if (seeThrough)
-            return skinned ? pbrEffect.PBRSkinnedWeightedPass : pbrEffect.PBRWeightedPass;
+            return skinned ? effect.PBRSkinnedWeightedPass : effect.PBRWeightedPass;
         if (masked)
-            return skinned ? pbrEffect.PBRSkinnedMaskedPass : pbrEffect.PBRMaskedPass;
-        return skinned ? pbrEffect.PBRSkinnedOpaquePass : pbrEffect.PBROpaquePass;
+            return skinned ? effect.PBRSkinnedMaskedPass : effect.PBRMaskedPass;
+        return skinned ? effect.PBRSkinnedOpaquePass : effect.PBROpaquePass;
     }
 
     // Only a textured surface's alpha changes across it, so only a textured pass is masked: a discard costs the early
@@ -823,8 +813,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         var instanceAddress = GraphicsDevice.UploadFrameData<MeshInstance>(instances.AsSpan(0, count));
         effect.Instances.SetValue(instanceAddress);
         effect.Palettes.SetValue(paletteAddress);
-        pbrEffect.Instances.SetValue(instanceAddress);
-        pbrEffect.Palettes.SetValue(paletteAddress);
     }
 
     // Where each group's copies start in the frame's instances, from first on; gives where the next group starts.
@@ -852,7 +840,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         foreach (var group in drawn)
         {
             var key = group.Key;
-            group.Effect.Parameters["InstanceBase"].SetValue(group.First);
+            effect.InstanceBase.SetValue(group.First);
             key.Pass.Apply();
             key.Geometry.Draw(GraphicsDevice, key.State, (uint)group.Instances.Count);
         }
@@ -966,7 +954,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             group.Instances.Clear();
             group.Key = default;
-            group.Effect = null;
             spareGroups.Push(group);
         }
 
@@ -1006,7 +993,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         toneMapEffect?.Dispose();
         geometryCache?.Dispose();
         effect?.Dispose();
-        pbrEffect?.Dispose();
         basicEffect?.Dispose();
         foreach (var buffer in clusterCounts)
         {
@@ -1022,7 +1008,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         clusterLists = [];
         geometryCache = null;
         effect = null;
-        pbrEffect = null;
         toneMapEffect = null;
         basicEffect = null;
     }

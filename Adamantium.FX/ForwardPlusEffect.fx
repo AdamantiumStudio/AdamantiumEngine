@@ -1,10 +1,12 @@
-// Clustered forward shading with the simple lighting model. AssignLights lists, per cluster, the point and spot lights
-// that reach it; the lit passes shade a pixel with its own cluster's list. The see-through layers' composite serves the
-// PBR passes too (PBREffect).
+// Clustered forward shading. AssignLights lists, per cluster, the point and spot lights that reach it; the lit passes
+// shade a pixel with its own cluster's list - the ForwardPlus technique by the simple lighting model
+// (Includes/SimpleLighting.fxh), the PBR technique by the PBR one (Includes/PBRLighting.fxh). The see-through layers'
+// composite serves both.
 
 #include "Includes/MeshPixel.fxh"
 #include "Includes/ClusteredLights.fxh"
 #include "Includes/SimpleLighting.fxh"
+#include "Includes/PBRLighting.fxh"
 #include "Includes/FullscreenTriangle.fxh"
 
 // The see-through layers' textures in meshTextures, resolved: the weighted sums and the coverage.
@@ -94,6 +96,27 @@ WEIGHTED_PIXEL LitWeightedTextured_PS(LIT_PIXEL input)
     return Weighted(lit + EmissionOf(input), surface.a * input.albedo.a, input.viewPosition.z);
 }
 
+[shader("fragment")]
+float4 PBROpaque_PS(LIT_PIXEL input) : SV_TARGET
+{
+    return float4(ToTargetColorSpace(LitPBR(input, BaseColorOf(input)).rgb), 1.0f);
+}
+
+[shader("fragment")]
+float4 PBRMasked_PS(LIT_PIXEL input) : SV_TARGET
+{
+    float4 base = BaseColorOf(input);
+    clip(base.a - input.alphaCutoff);
+    return float4(ToTargetColorSpace(LitPBR(input, base).rgb), 1.0f);
+}
+
+[shader("fragment")]
+WEIGHTED_PIXEL PBRWeighted_PS(LIT_PIXEL input)
+{
+    float4 lit = LitPBR(input, BaseColorOf(input));
+    return Weighted(ToTargetColorSpace(lit.rgb), lit.a, input.viewPosition.z);
+}
+
 // The see-through layers' average color, weighted, laid over the scene as much as they cover it.
 [shader("fragment")]
 float4 WeightedComposite_PS(FULLSCREEN_PIXEL input) : SV_TARGET
@@ -180,5 +203,45 @@ technique ForwardPlus
     {
         VertexShader = Fullscreen_VS;
         PixelShader = WeightedComposite_PS;
+    }
+}
+
+// A PBR pass reads a texture when it has one, so one pass serves a surface with or without.
+technique PBR
+{
+    pass Opaque
+    {
+        VertexShader = Lit_VS;
+        PixelShader = PBROpaque_PS;
+    }
+
+    pass SkinnedOpaque
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = PBROpaque_PS;
+    }
+
+    pass Masked
+    {
+        VertexShader = Lit_VS;
+        PixelShader = PBRMasked_PS;
+    }
+
+    pass SkinnedMasked
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = PBRMasked_PS;
+    }
+
+    pass Weighted
+    {
+        VertexShader = Lit_VS;
+        PixelShader = PBRWeighted_PS;
+    }
+
+    pass SkinnedWeighted
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = PBRWeighted_PS;
     }
 }
