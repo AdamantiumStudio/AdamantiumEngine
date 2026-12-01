@@ -42,7 +42,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private Buffer[] clusterLists = [];
     private ForwardPlusEffect effect;
     private PBREffect pbrEffect;
-    private SkyboxRenderer skyboxRenderer;
+    private ToneMapEffect toneMapEffect;
     private HdrRenderTarget sceneLight;
     private IRenderTarget sceneOutput;
     private ColorComponentFlagBits outputChannels;
@@ -59,12 +59,12 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private IRenderTarget weightedCoverage;
     private readonly IRenderTarget[] weightedTargets = new IRenderTarget[2];
     private readonly IRenderTarget[] frameTargets = new IRenderTarget[1];
-    private float skyboxStrength;
     private RenderingService attachedTo;
     private SceneBackgroundProcessor background;
     private bool highDynamicRange;
     private float exposure;
     private float glow;
+    private float glowShare;
 
     // The weighted sums add up; the coverage is laid over what the layers before covered.
     private static readonly ColorBlendEquationEXT[] WeightedBlends =
@@ -155,7 +155,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         basicEffect = new BasicEffect(GraphicsDevice);
         effect = new ForwardPlusEffect(GraphicsDevice);
         pbrEffect = new PBREffect(GraphicsDevice);
-        skyboxRenderer = new SkyboxRenderer(GraphicsDevice);
+        toneMapEffect = new ToneMapEffect(GraphicsDevice);
         geometryCache = new MeshGeometryCache(GraphicsDevice);
 
         var frames = (int)Math.Max(1u, GraphicsDevice.MaxFramesInFlight);
@@ -203,13 +203,11 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         highDynamicRange = environment?.HighDynamicRange == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
-        skyboxStrength = environment?.SkyboxStrength ?? 1;
-        skyboxRenderer.Prepare(Scene, environment?.Skybox);
         var directional = CollectLights(camera);
         var lights = GraphicsDevice.UploadFrameData<ClusterLight>(frameLights.AsSpan(0, LightCount));
         SetFrameParameters(effect, camera, frame, directional, lights);
         SetFrameParameters(pbrEffect, camera, frame, directional, lights);
-        skyboxRenderer.SetParameters(pbrEffect, skyboxStrength, Ambient, camera);
+        SetEnvironment(camera);
 
         var device = (GraphicsDevice)GraphicsDevice;
         effect.ForwardPlusAssignLightsPass.Apply();
@@ -338,15 +336,26 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         parameters["sampleType"].SetResource(SamplerStates.AnisotropicRepeat);
     }
 
-    /// <summary>The very first of the frame: its <see cref="SceneBackgroundProcessor"/> calls it. A high dynamic range
-    /// frame is opened here, so the skybox, the tools under the scene and the scene go into it alike and through one tone
-    /// curve, which the scene's draw closes it with; then the skybox, behind everything. A scene switched off is not
-    /// prepared anew, so neither is drawn for it.</summary>
-    internal void DrawBackground()
+    // The environment PBR surfaces are lit by: the skybox's map at its strength, or a white cube in the ambient light's
+    // color.
+    private void SetEnvironment(Camera camera)
     {
-        if (!IsEnabled || !prepared || Window?.Camera is not { } camera)
+        pbrEffect.EnvironmentIntensity.SetValue(background.Skybox != null ? new Vector3F(background.SkyboxStrength) : Ambient);
+        pbrEffect.WorldFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
+        pbrEffect.EnvironmentIrradiance.SetResource(background.EnvironmentIrradiance);
+        pbrEffect.EnvironmentReflection.SetResource(background.EnvironmentReflection);
+        pbrEffect.EnvironmentSampler.SetResource(SamplerStates.LinearClampToEdge);
+    }
+
+    /// <summary>The very first of the frame: its <see cref="SceneBackgroundProcessor"/> calls it before the skybox. A high
+    /// dynamic range target is opened here, so the skybox, the tools under the scene and the scene go into it alike and
+    /// through one tone curve, which the scene's draw closes it with. False for a scene not drawn this frame - one
+    /// switched off is not prepared anew.</summary>
+    internal bool BeginFrame()
+    {
+        if (!IsEnabled || !prepared || Window?.Camera == null)
         {
-            return;
+            return false;
         }
 
         if (highDynamicRange)
@@ -354,7 +363,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             EnterSceneLight();
         }
 
-        skyboxRenderer.DrawBackground(skyboxStrength, camera);
+        return true;
     }
 
     // Leaves the output's frame for the scene's light, cleared to nothing: its alpha is how much the scene covers, which
@@ -399,14 +408,88 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         GraphicsDevice.SuspendRendering();
         try
         {
-            sceneLight.FinishDrawing(glow, Window.Viewport, Window.Scissor);
+            FinishSceneLight();
         }
         finally
         {
             ReturnToOutput(output);
         }
 
-        sceneLight.DrawOnto(exposure);
+        ToneMapSceneLight();
+    }
+
+    // The scene's light, drawn, readied to be read, and its brightest light spread into the glow by its share.
+    private void FinishSceneLight()
+    {
+        var device = GraphicsDevice;
+        device.TransitionToShaderRead(sceneLight);
+        if (!ReferenceEquals(sceneLight.ResolveTexture, sceneLight))
+        {
+            // The tone curve reads each sample of it; the glow, the resolved copy.
+            device.InsertImageMemoryBarrier(device.CurrentCommandBuffer, sceneLight, AccessFlagBits2.ColorAttachmentWriteBit,
+                AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
+                PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
+        }
+
+        device.PreserveDepthBetweenPasses();
+        var copies = sceneLight.GlowCopies;
+        glowShare = glow > 0 && copies.Count > 0 ? Math.Clamp(glow, 0f, 1f) : 0f;
+        if (glowShare > 0)
+        {
+            DrawGlow(copies);
+        }
+    }
+
+    // The light copied smaller and smaller, then each copy blurred and added to the one twice its size.
+    private void DrawGlow(IReadOnlyList<IRenderTarget> copies)
+    {
+        toneMapEffect.EdgeSampler.SetResource(SamplerStates.LinearClampToEdge);
+        ITexture source = sceneLight.ResolveTexture;
+        foreach (var copy in copies)
+        {
+            DrawGlowStep(toneMapEffect.ToneMapGlowDownPass, source, copy, ColorBlendEquations.Opaque, adding: false);
+            source = copy;
+        }
+
+        for (var i = copies.Count - 2; i >= 0; i--)
+        {
+            DrawGlowStep(toneMapEffect.ToneMapGlowUpPass, copies[i + 1], copies[i], ColorBlendEquations.Sum, adding: true);
+        }
+    }
+
+    // One step of the glow: the source read into the copy, which it replaces or is added to.
+    private void DrawGlowStep(IEffectPass pass, ITexture source, IRenderTarget copy, ColorBlendEquationEXT blend,
+        bool adding)
+    {
+        toneMapEffect.GlowSource.SetValue(GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(source));
+        toneMapEffect.GlowStep.SetValue(new Vector4F(1f / copy.Width, 1f / copy.Height, 1f / source.Width,
+            1f / source.Height));
+        DrawInto(copy, pass, blend, adding);
+    }
+
+    // The scene's light laid over the output's frame through the tone curve, exposure stops brighter, with its glow:
+    // where it covers nothing, what is behind shows.
+    private void ToneMapSceneLight()
+    {
+        var descriptors = GraphicsDevice.MainDevice.DescriptorManager;
+        var copies = sceneLight.GlowCopies;
+        toneMapEffect.EdgeSampler.SetResource(SamplerStates.LinearClampToEdge);
+        // Without a glow, the light itself stands in for it, its share none.
+        toneMapEffect.Glow.SetValue(descriptors.TextureIndex(glowShare > 0 ? copies[0].ResolveTexture
+            : sceneLight.ResolveTexture));
+        toneMapEffect.ToneMapping.SetValue(new Vector4F(MathF.Pow(2f, exposure), glowShare, Math.Max(1, copies.Count), 0f));
+        toneMapEffect.FrameStep.SetValue(new Vector2F(1f / sceneLight.Width, 1f / sceneLight.Height));
+        if (!ReferenceEquals(sceneLight.ResolveTexture, sceneLight))
+        {
+            toneMapEffect.SceneSamples.SetResource(sceneLight);
+            toneMapEffect.SceneLightSamples.SetValue((uint)sceneLight.MSAALevel);
+            DrawOverTarget(toneMapEffect.ToneMapFrameSamplesPass, ColorBlendEquations.Premultiplied);
+        }
+        else
+        {
+            toneMapEffect.SceneLight.SetValue(descriptors.TextureIndex(sceneLight.ResolveTexture));
+            DrawOverTarget(toneMapEffect.ToneMapFramePass, ColorBlendEquations.Premultiplied);
+        }
     }
 
     private void ReturnToOutput(IRenderTarget output)
@@ -869,7 +952,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         var descriptors = GraphicsDevice.MainDevice.DescriptorManager;
         effect.AccumulatedTexture.SetValue(descriptors.TextureIndex(weightedSums.ResolveTexture));
         effect.CoverageTexture.SetValue(descriptors.TextureIndex(weightedCoverage.ResolveTexture));
-        GraphicsDevice.DrawScreenTriangle(effect.ForwardPlusWeightedCompositePass, ColorBlendEquations.AlphaBlend);
+        DrawOverTarget(effect.ForwardPlusWeightedCompositePass, ColorBlendEquations.AlphaBlend);
     }
 
     // The layers the size and samples of the frame they go over: made anew when it changes, the old ones let go once the
@@ -975,7 +1058,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         ReleaseWeightedLayers();
         ReleaseSceneLight();
-        skyboxRenderer?.Dispose();
+        toneMapEffect?.Dispose();
         geometryCache?.Dispose();
         effect?.Dispose();
         pbrEffect?.Dispose();
@@ -995,7 +1078,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         geometryCache = null;
         effect = null;
         pbrEffect = null;
-        skyboxRenderer = null;
+        toneMapEffect = null;
         basicEffect = null;
     }
 }

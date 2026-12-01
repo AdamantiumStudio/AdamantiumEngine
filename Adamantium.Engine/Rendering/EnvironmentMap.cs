@@ -1,6 +1,5 @@
 using System;
 using Adamantium.ECS;
-using Adamantium.FX;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Multiverse;
@@ -9,7 +8,8 @@ using Adamantium.Vulkan.Core;
 namespace Adamantium.Engine.Rendering;
 
 /// <summary>A scene's skybox as its PBR surfaces take light from it - a cube of the light round each normal and one of
-/// what is mirrored at each roughness - shared by every view of the scene and made by the first that needs it.</summary>
+/// what is mirrored at each roughness - shared by every view of the scene: the first that needs them draws them, the
+/// others wait for them.</summary>
 internal sealed class EnvironmentMap
 {
     // The light round a normal changes slowly and is small; the mirrored skybox is sharp at its first level.
@@ -39,11 +39,10 @@ internal sealed class EnvironmentMap
         universeStopping = (_, _) => Release();
     }
 
-    /// <summary>The cubes of <paramref name="skybox"/> the frame <paramref name="device"/> is recording reads: made in it
-    /// by <paramref name="effect"/> when the map was not of that skybox, else waited for when another view's frame made
-    /// them. None once the scene is removed or its universe stops.</summary>
-    public void Take(IGraphicsDevice device, SkyboxEffect effect, ITexture skybox, out ITexture irradianceCube,
-        out ITexture reflectionCube)
+    /// <summary>The cubes of <paramref name="skybox"/> the frame <paramref name="device"/> is recording reads. True when
+    /// they are new: that frame draws them, before its pass, and signals them made as it is submitted; else, when another
+    /// view's frame made them, this one waits for them. None once the scene is removed or its universe stops.</summary>
+    public bool Take(IGraphicsDevice device, ITexture skybox, out ITexture irradianceCube, out ITexture reflectionCube)
     {
         lock (sync)
         {
@@ -52,7 +51,7 @@ internal sealed class EnvironmentMap
             reflectionCube = null;
             if (released)
             {
-                return;
+                return false;
             }
 
             var shared = device.MainDevice.ResourceLoaderDevice ?? device;
@@ -64,17 +63,19 @@ internal sealed class EnvironmentMap
                 madeAt = 0;
             }
 
-            if (irradiance != null && ReferenceEquals(source, skybox))
+            var made = irradiance == null || !ReferenceEquals(source, skybox);
+            if (made)
             {
-                Await(device);
+                Make(device, skybox);
             }
             else
             {
-                Make(device, effect, skybox);
+                Await(device);
             }
 
             irradianceCube = irradiance;
             reflectionCube = reflection;
+            return made;
         }
     }
 
@@ -87,27 +88,15 @@ internal sealed class EnvironmentMap
         }
     }
 
-    // New cubes drawn in the frame being recorded, before its pass, which then signals them made; the cubes of the skybox
+    // New cubes for the frame being recorded to draw, which signals them made as it is submitted; the cubes of the skybox
     // before let go of once no frame in flight reads them.
-    private void Make(IGraphicsDevice device, SkyboxEffect effect, ITexture skybox)
+    private void Make(IGraphicsDevice device, ITexture skybox)
     {
         RetireCubes();
         source = skybox;
         irradiance = TextureCube.New(home, IrradianceWidth, 1, Format.R16G16B16A16_SFLOAT, "Environment light");
         reflection = TextureCube.New(home, ReflectionWidth, ReflectionLevels, Format.R16G16B16A16_SFLOAT,
             "Environment reflections");
-        effect.Skybox.SetResource(skybox);
-        effect.SkyboxSampler.SetResource(SamplerStates.LinearClampToEdge);
-        effect.Roughness.SetValue(0f);
-        effect.FaceStep.SetValue(1f / IrradianceWidth);
-        device.DrawScreenPass(effect.SkyboxIrradiancePass, irradiance, 0);
-        for (var level = 0u; level < ReflectionLevels; level++)
-        {
-            effect.Roughness.SetValue(level / (float)(ReflectionLevels - 1));
-            effect.FaceStep.SetValue(1f / Math.Max(1u, ReflectionWidth >> (int)level));
-            device.DrawScreenPass(effect.SkyboxReflectionPass, reflection, level);
-        }
-
         madeAt++;
         device.AddSignalSemaphore(timeline.Semaphore, madeAt);
     }

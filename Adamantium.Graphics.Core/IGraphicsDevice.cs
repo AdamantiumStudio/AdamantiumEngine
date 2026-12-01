@@ -321,17 +321,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <summary>The value the GPU has brought <paramref name="timeline"/> to so far.</summary>
     ulong TimelineValueOf(Semaphore timeline);
 
-    /// <summary>One triangle over the whole current target by <paramref name="pass"/>, without depth; the device's drawing
-    /// state is as it was after.</summary>
-    void DrawScreenTriangle(IEffectPass pass, ColorBlendEquationEXT blendEquation);
-
-    /// <summary>A screen pass into <paramref name="target"/>, without depth or samples: replacing what it holds or,
-    /// <paramref name="adding"/>, blended over it; left to be read.</summary>
-    void DrawScreenPass(IEffectPass pass, IRenderTarget target, ColorBlendEquationEXT blend, bool adding);
-
-    /// <summary>A screen pass into every layer of a <paramref name="level"/> at once, an instance a layer
-    /// (<c>SV_RenderTargetArrayIndex</c>); the level is left to be read.</summary>
-    void DrawScreenPass(IEffectPass pass, ITexture target, uint level);
+    /// <summary>Opens rendering into every layer of one mip <paramref name="level"/> of <paramref name="target"/> at once,
+    /// over the level's size, without depth: a draw sends each instance into its layer by
+    /// <c>SV_RenderTargetArrayIndex</c>. The level must be in <c>ColorAttachmentOptimal</c>; closed by
+    /// <c>SuspendRendering</c>.</summary>
+    void BeginRendering(ITexture target, uint level);
 
     /// <summary>Transitions <paramref name="target"/> to be drawn into anew: what it held is let go.</summary>
     void TransitionToRenderTarget(IRenderTarget target);

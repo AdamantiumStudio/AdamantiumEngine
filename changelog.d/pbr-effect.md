@@ -7,20 +7,21 @@
   `ForwardPlusShading.fxh` is gone.
 - A light's fade towards its range and its cone is worked out in one place for both lighting models: a model says what
   one light gives its surface, and the clusters sum that over every light.
-- A scene drawn in high dynamic range goes into an `HdrRenderTarget` - a render target of half floats that makes its
-  glow and lays itself onto another target through the tone curve. Screen passes - a shader over a whole target by one
-  triangle - and the layout transitions between drawing and reading a target are the device's
-  (`IGraphicsDevice.DrawScreenTriangle`, `DrawScreenPass`, `TransitionToRenderTarget`, `TransitionToShaderRead`,
-  `TransitionToBlend`, `PreserveDepthBetweenPasses`).
+- A scene drawn in high dynamic range goes into an `HdrRenderTarget` - a render target of half floats with the copies
+  its glow is made in (`GlowCopies`); the scene's processor draws the glow and the tone curve. The layout transitions
+  between drawing and reading a target are the device's (`IGraphicsDevice.TransitionToRenderTarget`,
+  `TransitionToShaderRead`, `TransitionToBlend`, `PreserveDepthBetweenPasses`). A processor draws a pass over its whole
+  target with `RenderingProcessor.DrawOverTarget`, and into a target beside the frame with `DrawInto`.
 - The skybox is a cube texture - it is loaded from its asset by `SceneBuilder.LoadSkyboxAsync` - a scene's beside
   its models, and only when the scene names one; `Build` takes it. It lights PBR surfaces through an environment map of two
   cubes - the light round each normal, and what is mirrored with a rougher surface at each smaller level - read with
   seamless cube filtering, instead of whole-sky pictures clamped short of the poles. Without a skybox they read a white
   cube in the ambient light's color (`EnvironmentIntensity`), so one formula lights both. The map is made again when the
   skybox changes, and a skybox that is not a cube is drawn as none, told once in the log.
-- `IGraphicsDevice.DrawScreenPass(pass, texture, level)` draws into every layer of one level at once - an instance a
-  layer, the vertex shader sending each into its own (`shaderOutputLayer`, now a required device feature): every face of
-  a cube in one draw, with no geometry shader. `TextureCube.New` makes a cube to draw into, `TextureCube.OfColor` one of
+- `IGraphicsDevice.BeginRendering(texture, level)` opens rendering into every layer of one level at once - a draw's
+  instance a layer, the vertex shader sending each into its own (`shaderOutputLayer`, now a required device feature):
+  every face of a cube in one draw, with no geometry shader. The `SceneBackgroundProcessor` draws the skybox and the
+  environment map this way. `TextureCube.New` makes a cube to draw into, `TextureCube.OfColor` one of
   a single color, and `ITexture.GetLevelView` is the view of a level - for a cube, an array of its six faces.
 - A scene has one environment map for all its views: the first view to need it makes it, and the others' frames wait on
   a timeline semaphore for it (`IGraphicsDevice.CreateTimelineSemaphore`, `TimelineValueOf`). `Satellites.GetOrAdd`
