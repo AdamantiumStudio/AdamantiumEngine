@@ -868,8 +868,8 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private void Composite()
     {
         var descriptors = GraphicsDevice.MainDevice.DescriptorManager;
-        effect.Parameters["AccumulatedTexture"].SetValue(descriptors.TextureIndex(weightedSums.ResolveTexture));
-        effect.Parameters["CoverageTexture"].SetValue(descriptors.TextureIndex(weightedCoverage.ResolveTexture));
+        effect.AccumulatedTexture.SetValue(descriptors.TextureIndex(weightedSums.ResolveTexture));
+        effect.CoverageTexture.SetValue(descriptors.TextureIndex(weightedCoverage.ResolveTexture));
         GraphicsDevice.DrawScreenTriangle(effect.ForwardPlusWeightedCompositePass, ColorBlendEquations.AlphaBlend);
     }
 
