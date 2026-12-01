@@ -42,7 +42,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private Buffer[] clusterLists = [];
     private ForwardPlusEffect effect;
     private PBREffect pbrEffect;
-    private ForwardPlusWireEffect wireEffect;
     private SkyboxRenderer skyboxRenderer;
     private HdrRenderTarget sceneLight;
     private IRenderTarget sceneOutput;
@@ -150,10 +149,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         };
     }
 
-    /// <summary>The width in pixels of a wireframe drawn over a shaded mesh. Without VK_KHR_fragment_shader_barycentric
-    /// the wireframe is drawn as lines of one pixel.</summary>
-    public float WireWidth { get; set; } = 1f;
-
     protected override void CreateDeviceResources()
     {
         ReleaseDeviceResources();
@@ -161,11 +156,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         effect = new ForwardPlusEffect(GraphicsDevice);
         pbrEffect = new PBREffect(GraphicsDevice);
         skyboxRenderer = new SkyboxRenderer(GraphicsDevice);
-        if (GraphicsDevice.MainDevice.FragmentBarycentricSupported)
-        {
-            wireEffect = new ForwardPlusWireEffect(GraphicsDevice);
-        }
-
         geometryCache = new MeshGeometryCache(GraphicsDevice);
 
         var frames = (int)Math.Max(1u, GraphicsDevice.MaxFramesInFlight);
@@ -220,13 +210,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         SetFrameParameters(effect, camera, frame, directional, lights);
         SetFrameParameters(pbrEffect, camera, frame, directional, lights);
         skyboxRenderer.SetParameters(pbrEffect, skyboxStrength, Ambient, camera);
-        if (wireEffect != null)
-        {
-            SetFrameParameters(wireEffect, camera, frame, directional, lights);
-            skyboxRenderer.SetParameters(wireEffect, skyboxStrength, Ambient, camera);
-            wireEffect.WireColor.SetValue(WireColor);
-            wireEffect.WireWidth.SetValue(WireWidth);
-        }
 
         var device = (GraphicsDevice)GraphicsDevice;
         effect.ForwardPlusAssignLightsPass.Apply();
@@ -266,8 +249,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
         pbrEffect.View.SetValue(ActiveCamera.ViewMatrix);
         pbrEffect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
-        wireEffect?.View.SetValue(ActiveCamera.ViewMatrix);
-        wireEffect?.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
         trianglesCounted = 0;
         trianglesInScene = 0;
         sceneIndex = Scene?.Index;
@@ -559,16 +540,15 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             return true;
         }
 
-        // A blended surface's wire is drawn as lines after it, as on a GPU without barycentrics, not faded with it.
+        // A blended surface's wire is drawn after it, not faded with it.
         var blended = shaded && material?.AlphaMode == AlphaMode.Blend;
-        var wireInShading = shaded && wired && wireEffect != null && IsTriangles(meshData) && !blended;
         trianglesCounted += triangles;
         if (shaded)
         {
-            Enqueue(entity, meshData, material, transformation.WorldMatrixF, wireInShading);
+            Enqueue(entity, meshData, material, transformation.WorldMatrixF);
         }
 
-        if (wired && !wireInShading)
+        if (wired)
         {
             var world = transformation.WorldMatrixF;
             var (first, count) = meshData.RenderMode == MeshRenderMode.Skinned
@@ -612,10 +592,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         return material is { IsMasked: true } && LiveTextureOf(material) == null
                && material.DiffuseColor.W < material.AlphaCutoff;
     }
-
-    private static bool IsTriangles(MeshData meshData) =>
-        (meshData.TopologyOverride ?? meshData.Mesh.MeshTopology) is PrimitiveTopology.TriangleList
-            or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan;
 
     private static long TriangleCount(MeshData meshData)
     {
@@ -677,7 +653,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private static Texture LiveTextureOf(Material material) =>
         material?.Texture is { IsDisposed: false } live ? live : null;
 
-    private void Enqueue(Entity entity, MeshData meshData, Material material, in Matrix4x4F world, bool withWire)
+    private void Enqueue(Entity entity, MeshData meshData, Material material, in Matrix4x4F world)
     {
         var texture = LiveTextureOf(material);
         var skinned = meshData.RenderMode == MeshRenderMode.Skinned;
@@ -686,13 +662,12 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         var albedo = AlbedoOf(material, alphaMode);
         var alphaCutoff = alphaMode == AlphaMode.Mask ? material.AlphaCutoff : 0f;
         // A see-through surface goes into the weighted layers, in any order, tested against the depth but not writing
-        // it; its wire is drawn as lines.
+        // it.
         var seeThrough = alphaMode == AlphaMode.Blend;
-        withWire &= !seeThrough;
         var physical = material?.Lighting == LightingModel.PBR;
         var pass = physical
-            ? PBRPassOf(withWire, skinned, masked: alphaMode == AlphaMode.Mask, seeThrough)
-            : PassOf(withWire, skinned, textured, masked: alphaMode == AlphaMode.Mask, seeThrough);
+            ? PBRPassOf(skinned, masked: alphaMode == AlphaMode.Mask, seeThrough)
+            : PassOf(skinned, textured, masked: alphaMode == AlphaMode.Mask, seeThrough);
         var geometry = geometryCache.GetOrCreate(meshData.Mesh, meshData.ResolveVertexType());
         var (first, count) = skinned ? PaletteOf(entity.GetComponent<Skin>(), world) : default;
         var textureIndex = texture != null ? IndexOf(texture) : physical ? MeshInstance.NoMap : 0;
@@ -707,7 +682,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         var emission = material == null ? default : material.Emission with { W = 0 };
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps);
 
-        Effect owner = withWire ? wireEffect : physical ? pbrEffect : effect;
+        Effect owner = physical ? pbrEffect : effect;
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);
         if (!groups.TryGetValue(key, out var group))
@@ -728,17 +703,10 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private static Texture LiveTexture(Texture texture) => texture is { IsDisposed: false } ? texture : null;
 
     // A PBR pass reads a texture when it has one, so one pass serves a surface with or without.
-    private IEffectPass PBRPassOf(bool withWire, bool skinned, bool masked, bool seeThrough)
+    private IEffectPass PBRPassOf(bool skinned, bool masked, bool seeThrough)
     {
         if (seeThrough)
             return skinned ? pbrEffect.PBRSkinnedWeightedPass : pbrEffect.PBRWeightedPass;
-        if (withWire)
-        {
-            if (masked)
-                return skinned ? wireEffect.ForwardPlusWireSkinnedMaskedPBRPass : wireEffect.ForwardPlusWireMaskedPBRPass;
-            return skinned ? wireEffect.ForwardPlusWireSkinnedPBRPass : wireEffect.ForwardPlusWirePBRPass;
-        }
-
         if (masked)
             return skinned ? pbrEffect.PBRSkinnedMaskedPass : pbrEffect.PBRMaskedPass;
         return skinned ? pbrEffect.PBRSkinnedOpaquePass : pbrEffect.PBROpaquePass;
@@ -746,22 +714,13 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
     // Only a textured surface's alpha changes across it, so only a textured pass is masked: a discard costs the early
     // depth test.
-    private IEffectPass PassOf(bool withWire, bool skinned, bool textured, bool masked, bool seeThrough)
+    private IEffectPass PassOf(bool skinned, bool textured, bool masked, bool seeThrough)
     {
         if (seeThrough)
         {
             if (skinned)
                 return textured ? effect.ForwardPlusSkinnedWeightedTexturedPass : effect.ForwardPlusSkinnedWeightedColoredPass;
             return textured ? effect.ForwardPlusWeightedTexturedPass : effect.ForwardPlusWeightedColoredPass;
-        }
-
-        if (withWire)
-        {
-            if (!textured)
-                return skinned ? wireEffect.ForwardPlusWireSkinnedColoredPass : wireEffect.ForwardPlusWireColoredPass;
-            if (masked)
-                return skinned ? wireEffect.ForwardPlusWireSkinnedMaskedTexturedPass : wireEffect.ForwardPlusWireMaskedTexturedPass;
-            return skinned ? wireEffect.ForwardPlusWireSkinnedTexturedPass : wireEffect.ForwardPlusWireTexturedPass;
         }
 
         if (!textured)
@@ -814,11 +773,10 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         CopyInstances(groupsDrawn);
         CopyInstances(weightedGroups);
         var instanceAddress = GraphicsDevice.UploadFrameData<MeshInstance>(instances.AsSpan(0, count));
-        foreach (var target in (ReadOnlySpan<Effect>)[effect, pbrEffect, wireEffect])
-        {
-            target?.Parameters["Instances"].SetValue(instanceAddress);
-            target?.Parameters["Palettes"].SetValue(paletteAddress);
-        }
+        effect.Instances.SetValue(instanceAddress);
+        effect.Palettes.SetValue(paletteAddress);
+        pbrEffect.Instances.SetValue(instanceAddress);
+        pbrEffect.Palettes.SetValue(paletteAddress);
     }
 
     // Where each group's copies start in the frame's instances, from first on; gives where the next group starts.
@@ -1028,7 +986,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         geometryCache?.Dispose();
         effect?.Dispose();
         pbrEffect?.Dispose();
-        wireEffect?.Dispose();
         basicEffect?.Dispose();
         foreach (var buffer in clusterCounts)
         {
@@ -1045,7 +1002,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         geometryCache = null;
         effect = null;
         pbrEffect = null;
-        wireEffect = null;
         skyboxRenderer = null;
         basicEffect = null;
     }

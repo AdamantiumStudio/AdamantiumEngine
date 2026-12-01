@@ -63,9 +63,6 @@
     <Content Include="..\..\Adamantium.FX\ForwardPlusEffect.fx" Link="EffectsData\ForwardPlusEffect.fx">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="..\..\Adamantium.FX\ForwardPlusWireEffect.fx" Link="EffectsData\ForwardPlusWireEffect.fx">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
     <Content Include="..\..\Adamantium.FX\BasicEffect.fx" Link="EffectsData\BasicEffect.fx">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>

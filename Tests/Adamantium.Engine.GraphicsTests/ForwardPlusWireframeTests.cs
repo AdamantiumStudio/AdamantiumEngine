@@ -90,7 +90,7 @@ public class ForwardPlusWireframeTests
     [Test]
     public void AMeshWithNoCollider_IsDrawn()
     {
-        // Shaded: a wire in the shading needs barycentrics, which not every GPU has.
+        // Shaded only, so every lit pixel is the surface's.
         _processor.Display = ViewDisplay.Shaded;
         var eye = _output.Camera;
         eye.Owner.Transform.Position = new WorldPosition(0, 0, -10);
