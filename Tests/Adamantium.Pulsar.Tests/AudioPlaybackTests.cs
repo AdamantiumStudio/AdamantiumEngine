@@ -333,6 +333,19 @@ public class AudioPlaybackTests
     }
 
     [Test]
+    public void AnOpenSound_SaysWhereItIsReadFrom_UntilClosed()
+    {
+        var storage = Storage(Sine(1000, 1));
+
+        _playback.Open(storage);
+        Assert.That(_playback.Storage, Is.SameAs(storage));
+        Assert.That(_playback.Address, Is.Null);
+
+        _playback.Close();
+        Assert.That(_playback.Storage, Is.Null);
+    }
+
+    [Test]
     public void NoSoundFile_IsNotOpened()
     {
         _playback.Open(Storage(Sine(1000, 1)));
