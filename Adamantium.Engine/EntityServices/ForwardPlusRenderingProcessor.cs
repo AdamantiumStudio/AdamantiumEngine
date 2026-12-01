@@ -474,11 +474,12 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         sceneLight = HdrRenderTarget.New(GraphicsDevice, output.Width, output.Height, samples, "Scene light");
     }
 
+    // By the device that made it, which may no longer be the processor's.
     private void ReleaseSceneLight()
     {
         if (sceneLight is { IsDisposed: false })
         {
-            GraphicsDevice.AddToDeferDisposeQueue(sceneLight);
+            sceneLight.GraphicsDevice.AddToDeferDisposeQueue(sceneLight);
         }
 
         sceneLight = null;

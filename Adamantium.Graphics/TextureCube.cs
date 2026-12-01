@@ -50,11 +50,12 @@ public class TextureCube : Texture
         return new TextureCube(device, description, name);
     }
 
-    /// <summary>A cube of one <paramref name="color"/>, in linear light, on every side, a pixel a face.</summary>
+    /// <summary>A cube of one <paramref name="color"/>, in linear light, on every side, a pixel a face: in half floats,
+    /// which every device filters linearly.</summary>
     public static TextureCube OfColor(IGraphicsDevice device, Vector4F color)
     {
-        using var image = Image.NewCube(1, 1, Format.R32G32B32A32_SFLOAT);
-        var pixel = new[] { color.X, color.Y, color.Z, color.W };
+        using var image = Image.NewCube(1, 1, Format.R16G16B16A16_SFLOAT);
+        var pixel = new[] { (Half)color.X, (Half)color.Y, (Half)color.Z, (Half)color.W };
         for (var face = 0; face < Faces; face++)
         {
             image.GetPixelBuffer(face, 0).SetPixels(pixel);

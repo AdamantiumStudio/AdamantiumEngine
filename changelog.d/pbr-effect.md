@@ -28,7 +28,8 @@
 - A scene has one environment map for all its views: the first view to need it makes it, and the others' frames wait on
   a timeline semaphore for it (`IGraphicsDevice.CreateTimelineSemaphore`, `TimelineValueOf`). `Satellites.GetOrAdd`
   puts in a satellite the first of its users brings.
-- A device lost takes the skybox with it, and it is loaded again with the materials' textures, as colors.
+- A device lost takes the skybox with it, and it is loaded again with the materials' textures, as colors. A texture
+  that no longer loads is left out, told in the log, and the others still load.
 - The skybox, the editor's grid and the scene go into one high dynamic range target and through one tone curve when
   the scene has a high dynamic range. Everything drawn - the scene's shaders, its wires and colliders, the grid - takes
   the color space of the target it draws into from that target's format (`SurfaceFormat.SupportsLinearColorSpace`).

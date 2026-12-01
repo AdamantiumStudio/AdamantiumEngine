@@ -1048,7 +1048,7 @@ public class Universe : IUniverse
             var environment = scene.Environment;
             if (environment.Skybox is { IsDisposed: true } && environment.SkyboxAsset is { Length: > 0 } skybox)
             {
-                environment.Skybox = Assets.Load<Texture>(skybox, TextureLoadOptions.Colors);
+                environment.Skybox = ReloadTexture(skybox, TextureLoadOptions.Colors);
             }
 
             var roots = scene.RootEntities;
@@ -1067,11 +1067,25 @@ public class Universe : IUniverse
                         if (material.GetTexture(slot) is { IsDisposed: true }
                             && material.GetTexturePath(slot) is { Length: > 0 } path)
                         {
-                            material.SetTexture(slot, Assets.Load<Texture>(path, slot.LoadOptions()));
+                            material.SetTexture(slot, ReloadTexture(path, slot.LoadOptions()));
                         }
                     }
                 });
             }
+        }
+    }
+
+    // A texture loaded again for the new device; none when it no longer loads, told in the log, so the rest still are.
+    private Texture ReloadTexture(string path, TextureLoadOptions options)
+    {
+        try
+        {
+            return Assets.Load<Texture>(path, options);
+        }
+        catch (Exception exception)
+        {
+            Log.Logger.Error(exception, "The texture {Path} did not load again after the device changed", path);
+            return null;
         }
     }
 

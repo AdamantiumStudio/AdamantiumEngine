@@ -138,7 +138,7 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
     /// <summary><paramref name="pass"/> over the whole of <paramref name="target"/>, beside the frame - without depth or
     /// samples, the frame's rendering suspended already - replacing what it holds or, <paramref name="adding"/>, blended
     /// over it; then <paramref name="target"/> is left to be read, and the device's target, depth, samples, viewport and
-    /// scissor are as they were.</summary>
+    /// scissor are as they were. For a frame of one target: the device tells its current one only.</summary>
     protected void DrawInto(IRenderTarget target, IEffectPass pass, ColorBlendEquationEXT blendEquation, bool adding)
     {
         var device = GraphicsDevice;
@@ -187,7 +187,8 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
 
     /// <summary>Leaves the frame drawn into for <paramref name="targets"/> beside it, keeping its depth: they are cleared
     /// to nothing, every channel of them written, and drawn into until <see cref="ReturnToFrame"/>. A frame left so may
-    /// be left again.</summary>
+    /// be left again. For a frame of one target: the device tells its current one only, which is what comes back.
+    /// </summary>
     protected void LeaveFrameFor(IRenderTarget[] targets)
     {
         var device = GraphicsDevice;
