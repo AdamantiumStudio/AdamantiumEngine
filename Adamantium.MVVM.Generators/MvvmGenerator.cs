@@ -22,6 +22,14 @@ public sealed class MvvmGenerator : IIncrementalGenerator
     private const string ViewModelAttr = "Adamantium.MVVM.ViewModelAttribute";
     private const string InpcName = "System.ComponentModel.INotifyPropertyChanged";
 
+    // The attributes' named arguments, as Roslyn names them: the generator can not reference Adamantium.MVVM for nameof.
+    private const string OverridableKey = "Overridable";
+    private const string CoerceKey = "Coerce";
+    private const string ComparesByReferenceKey = "ComparesByReference";
+    private const string NameKey = "Name";
+    private const string CanExecuteKey = "CanExecute";
+    private const string AllowsConcurrentRunsKey = "AllowsConcurrentRuns";
+
     private static readonly SymbolDisplayFormat FqnFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .WithMiscellaneousOptions(
             SymbolDisplayMiscellaneousOptions.UseSpecialTypes |
@@ -225,15 +233,15 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         string coerce = null;
         foreach (var na in ctx.Attributes[0].NamedArguments)
         {
-            if (na.Key == "Overridable" && na.Value.Value is true)
+            if (na.Key == OverridableKey && na.Value.Value is true)
             {
                 overridable = true;
             }
-            else if (na.Key == "ComparesByReference" && na.Value.Value is true)
+            else if (na.Key == ComparesByReferenceKey && na.Value.Value is true)
             {
                 comparesByReference = true;
             }
-            else if (na.Key == "Coerce")
+            else if (na.Key == CoerceKey)
             {
                 coerce = na.Value.Value as string;
             }
@@ -383,9 +391,9 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         var attr = ctx.Attributes[0];
         foreach (var na in attr.NamedArguments)
         {
-            if (na.Key == "Name") customName = na.Value.Value as string;
-            else if (na.Key == "CanExecute") canExecute = na.Value.Value as string;
-            else if (na.Key == "AllowsConcurrentRuns") allowsConcurrentRuns = na.Value.Value is true;
+            if (na.Key == NameKey) customName = na.Value.Value as string;
+            else if (na.Key == CanExecuteKey) canExecute = na.Value.Value as string;
+            else if (na.Key == AllowsConcurrentRunsKey) allowsConcurrentRuns = na.Value.Value is true;
         }
 
         var commandName = string.IsNullOrEmpty(customName) ? method.Name + "Command" : customName;
@@ -1105,7 +1113,7 @@ public sealed class MvvmGenerator : IIncrementalGenerator
                 if (attr.AttributeClass?.ToDisplayString() != CommandAttr) continue;
                 string custom = null;
                 foreach (var na in attr.NamedArguments)
-                    if (na.Key == "Name") custom = na.Value.Value as string;
+                    if (na.Key == NameKey) custom = na.Value.Value as string;
                 names.Add(string.IsNullOrEmpty(custom) ? method.Name + "Command" : custom);
             }
         }
