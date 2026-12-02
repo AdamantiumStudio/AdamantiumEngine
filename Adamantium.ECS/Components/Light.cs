@@ -53,10 +53,6 @@ namespace Adamantium.ECS.Components
             };
         }
 
-        public Int32 ShadowMapResolution { get; set; }
-
-        public Single DepthBias => 1.0f / (20 * Range);
-
         /// <summary>Where the light shines: its entity's own -Y axis, turned as the entity stands in the world.</summary>
         public Vector3F Direction
         {

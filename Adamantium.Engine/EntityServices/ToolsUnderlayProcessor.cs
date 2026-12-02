@@ -3,7 +3,7 @@ using Adamantium.Core;
 namespace Adamantium.Engine.EntityServices;
 
 /// <summary>
-/// The first thing in an output's frame after the scene's sky (<see cref="SceneBackgroundProcessor"/>): what the tools of a <see cref="ToolsOverlayProcessor"/> draw under the scene,
+/// The first thing in an output's frame after the scene's skybox (<see cref="SceneBackgroundProcessor"/>): what the tools of a <see cref="ToolsOverlayProcessor"/> draw under the scene,
 /// as the ground grid, which everything the scene draws then covers. The overlay attaches it beside itself and draws
 /// through its own resources.
 /// </summary>

@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using Adamantium.Core;
 using Adamantium.Core.Collections;
@@ -1432,6 +1433,10 @@ public class Mesh
         if (MeshTopology == PrimitiveType.TriangleList && Semantic.HasFlag(VertexSemantic.UV0)
             && Semantic.HasFlag(VertexSemantic.Position) && Indices.Length % 3 == 0)
         {
+            // As MikkTSpace (Mikkelsen, "Simulation of Wrinkled Surfaces Revisited", 2008) builds them, so a normal map
+            // baked against that frame bends as it was baked: each triangle's directions of u and v, laid in the plane
+            // of each corner's normal and made unit, are summed at the corner's vertex weighted by the triangle's angle
+            // there - a thin sliver counts as little as it covers.
             Vector3F[] tan1 = new Vector3F[Points.Length];
             Vector3F[] tan2 = new Vector3F[Points.Length];
             for (int i = 0; i < Indices.Length; i += 3)
@@ -1469,13 +1474,9 @@ public class Mesh
                 Vector3F vDirection = new Vector3F((s1 * v2v0.X - s2 * v1v0.X), (s1 * v2v0.Y - s2 * v1v0.Y),
                     (s1 * v2v0.Z - s2 * v1v0.Z)) * r;
 
-                tan1[index0] += uDirection;
-                tan1[index1] += uDirection;
-                tan1[index2] += uDirection;
-
-                tan2[index0] += vDirection;
-                tan2[index1] += vDirection;
-                tan2[index2] += vDirection;
+                AddAtCorner(index0, v2 - v1, v3 - v1, uDirection, vDirection, tan1, tan2);
+                AddAtCorner(index1, v3 - v2, v1 - v2, uDirection, vDirection, tan1, tan2);
+                AddAtCorner(index2, v1 - v3, v2 - v3, uDirection, vDirection, tan1, tan2);
             }
 
             Vector4F[] tangentArray = new Vector4F[Points.Length];
@@ -1484,15 +1485,10 @@ public class Mesh
             {
                 Vector3F normal = Normals[k];
 
-                var value = tan1[k] - normal * Vector3F.Dot(normal, tan1[k]);
-                if (value.LengthSquared() > 0)
-                {
-                    value = Vector3F.Normalize(value);
-                }
-
-                var handedness = Vector3F.Dot(Vector3F.Cross(normal, tan1[k]), tan2[k]) < 0.0f ? -1.0f : 1.0f;
+                var value = InPlaneOf(normal, tan1[k]);
+                var handedness = Vector3F.Dot(Vector3F.Cross(normal, value), tan2[k]) < 0.0f ? -1.0f : 1.0f;
                 tangentArray[k] = new Vector4F(value, handedness);
-                bitangentArray[k] = Vector3F.Cross(normal, (Vector3F)tangentArray[k]) * handedness;
+                bitangentArray[k] = Vector3F.Cross(normal, value) * handedness;
             }
             Tangents = tangentArray;
             BiTangents = bitangentArray;
@@ -1500,6 +1496,26 @@ public class Mesh
         }
 
         return this;
+    }
+
+    // A triangle's u and v directions at one of its corners, its two edges from there given: laid in the plane of the
+    // corner's normal, made unit, and added at its vertex weighted by the triangle's angle there.
+    private void AddAtCorner(int index, Vector3F edge, Vector3F otherEdge, Vector3F uDirection, Vector3F vDirection,
+        Vector3F[] tan1, Vector3F[] tan2)
+    {
+        var normal = Normals[index];
+        var first = InPlaneOf(normal, edge);
+        var second = InPlaneOf(normal, otherEdge);
+        var angle = MathF.Acos(Math.Clamp(Vector3F.Dot(first, second), -1f, 1f));
+        tan1[index] += InPlaneOf(normal, uDirection) * angle;
+        tan2[index] += InPlaneOf(normal, vDirection) * angle;
+    }
+
+    // A direction laid in the plane a normal stands on, made unit; none for one along the normal.
+    private static Vector3F InPlaneOf(Vector3F normal, Vector3F direction)
+    {
+        var inPlane = direction - normal * Vector3F.Dot(normal, direction);
+        return inPlane.LengthSquared() > 0 ? Vector3F.Normalize(inPlane) : Vector3F.Zero;
     }
 
     public Mesh AssemblePoints(List<int> positionIndices)

@@ -31,10 +31,7 @@ internal sealed class HostFrameImport : IDisposable
         _ring = device.MainDevice.HostFrameRings.Hold(device, descriptor);
         try
         {
-            _copies = device.LogicalDevice.CreateSemaphore(new SemaphoreCreateInfo
-            {
-                PNext = new SemaphoreTypeCreateInfo { SemaphoreType = SemaphoreType.Timeline, InitialValue = 0 }
-            });
+            _copies = device.CreateTimelineSemaphore();
             if (!importSlots || _ring.Slots == null)
             {
                 _staging = Buffer.New(device, (ulong)_ring.Reader.Pixels(0, _width, _height).Length,

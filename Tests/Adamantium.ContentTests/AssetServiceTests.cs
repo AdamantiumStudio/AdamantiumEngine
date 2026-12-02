@@ -64,6 +64,51 @@ public class AssetServiceTests
         });
     }
 
+    // A picture taken as colors and the same one taken as data are two textures, each kept; unloading the name lets go of
+    // both.
+    [Test]
+    public void LoadsOfOneNameInTwoVariants_AreKeptApart_AndUnloadedTogether()
+    {
+        var assets = CreateService(new CountingReader());
+        var colors = new TextureLoadOptions
+        {
+            AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Srgb
+        };
+        var data = new TextureLoadOptions
+        {
+            AllowDuplication = false, IgnoreRootDirectory = true, ColorSpace = TextureColorSpace.Linear
+        };
+
+        var asColors = assets.Load<Asset>("a", colors);
+        var asData = assets.Load<Asset>("a", data);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(asData, Is.Not.SameAs(asColors), "two variants, two assets");
+            Assert.That(assets.Load<Asset>("a", colors), Is.SameAs(asColors), "each kept");
+            Assert.That(assets.Unload<Asset>("a"), Is.True);
+            Assert.That(asColors.IsDisposed && asData.IsDisposed, Is.True, "both let go of");
+        });
+    }
+
+    // A variant is compared by its values, not by the options object: new options of the same values give the same
+    // asset, a load without mip levels another.
+    [Test]
+    public void AVariant_IsComparedByItsValues()
+    {
+        var assets = CreateService(new CountingReader());
+        var first = assets.Load<Asset>("a", TextureLoadOptions.Colors);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(assets.Load<Asset>("a", TextureLoadOptions.Colors), Is.SameAs(first), "the same values");
+            Assert.That(assets.Load<Asset>("a", new TextureLoadOptions
+            {
+                AllowDuplication = false, ColorSpace = TextureColorSpace.Srgb, GenerateMipmaps = false
+            }), Is.Not.SameAs(first), "without mip levels");
+        });
+    }
+
     [Test]
     public void ADisposedAsset_IsReadAgain()
     {

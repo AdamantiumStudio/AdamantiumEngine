@@ -1,0 +1,183 @@
+// A mesh's copies as the lit effects draw them: what each copy is, the vertex shaders that place it, and what a pixel
+// reads of its surface. Both lighting models share it.
+
+#include "ColorSpaces.fxh"
+#include "Skinning.fxh"
+
+// A map slot or texture index that names no texture.
+static const uint NoMap = 0xFFFFFFFFu;
+
+MeshInstance* Instances;
+float4x4* Palettes;
+uint InstanceBase;
+
+float4x4 view;
+float4x4 viewProjection;
+SamplerState sampleType;
+// Every texture of the resource heap - or of the shared texture set - by its slot there: the copies of one draw each name
+// their own. A set of its own, which descriptor sets bind apart from the pass's other resources.
+[[vk::binding(0, 1)]]
+Texture2D meshTextures[];
+
+// One drawn copy of a mesh: a draw takes InstanceBase + its instance index.
+struct MeshInstance
+{
+    float4x4 world;
+    // rgb: the surface color when it has no texture; a: its alpha, which a texture's alpha multiplies.
+    float4 albedo;
+    // x: the first matrix of its joints' palette in Palettes, y: how many joints it has (a skinned copy only);
+    // z: its texture in meshTextures, NoMap when it has none.
+    uint3 slots;
+    // Below this alpha an opaque pass leaves the pixel out.
+    float alphaCutoff;
+    // rgb: the light the surface gives off, its strength in; a: unused.
+    float4 emission;
+    // x metalness, y roughness, z how much the normal map bends, w how much the occlusion map darkens (PBR only).
+    float4 surface;
+    // Its maps in meshTextures, NoMap where it has none: x metalness and roughness, y normals, z occlusion, w emission.
+    uint4 maps;
+
+    float4 Placed(float4 position)
+    {
+        return mul(position, world);
+    }
+
+    float3 Turned(float3 normal)
+    {
+        return mul(normal, (float3x3)world);
+    }
+};
+
+struct MESH_VERTEX
+{
+    float4 position : POSITION;
+    float4 color : COLOR;
+    float3 normal : NORMAL;
+    float2 uv0 : TEXCOORD0;
+    float2 uv1 : TEXCOORD1;
+    float2 uv2 : TEXCOORD2;
+    float2 uv3 : TEXCOORD3;
+    float4 tan : TANGENT;
+    float3 biTangent : BINORMAL0;
+};
+
+struct LIT_PIXEL
+{
+    float4 position : SV_POSITION;
+    float3 viewPosition : TEXCOORD0;
+    float3 viewNormal : NORMAL;
+    // xyz: the mesh's tangent in view space, none where the mesh has none; w: which way its bitangent goes.
+    float4 viewTangent : TANGENT0;
+    float2 uv : TEXCOORD1;
+    nointerpolation float4 albedo : COLOR0;
+    nointerpolation uint texture : TEXCOORD2;
+    nointerpolation float alphaCutoff : TEXCOORD3;
+    // The copy's place in Instances, for what only some pixels read: its emission and its maps.
+    nointerpolation uint instance : TEXCOORD4;
+};
+
+// A see-through pixel's share of the two targets it is summed into.
+struct WEIGHTED_PIXEL
+{
+    float4 accumulated : SV_TARGET0;
+    float4 coverage : SV_TARGET1;
+};
+
+float4 SurfaceOf(LIT_PIXEL input)
+{
+    return meshTextures[NonUniformResourceIndex(input.texture)].Sample(sampleType, input.uv);
+}
+
+float4 MapOf(uint map, float2 uv, float4 none)
+{
+    return map == NoMap ? none : meshTextures[NonUniformResourceIndex(map)].Sample(sampleType, uv);
+}
+
+// The light the surface gives off at the pixel, in linear light: its map - read through an sRGB format, decoded as it is
+// read - times its color and strength.
+float3 EmissionOf(LIT_PIXEL input)
+{
+    MeshInstance copy = Instances[input.instance];
+    return copy.emission.rgb * MapOf(copy.maps.w, input.uv, float4(1.0f, 1.0f, 1.0f, 1.0f)).rgb;
+}
+
+// The surface's own color in linear light: its texture - read through an sRGB format, decoded as it is read - or its
+// color, decoded from sRGB; its alpha times the color's.
+float4 BaseColorOf(LIT_PIXEL input)
+{
+    return input.texture == NoMap
+        ? float4(Linear(input.albedo.rgb), input.albedo.a)
+        : SurfaceOf(input) * float4(1.0f, 1.0f, 1.0f, input.albedo.a);
+}
+
+// A masked surface's texel, the pixel left out below the cutoff. Only masked passes call it: a discard anywhere in a
+// shader turns off the early depth test.
+float4 MaskedSurfaceOf(LIT_PIXEL input)
+{
+    float4 surface = SurfaceOf(input);
+    clip(surface.a * input.albedo.a - input.alphaCutoff);
+    return surface;
+}
+
+// The surface's normal, unit length and turned to face the eye: the back of a two-sided surface is lit as its front.
+float3 FacingNormal(float3 normal, float3 toEye)
+{
+    float3 n = dot(normal, normal) > 1e-8f ? normalize(normal) : toEye;
+    return dot(n, toEye) < 0.0f ? -n : n;
+}
+
+MeshInstance InstanceOf(uint instanceId)
+{
+    return Instances[InstanceBase + instanceId];
+}
+
+// A vertex of a copy, at a position and with a normal and a tangent already in the mesh's own space.
+LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float4 tangent, float2 uv)
+{
+    LIT_PIXEL output;
+    float4 placed = instance.Placed(position);
+    output.position = mul(placed, viewProjection);
+    output.viewPosition = mul(placed, view).xyz;
+    output.viewNormal = mul(instance.Turned(normal), (float3x3)view);
+    // A mirrored copy turns its normal's cross with its tangent the other way, but not its bitangent.
+    float mirrored = determinant((float3x3)instance.world) < 0.0f ? -1.0f : 1.0f;
+    output.viewTangent = float4(mul(instance.Turned(tangent.xyz), (float3x3)view), tangent.w * mirrored);
+    output.uv = uv;
+    output.albedo = instance.albedo;
+    output.texture = instance.slots.z;
+    output.alphaCutoff = instance.alphaCutoff;
+    output.instance = at;
+    return output;
+}
+
+[shader("vertex")]
+LIT_PIXEL Lit_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
+{
+    return LitOf(InstanceOf(instanceId), InstanceBase + instanceId, float4(input.position.xyz, 1.0f), input.normal,
+        input.tan, input.uv0);
+}
+
+// The vertex goes where its joints carry it first, then the copy places it.
+[shader("vertex")]
+LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
+{
+    MeshInstance instance = InstanceOf(instanceId);
+    float4x4 skin = SkinOf(Palettes + instance.slots.x, instance.slots.y, input.jointIndices,
+        input.jointWeights);
+    return LitOf(instance, InstanceBase + instanceId, mul(float4(input.position.xyz, 1.0f), skin),
+        mul(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0);
+}
+
+// A see-through pixel, in any order with the others over it (weighted blended order-independent transparency, McGuire
+// and Bavoil 2013): its color and alpha, weighted, summed into the first target; its alpha laid over the coverage in the
+// second, 1 - the product of (1 - alpha). The weight, their equation (7), favours the near layers at the scale of metres;
+// it stops at 300 and a layer's light at 16, so a dozen bright layers at the eye still fit a half float.
+WEIGHTED_PIXEL Weighted(float3 lit, float alpha, float viewDepth)
+{
+    float depth = abs(viewDepth);
+    float weight = alpha * clamp(10.0f / (1e-5f + pow(depth / 5.0f, 2.0f) + pow(depth / 200.0f, 6.0f)), 1e-2f, 3e2f);
+    WEIGHTED_PIXEL output;
+    output.accumulated = float4(min(lit, 16.0f) * alpha, alpha) * weight;
+    output.coverage = float4(alpha, 0.0f, 0.0f, alpha);
+    return output;
+}

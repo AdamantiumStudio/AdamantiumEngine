@@ -1037,17 +1037,20 @@ public class Universe : IUniverse
         deviceResourcesLost = true;
     }
 
-    // Textures died with the old device and are loaded again in every scene, shown or not; the scenes themselves stay.
-    private void ReloadMaterialTextures()
+    // Textures died with the old device and are loaded again in every scene, shown or not - its materials' and its
+    // skybox; the scenes themselves stay.
+    private void ReloadSceneTextures()
     {
-        var options = new AssetLoadOptions
-        {
-            AllowDuplication = false,
-            IgnoreRootDirectory = true
-        };
+        var slots = Enum.GetValues<MaterialTexture>();
 
         foreach (var scene in EntityWorld.Scenes)
         {
+            var environment = scene.Environment;
+            if (environment.Skybox is { IsDisposed: true } && environment.SkyboxAsset is { Length: > 0 } skybox)
+            {
+                environment.Skybox = ReloadTexture(skybox, TextureLoadOptions.Colors);
+            }
+
             var roots = scene.RootEntities;
             for (int i = 0; i < roots.Count; i++)
             {
@@ -1058,20 +1061,33 @@ public class Universe : IUniverse
                         return;
                     }
 
-                    material.Texture = Reloaded(material.Texture, material.TexturePath, options);
-                    material.MetallicRoughnessTexture = Reloaded(material.MetallicRoughnessTexture,
-                        material.MetallicRoughnessPath, options);
-                    material.NormalTexture = Reloaded(material.NormalTexture, material.NormalMapPath, options);
-                    material.OcclusionTexture = Reloaded(material.OcclusionTexture, material.OcclusionMapPath, options);
-                    material.EmissiveTexture = Reloaded(material.EmissiveTexture, material.EmissiveMapPath, options);
+                    // A texture the old device took with it is loaded again from where it came from, as it was.
+                    foreach (var slot in slots)
+                    {
+                        if (material.GetTexture(slot) is { IsDisposed: true }
+                            && material.GetTexturePath(slot) is { Length: > 0 } path)
+                        {
+                            material.SetTexture(slot, ReloadTexture(path, slot.LoadOptions()));
+                        }
+                    }
                 });
             }
         }
     }
 
-    // A texture the old device took with it, loaded again from where it came from; any other kept as it is.
-    private Texture Reloaded(Texture texture, string path, AssetLoadOptions options) =>
-        texture is { IsDisposed: true } && !string.IsNullOrEmpty(path) ? Assets.Load<Texture>(path, options) : texture;
+    // A texture loaded again for the new device; none when it no longer loads, told in the log, so the rest still are.
+    private Texture ReloadTexture(string path, TextureLoadOptions options)
+    {
+        try
+        {
+            return Assets.Load<Texture>(path, options);
+        }
+        catch (Exception exception)
+        {
+            Log.Logger.Error(exception, "The texture {Path} did not load again after the device changed", path);
+            return null;
+        }
+    }
 
     private void LoadContentCore()
     {
@@ -1211,7 +1227,7 @@ public class Universe : IUniverse
         if (deviceResourcesLost)
         {
             deviceResourcesLost = false;
-            ReloadMaterialTextures();
+            ReloadSceneTextures();
         }
         OutputsSettled?.Invoke(this, EventArgs.Empty);
     }

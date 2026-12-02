@@ -23,10 +23,7 @@ public class SpriteBatch : DisposableObject
     private readonly IDescriptorManager descriptors;
     private readonly Buffer<SpriteBatchItem>[] frameBuffers;
     private readonly Type vertexType = typeof(SpriteBatchItem);
-    private readonly IEffectPass spriteBatchEffectPass;
-    private readonly EffectParameter effectMatrixTransform;
-    private readonly EffectParameter effectSampler;
-    private readonly EffectParameter effectUVCornerCoords;
+    private readonly SpriteEffect spriteEffect;
 
     private SpriteBatchItem[] spriteItems;
     private (float Depth, int Order)[] sortKeys;
@@ -36,10 +33,7 @@ public class SpriteBatch : DisposableObject
     private UInt32 spriteItemsCount;
     private SpriteSortMode spriteSortMode;
     private SamplerState assignedSamplerState;
-    private Effect customEffect;
-    private EffectParameter customEffectMatrixTransform;
-    private EffectParameter customEffectTextureSampler;
-    private EffectParameter customTextureCornerCoords;
+    private SpriteEffect customEffect;
     private Matrix4x4F transformMatrix;
     private Boolean beginCalled;
     private Vector4F? nullRect;
@@ -58,42 +52,36 @@ public class SpriteBatch : DisposableObject
         textures = new Texture[capacity];
         frameBuffers = new Buffer<SpriteBatchItem>[Math.Max(1, graphicsDevice.MaxFramesInFlight)];
 
-        var effect = ToDispose(new SpriteEffect(graphicsDevice));
-        effect.CurrentTechnique = effect.Techniques[0];
-        spriteBatchEffectPass = effect.SpriteBatchRenderPass;
-        effectSampler = effect.TextureSampler;
-        effectMatrixTransform = effect.MatrixTransform;
-        effectUVCornerCoords = effect.TextureCornerCoords;
+        spriteEffect = ToDispose(new SpriteEffect(graphicsDevice));
     }
 
     /// <summary>Begins a batch drawn to a target of <paramref name="screenSize"/>, sorted by
-    /// <paramref name="sortMode"/>, sampled anisotropically and repeated, with <paramref name="effect"/> or the
-    /// sprite effect for null. A custom effect draws as the sprite effect does: its pass "Render" takes
-    /// <c>MatrixTransform</c>, <c>TextureSampler</c> and <c>TextureCornerCoords</c>, and reads its textures from an
-    /// array of no length by the index each sprite carries.</summary>
-    public void Begin(Vector2<double> screenSize, SpriteSortMode sortMode = SpriteSortMode.NoSort, Effect effect = null)
+    /// <paramref name="sortMode"/>, sampled anisotropically and repeated, with <paramref name="effect"/> - a sprite
+    /// effect of the caller's, its values as it set them - or the batch's own for null.</summary>
+    public void Begin(Vector2<double> screenSize, SpriteSortMode sortMode = SpriteSortMode.NoSort,
+        SpriteEffect effect = null)
     {
         SaveState(screenSize, sortMode, null, effect, Matrix4x4F.Identity);
     }
 
-    /// <summary>Begins a batch as <see cref="Begin(Vector2{double}, SpriteSortMode, Effect)"/> does, sampled with
+    /// <summary>Begins a batch as <see cref="Begin(Vector2{double}, SpriteSortMode, SpriteEffect)"/> does, sampled with
     /// <paramref name="samplerState"/> - anisotropic and repeated for null.</summary>
     public void Begin(
         Vector2<double> screenSize,
         SpriteSortMode sortMode,
         SamplerState samplerState,
-        Effect effect = null)
+        SpriteEffect effect = null)
     {
         SaveState(screenSize, sortMode, samplerState, effect, Matrix4x4F.Identity);
     }
 
-    /// <summary>Begins a batch as <see cref="Begin(Vector2{double}, SpriteSortMode, SamplerState, Effect)"/> does, every
-    /// sprite moved by <paramref name="transformationMatrix"/> before it is drawn.</summary>
+    /// <summary>Begins a batch as <see cref="Begin(Vector2{double}, SpriteSortMode, SamplerState, SpriteEffect)"/> does,
+    /// every sprite moved by <paramref name="transformationMatrix"/> before it is drawn.</summary>
     public void Begin(
         Vector2<double> screenSize,
         SpriteSortMode sortMode,
         SamplerState samplerState,
-        Effect effect,
+        SpriteEffect effect,
         Matrix4x4F transformationMatrix)
     {
         SaveState(screenSize, sortMode, samplerState, effect, transformationMatrix);
@@ -114,9 +102,6 @@ public class SpriteBatch : DisposableObject
         }
 
         customEffect = null;
-        customTextureCornerCoords = null;
-        customEffectTextureSampler = null;
-        customEffectMatrixTransform = null;
         beginCalled = false;
     }
 
@@ -315,7 +300,7 @@ public class SpriteBatch : DisposableObject
         Vector2<double> screenSize,
         SpriteSortMode sortMode,
         SamplerState samplerState,
-        Effect effect,
+        SpriteEffect effect,
         Matrix4x4F transformationMatrix)
     {
         if (beginCalled)
@@ -328,13 +313,6 @@ public class SpriteBatch : DisposableObject
         transformMatrix = transformationMatrix;
         assignedSamplerState = samplerState ?? SamplerStates.AnisotropicRepeat;
         customEffect = effect;
-        if (customEffect != null)
-        {
-            customTextureCornerCoords = customEffect.Parameters["TextureCornerCoords"];
-            customEffectMatrixTransform = customEffect.Parameters["MatrixTransform"];
-            customEffectTextureSampler = customEffect.Parameters["TextureSampler"];
-        }
-
         beginCalled = true;
     }
 
@@ -413,25 +391,14 @@ public class SpriteBatch : DisposableObject
         var (vertexBuffer, first) = RoomThisFrame(spriteItemsCount);
         vertexBuffer.SetData(spriteItems, 0, spriteItemsCount, first * (uint)Utilities.SizeOf<SpriteBatchItem>());
 
-        IEffectPass pass;
-        if (customEffect != null)
-        {
-            pass = customEffect.CurrentTechnique.Passes["Render"];
-            customEffectTextureSampler.SetResource(assignedSamplerState);
-            customEffectMatrixTransform.SetValue(transform);
-            customTextureCornerCoords.SetValue(UVCornerCoords);
-        }
-        else
-        {
-            pass = spriteBatchEffectPass;
-            effectSampler.SetResource(assignedSamplerState);
-            effectMatrixTransform.SetValue(transform);
-            effectUVCornerCoords.SetValue(UVCornerCoords);
-        }
+        var effect = customEffect ?? spriteEffect;
+        effect.TextureSampler.SetResource(assignedSamplerState);
+        effect.MatrixTransform.SetValue(transform);
+        effect.TextureCornerCoords.SetValue(UVCornerCoords);
 
         graphicsDevice.VertexType = vertexType;
         graphicsDevice.SetVertexBuffer(vertexBuffer);
-        pass.Apply();
+        effect.SpriteBatchRenderPass.Apply();
         graphicsDevice.PrimitiveTopology = PrimitiveTopology.TriangleStrip;
         graphicsDevice.Draw(VerticesPerSprite, spriteItemsCount, 0, first);
         spriteItemsCount = 0;

@@ -105,8 +105,8 @@ namespace Adamantium.ECS.Components
       [Bindable]
       public partial Single RoughnessFactor { get; set; }
 
-      /// <summary>How the surface is lit: the simple model, cheap and needing nothing prepared, or the physical one, with
-      /// metalness, roughness and the maps.</summary>
+      /// <summary>How the surface is lit: by Blinn-Phong, cheap, or physically based, with metalness, roughness and the
+      /// maps.</summary>
       [Bindable]
       public partial LightingModel Lighting { get; set; }
 
@@ -167,5 +167,41 @@ namespace Adamantium.ECS.Components
       /// <summary>Which faces of the surface are drawn and lit: both by default.</summary>
       [Bindable]
       public partial MaterialFaces Faces { get; set; }
+
+      /// <summary>The texture in <paramref name="slot"/>; null when it has none.</summary>
+      public Texture GetTexture(MaterialTexture slot) => slot switch
+      {
+         MaterialTexture.Albedo => Texture,
+         MaterialTexture.MetallicRoughness => MetallicRoughnessTexture,
+         MaterialTexture.Normal => NormalTexture,
+         MaterialTexture.Occlusion => OcclusionTexture,
+         MaterialTexture.Emissive => EmissiveTexture,
+         _ => throw new ArgumentOutOfRangeException(nameof(slot))
+      };
+
+      /// <summary>Puts <paramref name="texture"/> in <paramref name="slot"/>; where it came from stays as it is.</summary>
+      public void SetTexture(MaterialTexture slot, Texture texture)
+      {
+         switch (slot)
+         {
+            case MaterialTexture.Albedo: Texture = texture; break;
+            case MaterialTexture.MetallicRoughness: MetallicRoughnessTexture = texture; break;
+            case MaterialTexture.Normal: NormalTexture = texture; break;
+            case MaterialTexture.Occlusion: OcclusionTexture = texture; break;
+            case MaterialTexture.Emissive: EmissiveTexture = texture; break;
+            default: throw new ArgumentOutOfRangeException(nameof(slot));
+         }
+      }
+
+      /// <summary>Where the texture in <paramref name="slot"/> came from; null when it has none.</summary>
+      public string GetTexturePath(MaterialTexture slot) => slot switch
+      {
+         MaterialTexture.Albedo => TexturePath,
+         MaterialTexture.MetallicRoughness => MetallicRoughnessPath,
+         MaterialTexture.Normal => NormalMapPath,
+         MaterialTexture.Occlusion => OcclusionMapPath,
+         MaterialTexture.Emissive => EmissiveMapPath,
+         _ => throw new ArgumentOutOfRangeException(nameof(slot))
+      };
    }
 }

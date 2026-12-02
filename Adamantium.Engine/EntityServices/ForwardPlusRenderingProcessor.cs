@@ -18,6 +18,7 @@ using Adamantium.Vulkan.Core;
 using Serilog;
 using Buffer = Adamantium.Graphics.Buffer;
 using GraphicsDevice = Adamantium.Graphics.GraphicsDevice;
+using HdrRenderTarget = Adamantium.Graphics.HdrRenderTarget;
 using Texture = Adamantium.Graphics.Texture;
 
 namespace Adamantium.Engine.EntityServices;
@@ -40,7 +41,9 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private Buffer[] clusterCounts = [];
     private Buffer[] clusterLists = [];
     private ForwardPlusEffect effect;
-    private ForwardPlusWireEffect wireEffect;
+    private ToneMapEffect toneMapEffect;
+    private HdrRenderTarget sceneLight;
+    private bool sceneLightEntered;
     private readonly Stack<WalkStep> walk = new();
     private BasicEffect basicEffect;
     private MeshGeometryCache geometryCache;
@@ -52,57 +55,18 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private IRenderTarget weightedSums;
     private IRenderTarget weightedCoverage;
     private readonly IRenderTarget[] weightedTargets = new IRenderTarget[2];
-    private readonly IRenderTarget[] frameTargets = new IRenderTarget[1];
-    private IRenderTarget sceneLight;
-    private IRenderTarget[] glowCopies = [];
-    private readonly IRenderTarget[] sceneLightTargets = new IRenderTarget[1];
-    private readonly IRenderTarget[] pictureTargets = new IRenderTarget[1];
-    private IRenderTarget skyIrradiance;
-    private IRenderTarget[] skyReflections = [];
-    private SkyKind? skyMade;
-    private SkyKind sky;
-    private float skyStrength;
-
-    // The sky's pictures: the light round a normal small, the mirrored sky from this wide, each rougher one half the one
-    // before.
-    private const uint SkyIrradianceWidth = 64;
-    private const uint SkyReflectionWidth = 256;
-    private const int SkyReflectionLevels = 6;
+    private readonly IRenderTarget[] sceneLightTarget = new IRenderTarget[1];
     private RenderingService attachedTo;
     private SceneBackgroundProcessor background;
-    private bool linearFrame;
+    private bool highDynamicRange;
     private float exposure;
     private float glow;
-    private IDepthStencilBuffer shadowMap;
-    private Light shadowCaster;
-    private int shadowLight = -1;
-    private readonly Matrix4x4F[] cascadeViews = new Matrix4x4F[Cascades];
-    private readonly Matrix4x4F[] cascadeLookups = new Matrix4x4F[Cascades];
-    private readonly IRenderTarget[] noTargets = [];
-    private uint cascadeSide;
-    private readonly BoundingFrustum<float>[] cascadeReaches = new BoundingFrustum<float>[Cascades];
-    private readonly List<MeshDrawGroup> casterGroups = [];
-    private readonly float[] cascadeEnds = new float[Cascades];
-    private readonly float[] cascadeTexels = new float[Cascades];
-
-    // The shadow's cascades, each a quarter of its map; how much of a cascade's reach follows the near ones' spacing.
-    private const int Cascades = 4;
-    private const float CascadeSpacing = 0.75f;
-    private const int DefaultCascadeSide = 1024;
-    private const int LargestCascadeSide = 4096;
-    private ColorComponentFlagBits frameChannels;
-    private Color frameClearColor;
-
-    // The glow's copies stop when the smaller side reaches this, or at so many.
-    private const uint SmallestGlow = 8;
-    private const int MostGlowCopies = 7;
+    private float glowShare;
 
     // The weighted sums add up; the coverage is laid over what the layers before covered.
     private static readonly ColorBlendEquationEXT[] WeightedBlends =
         [ColorBlendEquations.Sum, ColorBlendEquations.Premultiplied];
 
-    private const ColorComponentFlagBits AllChannels = ColorComponentFlagBits.RBit | ColorComponentFlagBits.GBit
-                                                       | ColorComponentFlagBits.BBit | ColorComponentFlagBits.ABit;
     private readonly Dictionary<(Skeleton Skeleton, Matrix4x4F Mesh), (uint First, uint Count)> framePalettes = new();
     private MeshInstance[] instances = new MeshInstance[256];
     private Matrix4x4F[] palettes = [];
@@ -123,11 +87,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
     /// <summary>The light every surface gets whatever the lights in the scene.</summary>
     public Vector3F Ambient { get; set; } = new(0.08f, 0.08f, 0.1f);
-
-    /// <summary>How far from the camera the shadow of a directional light reaches. The first directional light whose
-    /// <see cref="Light.IsWithShadows"/> is on casts it, in four cascades, each <see cref="Light.ShadowMapResolution"/>
-    /// texels square (1024 when it is not set).</summary>
-    public float ShadowDistance { get; set; } = 100f;
 
     /// <summary>The color of a surface that has neither a texture nor a diffuse color.</summary>
     public Vector3F UntexturedColor { get; set; } = new(0.75f, 0.75f, 0.75f);
@@ -185,20 +144,12 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         };
     }
 
-    /// <summary>The width in pixels of a wireframe drawn over a shaded mesh. Without VK_KHR_fragment_shader_barycentric
-    /// the wireframe is drawn as lines of one pixel.</summary>
-    public float WireWidth { get; set; } = 1f;
-
     protected override void CreateDeviceResources()
     {
         ReleaseDeviceResources();
         basicEffect = new BasicEffect(GraphicsDevice);
         effect = new ForwardPlusEffect(GraphicsDevice);
-        if (GraphicsDevice.MainDevice.FragmentBarycentricSupported)
-        {
-            wireEffect = new ForwardPlusWireEffect(GraphicsDevice);
-        }
-
+        toneMapEffect = new ToneMapEffect(GraphicsDevice);
         geometryCache = new MeshGeometryCache(GraphicsDevice);
 
         var frames = (int)Math.Max(1u, GraphicsDevice.MaxFramesInFlight);
@@ -241,34 +192,15 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         var frame = (int)(GraphicsDevice.CurrentFrame % (uint)clusterCounts.Length);
-        // Held for the frame: the shaders were told it here, the draw must not go otherwise.
+        // Held for the frame: whether it is drawn into a high dynamic range target is decided once, here.
         var environment = Scene?.Environment;
-        linearFrame = environment?.HighDynamicRange == true;
+        highDynamicRange = environment?.HighDynamicRange == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
-        sky = environment?.Sky ?? SkyKind.None;
-        skyStrength = environment?.SkyStrength ?? 1;
-        if (sky != SkyKind.None && skyMade != sky)
-        {
-            MakeSky();
-        }
         var directional = CollectLights(camera);
-        if (shadowCaster != null)
-        {
-            EnsureShadowMap(shadowCaster.ShadowMapResolution);
-            PlaceCascades(camera);
-        }
-
         var lights = GraphicsDevice.UploadFrameData<ClusterLight>(frameLights.AsSpan(0, LightCount));
-        SetFrameParameters(effect, camera, frame, directional, lights);
-        // Only the scene's own effect draws the sky.
-        effect.Parameters["SkyExposure"].SetValue(MathF.Pow(2f, exposure));
-        if (wireEffect != null)
-        {
-            SetFrameParameters(wireEffect, camera, frame, directional, lights);
-            wireEffect.WireColor.SetValue(WireColor);
-            wireEffect.WireWidth.SetValue(WireWidth);
-        }
+        SetFrameParameters(camera, frame, directional, lights);
+        SetEnvironment(camera);
 
         var device = (GraphicsDevice)GraphicsDevice;
         effect.ForwardPlusAssignLightsPass.Apply();
@@ -284,6 +216,19 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
     public override void Draw(AppTime appTime)
     {
+        try
+        {
+            DrawScene();
+        }
+        finally
+        {
+            // Entered by the skybox before the grid, left after the scene: whatever the scene drew.
+            LeaveSceneLight();
+        }
+    }
+
+    private void DrawScene()
+    {
         geometryCache?.ReleaseUnused();
         ActiveCamera = Window.Camera;
         if (ActiveCamera == null || !prepared)
@@ -293,8 +238,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
         effect.View.SetValue(ActiveCamera.ViewMatrix);
         effect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
-        wireEffect?.View.SetValue(ActiveCamera.ViewMatrix);
-        wireEffect?.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
+        effect.LinearColorSpace.SetValue(GraphicsDevice.CurrentRenderTarget.SupportsLinearColorSpace() ? 1u : 0u);
         trianglesCounted = 0;
         trianglesInScene = 0;
         sceneIndex = Scene?.Index;
@@ -311,28 +255,12 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             var paletteAddress = GraphicsDevice.UploadFrameData<Matrix4x4F>(palettes.AsSpan(0, paletteMatrices));
             DrawCalls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count;
             UploadInstances(paletteAddress);
-            if (shadowCaster != null)
-            {
-                DrawShadow();
-            }
-
-            var frame = linearFrame ? OpenSceneLight() : null;
-            try
-            {
-                DrawGroups(groupsDrawn);
-                // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
-                // see-through surface's own wire goes over it.
-                DrawLines(paletteAddress);
-                DrawCalls += DrawSeeThrough();
-                DrawWires(wiresOverBlended, paletteAddress);
-            }
-            finally
-            {
-                if (frame != null)
-                {
-                    CloseSceneLight(frame);
-                }
-            }
+            DrawGroups(groupsDrawn);
+            // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
+            // see-through surface's own wire goes over it.
+            DrawLines(paletteAddress);
+            DrawCalls += DrawSeeThrough();
+            DrawWires(wiresOverBlended, paletteAddress);
         }
         catch (Exception exception)
         {
@@ -346,8 +274,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
     private int CollectLights(Camera camera)
     {
-        shadowLight = -1;
-        shadowCaster = null;
         // The lights of the scene the output shows; a scene without them is lit by none.
         if (Scene is not { } scene || !scene.Satellites.TryGet<LightManager>(out var lightManager))
         {
@@ -355,28 +281,21 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             return 0;
         }
 
-        var count = Append(lightManager.DirectionalLights, camera, 0, castsShadow: true);
+        var count = Append(lightManager.DirectionalLights, camera, 0);
         var directional = count;
-        count = Append(lightManager.PointLights, camera, count, castsShadow: false);
-        count = Append(lightManager.SpotLights, camera, count, castsShadow: false);
+        count = Append(lightManager.PointLights, camera, count);
+        count = Append(lightManager.SpotLights, camera, count);
         LightCount = count;
         return directional;
     }
 
-    // The first light of a kind that casts shadows, and wants to, is the one whose shadow is drawn.
-    private int Append(IReadOnlyList<Light> lights, Camera camera, int count, bool castsShadow)
+    private int Append(IReadOnlyList<Light> lights, Camera camera, int count)
     {
         for (int i = 0; i < lights.Count && count < MaxLights; i++)
         {
             var light = lights[i];
             if (light.IsEnabled && light.Owner is { Visible: true })
             {
-                if (castsShadow && shadowLight < 0 && light.IsWithShadows)
-                {
-                    shadowLight = count;
-                    shadowCaster = light;
-                }
-
                 frameLights[count++] = light.ToClusterLight(camera);
             }
         }
@@ -384,345 +303,186 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         return count;
     }
 
-    private void SetFrameParameters(Effect target, Camera camera, int frame, int directional, ulong lights)
+    private void SetFrameParameters(Camera camera, int frame, int directional, ulong lights)
     {
         var near = Math.Max(camera.ZNear, 1e-3f);
         var far = Math.Max(Math.Min(camera.ZFar, ClusterFar), near * 2);
         var projection = camera.ProjectionMatrix;
         var viewport = Window.Viewport;
-        var parameters = target.Parameters;
 
-        parameters["Lights"].SetValue(lights);
-        parameters["ClusterCounts"].SetValue(clusterCounts[frame].GetDeviceAddress());
-        parameters["ClusterLights"].SetValue(clusterLists[frame].GetDeviceAddress());
-        parameters["LightCount"].SetValue((uint)LightCount);
-        parameters["DirectionalCount"].SetValue((uint)directional);
-        parameters["ClusterDepth"].SetValue(new Vector4F(near, far, ClusterSlices / MathF.Log(far / near), MathF.Log(near)));
-        parameters["InverseScale"].SetValue(new Vector2F(1f / projection.M11, 1f / projection.M22));
-        parameters["ClusterW"].SetValue(new Vector2F(projection.M34, projection.M44));
-        parameters["ViewportRect"].SetValue(new Vector4F(viewport.X, viewport.Y, viewport.Width, viewport.Height));
-        parameters["Ambient"].SetValue(Ambient);
+        effect.Lights.SetValue(lights);
+        effect.ClusterCounts.SetValue(clusterCounts[frame].GetDeviceAddress());
+        effect.ClusterLights.SetValue(clusterLists[frame].GetDeviceAddress());
+        effect.LightCount.SetValue((uint)LightCount);
+        effect.DirectionalCount.SetValue((uint)directional);
+        effect.ClusterDepth.SetValue(new Vector4F(near, far, ClusterSlices / MathF.Log(far / near), MathF.Log(near)));
+        effect.InverseScale.SetValue(new Vector2F(1f / projection.M11, 1f / projection.M22));
+        effect.ClusterW.SetValue(new Vector2F(projection.M34, projection.M44));
+        effect.ViewportRect.SetValue(new Vector4F(viewport.X, viewport.Y, viewport.Width, viewport.Height));
+        effect.Ambient.SetValue(Ambient);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
-        parameters["sampleType"].SetResource(SamplerStates.AnisotropicRepeat);
-        parameters["LinearFrame"].SetValue(linearFrame ? 1u : 0u);
-        var shadowed = shadowCaster != null;
-        var descriptors = ((GraphicsDevice)GraphicsDevice).DescriptorManager;
-        var withSky = sky != SkyKind.None && skyMade == sky;
-        parameters["Sky"].SetValue(withSky ? (uint)sky : 0u);
-        parameters["SkyStrength"].SetValue(skyStrength);
-        if (withSky)
-        {
-            parameters["WorldFromView"].SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
-            parameters["SkyIrradiance"].SetValue(descriptors.TextureIndex(skyIrradiance));
-            for (var level = 0; level < SkyReflectionLevels; level++)
-            {
-                parameters[SkyReflectionNames[level]].SetValue(descriptors.TextureIndex(skyReflections[level]));
-            }
-        }
-
-        parameters["ShadowMap"].SetValue(shadowed ? descriptors.TextureIndex(shadowMap) : MeshInstance.NoMap);
-        parameters["ShadowLight"].SetValue(shadowed ? (uint)shadowLight : MeshInstance.NoMap);
-        if (shadowed)
-        {
-            parameters["ShadowCascade0"].SetValue(cascadeLookups[0]);
-            parameters["ShadowCascade1"].SetValue(cascadeLookups[1]);
-            parameters["ShadowCascade2"].SetValue(cascadeLookups[2]);
-            parameters["ShadowCascade3"].SetValue(cascadeLookups[3]);
-            parameters["ShadowSplits"].SetValue(new Vector4F(cascadeEnds[0], cascadeEnds[1], cascadeEnds[2],
-                cascadeEnds[3]));
-            parameters["ShadowTexels"].SetValue(new Vector4F(cascadeTexels[0], cascadeTexels[1], cascadeTexels[2],
-                cascadeTexels[3]));
-            parameters["ShadowStep"].SetValue(1f / shadowMap.Width);
-        }
+        effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
     }
 
-    private static readonly string[] SkyReflectionNames =
-        ["SkyReflection0", "SkyReflection1", "SkyReflection2", "SkyReflection3", "SkyReflection4", "SkyReflection5"];
-
-    // The sky's pictures for the physical surfaces, made once for a kind of sky, before the frame's pass: the light a matt
-    // surface gathers round each normal, and the sky mirrored at each roughness.
-    private void MakeSky()
+    // The environment PBR surfaces are lit by: the skybox's map at its strength, or a white cube in the ambient light's
+    // color.
+    private void SetEnvironment(Camera camera)
     {
-        var device = GraphicsDevice;
-        var targets = device.CurrentRenderTarget;
-        var depth = device.CurrentDepthStencilBuffer;
-        var samples = device.MSAALevel;
-        EnsureSkyPictures();
-        effect.Parameters["Sky"].SetValue((uint)sky);
-        device.SetDepthBuffer(null);
-        device.MSAALevel = MSAALevel.None;
+        effect.EnvironmentIntensity.SetValue(background.Skybox != null ? new Vector3F(background.SkyboxStrength) : Ambient);
+        effect.WorldFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
+        effect.EnvironmentIrradiance.SetResource(background.EnvironmentIrradiance);
+        effect.EnvironmentReflection.SetResource(background.EnvironmentReflection);
+        effect.EnvironmentSampler.SetResource(SamplerStates.LinearClampToEdge);
+    }
+
+    /// <summary>The very first of the frame: its <see cref="SceneBackgroundProcessor"/> calls it before the skybox. A high
+    /// dynamic range target is opened here, so the skybox, the tools under the scene and the scene go into it alike and
+    /// through one tone curve, which the scene's draw closes it with. False for a scene not drawn this frame - one
+    /// switched off is not prepared anew.</summary>
+    internal bool BeginFrame()
+    {
+        if (!IsEnabled || !prepared || Window?.Camera == null)
+        {
+            return false;
+        }
+
+        if (highDynamicRange)
+        {
+            EnterSceneLight();
+        }
+
+        return true;
+    }
+
+    // Leaves the output's frame for the scene's light, cleared to nothing: its alpha is how much the scene covers, which
+    // the tone curve lays it over the output's frame by.
+    private void EnterSceneLight()
+    {
+        EnsureSceneLight(GraphicsDevice.CurrentRenderTarget, GraphicsDevice.MSAALevel);
+        sceneLightTarget[0] = sceneLight;
+        LeaveFrameFor(sceneLightTarget);
+        sceneLightEntered = true;
+    }
+
+    // Brings the scene's light onto the output's frame through the tone curve, with its glow; nothing while it is not
+    // entered.
+    private void LeaveSceneLight()
+    {
+        if (!sceneLightEntered)
+        {
+            return;
+        }
+
+        sceneLightEntered = false;
+        GraphicsDevice.SuspendRendering();
         try
         {
-            effect.Parameters["SkyStep"].SetValue(new Vector2F(1f / skyIrradiance.Width, 1f / skyIrradiance.Height));
-            DrawPicture(effect.ForwardPlusSkyIrradiancePass, skyIrradiance, ColorBlendEquations.Opaque, adding: false);
-            for (var level = 0; level < SkyReflectionLevels; level++)
-            {
-                var picture = skyReflections[level];
-                effect.Parameters["SkyStep"].SetValue(new Vector2F(1f / picture.Width, 1f / picture.Height));
-                effect.Parameters["SkyRoughness"].SetValue(level / (float)(SkyReflectionLevels - 1));
-                DrawPicture(effect.ForwardPlusSkyReflectionPass, picture, ColorBlendEquations.Opaque, adding: false);
-            }
-
-            skyMade = sky;
+            FinishSceneLight();
         }
         finally
         {
-            device.SetDepthBuffer(depth);
-            device.MSAALevel = samples;
-            frameTargets[0] = targets;
-            device.SetRenderTargets(frameTargets);
+            ReturnToFrame();
+        }
+
+        ToneMapSceneLight();
+    }
+
+    // The scene's light, drawn, readied to be read, and its brightest light spread into the glow by its share.
+    private void FinishSceneLight()
+    {
+        var device = GraphicsDevice;
+        device.TransitionToShaderRead(sceneLight);
+        if (!ReferenceEquals(sceneLight.ResolveTexture, sceneLight))
+        {
+            // The tone curve reads each sample of it; the glow, the resolved copy.
+            device.InsertImageMemoryBarrier(device.CurrentCommandBuffer, sceneLight, AccessFlagBits2.ColorAttachmentWriteBit,
+                AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
+                PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
+        }
+
+        var copies = sceneLight.GlowCopies;
+        glowShare = glow > 0 && copies.Count > 0 ? Math.Clamp(glow, 0f, 1f) : 0f;
+        if (glowShare > 0)
+        {
+            DrawGlow(copies);
         }
     }
 
-    private void EnsureSkyPictures()
+    // The light copied smaller and smaller, then each copy blurred and added to the one twice its size.
+    private void DrawGlow(IReadOnlyList<IRenderTarget> copies)
     {
-        if (skyIrradiance is { IsDisposed: false })
+        toneMapEffect.EdgeSampler.SetResource(SamplerStates.LinearClampToEdge);
+        ITexture source = sceneLight.ResolveTexture;
+        foreach (var copy in copies)
+        {
+            DrawGlowStep(toneMapEffect.ToneMapGlowDownPass, source, copy, ColorBlendEquations.Opaque, adding: false);
+            source = copy;
+        }
+
+        for (var i = copies.Count - 2; i >= 0; i--)
+        {
+            DrawGlowStep(toneMapEffect.ToneMapGlowUpPass, copies[i + 1], copies[i], ColorBlendEquations.Sum, adding: true);
+        }
+    }
+
+    // One step of the glow: the source read into the copy, which it replaces or is added to.
+    private void DrawGlowStep(IEffectPass pass, ITexture source, IRenderTarget copy, ColorBlendEquationEXT blend,
+        bool adding)
+    {
+        toneMapEffect.GlowSource.SetValue(GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(source));
+        toneMapEffect.GlowStep.SetValue(new Vector4F(1f / copy.Width, 1f / copy.Height, 1f / source.Width,
+            1f / source.Height));
+        DrawInto(copy, pass, blend, adding);
+    }
+
+    // The scene's light laid over the output's frame through the tone curve, exposure stops brighter, with its glow:
+    // where it covers nothing, what is behind shows.
+    private void ToneMapSceneLight()
+    {
+        var descriptors = GraphicsDevice.MainDevice.DescriptorManager;
+        var copies = sceneLight.GlowCopies;
+        toneMapEffect.EdgeSampler.SetResource(SamplerStates.LinearClampToEdge);
+        // Without a glow, the light itself stands in for it, its share none.
+        toneMapEffect.Glow.SetValue(descriptors.TextureIndex(glowShare > 0 ? copies[0].ResolveTexture
+            : sceneLight.ResolveTexture));
+        toneMapEffect.ToneMapping.SetValue(new Vector4F(MathF.Pow(2f, exposure), glowShare, Math.Max(1, copies.Count), 0f));
+        toneMapEffect.FrameStep.SetValue(new Vector2F(1f / sceneLight.Width, 1f / sceneLight.Height));
+        if (!ReferenceEquals(sceneLight.ResolveTexture, sceneLight))
+        {
+            toneMapEffect.SceneSamples.SetResource(sceneLight);
+            toneMapEffect.SceneLightSamples.SetValue((uint)sceneLight.MSAALevel);
+            DrawOverTarget(toneMapEffect.ToneMapFrameSamplesPass, ColorBlendEquations.Premultiplied);
+        }
+        else
+        {
+            toneMapEffect.SceneLight.SetValue(descriptors.TextureIndex(sceneLight.ResolveTexture));
+            DrawOverTarget(toneMapEffect.ToneMapFramePass, ColorBlendEquations.Premultiplied);
+        }
+    }
+
+    // The scene's light the size and samples of the output's frame: made anew when that changes, the old one let go once
+    // the frames in flight are done with it.
+    private void EnsureSceneLight(IRenderTarget output, MSAALevel samples)
+    {
+        if (sceneLight is { IsDisposed: false } && sceneLight.Width == output.Width
+            && sceneLight.Height == output.Height && sceneLight.MSAALevel == samples)
         {
             return;
         }
 
-        ReleaseSkyPictures();
-        skyIrradiance = GraphicsDevice.CreateRenderTarget(SkyIrradianceWidth, SkyIrradianceWidth / 2, MSAALevel.None,
-            Format.R16G16B16A16_SFLOAT, ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, "Sky light");
-        skyReflections = new IRenderTarget[SkyReflectionLevels];
-        for (var level = 0; level < SkyReflectionLevels; level++)
-        {
-            var width = SkyReflectionWidth >> level;
-            skyReflections[level] = GraphicsDevice.CreateRenderTarget(width, width / 2, MSAALevel.None,
-                Format.R16G16B16A16_SFLOAT, ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal,
-                $"Sky mirrored {level}");
-        }
+        ReleaseSceneLight();
+        sceneLight = HdrRenderTarget.New(GraphicsDevice, output.Width, output.Height, samples, "Scene light");
     }
 
-    private void ReleaseSkyPictures()
+    // By the device that made it, which may no longer be the processor's.
+    private void ReleaseSceneLight()
     {
-        foreach (var picture in (IRenderTarget[])[skyIrradiance, .. skyReflections])
+        if (sceneLight is { IsDisposed: false })
         {
-            if (picture is IDisposable disposable && !picture.IsDisposed)
-                picture.GraphicsDevice.AddToDeferDisposeQueue(disposable);
+            sceneLight.GraphicsDevice.AddToDeferDisposeQueue(sceneLight);
         }
 
-        skyIrradiance = null;
-        skyReflections = [];
-        skyMade = null;
-    }
-
-    /// <summary>The sky over the whole frame, before anything else is drawn in it: its
-    /// <see cref="SceneBackgroundProcessor"/> calls it. In a high dynamic range frame it goes through the same tone curve
-    /// as the scene. Nothing without a sky.</summary>
-    internal void DrawBackground()
-    {
-        // A scene switched off is not prepared anew, so its last frame's sky is not drawn either.
-        if (!IsEnabled || !prepared || Window?.Camera == null || sky == SkyKind.None || skyMade != sky)
-        {
-            return;
-        }
-
-        DrawOverTarget(effect.ForwardPlusSkyBackgroundPass, ColorBlendEquations.Opaque);
-    }
-
-    // A map of four cascades, each the light's resolution square: made anew when that changes.
-    private void EnsureShadowMap(int resolution)
-    {
-        var side = (uint)(resolution > 0 ? Math.Clamp(resolution, 256, LargestCascadeSide) : DefaultCascadeSide);
-        if (shadowMap is { IsDisposed: false } && cascadeSide == side)
-        {
-            return;
-        }
-
-        ReleaseShadowMap();
-        cascadeSide = side;
-        shadowMap = GraphicsDevice.CreateReadableDepthBuffer(side * 2, side * 2, DepthFormat.Depth32, "Shadow map");
-    }
-
-    private void ReleaseShadowMap()
-    {
-        if (shadowMap is IDisposable map && !shadowMap.IsDisposed)
-            shadowMap.GraphicsDevice.AddToDeferDisposeQueue(map);
-        shadowMap = null;
-    }
-
-    // Each cascade a sphere round its slice of the view, the near ones short and the far ones long, seen square along the
-    // light. The sphere stays one size however the camera turns, and its middle moves by whole texels of the world, so
-    // the shadow's edges do not crawl as the camera moves.
-    private void PlaceCascades(Camera camera)
-    {
-        var near = Math.Max(camera.ZNear, 1e-3f);
-        var far = Math.Max(Math.Min(camera.ZFar, ShadowDistance), near * 2);
-        var fromView = Matrix4x4F.Invert(camera.ViewMatrix);
-        var fromClip = Matrix4x4F.Invert(camera.ProjectionMatrix);
-        Span<Vector3F> nearCorners = stackalloc Vector3F[4];
-        Span<Vector3F> farCorners = stackalloc Vector3F[4];
-        for (var i = 0; i < 4; i++)
-        {
-            var x = (i & 1) == 0 ? -1f : 1f;
-            var y = (i & 2) == 0 ? -1f : 1f;
-            nearCorners[i] = Vector3F.TransformCoordinate(new Vector3F(x, y, 0), fromClip);
-            farCorners[i] = Vector3F.TransformCoordinate(new Vector3F(x, y, 1), fromClip);
-        }
-
-        var direction = shadowCaster.Direction;
-        var up = MathF.Abs(direction.Y) > 0.99f ? Vector3F.UnitZ : Vector3F.UnitY;
-        var toLight = Matrix4x4.CreateLookToLH(Vector3F.Zero, direction, up);
-        var eye = camera.WorldPosition.ToVector();
-        // The camera along the light's axes, in double: where whole texels of the world fall.
-        var eyeAcross = eye.X * toLight.M11 + eye.Y * toLight.M21 + eye.Z * toLight.M31;
-        var eyeUp = eye.X * toLight.M12 + eye.Y * toLight.M22 + eye.Z * toLight.M32;
-        var start = near;
-        Span<Vector3F> slice = stackalloc Vector3F[8];
-        for (var cascade = 0; cascade < Cascades; cascade++)
-        {
-            var share = (cascade + 1) / (float)Cascades;
-            var end = CascadeSpacing * near * MathF.Pow(far / near, share) + (1 - CascadeSpacing) * (near + (far - near) * share);
-            var middle = Vector3F.Zero;
-            for (var i = 0; i < 4; i++)
-            {
-                slice[i] = Vector3F.TransformCoordinate(AtDepth(nearCorners[i], farCorners[i], start), fromView);
-                slice[i + 4] = Vector3F.TransformCoordinate(AtDepth(nearCorners[i], farCorners[i], end), fromView);
-            }
-
-            foreach (var corner in slice)
-            {
-                middle += corner;
-            }
-
-            middle /= slice.Length;
-            var radius = 0f;
-            foreach (var corner in slice)
-            {
-                radius = Math.Max(radius, Vector3F.Distance(corner, middle));
-            }
-
-            radius = MathF.Ceiling(radius * 16f) / 16f;
-            var texel = 2f * radius / cascadeSide;
-            var center = Vector3F.TransformCoordinate(middle, toLight);
-            var across = (float)(Math.Floor((center.X + eyeAcross) / texel) * texel - eyeAcross);
-            var upward = (float)(Math.Floor((center.Y + eyeUp) / texel) * texel - eyeUp);
-            // What stands between the light and the slice casts onto it too: the box reaches back towards the light.
-            var square = Matrix4x4.CreateOrthoOffCenterLH(across - radius, across + radius, upward - radius,
-                upward + radius, center.Z - radius - ShadowDistance, center.Z + radius);
-            cascadeViews[cascade] = toLight * square;
-            cascadeReaches[cascade] = new BoundingFrustum<float>(cascadeViews[cascade]);
-            cascadeLookups[cascade] = fromView * cascadeViews[cascade] * QuarterOf(cascade);
-            cascadeEnds[cascade] = end;
-            cascadeTexels[cascade] = texel;
-            start = end;
-        }
-    }
-
-    // The opaque surfaces' depth from the light into each cascade's quarter of the map, beside the frame; the map left to
-    // be read. A see-through surface casts none.
-    private void DrawShadow()
-    {
-        var device = GraphicsDevice;
-        var frame = device.CurrentRenderTarget;
-        var depth = device.CurrentDepthStencilBuffer;
-        var samples = device.MSAALevel;
-        var biased = device.DepthBiasEnabled;
-        var constantBias = device.DepthBiasConstantFactor;
-        var slopeBias = device.DepthBiasSlopeFactor;
-        device.SuspendRendering();
-        try
-        {
-            KeepDepthForNextPass();
-            device.InsertImageMemoryBarrier(device.CurrentCommandBuffer, shadowMap, AccessFlagBits2.ShaderReadBit,
-                AccessFlagBits2.DepthStencilAttachmentWriteBit, ImageLayout.Undefined,
-                ImageLayout.DepthStencilAttachmentOptimal, PipelineStageFlagBits2.FragmentShaderBit,
-                PipelineStageFlagBits2.EarlyFragmentTestsBit | PipelineStageFlagBits2.LateFragmentTestsBit);
-            device.SetRenderTargets(noTargets);
-            device.SetDepthBuffer(shadowMap);
-            device.MSAALevel = MSAALevel.None;
-            // Pushed back a little, more where a surface slopes away from the light, so it does not shadow itself.
-            device.DepthBiasEnabled = true;
-            device.DepthBiasConstantFactor = 1.25f;
-            device.DepthBiasSlopeFactor = 1.75f;
-            device.BeginRendering(device.CurrentCommandBuffer);
-            try
-            {
-                for (var cascade = 0; cascade < Cascades; cascade++)
-                {
-                    DrawCascade(cascade);
-                }
-            }
-            finally
-            {
-                device.SuspendRendering();
-                device.InsertImageMemoryBarrier(device.CurrentCommandBuffer, shadowMap,
-                    AccessFlagBits2.DepthStencilAttachmentWriteBit, AccessFlagBits2.ShaderReadBit,
-                    ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
-                    PipelineStageFlagBits2.EarlyFragmentTestsBit | PipelineStageFlagBits2.LateFragmentTestsBit,
-                    PipelineStageFlagBits2.FragmentShaderBit);
-            }
-        }
-        finally
-        {
-            device.DepthBiasEnabled = biased;
-            device.DepthBiasConstantFactor = constantBias;
-            device.DepthBiasSlopeFactor = slopeBias;
-            device.MSAALevel = samples;
-            device.SetDepthBuffer(depth);
-            frameTargets[0] = frame;
-            device.SetRenderTargets(frameTargets);
-            device.SetViewports(Window.Viewport);
-            device.SetScissors(Window.Scissor);
-            effect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
-            device.ResumeRendering();
-        }
-    }
-
-    private void DrawCascade(int cascade)
-    {
-        var device = GraphicsDevice;
-        var x = (int)cascadeSide * (cascade & 1);
-        var y = (int)cascadeSide * (cascade >> 1);
-        device.SetViewports(new Viewport
-        {
-            X = x, Y = y, Width = cascadeSide, Height = cascadeSide, MinDepth = 0, MaxDepth = 1
-        });
-        device.SetScissors(new Rect2D
-        {
-            Offset = new Offset2D { X = x, Y = y }, Extent = new Extent2D { Width = cascadeSide, Height = cascadeSide }
-        });
-        effect.ViewProjection.SetValue(cascadeViews[cascade]);
-        DrawCasters(groupsDrawn);
-        DrawCasters(casterGroups);
-    }
-
-    private void DrawCasters(List<MeshDrawGroup> casters)
-    {
-        var device = GraphicsDevice;
-        foreach (var group in casters)
-        {
-            var key = group.Key;
-            if (!key.DepthWrite || key.WireFrame)
-            {
-                continue;
-            }
-
-            var skinned = group.Instances[0].PaletteCount > 0;
-            effect.Parameters["InstanceBase"].SetValue(group.First);
-            ShadowPassOf(skinned, group.Masked).Apply();
-            // Both sides cast: a single-sided wall still stops the light.
-            key.Geometry.Draw(device, new RenderState(false, CullModeFlagBits.None, true, true, key.Topology),
-                (uint)group.Instances.Count);
-        }
-    }
-
-    // Where along the view's ray through two corners its depth is the given one.
-    private static Vector3F AtDepth(Vector3F nearCorner, Vector3F farCorner, float depth)
-    {
-        return Vector3F.Lerp(nearCorner, farCorner, (depth - nearCorner.Z) / (farCorner.Z - nearCorner.Z));
-    }
-
-    // From a cascade's clip space to its quarter of the map: the first two across the top, the last two below.
-    private static Matrix4x4F QuarterOf(int cascade)
-    {
-        var quarter = Matrix4x4F.Identity;
-        quarter.M11 = 0.25f;
-        quarter.M22 = 0.25f;
-        quarter.M41 = 0.25f + 0.5f * (cascade & 1);
-        quarter.M42 = 0.25f + 0.5f * (cascade >> 1);
-        return quarter;
+        sceneLight = null;
     }
 
     private void OnDraw(Entity entity)
@@ -806,14 +566,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         trianglesInScene += triangles;
         if (!inView)
         {
-            // Out of view, it may still stand between the light and what is seen: one that would be shaded in view.
-            var unseen = entity.GetComponent<Material>();
-            if (shadowCaster != null && Drawn(Display, shown).Shaded && !IsMaskedOut(unseen)
-                && unseen is not { AlphaMode: AlphaMode.Blend } && InShadowReach(entity))
-            {
-                EnqueueCaster(entity, meshData, unseen);
-            }
-
             return true;
         }
 
@@ -831,16 +583,15 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             return true;
         }
 
-        // A blended surface's wire is drawn as lines after it, as on a GPU without barycentrics, not faded with it.
+        // A blended surface's wire is drawn after it, not faded with it.
         var blended = shaded && material?.AlphaMode == AlphaMode.Blend;
-        var wireInShading = shaded && wired && wireEffect != null && IsTriangles(meshData) && !blended;
         trianglesCounted += triangles;
         if (shaded)
         {
-            Enqueue(entity, meshData, material, transformation.WorldMatrixF, wireInShading);
+            Enqueue(entity, meshData, material, transformation.WorldMatrixF);
         }
 
-        if (wired && !wireInShading)
+        if (wired)
         {
             var world = transformation.WorldMatrixF;
             var (first, count) = meshData.RenderMode == MeshRenderMode.Skinned
@@ -881,13 +632,9 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     // A masked color without a texture is the same alpha all over: below the cutoff, none of it is drawn.
     private static bool IsMaskedOut(Material material)
     {
-        return material is { IsMasked: true } && LiveTextureOf(material) == null
+        return material is { IsMasked: true } && LiveTexture(material.Texture) == null
                && material.DiffuseColor.W < material.AlphaCutoff;
     }
-
-    private static bool IsTriangles(MeshData meshData) =>
-        (meshData.TopologyOverride ?? meshData.Mesh.MeshTopology) is PrimitiveTopology.TriangleList
-            or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan;
 
     private static long TriangleCount(MeshData meshData)
     {
@@ -913,14 +660,15 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             basicEffect.View.SetValue(ActiveCamera.ViewMatrix);
             basicEffect.Joints.SetValue(paletteAddress + wire.PaletteFirst * (ulong)Unsafe.SizeOf<Matrix4x4F>());
             basicEffect.JointCount.SetValue(wire.PaletteCount);
-            GizmoInstance[] copy = [new GizmoInstance(wire.World, new Vector4F(InFrame(WireColor), 1f))];
+            GizmoInstance[] copy =
+                [new GizmoInstance(wire.World, new Vector4F(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(WireColor), 1f))];
             basicEffect.Instances.SetValue(GraphicsDevice.UploadFrameData<GizmoInstance>(copy));
             basicEffect.BasicSkinnedFlatInstancedPass.Apply();
         }
         else
         {
             basicEffect.Wvp.SetValue(wire.World * ActiveCamera.ViewProjectionMatrix);
-            basicEffect.MeshColor.SetValue(InFrame(WireColor));
+            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(WireColor));
             basicEffect.BasicColoredPass.Apply();
         }
 
@@ -946,48 +694,41 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
     }
 
-    private static Texture LiveTextureOf(Material material) =>
-        material?.Texture is { IsDisposed: false } live ? live : null;
-
-    private void Enqueue(Entity entity, MeshData meshData, Material material, in Matrix4x4F world, bool withWire)
+    private void Enqueue(Entity entity, MeshData meshData, Material material, in Matrix4x4F world)
     {
-        var texture = LiveTextureOf(material);
+        var texture = LiveTexture(material?.Texture);
         var skinned = meshData.RenderMode == MeshRenderMode.Skinned;
         var textured = texture != null;
         var alphaMode = material?.AlphaMode ?? AlphaMode.Opaque;
         var albedo = AlbedoOf(material, alphaMode);
         var alphaCutoff = alphaMode == AlphaMode.Mask ? material.AlphaCutoff : 0f;
         // A see-through surface goes into the weighted layers, in any order, tested against the depth but not writing
-        // it; its wire is drawn as lines.
+        // it.
         var seeThrough = alphaMode == AlphaMode.Blend;
-        withWire &= !seeThrough;
-        var physical = material?.Lighting == LightingModel.Physical;
+        var physical = material?.Lighting == LightingModel.PBR;
         var pass = physical
-            ? PhysicalPassOf(withWire, skinned, masked: alphaMode == AlphaMode.Mask, seeThrough)
-            : PassOf(withWire, skinned, textured, masked: alphaMode == AlphaMode.Mask, seeThrough);
+            ? PBRPassOf(skinned, masked: alphaMode == AlphaMode.Mask, seeThrough)
+            : PassOf(skinned, textured, masked: alphaMode == AlphaMode.Mask, seeThrough);
         var geometry = geometryCache.GetOrCreate(meshData.Mesh, meshData.ResolveVertexType());
         var (first, count) = skinned ? PaletteOf(entity.GetComponent<Skin>(), world) : default;
-        var textureIndex = texture != null ? IndexOf(texture) : physical ? MeshInstance.NoMap : 0;
+        var textureIndex = IndexOf(texture);
         var emissive = IndexOf(LiveTexture(material?.EmissiveTexture));
         var maps = physical
-            ? new MaterialMaps(IndexOf(LiveTexture(material.MetallicRoughnessTexture)),
+            ? new MaterialMapIndices(IndexOf(LiveTexture(material.MetallicRoughnessTexture)),
                 IndexOf(LiveTexture(material.NormalTexture)), IndexOf(LiveTexture(material.OcclusionTexture)), emissive)
-            : MaterialMaps.None with { Emissive = emissive };
+            : MaterialMapIndices.None with { Emissive = emissive };
         var surface = material == null
             ? default
             : new Vector4F(material.MetallicFactor, material.RoughnessFactor, material.NormalScale, material.OcclusionStrength);
         var emission = material == null ? default : material.Emission with { W = 0 };
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps);
 
-        Effect owner = withWire ? wireEffect : effect;
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);
         if (!groups.TryGetValue(key, out var group))
         {
             group = spareGroups.Count > 0 ? spareGroups.Pop() : new MeshDrawGroup();
             group.Key = key;
-            group.Effect = owner;
-            group.Masked = CastsMasked(alphaMode, textured);
             groups.Add(key, group);
             (seeThrough ? weightedGroups : groupsDrawn).Add(group);
         }
@@ -995,114 +736,30 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         group.Instances.Add(instance);
     }
 
-    // Whether an entity's box in the scene's index lies in any cascade's box, which reaches back towards the light.
-    private bool InShadowReach(Entity entity)
-    {
-        if (sceneIndex == null || !sceneIndex.TryGetBox(entity, out var box))
-        {
-            return false;
-        }
-
-        var near = new BoundingBox<float>((box.Minimum - cameraPosition.ToVector()).As<float>(),
-            (box.Maximum - cameraPosition.ToVector()).As<float>());
-        foreach (var reach in cascadeReaches)
-        {
-            if (reach.Contains(near) != ContainmentType.Disjoint)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    // A mesh out of view that only casts: drawn into the shadow map and nowhere else.
-    private void EnqueueCaster(Entity entity, MeshData meshData, Material material)
-    {
-        var transformation = entity.Transform.GetMetadata(ActiveCamera);
-        if (!transformation.Enabled)
-        {
-            return;
-        }
-
-        var world = transformation.WorldMatrixF;
-        var skinned = meshData.RenderMode == MeshRenderMode.Skinned;
-        var (first, count) = skinned ? PaletteOf(entity.GetComponent<Skin>(), world) : default;
-        var alphaMode = material?.AlphaMode ?? AlphaMode.Opaque;
-        var texture = LiveTextureOf(material);
-        var masked = CastsMasked(alphaMode, texture != null);
-        // Only a masked caster reads its color: where it is left out.
-        var instance = masked
-            ? new MeshInstance(world, AlbedoOf(material, alphaMode), first, count, IndexOf(texture), material.AlphaCutoff,
-                default, default, MaterialMaps.None)
-            : new MeshInstance(world, default, first, count, MeshInstance.NoMap, 0f, default, default, MaterialMaps.None);
-        var geometry = geometryCache.GetOrCreate(meshData.Mesh, meshData.ResolveVertexType());
-        var key = new MeshDrawKey(geometry, ShadowPassOf(skinned, masked), CullModeFlagBits.None, true, true, false,
-            meshData.TopologyOverride);
-        if (!groups.TryGetValue(key, out var group))
-        {
-            group = spareGroups.Count > 0 ? spareGroups.Pop() : new MeshDrawGroup();
-            group.Key = key;
-            group.Effect = effect;
-            group.Masked = masked;
-            groups.Add(key, group);
-            casterGroups.Add(group);
-        }
-
-        group.Instances.Add(instance);
-    }
-
     private uint IndexOf(Texture texture) =>
-        texture == null ? MeshInstance.NoMap : ((GraphicsDevice)GraphicsDevice).DescriptorManager.TextureIndex(texture);
+        texture == null ? MeshInstance.NoMap : GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(texture);
 
     private static Texture LiveTexture(Texture texture) => texture is { IsDisposed: false } ? texture : null;
 
-    // A masked surface whose alpha changes across it - from its texture - casts a shadow with its holes; one alpha all
-    // over is drawn whole or not at all.
-    private static bool CastsMasked(AlphaMode alphaMode, bool textured) => alphaMode == AlphaMode.Mask && textured;
-
-    private IEffectPass ShadowPassOf(bool skinned, bool masked)
-    {
-        if (masked)
-            return skinned ? effect.ForwardPlusSkinnedMaskedShadowDepthPass : effect.ForwardPlusMaskedShadowDepthPass;
-        return skinned ? effect.ForwardPlusSkinnedShadowDepthPass : effect.ForwardPlusShadowDepthPass;
-    }
-
-    // A physical pass reads a texture when it has one, so one pass serves a surface with or without.
-    private IEffectPass PhysicalPassOf(bool withWire, bool skinned, bool masked, bool seeThrough)
+    // A PBR pass reads a texture when it has one, so one pass serves a surface with or without.
+    private IEffectPass PBRPassOf(bool skinned, bool masked, bool seeThrough)
     {
         if (seeThrough)
-            return skinned ? effect.ForwardPlusSkinnedWeightedPhysicalPass : effect.ForwardPlusWeightedPhysicalPass;
-        if (withWire)
-        {
-            if (masked)
-                return skinned ? wireEffect.ForwardPlusWireSkinnedMaskedPhysicalPass : wireEffect.ForwardPlusWireMaskedPhysicalPass;
-            return skinned ? wireEffect.ForwardPlusWireSkinnedPhysicalPass : wireEffect.ForwardPlusWirePhysicalPass;
-        }
-
+            return skinned ? effect.PBRSkinnedWeightedPass : effect.PBRWeightedPass;
         if (masked)
-            return skinned ? effect.ForwardPlusSkinnedMaskedPhysicalPass : effect.ForwardPlusMaskedPhysicalPass;
-        return skinned ? effect.ForwardPlusSkinnedPhysicalPass : effect.ForwardPlusPhysicalPass;
+            return skinned ? effect.PBRSkinnedMaskedPass : effect.PBRMaskedPass;
+        return skinned ? effect.PBRSkinnedOpaquePass : effect.PBROpaquePass;
     }
 
     // Only a textured surface's alpha changes across it, so only a textured pass is masked: a discard costs the early
     // depth test.
-    private IEffectPass PassOf(bool withWire, bool skinned, bool textured, bool masked, bool seeThrough)
+    private IEffectPass PassOf(bool skinned, bool textured, bool masked, bool seeThrough)
     {
         if (seeThrough)
         {
             if (skinned)
                 return textured ? effect.ForwardPlusSkinnedWeightedTexturedPass : effect.ForwardPlusSkinnedWeightedColoredPass;
             return textured ? effect.ForwardPlusWeightedTexturedPass : effect.ForwardPlusWeightedColoredPass;
-        }
-
-        if (withWire)
-        {
-            if (!textured)
-                return skinned ? wireEffect.ForwardPlusWireSkinnedColoredPass : wireEffect.ForwardPlusWireColoredPass;
-            if (masked)
-                return skinned ? wireEffect.ForwardPlusWireSkinnedMaskedTexturedPass : wireEffect.ForwardPlusWireMaskedTexturedPass;
-            return skinned ? wireEffect.ForwardPlusWireSkinnedTexturedPass : wireEffect.ForwardPlusWireTexturedPass;
         }
 
         if (!textured)
@@ -1142,7 +799,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         var count = PlaceGroups(groupsDrawn, 0);
         count = PlaceGroups(weightedGroups, count);
-        count = PlaceGroups(casterGroups, count);
         if (count == 0)
         {
             return;
@@ -1155,13 +811,9 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
         CopyInstances(groupsDrawn);
         CopyInstances(weightedGroups);
-        CopyInstances(casterGroups);
         var instanceAddress = GraphicsDevice.UploadFrameData<MeshInstance>(instances.AsSpan(0, count));
-        foreach (var target in (ReadOnlySpan<Effect>)[effect, wireEffect])
-        {
-            target?.Parameters["Instances"].SetValue(instanceAddress);
-            target?.Parameters["Palettes"].SetValue(paletteAddress);
-        }
+        effect.Instances.SetValue(instanceAddress);
+        effect.Palettes.SetValue(paletteAddress);
     }
 
     // Where each group's copies start in the frame's instances, from first on; gives where the next group starts.
@@ -1189,7 +841,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         foreach (var group in drawn)
         {
             var key = group.Key;
-            group.Effect.Parameters["InstanceBase"].SetValue(group.First);
+            effect.InstanceBase.SetValue(group.First);
             key.Pass.Apply();
             key.Geometry.Draw(GraphicsDevice, key.State, (uint)group.Instances.Count);
         }
@@ -1205,317 +857,36 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         var device = GraphicsDevice;
-        var frame = device.CurrentRenderTarget;
-        var clearColor = device.ClearColor;
-        var channels = device.ColorComponentFlags;
-        EnsureWeightedLayers(frame, device.MSAALevel);
-        device.SuspendRendering();
-        var layersOpen = false;
+        EnsureWeightedLayers(device.CurrentRenderTarget, device.MSAALevel);
+        weightedTargets[0] = weightedSums;
+        weightedTargets[1] = weightedCoverage;
+        // Every channel: the sums' alpha is the sum of the weights the color is divided by, whatever the frame's mask.
+        LeaveFrameFor(weightedTargets);
         try
         {
-            KeepDepthForNextPass();
-            PrepareToDraw(weightedSums);
-            PrepareToDraw(weightedCoverage);
-            weightedTargets[0] = weightedSums;
-            weightedTargets[1] = weightedCoverage;
-            device.SetRenderTargets(weightedTargets);
-            device.ClearColor = Colors.Transparent;
-            // The sums' alpha is the sum of the weights the color is divided by: written whatever the frame's mask.
-            device.ColorComponentFlags = AllChannels;
             device.TargetBlendEquations = WeightedBlends;
-            device.BeginRendering(device.CurrentCommandBuffer, keepDepth: true);
-            layersOpen = true;
             DrawGroups(weightedGroups);
         }
         finally
         {
             // Closed before the frame opens again, even when a draw threw.
-            if (layersOpen)
-            {
-                device.SuspendRendering();
-                PrepareToRead(weightedSums);
-                PrepareToRead(weightedCoverage);
-            }
-
-            KeepDepthForNextPass();
             device.TargetBlendEquations = null;
-            device.ColorComponentFlags = channels;
-            frameTargets[0] = frame;
-            device.SetRenderTargets(frameTargets);
-            device.ClearColor = clearColor;
-            device.ResumeRendering();
+            device.SuspendRendering();
+            device.TransitionToShaderRead(weightedSums);
+            device.TransitionToShaderRead(weightedCoverage);
+            ReturnToFrame();
         }
 
         Composite();
         return weightedGroups.Count;
     }
 
-    // The depth one pass wrote, seen by the next that loads it: passes are not ordered by themselves.
-    private void KeepDepthForNextPass()
-    {
-        if (GraphicsDevice.CurrentDepthStencilBuffer is not { } depth)
-            return;
-
-        const PipelineStageFlagBits2 depthTests =
-            PipelineStageFlagBits2.EarlyFragmentTestsBit | PipelineStageFlagBits2.LateFragmentTestsBit;
-        GraphicsDevice.InsertImageMemoryBarrier(GraphicsDevice.CurrentCommandBuffer, depth,
-            AccessFlagBits2.DepthStencilAttachmentWriteBit,
-            AccessFlagBits2.DepthStencilAttachmentReadBit | AccessFlagBits2.DepthStencilAttachmentWriteBit,
-            ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.DepthStencilAttachmentOptimal, depthTests, depthTests);
-    }
-
     private void Composite()
     {
-        var descriptors = ((GraphicsDevice)GraphicsDevice).DescriptorManager;
-        effect.Parameters["AccumulatedTexture"].SetValue(descriptors.TextureIndex(weightedSums.ResolveTexture));
-        effect.Parameters["CoverageTexture"].SetValue(descriptors.TextureIndex(weightedCoverage.ResolveTexture));
+        var descriptors = GraphicsDevice.MainDevice.DescriptorManager;
+        effect.AccumulatedTexture.SetValue(descriptors.TextureIndex(weightedSums.ResolveTexture));
+        effect.CoverageTexture.SetValue(descriptors.TextureIndex(weightedCoverage.ResolveTexture));
         DrawOverTarget(effect.ForwardPlusWeightedCompositePass, ColorBlendEquations.AlphaBlend);
-    }
-
-    // One triangle over the whole target by the pass, blended so, neither tested nor writing depth.
-    private void DrawOverTarget(IEffectPass pass, ColorBlendEquationEXT blendEquation)
-    {
-        var device = GraphicsDevice;
-        var blend = device.ColorBlendEquation;
-        var vertexTypes = device.VertexTypes;
-        var topology = device.PrimitiveTopology;
-        var polygonMode = device.PolygonMode;
-        var cullMode = device.CullMode;
-        var depthTest = device.DepthTestEnabled;
-        var depthWrite = device.DepthWriteEnable;
-        device.ColorBlendEquation = blendEquation;
-        device.VertexType = null;
-        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
-        device.PolygonMode = PolygonMode.Fill;
-        device.CullMode = CullModeFlagBits.None;
-        device.DepthTestEnabled = false;
-        device.DepthWriteEnable = false;
-        try
-        {
-            pass.Apply();
-            device.Draw(3, 1);
-        }
-        finally
-        {
-            device.ColorBlendEquation = blend;
-            device.SetVertexTypes(vertexTypes);
-            device.PrimitiveTopology = topology;
-            device.PolygonMode = polygonMode;
-            device.CullMode = cullMode;
-            device.DepthTestEnabled = depthTest;
-            device.DepthWriteEnable = depthWrite;
-        }
-    }
-
-    // Leaves the frame for the linear one beside it, the frame's size and samples and tested against its depth, cleared to
-    // nothing; gives the frame to come back to.
-    private IRenderTarget OpenSceneLight()
-    {
-        var device = GraphicsDevice;
-        var frame = device.CurrentRenderTarget;
-        EnsureSceneLight(frame, device.MSAALevel);
-        frameChannels = device.ColorComponentFlags;
-        frameClearColor = device.ClearColor;
-        device.SuspendRendering();
-        try
-        {
-            KeepDepthForNextPass();
-            PrepareToDraw(sceneLight);
-            sceneLightTargets[0] = sceneLight;
-            device.SetRenderTargets(sceneLightTargets);
-            device.ClearColor = Colors.Transparent;
-            // Its alpha is how much the scene covers, which the tone curve lays it over the frame by.
-            device.ColorComponentFlags = AllChannels;
-            device.BeginRendering(device.CurrentCommandBuffer, keepDepth: true);
-        }
-        catch
-        {
-            ReturnToFrame(frame);
-            throw;
-        }
-
-        return frame;
-    }
-
-    // Closes the linear frame, makes its glow, and lays it over the frame through the tone curve.
-    private void CloseSceneLight(IRenderTarget frame)
-    {
-        var device = GraphicsDevice;
-        device.SuspendRendering();
-        PrepareToRead(sceneLight);
-        var samples = !ReferenceEquals(sceneLight.ResolveTexture, sceneLight);
-        if (samples)
-        {
-            // The tone curve reads each sample of it; the glow, the resolved copy.
-            device.InsertImageMemoryBarrier(device.CurrentCommandBuffer, sceneLight, AccessFlagBits2.ColorAttachmentWriteBit,
-                AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
-                PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
-        }
-
-        KeepDepthForNextPass();
-        var glowTexture = MeshInstance.NoMap;
-        try
-        {
-            glowTexture = glow > 0 && glowCopies.Length > 0 ? DrawGlow() : MeshInstance.NoMap;
-        }
-        finally
-        {
-            ReturnToFrame(frame);
-        }
-
-        var descriptors = ((GraphicsDevice)device).DescriptorManager;
-        var parameters = effect.Parameters;
-        parameters["SceneLightTexture"].SetValue(descriptors.TextureIndex(samples ? sceneLight : sceneLight.ResolveTexture));
-        parameters["SceneLightSamples"].SetValue(samples ? (uint)sceneLight.MSAALevel : 1u);
-        parameters["GlowTexture"].SetValue(glowTexture);
-        parameters["ToneMapping"].SetValue(new Vector4F(MathF.Pow(2f, exposure), Math.Clamp(glow, 0f, 1f),
-            Math.Max(1, glowCopies.Length), 0f));
-        parameters["FrameStep"].SetValue(new Vector2F(1f / sceneLight.Width, 1f / sceneLight.Height));
-        DrawOverTarget(effect.ForwardPlusToneMapPass, ColorBlendEquations.Premultiplied);
-    }
-
-    private void ReturnToFrame(IRenderTarget frame)
-    {
-        var device = GraphicsDevice;
-        device.ColorComponentFlags = frameChannels;
-        device.ClearColor = frameClearColor;
-        frameTargets[0] = frame;
-        device.SetRenderTargets(frameTargets);
-        device.ResumeRendering();
-    }
-
-    // The glow: the linear frame copied smaller and smaller, then each copy blurred and added to the one twice its size.
-    // Gives the biggest copy's texture.
-    private uint DrawGlow()
-    {
-        var device = GraphicsDevice;
-        var descriptors = ((GraphicsDevice)device).DescriptorManager;
-        var depth = device.CurrentDepthStencilBuffer;
-        var samples = device.MSAALevel;
-        var clearColor = device.ClearColor;
-        // The copies have neither depth nor samples.
-        device.SetDepthBuffer(null);
-        device.MSAALevel = MSAALevel.None;
-        device.ClearColor = Colors.Transparent;
-        try
-        {
-            ITexture source = sceneLight.ResolveTexture;
-            foreach (var copy in glowCopies)
-            {
-                DrawGlowStep(effect.ForwardPlusGlowDownPass, source, copy, ColorBlendEquations.Opaque, adding: false);
-                source = copy;
-            }
-
-            for (var i = glowCopies.Length - 2; i >= 0; i--)
-            {
-                DrawGlowStep(effect.ForwardPlusGlowUpPass, glowCopies[i + 1], glowCopies[i], ColorBlendEquations.Sum,
-                    adding: true);
-            }
-
-            return descriptors.TextureIndex(glowCopies[0].ResolveTexture);
-        }
-        finally
-        {
-            device.SetDepthBuffer(depth);
-            device.MSAALevel = samples;
-            device.ClearColor = clearColor;
-            device.SetViewports(Window.Viewport);
-            device.SetScissors(Window.Scissor);
-        }
-    }
-
-    // One step of the glow: the source read into the target, which it replaces or is added to.
-    private void DrawGlowStep(IEffectPass pass, ITexture source, IRenderTarget target, ColorBlendEquationEXT blend,
-        bool adding)
-    {
-        var descriptors = ((GraphicsDevice)GraphicsDevice).DescriptorManager;
-        effect.Parameters["GlowSource"].SetValue(descriptors.TextureIndex(source));
-        effect.Parameters["GlowStep"].SetValue(new Vector4F(1f / target.Width, 1f / target.Height, 1f / source.Width,
-            1f / source.Height));
-        DrawPicture(pass, target, blend, adding);
-    }
-
-    // A picture with neither depth nor samples drawn whole by one pass, which replaces or is added to what it holds; left
-    // to be read.
-    private void DrawPicture(IEffectPass pass, IRenderTarget target, ColorBlendEquationEXT blend, bool adding)
-    {
-        var device = GraphicsDevice;
-        if (adding)
-        {
-            PrepareToAddTo(target);
-        }
-        else
-        {
-            PrepareToDraw(target);
-        }
-
-        pictureTargets[0] = target;
-        device.SetRenderTargets(pictureTargets);
-        device.SetViewports(new Viewport { X = 0, Y = 0, Width = target.Width, Height = target.Height, MinDepth = 0, MaxDepth = 1 });
-        device.SetScissors(new Rect2D
-        {
-            Offset = new Offset2D(), Extent = new Extent2D { Width = target.Width, Height = target.Height }
-        });
-        device.BeginRendering(device.CurrentCommandBuffer, continueRendering: adding);
-        try
-        {
-            DrawOverTarget(pass, blend);
-        }
-        finally
-        {
-            device.SuspendRendering();
-            PrepareToRead(target);
-        }
-    }
-
-    // A copy read by the step before, written again over what it holds.
-    private void PrepareToAddTo(IRenderTarget layer)
-    {
-        GraphicsDevice.InsertImageMemoryBarrier(GraphicsDevice.CurrentCommandBuffer, layer, AccessFlagBits2.ShaderReadBit,
-            AccessFlagBits2.ColorAttachmentReadBit | AccessFlagBits2.ColorAttachmentWriteBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal, PipelineStageFlagBits2.FragmentShaderBit,
-            PipelineStageFlagBits2.ColorAttachmentOutputBit);
-    }
-
-    // The linear frame the size and samples of the frame, and the glow's copies, each half the one before, from half the
-    // frame's size: made anew when the frame changes, the old ones let go once the frames in flight are done with them.
-    private void EnsureSceneLight(IRenderTarget frame, MSAALevel samples)
-    {
-        if (sceneLight is { IsDisposed: false } && sceneLight.Width == frame.Width
-            && sceneLight.Height == frame.Height && sceneLight.MSAALevel == samples)
-        {
-            return;
-        }
-
-        ReleaseSceneLight();
-        sceneLight = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            Format.R16G16B16A16_SFLOAT, ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, "Scene light");
-        var copies = new List<IRenderTarget>();
-        var width = frame.Width / 2;
-        var height = frame.Height / 2;
-        while (copies.Count < MostGlowCopies && Math.Min(width, height) >= SmallestGlow)
-        {
-            copies.Add(GraphicsDevice.CreateRenderTarget(width, height, MSAALevel.None, Format.R16G16B16A16_SFLOAT,
-                ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, $"Glow {copies.Count + 1}"));
-            width /= 2;
-            height /= 2;
-        }
-
-        glowCopies = copies.ToArray();
-    }
-
-    private void ReleaseSceneLight()
-    {
-        if (sceneLight is IDisposable light && !sceneLight.IsDisposed)
-            sceneLight.GraphicsDevice.AddToDeferDisposeQueue(light);
-        foreach (var copy in glowCopies)
-        {
-            if (copy is IDisposable disposable && !copy.IsDisposed)
-                copy.GraphicsDevice.AddToDeferDisposeQueue(disposable);
-        }
-
-        sceneLight = null;
-        glowCopies = [];
     }
 
     // The layers the size and samples of the frame they go over: made anew when it changes, the old ones let go once the
@@ -1548,31 +919,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         weightedCoverage = null;
     }
 
-    // What a layer held last frame - read by its composite - is cleared: whatever layout it was left in goes.
-    private void PrepareToDraw(IRenderTarget layer)
-    {
-        var commands = GraphicsDevice.CurrentCommandBuffer;
-        GraphicsDevice.InsertImageMemoryBarrier(commands, layer, AccessFlagBits2.ShaderReadBit,
-            AccessFlagBits2.ColorAttachmentWriteBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
-            PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ColorAttachmentOutputBit,
-            PipelineStageFlagBits2.ColorAttachmentOutputBit);
-        if (!ReferenceEquals(layer.ResolveTexture, layer))
-        {
-            GraphicsDevice.InsertImageMemoryBarrier(commands, layer.ResolveTexture, AccessFlagBits2.ShaderReadBit,
-                AccessFlagBits2.ColorAttachmentWriteBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
-                PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ColorAttachmentOutputBit,
-                PipelineStageFlagBits2.ColorAttachmentOutputBit);
-        }
-    }
-
-    private void PrepareToRead(IRenderTarget layer)
-    {
-        GraphicsDevice.InsertImageMemoryBarrier(GraphicsDevice.CurrentCommandBuffer, layer.ResolveTexture,
-            AccessFlagBits2.ColorAttachmentWriteBit, AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal,
-            ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.ColorAttachmentOutputBit,
-            PipelineStageFlagBits2.FragmentShaderBit);
-    }
-
     private void DrawWires(List<MeshWire> drawn, ulong paletteAddress)
     {
         foreach (var wire in drawn)
@@ -1595,7 +941,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         Recycle(groupsDrawn);
         Recycle(weightedGroups);
-        Recycle(casterGroups);
         groups.Clear();
         framePalettes.Clear();
         paletteMatrices = 0;
@@ -1610,7 +955,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             group.Instances.Clear();
             group.Key = default;
-            group.Effect = null;
             spareGroups.Push(group);
         }
 
@@ -1621,23 +965,12 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         var transform = entity.Transform.GetMetadata(ActiveCamera);
         basicEffect.Wvp.SetValue(transform.WorldMatrixF * ActiveCamera.ViewProjectionMatrix);
-        basicEffect.MeshColor.SetValue(InFrame(ColliderColor));
+        basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor));
         basicEffect.BasicColoredPass.Apply();
         if (collider.GetVisualRepresentation() is { } outline)
         {
             geometryCache.GetOrCreate(outline, typeof(MeshVertex)).Draw(GraphicsDevice, RenderState.Default);
         }
-    }
-
-    // A color given as the screen shows it, as the frame takes it: decoded from sRGB for a linear frame.
-    private Vector3F InFrame(Vector3F color)
-    {
-        return linearFrame ? new Vector3F(Linear(color.X), Linear(color.Y), Linear(color.Z)) : color;
-    }
-
-    private static float Linear(float srgb)
-    {
-        return srgb <= 0.04045f ? srgb / 12.92f : MathF.Pow((srgb + 0.055f) / 1.055f, 2.4f);
     }
 
     // The diffuse color's alpha counts unless the material is opaque.
@@ -1658,11 +991,9 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         ReleaseWeightedLayers();
         ReleaseSceneLight();
-        ReleaseShadowMap();
-        ReleaseSkyPictures();
+        toneMapEffect?.Dispose();
         geometryCache?.Dispose();
         effect?.Dispose();
-        wireEffect?.Dispose();
         basicEffect?.Dispose();
         foreach (var buffer in clusterCounts)
         {
@@ -1678,7 +1009,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         clusterLists = [];
         geometryCache = null;
         effect = null;
-        wireEffect = null;
+        toneMapEffect = null;
         basicEffect = null;
     }
 }
