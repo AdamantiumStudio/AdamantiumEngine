@@ -71,10 +71,7 @@ public partial class GraphicsDevice
     {
         if (_asideTimeline == null)
         {
-            _asideTimeline = LogicalDevice.CreateSemaphore(new SemaphoreCreateInfo
-            {
-                PNext = new SemaphoreTypeCreateInfo { SemaphoreType = SemaphoreType.Timeline, InitialValue = 0 }
-            });
+            _asideTimeline = CreateTimelineSemaphore();
         }
 
         LogicalDevice.GetSemaphoreCounterValue(_asideTimeline, out var done);

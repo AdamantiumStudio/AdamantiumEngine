@@ -134,17 +134,27 @@ public class AssetService : DisposableObject, IAssetService
         ArgumentNullException.ThrowIfNull(assetType);
         ArgumentNullException.ThrowIfNull(assetName);
 
-        Task<object> load;
+        // Every variant of it: as colors and as data alike.
+        var loads = new List<Task<object>>();
         lock (sync)
         {
-            if (!kept.Remove(new AssetKey(assetType, assetName), out load))
+            foreach (var (key, load) in kept)
             {
-                return false;
+                if (key.Type == assetType && key.Name == assetName)
+                {
+                    // A dictionary lets an entry go while it is walked.
+                    kept.Remove(key);
+                    loads.Add(load);
+                }
             }
         }
 
-        DisposeOnceRead(load);
-        return true;
+        foreach (var load in loads)
+        {
+            DisposeOnceRead(load);
+        }
+
+        return loads.Count > 0;
     }
 
     protected override void Dispose(bool disposeManagedResources)
@@ -162,12 +172,12 @@ public class AssetService : DisposableObject, IAssetService
         ArgumentNullException.ThrowIfNull(assetType);
         ArgumentNullException.ThrowIfNull(assetName);
 
-        if (options is not AssetLoadOptions { AllowDuplication: false })
+        if (options is not AssetLoadOptions { AllowDuplication: false } keptLoad)
         {
             return Task.Run(() => Read(assetType, assetName, options));
         }
 
-        var key = new AssetKey(assetType, assetName);
+        var key = new AssetKey(assetType, assetName, keptLoad.Variant);
         lock (sync)
         {
             if (kept.TryGetValue(key, out var load) && !IsGone(load))
@@ -249,5 +259,5 @@ public class AssetService : DisposableObject, IAssetService
             TaskContinuationOptions.OnlyOnRanToCompletion, TaskScheduler.Default);
     }
 
-    private readonly record struct AssetKey(Type Type, string Name);
+    private readonly record struct AssetKey(Type Type, string Name, object Variant);
 }

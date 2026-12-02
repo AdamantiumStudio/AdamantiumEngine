@@ -314,6 +314,31 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// binary).</summary>
     void AddSignalSemaphore(Semaphore semaphore, ulong timelineValue = 0);
 
+    /// <summary>A timeline semaphore at 0: what work on one queue signals and work on another waits for. Let go of with
+    /// Destroy.</summary>
+    Semaphore CreateTimelineSemaphore();
+
+    /// <summary>The value the GPU has brought <paramref name="timeline"/> to so far.</summary>
+    ulong TimelineValueOf(Semaphore timeline);
+
+    /// <summary>Opens rendering into every layer of one mip <paramref name="level"/> of <paramref name="target"/> at once,
+    /// over the level's size, without depth: a draw sends each instance into its layer by
+    /// <c>SV_RenderTargetArrayIndex</c>. The level must be in <c>ColorAttachmentOptimal</c>; closed by
+    /// <c>SuspendRendering</c>.</summary>
+    void BeginRendering(ITexture target, uint level);
+
+    /// <summary>Transitions <paramref name="target"/> to be drawn into anew: what it held is let go.</summary>
+    void TransitionToRenderTarget(IRenderTarget target);
+
+    /// <summary>Transitions <paramref name="target"/>, drawn into, to be read by a shader.</summary>
+    void TransitionToShaderRead(IRenderTarget target);
+
+    /// <summary>Transitions <paramref name="target"/>, read before, to be blended over what it holds.</summary>
+    void TransitionToBlend(IRenderTarget target);
+
+    /// <summary>Makes the depth one pass wrote visible to the next that loads it.</summary>
+    void PreserveDepthBetweenPasses();
+
     nuint MapMemory(DeviceMemory memory, ulong offset, ulong size, MemoryMapFlagBits flags);
 
     public void UnmapMemory(DeviceMemory memory);
@@ -380,11 +405,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// the fields of the first, then of the next.</summary>
     void SetVertexTypes(params ReadOnlySpan<Type> vertexTypes);
 
-    /// <summary>A depth buffer a shader can read once it is drawn, as a shadow map is: of depth alone, without samples.
-    /// It rests in <c>ShaderReadOnlyOptimal</c>; a pass that draws into it - with no color target at all, if it likes -
-    /// turns it to <c>DepthStencilAttachmentOptimal</c> first and back after.</summary>
-    IDepthStencilBuffer CreateReadableDepthBuffer(uint width, uint height, DepthFormat format, string name = "");
-
     IDepthStencilBuffer CreateDepthBuffer(uint width,
         uint height, 
         DepthFormat format, 
@@ -400,7 +420,7 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
         ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal,
         string name = "");
 
-    ITexture CreateTextureFromImage(Image image, 
+    ITexture CreateTextureFromImage(Image image,
         UInt32 width, 
         UInt32 height, 
         MSAALevel msaa, 

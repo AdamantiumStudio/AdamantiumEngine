@@ -57,6 +57,10 @@ public interface ITexture : INamedObject
 
     ImageViewCreateInfo Info { get; }
 
+    /// <summary>A view of one mip level and every layer of it, made on first use and kept with the texture: what is drawn
+    /// into a level. A cube's level is an array of its six faces.</summary>
+    ImageView GetLevelView(uint level);
+
     /// <summary>
     /// Releases unmanaged and - optionally - managed resources
     /// </summary>

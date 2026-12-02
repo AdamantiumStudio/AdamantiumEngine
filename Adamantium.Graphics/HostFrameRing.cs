@@ -23,10 +23,7 @@ internal sealed unsafe class HostFrameRing : IDisposable
         _slots = new HostSlotBuffer[slotCount];
         try
         {
-            Timeline = device.LogicalDevice.CreateSemaphore(new SemaphoreCreateInfo
-            {
-                PNext = new SemaphoreTypeCreateInfo { SemaphoreType = SemaphoreType.Timeline, InitialValue = 0 }
-            });
+            Timeline = device.CreateTimelineSemaphore();
             for (uint slot = 0; slot < slotCount; slot++)
             {
                 _slots[slot] = HostSlotBuffer.Import(device, (nuint)Memory.At(Memory.SlotOffset(slot)), Memory.SlotSize,

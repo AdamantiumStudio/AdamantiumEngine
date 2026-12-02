@@ -3,17 +3,22 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core.Assets;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using VulkanImage = Adamantium.Vulkan.Core.Image;
 using Image = Adamantium.Imaging.Image;
+using Color = Adamantium.Mathematics.Color;
 using VkBuffer = Adamantium.Vulkan.Core.Buffer;
 
 namespace Adamantium.Graphics;
 
 public unsafe class Texture : GraphicsResource, ITexture
 {
+    // Each 16-bit sRGB value's linear one, worked out once: a format of 16 bits a channel has no sRGB form to decode it.
+    private static readonly Lazy<ushort[]> LinearOfSrgb16 = new(MakeLinearOfSrgb16);
+
     private VulkanImage vulkanImage;
     private DeviceMemory vulkanImageMemory;
     private readonly object _stagingLock = new();
@@ -205,15 +210,25 @@ public unsafe class Texture : GraphicsResource, ITexture
     }
 
     protected Texture(IGraphicsDevice device, IRawBitmap bitmap, ImageUsageFlagBits usage, ImageLayout desiredLayout,
-        bool withMipmaps = false) : base(device)
+        bool withMipmaps = false, bool srgb = false) : base(device)
     {
         Description = bitmap.GetImageDescription();
+        if (srgb)
+        {
+            Description.Format = SrgbOf(Description.Format);
+        }
+
         Description.Usage |= ImageUsageFlagBits.TransferDstBit | usage;
         Description.DesiredImageLayout = desiredLayout;
 
         if (Description.ArrayLayers > 1 || Description.MipLevels > 1 || Description.Depth > 1)
         {
             using var image = Image.From(bitmap);
+            if (srgb && Description.Format == Format.R16G16B16A16_UNORM)
+            {
+                DecodeSrgb16(new Span<byte>((void*)image.DataPointer, checked((int)image.TotalSizeInBytes)));
+            }
+
             CopyDataToImage(image.TotalSizeInBytes, image.DataPointer, Regions(image));
             return;
         }
@@ -227,6 +242,11 @@ public unsafe class Texture : GraphicsResource, ITexture
 
         // Only the picture's own level is copied; the smaller ones are made from it.
         var pixels = bitmap.GetRawPixels(0);
+        if (srgb && Description.Format == Format.R16G16B16A16_UNORM)
+        {
+            pixels = LinearOfSrgb16Pixels(pixels);
+        }
+
         CopyDataToImage((ulong)pixels.Length, pixels);
         if (fillsMipmaps && Description.MipLevels > 1)
         {
@@ -676,7 +696,7 @@ public unsafe class Texture : GraphicsResource, ITexture
 
     /// <summary>A view of ONE mip level, made on first use and kept. The texture's own view spans every level, which is
     /// what SAMPLING wants; writing into a level - a blur pyramid filled by a shader, a target attached per level -
-    /// needs a view that is exactly that level and nothing else.</summary>
+    /// needs a view that is exactly that level and nothing else. A cube's level: an array of its faces.</summary>
     public ImageView GetLevelView(uint level)
     {
         var levels = Math.Max(1u, Description.MipLevels);
@@ -689,7 +709,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         var info = new ImageViewCreateInfo
         {
             Image = GetImage(),
-            ViewType = Info.ViewType,
+            ViewType = Info.ViewType is ImageViewType.Cube or ImageViewType.CubeArray ? ImageViewType._2dArray : Info.ViewType,
             Format = Info.Format,
             Components = Info.Components,
             SubresourceRange = new ImageSubresourceRange
@@ -871,24 +891,75 @@ public unsafe class Texture : GraphicsResource, ITexture
         return new Texture(device, image, usage, initialLayout);
     }
 
-    /// <summary>A picture read from <paramref name="stream"/> as a texture a scene samples: its smaller levels made from
-    /// it on the GPU, each half the one before, so a surface seen far off or at a slant does not shimmer. A picture that
-    /// has levels of its own, or whose format the device cannot halve, keeps what it has.</summary>
-    public static Texture LoadWithMipmaps(GraphicsDevice device, Stream stream)
+    /// <summary>A picture read from <paramref name="stream"/> as a texture a scene samples, as
+    /// <paramref name="options"/> say: in its color space, with its mip levels made on the GPU or not.</summary>
+    public static Texture Load(GraphicsDevice device, Stream stream, TextureLoadOptions options)
     {
         var image = BitmapLoader.Load(stream);
         return new Texture(device, image, ImageUsageFlagBits.SampledBit, ImageLayout.ShaderReadOnlyOptimal,
-            withMipmaps: true);
+            options.GenerateMipmaps, options.ColorSpace == TextureColorSpace.Srgb);
     }
 
     /// <summary>A picture read from <paramref name="filePath"/> as a texture a scene samples, as
-    /// <see cref="LoadWithMipmaps(GraphicsDevice, Stream)"/> makes it.</summary>
-    public static Texture LoadWithMipmaps(GraphicsDevice device, string filePath)
+    /// <paramref name="options"/> say.</summary>
+    public static Texture Load(GraphicsDevice device, string filePath, TextureLoadOptions options)
     {
         var image = BitmapLoader.Load(filePath);
         return new Texture(device, image, ImageUsageFlagBits.SampledBit, ImageLayout.ShaderReadOnlyOptimal,
-            withMipmaps: true);
+            options.GenerateMipmaps, options.ColorSpace == TextureColorSpace.Srgb);
     }
+
+    // A copy of RGBA pixels of 16 bits a channel, each color decoded from sRGB into linear light; the alpha as it is.
+    private static byte[] LinearOfSrgb16Pixels(byte[] pixels)
+    {
+        var decoded = (byte[])pixels.Clone();
+        DecodeSrgb16(decoded);
+        return decoded;
+    }
+
+    // RGBA pixels of 16 bits a channel decoded where they are: each color from sRGB into linear light, the alpha kept.
+    private static void DecodeSrgb16(Span<byte> pixels)
+    {
+        var table = LinearOfSrgb16.Value;
+        var values = MemoryMarshal.Cast<byte, ushort>(pixels);
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (i % 4 != 3)
+            {
+                values[i] = table[values[i]];
+            }
+        }
+    }
+
+    private static ushort[] MakeLinearOfSrgb16()
+    {
+        var table = new ushort[65536];
+        for (var i = 0; i < table.Length; i++)
+        {
+            table[i] = (ushort)MathF.Round(Color.ToLinear(i / 65535f) * 65535f);
+        }
+
+        return table;
+    }
+
+    // The sRGB format of the same bytes; a format with none - more than eight bits a channel, or data - as it is: a
+    // picture of colors of 16 bits a channel has its pixels decoded as they are copied.
+    private static Format SrgbOf(Format format) => format switch
+    {
+        Format.R8_UNORM => Format.R8_SRGB,
+        Format.R8G8_UNORM => Format.R8G8_SRGB,
+        Format.R8G8B8_UNORM => Format.R8G8B8_SRGB,
+        Format.B8G8R8_UNORM => Format.B8G8R8_SRGB,
+        Format.R8G8B8A8_UNORM => Format.R8G8B8A8_SRGB,
+        Format.B8G8R8A8_UNORM => Format.B8G8R8A8_SRGB,
+        Format.A8B8G8R8_UNORM_PACK32 => Format.A8B8G8R8_SRGB_PACK32,
+        Format.BC1_RGB_UNORM_BLOCK => Format.BC1_RGB_SRGB_BLOCK,
+        Format.BC1_RGBA_UNORM_BLOCK => Format.BC1_RGBA_SRGB_BLOCK,
+        Format.BC2_UNORM_BLOCK => Format.BC2_SRGB_BLOCK,
+        Format.BC3_UNORM_BLOCK => Format.BC3_SRGB_BLOCK,
+        Format.BC7_UNORM_BLOCK => Format.BC7_SRGB_BLOCK,
+        _ => format
+    };
 
     /// <summary>
     /// Loads a texture from a file.

@@ -9,4 +9,8 @@ public class AssetLoadOptions
 
     /// <summary>The name is the asset's path as it is, not taken from the service's root directory.</summary>
     public bool IgnoreRootDirectory { get; set; }
+
+    /// <summary>What keeps loads of one asset apart, each kept on its own - a picture taken as colors from the same one
+    /// taken as data - compared by value; none where every load of it reads it alike.</summary>
+    public virtual object Variant => null;
 }

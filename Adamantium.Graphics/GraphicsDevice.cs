@@ -168,6 +168,18 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         _extraSignalSemaphores.Add(semaphore);
         _extraSignalValues.Add(timelineValue);
     }
+
+    public Semaphore CreateTimelineSemaphore() =>
+        LogicalDevice.CreateSemaphore(new SemaphoreCreateInfo
+        {
+            PNext = new SemaphoreTypeCreateInfo { SemaphoreType = SemaphoreType.Timeline, InitialValue = 0 }
+        });
+
+    public ulong TimelineValueOf(Semaphore timeline)
+    {
+        LogicalDevice.GetSemaphoreCounterValue(timeline, out var value);
+        return value;
+    }
         
     private SyncObject _submissionSync;
     private static string SyncGuid = Guid.NewGuid().ToString();
@@ -307,11 +319,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         string name = "")
     {
         return DepthStencilBuffer.New(this, width, height, format, msaa, imageAspect, name);
-    }
-
-    public IDepthStencilBuffer CreateReadableDepthBuffer(uint width, uint height, DepthFormat format, string name = "")
-    {
-        return DepthStencilBuffer.NewReadable(this, width, height, format, name);
     }
 
     public IRenderTarget CreateRenderTarget(
@@ -580,23 +587,14 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         CurrentCommandBuffer.ClearAttachments(1, new[] { attachment }, 1, new[] { clearRect });
     }
 
-    // The size a pass draws over: its first color target's, or its depth buffer's when it draws depth alone.
-    private (uint Width, uint Height) RenderAreaSize()
-    {
-        return renderTargets is { Length: > 0 }
-            ? (renderTargets[0].Width, renderTargets[0].Height)
-            : (depthBuffer.Width, depthBuffer.Height);
-    }
-
     // A clear rect outside the render area is invalid use; callers only know the viewport, so it is cut here. False: nothing
     // is left to clear.
     private bool ClampToRenderArea(ref Rect2D rect)
     {
-        if (renderTargets is not { Length: > 0 } && depthBuffer == null) return false;
+        if (renderTargets is not { Length: > 0 }) return false;
 
-        var (width, height) = RenderAreaSize();
-        var limitX = (int)width;
-        var limitY = (int)height;
+        var limitX = (int)renderTargets[0].Width;
+        var limitY = (int)renderTargets[0].Height;
         var left = Math.Clamp(rect.Offset.X, 0, limitX);
         var top = Math.Clamp(rect.Offset.Y, 0, limitY);
         var right = Math.Clamp(rect.Offset.X + (int)rect.Extent.Width, left, limitX);
@@ -958,6 +956,51 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         if (InFlightFences == null || InFlightFences.Length == 0) return Result.Success;
 
         return MainDevice.Observe(LogicalDevice.WaitForFences((uint)InFlightFences.Length, InFlightFences, true, timeout));
+    }
+
+    public void TransitionToRenderTarget(IRenderTarget target)
+    {
+        var commands = CurrentCommandBuffer;
+        InsertImageMemoryBarrier(commands, target, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
+            ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
+            PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ColorAttachmentOutputBit,
+            PipelineStageFlagBits2.ColorAttachmentOutputBit);
+        if (!ReferenceEquals(target.ResolveTexture, target))
+        {
+            InsertImageMemoryBarrier(commands, target.ResolveTexture, AccessFlagBits2.ShaderReadBit,
+                AccessFlagBits2.ColorAttachmentWriteBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
+                PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ColorAttachmentOutputBit,
+                PipelineStageFlagBits2.ColorAttachmentOutputBit);
+        }
+    }
+
+    public void TransitionToShaderRead(IRenderTarget target)
+    {
+        InsertImageMemoryBarrier(CurrentCommandBuffer, target.ResolveTexture, AccessFlagBits2.ColorAttachmentWriteBit,
+            AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
+            PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
+    }
+
+    public void TransitionToBlend(IRenderTarget target)
+    {
+        InsertImageMemoryBarrier(CurrentCommandBuffer, target, AccessFlagBits2.ShaderReadBit,
+            AccessFlagBits2.ColorAttachmentReadBit | AccessFlagBits2.ColorAttachmentWriteBit,
+            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal, PipelineStageFlagBits2.FragmentShaderBit,
+            PipelineStageFlagBits2.ColorAttachmentOutputBit);
+    }
+
+    public void PreserveDepthBetweenPasses()
+    {
+        if (CurrentDepthStencilBuffer is not { } depth)
+        {
+            return;
+        }
+
+        const PipelineStageFlagBits2 depthTests =
+            PipelineStageFlagBits2.EarlyFragmentTestsBit | PipelineStageFlagBits2.LateFragmentTestsBit;
+        InsertImageMemoryBarrier(CurrentCommandBuffer, depth, AccessFlagBits2.DepthStencilAttachmentWriteBit,
+            AccessFlagBits2.DepthStencilAttachmentReadBit | AccessFlagBits2.DepthStencilAttachmentWriteBit,
+            ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.DepthStencilAttachmentOptimal, depthTests, depthTests);
     }
 
     public void InsertImageMemoryBarrier(
@@ -1420,39 +1463,21 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
                 colorAttachments[i] = colorAttachmentInfo;
             }
 
-            var (width, height) = RenderAreaSize();
+            var width = renderTargets[0].Width;
+            var height = renderTargets[0].Height;
 
-            var depthAttachmentInfo = new RenderingAttachmentInfo();
-            depthAttachmentInfo.ImageView = depthBuffer?.GetImageView();
-            depthAttachmentInfo.ImageLayout = ImageLayout.DepthStencilAttachmentOptimal;
-            depthAttachmentInfo.ResolveMode = ResolveModeFlagBits.None;
-            depthAttachmentInfo.LoadOp = keepDepth ? AttachmentLoadOp.Load : loadOperation;
-            depthAttachmentInfo.StoreOp = AttachmentStoreOp.Store;
-            depthAttachmentInfo.ClearValue = clearDepthValue;
-
-            var renderingInfo = new RenderingInfo();
-            if (SupportsRecordedCommands)
-            {
-                renderingInfo.Flags = RenderingFlagBits.ContentsInlineBitKhr | RenderingFlagBits.ContentsSecondaryCommandBuffersBit;
-            }
-
-            renderingInfo.RenderArea = new Rect2D();
-            renderingInfo.RenderArea.Extent = new Extent2D(){ Width = width, Height = height};
-            renderingInfo.RenderArea.Offset = new Offset2D();
-            renderingInfo.PColorAttachments = colorAttachments;
-            renderingInfo.ColorAttachmentCount = (uint)colorAttachments.Length;
+            RenderingAttachmentInfo depthAttachmentInfo = null;
             if (depthBuffer != null)
             {
-                renderingInfo.PDepthAttachment = depthAttachmentInfo;
-                // A buffer of depth alone, as a readable one is, has no stencil to attach.
-                if (depthBuffer.ImageAspect.HasFlag(ImageAspectFlagBits.StencilBit))
-                {
-                    renderingInfo.PStencilAttachment = depthAttachmentInfo;
-                }
+                depthAttachmentInfo = new RenderingAttachmentInfo();
+                depthAttachmentInfo.ImageView = depthBuffer.GetImageView();
+                depthAttachmentInfo.ImageLayout = ImageLayout.DepthStencilAttachmentOptimal;
+                depthAttachmentInfo.ResolveMode = ResolveModeFlagBits.None;
+                depthAttachmentInfo.LoadOp = keepDepth ? AttachmentLoadOp.Load : loadOperation;
+                depthAttachmentInfo.StoreOp = AttachmentStoreOp.Store;
+                depthAttachmentInfo.ClearValue = clearDepthValue;
             }
 
-            renderingInfo.LayerCount = 1;
-            
             // InsertImageMemoryBarrier(commandBuffer,
             //     renderTargets[0],
             //     0,
@@ -1472,10 +1497,39 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             //     PipelineStageFlagBits.EarlyFragmentTestsBit | PipelineStageFlagBits.LateFragmentTestsBit,
             //     PipelineStageFlagBits.EarlyFragmentTestsBit | PipelineStageFlagBits.LateFragmentTestsBit
             // );
-            
-            commandBuffer.BeginRendering(renderingInfo);
-            DescriptorManager.BindTo(this);
+
+            BeginRendering(commandBuffer, colorAttachments, depthAttachmentInfo, width, height, 1);
         }
+    }
+
+    // Opens rendering into the attachments over width by height, into every one of their layers at once. The depth
+    // buffer, if any, is attached as the stencil too when it has one: a buffer of depth alone has none to attach.
+    private void BeginRendering(CommandBuffer commandBuffer, RenderingAttachmentInfo[] colorAttachments,
+        RenderingAttachmentInfo depthAttachment, uint width, uint height, uint layers)
+    {
+        var renderingInfo = new RenderingInfo();
+        if (SupportsRecordedCommands)
+        {
+            renderingInfo.Flags = RenderingFlagBits.ContentsInlineBitKhr | RenderingFlagBits.ContentsSecondaryCommandBuffersBit;
+        }
+
+        renderingInfo.RenderArea = new Rect2D();
+        renderingInfo.RenderArea.Extent = new Extent2D(){ Width = width, Height = height};
+        renderingInfo.RenderArea.Offset = new Offset2D();
+        renderingInfo.PColorAttachments = colorAttachments;
+        renderingInfo.ColorAttachmentCount = (uint)colorAttachments.Length;
+        if (depthAttachment != null)
+        {
+            renderingInfo.PDepthAttachment = depthAttachment;
+            if (depthBuffer.ImageAspect.HasFlag(ImageAspectFlagBits.StencilBit))
+            {
+                renderingInfo.PStencilAttachment = depthAttachment;
+            }
+        }
+
+        renderingInfo.LayerCount = layers;
+        commandBuffer.BeginRendering(renderingInfo);
+        DescriptorManager.BindTo(this);
     }
 
     /// <summary>Whether this frame holds a swapchain image. False when the acquire below failed - the caller must then

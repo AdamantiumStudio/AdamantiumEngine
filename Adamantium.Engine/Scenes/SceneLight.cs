@@ -38,8 +38,4 @@ public sealed class SceneLight : ScenePlacement
 
     [XmlAttribute]
     public bool Shadows { get; set; }
-
-    /// <summary>The side of its shadow map, in texels.</summary>
-    [XmlAttribute]
-    public int ShadowMapResolution { get; set; }
 }
