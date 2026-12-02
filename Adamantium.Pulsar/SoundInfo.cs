@@ -78,7 +78,7 @@ public sealed record SoundInfo(string Codec, AudioFormat Format, TimeSpan Durati
             throw;
         }
 
-        using var decoder = SoundFile.Open(stream);
+        using var decoder = storage.OpenDecoder(stream);
         var duration = decoder.Frames > 0 ? decoder.Format.DurationOf(decoder.Frames) : TimeSpan.Zero;
         return new SoundInfo(decoder.Codec, decoder.Format, duration, BitrateOf(length, duration), decoder.Tags);
     }

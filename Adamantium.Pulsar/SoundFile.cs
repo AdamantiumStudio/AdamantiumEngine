@@ -101,7 +101,14 @@ public static class SoundFile
     public static SoundData Read(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        using var decoder = Open(stream.CanSeek ? stream : CopyOf(stream));
+        return Read(Open(stream.CanSeek ? stream : CopyOf(stream)));
+    }
+
+    /// <summary>All <paramref name="decoder"/> reads, from where it is; the decoder is disposed.</summary>
+    /// <exception cref="InvalidDataException">It can not be read.</exception>
+    internal static SoundData Read(ISoundDecoder decoder)
+    {
+        using var disposed = decoder;
         var channels = decoder.Format.Channels;
         var most = Math.Min(Sound.MostFrames, Array.MaxLength / channels);
         if (decoder.Frames > most)
