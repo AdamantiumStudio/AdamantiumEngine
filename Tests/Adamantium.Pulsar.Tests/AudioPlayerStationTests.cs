@@ -55,8 +55,9 @@ public class AudioPlayerStationTests
         Assert.That(_player.Info.Codec, Is.EqualTo("MP3"));
         Assert.That(_player.Duration, Is.EqualTo(TimeSpan.Zero));
         Assert.That(_player.Buffered, Is.GreaterThan(TimeSpan.Zero));
-        Assert.That(_player.CanChangeRepeat, Is.False);
-        Assert.That(_player.CanPlayPrevious, Is.False, "no track before it, and no beginning to go back to");
+        Assert.That(_player.ChangeRepeatCommand.CanExecute(), Is.False);
+        Assert.That(_player.PlayPreviousCommand.CanExecute(), Is.False,
+            "no track before it, and no beginning to go back to");
         Assert.That(_player.HasFailed, Is.False);
 
         // Stopped, its song is over by the time it plays again.

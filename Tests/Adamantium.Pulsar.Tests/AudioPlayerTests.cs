@@ -458,7 +458,7 @@ public class AudioPlayerTests
         RenderUntil(() => _player.State == AudioPlaybackState.Stopped && ended == 3);
 
         Assert.That(_player.CurrentTrack, Is.SameAs(tracks[0]));
-        Assert.That(_player.CanPlayPrevious, Is.True);
+        Assert.That(_player.PlayPreviousCommand.CanExecute(), Is.True);
         _player.PlayPrevious();
         Assert.That(_player.CurrentTrack, Is.SameAs(tracks[1]), "before the second place is the track between");
     }
@@ -610,19 +610,22 @@ public class AudioPlayerTests
     [Test]
     public void WhatCanBeDone_IsSaid()
     {
-        Assert.That(_player.CanPlay, Is.False);
-        Assert.That(_player.CanStop, Is.False);
-        Assert.That(_player.CanPlayNext, Is.False);
+        Assert.That(_player.PlayOrPauseCommand.CanExecute(), Is.False);
+        Assert.That(_player.StopCommand.CanExecute(), Is.False);
+        Assert.That(_player.PlayNextCommand.CanExecute(), Is.False);
+        var told = 0;
+        _player.PlayNextCommand.CanExecuteChanged += (_, _) => told++;
 
         Add(("one", 1), ("two", 1));
-        Assert.That(_player.CanPlay, Is.True);
-        Assert.That(_player.CanPlayNext, Is.True);
-        Assert.That(_player.CanPlayPrevious, Is.False);
+        Assert.That(told, Is.GreaterThan(0), "the list changed what can be done");
+        Assert.That(_player.PlayOrPauseCommand.CanExecute(), Is.True);
+        Assert.That(_player.PlayNextCommand.CanExecute(), Is.True);
+        Assert.That(_player.PlayPreviousCommand.CanExecute(), Is.False);
         _player.PlayOrPause();
         _context.Run();
-        Assert.That(_player.CanStop, Is.True);
-        Assert.That(_player.CanPlayPrevious, Is.True);
-        Assert.That(_player.CanChangeRepeat, Is.True);
+        Assert.That(_player.StopCommand.CanExecute(), Is.True);
+        Assert.That(_player.PlayPreviousCommand.CanExecute(), Is.True);
+        Assert.That(_player.ChangeRepeatCommand.CanExecute(), Is.True);
     }
 
     // The end of the one that played, told after the next was chosen, is not the next's end.

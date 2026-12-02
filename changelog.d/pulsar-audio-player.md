@@ -2,9 +2,10 @@
 
 - `AudioPlayer` plays a list of sound files and internet radio stations as a player does: play and pause, stop, the
   previous and the next, repeat and shuffle, the position and the volume. It needs no view, so the list goes on to the
-  next track while nothing shows the player. It reads what each track is, says what went wrong with a track or a station,
-  and reports every change through `INotifyPropertyChanged`. `AudioTrack` and `AudioRepeat` came with it from the
-  Adamantium UI audio library.
+  next track while nothing shows the player. It reads what each track is and says what went wrong with a track or a
+  station. It is written with `Adamantium.MVVM`, which Pulsar now references: its properties notify their changes, and
+  play or pause, stop, previous, next and repeat are also commands, whose `CanExecute` says whether each can be done
+  now. `AudioTrack` and `AudioRepeat` came with it from the Adamantium UI audio library.
 
 ### Fixed
 

@@ -16,6 +16,8 @@
   <ItemGroup>
     <ProjectReference Include="..\Adamantium.MacOS\Adamantium.MacOS.csproj" />
     <ProjectReference Include="..\Adamantium.Mathematics\Adamantium.Mathematics.csproj" />
+    <ProjectReference Include="..\Adamantium.MVVM\Adamantium.MVVM.csproj" />
+    <ProjectReference Include="..\Adamantium.MVVM.Generators\Adamantium.MVVM.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\Adamantium.Win32\Adamantium.Win32.csproj" />
   </ItemGroup>
 

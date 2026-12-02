@@ -43,7 +43,7 @@ public sealed partial class AudioPlayer
         if (tracks != null)
             tracks.CollectionChanged += OnTracksChanged;
 
-        Raise(nameof(Tracks));
+        RaisePropertyChanged(nameof(Tracks));
         FindCurrent(wasListed: _currentTrack != null && old?.Contains(_currentTrack) == true);
         Shuffle();
         TellList();

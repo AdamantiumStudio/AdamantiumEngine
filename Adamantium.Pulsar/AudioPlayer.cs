@@ -1,6 +1,5 @@
-using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using Adamantium.Core.Collections;
+using Adamantium.MVVM;
 
 namespace Adamantium.Pulsar;
 
@@ -11,7 +10,8 @@ namespace Adamantium.Pulsar;
 /// everything there, as its <see cref="AudioPlayback"/> does. Made with none, it reads the files it lists on the thread
 /// that lists them, reads no station before it is played, and goes on along the list on the thread its playback says a
 /// track ended on: an application with no context keeps the player to one thread itself.</summary>
-public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
+[ViewModel]
+public sealed partial class AudioPlayer : IDisposable
 {
     private const int StationsReadAtOnce = 3;
     private static readonly TimeSpan RestartAfter = TimeSpan.FromSeconds(3);
@@ -31,31 +31,8 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
     private AudioPlayback _playback;
     private TrackingCollection<AudioTrack> _tracks;
     private AudioTrack _currentTrack;
-    private AudioPlaybackState _state;
-    private bool _isPlaying;
-    private TimeSpan _duration;
     private float _volume = 0.5f;
-    private AudioRepeat _repeat;
-    private bool _isShuffled;
-    private int _trackCount;
-    private int _stationCount;
-    private TimeSpan _totalDuration;
     private SoundInfo _info;
-    private AudioTrack _failedTrack;
-    private string _trackTitle;
-    private string _failedTrackTitle;
-    private bool _hasFailed;
-    private AudioPlaybackProblem _problem;
-    private bool _isLive;
-    private string _streamTitle;
-    private bool _isReconnecting;
-    private int _reconnectAttempt;
-    private int _reconnectAttempts;
-    private bool _canPlay;
-    private bool _canStop;
-    private bool _canPlayPrevious;
-    private bool _canPlayNext;
-    private bool _canChangeRepeat = true;
     private AudioTrack _passedOnTo;
     private int _currentAt = -1;
     private int _chosenAt = -1;
@@ -85,8 +62,6 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         Tracks = [];
     }
 
-    public event PropertyChangedEventHandler PropertyChanged;
-
     /// <summary>What is known of a track changed: it was read, found unreadable, or numbered anew. Null of every track,
     /// as the list changed.</summary>
     public event EventHandler<AudioTrack> TrackInfoChanged;
@@ -110,17 +85,11 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
     /// track is opened again.</summary>
     public AudioPlayback Playback => _playback;
 
-    public AudioPlaybackState State
-    {
-        get => _state;
-        private set => Set(ref _state, value);
-    }
+    [Bindable]
+    public partial AudioPlaybackState State { get; private set; }
 
-    public bool IsPlaying
-    {
-        get => _isPlaying;
-        private set => Set(ref _isPlaying, value);
-    }
+    [Bindable]
+    public partial bool IsPlaying { get; private set; }
 
     /// <summary>Where in the track it is, as the playback says it now; set, it goes there. Raised as it is changed, not
     /// as it plays on: a view reads it as often as it draws.</summary>
@@ -130,11 +99,8 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         set => SeekTo(value);
     }
 
-    public TimeSpan Duration
-    {
-        get => _duration;
-        private set => Set(ref _duration, value);
-    }
+    [Bindable]
+    public partial TimeSpan Duration { get; private set; }
 
     /// <summary>What is left of the track, as <see cref="Position"/> says it.</summary>
     public TimeSpan Remaining => GetRemaining();
@@ -150,39 +116,24 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         set => SetVolume(value);
     }
 
-    public AudioRepeat Repeat
-    {
-        get => _repeat;
-        set => Set(ref _repeat, value);
-    }
+    [Bindable]
+    public partial AudioRepeat Repeat { get; set; }
 
     /// <summary>The list played in an order of chance, each track once.</summary>
-    public bool IsShuffled
-    {
-        get => _isShuffled;
-        set => SetShuffled(value);
-    }
+    [Bindable]
+    public partial bool IsShuffled { get; set; }
 
     /// <summary>How many tracks the list has.</summary>
-    public int TrackCount
-    {
-        get => _trackCount;
-        private set => Set(ref _trackCount, value);
-    }
+    [Bindable]
+    public partial int TrackCount { get; private set; }
 
     /// <summary>How many of the list are stations.</summary>
-    public int StationCount
-    {
-        get => _stationCount;
-        private set => Set(ref _stationCount, value);
-    }
+    [Bindable]
+    public partial int StationCount { get; private set; }
 
     /// <summary>Of all the tracks whose length is read so far.</summary>
-    public TimeSpan TotalDuration
-    {
-        get => _totalDuration;
-        private set => Set(ref _totalDuration, value);
-    }
+    [Bindable]
+    public partial TimeSpan TotalDuration { get; private set; }
 
     /// <summary>Of the track open; null while none is. Raised as each track opens, though it says the same as the last.
     /// </summary>
@@ -193,112 +144,50 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>The track that could not be played, while <see cref="HasFailed"/>.</summary>
-    public AudioTrack FailedTrack
-    {
-        get => _failedTrack;
-        private set => Set(ref _failedTrack, value);
-    }
+    [Bindable]
+    public partial AudioTrack FailedTrack { get; private set; }
 
     /// <summary>The current track's title, of its tags once read; its name until then. Null while there is none.</summary>
-    public string TrackTitle
-    {
-        get => _trackTitle;
-        private set => Set(ref _trackTitle, value);
-    }
+    [Bindable]
+    public partial string TrackTitle { get; private set; }
 
     /// <summary>The title of <see cref="FailedTrack"/>, as <see cref="TrackTitle"/> is the current one's.</summary>
-    public string FailedTrackTitle
-    {
-        get => _failedTrackTitle;
-        private set => Set(ref _failedTrackTitle, value);
-    }
+    [Bindable]
+    public partial string FailedTrackTitle { get; private set; }
 
     /// <summary>A track could not be played: said until this is cleared, as closing what says it does.</summary>
-    public bool HasFailed
-    {
-        get => _hasFailed;
-        set => Set(ref _hasFailed, value);
-    }
+    [Bindable]
+    public partial bool HasFailed { get; set; }
 
     /// <summary>Why <see cref="FailedTrack"/>, a station, did not play, or stopped by itself; none of a file.</summary>
-    public AudioPlaybackProblem Problem
-    {
-        get => _problem;
-        private set => Set(ref _problem, value);
-    }
+    [Bindable]
+    public partial AudioPlaybackProblem Problem { get; private set; }
 
     /// <summary>The current track is a station: of no length and no position, it is listened to as it comes.</summary>
-    public bool IsLive
-    {
-        get => _isLive;
-        private set => Set(ref _isLive, value);
-    }
+    [Bindable]
+    public partial bool IsLive { get; private set; }
 
     /// <summary>What the station says plays now; null of a file, and until the station says.</summary>
-    public string StreamTitle
-    {
-        get => _streamTitle;
-        private set => Set(ref _streamTitle, value);
-    }
+    [Bindable]
+    public partial string StreamTitle { get; private set; }
 
     /// <summary>The station dropped, and is connected to again while what came plays on.</summary>
-    public bool IsReconnecting
-    {
-        get => _isReconnecting;
-        private set => Set(ref _isReconnecting, value);
-    }
+    [Bindable]
+    public partial bool IsReconnecting { get; private set; }
 
     /// <summary>The try of connecting again it is at, from 1 to <see cref="ReconnectAttempts"/>; 0 while connected.
     /// </summary>
-    public int ReconnectAttempt
-    {
-        get => _reconnectAttempt;
-        private set => Set(ref _reconnectAttempt, value);
-    }
+    [Bindable]
+    public partial int ReconnectAttempt { get; private set; }
 
     /// <summary>How many times a station that dropped is connected to again before it is given up.</summary>
-    public int ReconnectAttempts
-    {
-        get => _reconnectAttempts;
-        private set => Set(ref _reconnectAttempts, value);
-    }
-
-    /// <summary><see cref="PlayOrPause"/> has something to play: a track chosen, or a list.</summary>
-    public bool CanPlay
-    {
-        get => _canPlay;
-        private set => Set(ref _canPlay, value);
-    }
-
-    public bool CanStop
-    {
-        get => _canStop;
-        private set => Set(ref _canStop, value);
-    }
-
-    /// <summary>A station has no beginning to go back to: with none before it, there is no previous.</summary>
-    public bool CanPlayPrevious
-    {
-        get => _canPlayPrevious;
-        private set => Set(ref _canPlayPrevious, value);
-    }
-
-    public bool CanPlayNext
-    {
-        get => _canPlayNext;
-        private set => Set(ref _canPlayNext, value);
-    }
-
-    /// <summary>Repeat is not of a station.</summary>
-    public bool CanChangeRepeat
-    {
-        get => _canChangeRepeat;
-        private set => Set(ref _canChangeRepeat, value);
-    }
+    [Bindable]
+    public partial int ReconnectAttempts { get; private set; }
 
     /// <summary>Plays, or pauses what plays; with nothing chosen, the first of the list. A station connecting is stopped:
     /// the wait is ended. Played so, a station the list went on to is the one chosen: one that does not answer is said,
-    /// not passed by.</summary>
+    /// not passed by. Its command needs a track chosen, or a list.</summary>
+    [Command(CanExecute = nameof(CanPlayOrPause))]
     public void PlayOrPause()
     {
         _passedOnTo = null;
@@ -335,6 +224,7 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>A station stopped says no song: the one it said is over by the time it plays again.</summary>
+    [Command(CanExecute = nameof(CanStop))]
     public void Stop()
     {
         _passedOnTo = null;
@@ -346,7 +236,9 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>The previous track; within the first seconds of one, the same from its beginning. A station has no
-    /// beginning to go back to: the previous is played however long it was listened to.</summary>
+    /// beginning to go back to: the previous is played however long it was listened to, and with none before it, its
+    /// command can not.</summary>
+    [Command(CanExecute = nameof(CanPlayPrevious))]
     public void PlayPrevious()
     {
         var before = IndexBeforeCurrent();
@@ -360,9 +252,12 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
     }
 
     /// <summary>The next track; after the last, the first.</summary>
+    [Command(CanExecute = nameof(CanPlayNext))]
     public void PlayNext() => ChooseAt(IndexAfterCurrent(wraps: true), IsPlaybackPlaying());
 
-    /// <summary>Repeat goes on: off, then the list, then the track, then off again.</summary>
+    /// <summary>Repeat goes on: off, then the list, then the track, then off again. Repeat is not of a station: its
+    /// command can not while one is current.</summary>
+    [Command(CanExecute = nameof(CanChangeRepeat))]
     public void ChangeRepeat() => Repeat = Repeat switch
     {
         AudioRepeat.Off => AudioRepeat.List,
@@ -382,7 +277,7 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         {
             StopListening(own);
             own.Dispose();
-            Raise(nameof(Playback));
+            RaisePropertyChanged(nameof(Playback));
         }
         else
         {
@@ -418,12 +313,12 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
 
         if (track == null && old != null && WasJustTakenOff(old))
         {
-            Raise(nameof(CurrentTrack));
+            RaisePropertyChanged(nameof(CurrentTrack));
             return;
         }
 
         _currentTrack = track;
-        Raise(nameof(CurrentTrack));
+        RaisePropertyChanged(nameof(CurrentTrack));
         if (old != null && IsForgotten(old))
         {
             _infos.Remove(old);
@@ -667,18 +562,13 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
     private void SetVolume(float volume)
     {
         var kept = Math.Clamp(float.IsFinite(volume) ? volume : 1, 0, 1);
-        Set(ref _volume, kept, nameof(Volume));
+        SetProperty(ref _volume, kept, nameof(Volume));
         if (_playback != null)
             _playback.Volume = kept;
     }
 
-    private void SetShuffled(bool isShuffled)
+    partial void OnIsShuffledChanged(bool value)
     {
-        if (isShuffled == _isShuffled)
-            return;
-
-        _isShuffled = isShuffled;
-        Raise(nameof(IsShuffled));
         Shuffle();
         TellCommands();
     }
@@ -689,7 +579,7 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
             return;
 
         _info = info;
-        Raise(nameof(Info));
+        RaisePropertyChanged(nameof(Info));
     }
 
     private AudioPlayback PlaybackToUse() => _playback ?? (_ownsPlayback && !_isDisposed ? MakePlayback() : null);
@@ -714,7 +604,7 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         playback.Ended += OnPlaybackEnded;
         playback.StreamTitleChanged += OnStreamTitleChanged;
         playback.Volume = _volume;
-        Raise(nameof(Playback));
+        RaisePropertyChanged(nameof(Playback));
     }
 
     private void StopListening(AudioPlayback playback)
@@ -741,29 +631,28 @@ public sealed partial class AudioPlayer : INotifyPropertyChanged, IDisposable
         ReconnectAttempt = _playback?.ReconnectAttempt ?? 0;
         ReconnectAttempts = _playback?.ReconnectAttempts ?? 0;
         IsReconnecting = ReconnectAttempt > 0;
-        Raise(nameof(Position));
-        Raise(nameof(Remaining));
-        Raise(nameof(Buffered));
+        RaisePropertyChanged(nameof(Position));
+        RaisePropertyChanged(nameof(Remaining));
+        RaisePropertyChanged(nameof(Buffered));
         TellCommands();
     }
 
     private void TellCommands()
     {
-        CanPlay = _currentTrack != null || _tracks is { Count: > 0 };
-        CanStop = State != AudioPlaybackState.Stopped;
-        CanPlayPrevious = _currentTrack != null && (!IsLive || IndexBeforeCurrent() >= 0);
-        CanPlayNext = IndexAfterCurrent(wraps: true) >= 0;
-        CanChangeRepeat = !IsLive;
+        PlayOrPauseCommand.RaiseCanExecuteChanged();
+        StopCommand.RaiseCanExecuteChanged();
+        PlayPreviousCommand.RaiseCanExecuteChanged();
+        PlayNextCommand.RaiseCanExecuteChanged();
+        ChangeRepeatCommand.RaiseCanExecuteChanged();
     }
 
-    private void Set<T>(ref T field, T value, [CallerMemberName] string property = null)
-    {
-        if (EqualityComparer<T>.Default.Equals(field, value))
-            return;
+    private bool CanPlayOrPause() => _currentTrack != null || _tracks is { Count: > 0 };
 
-        field = value;
-        Raise(property);
-    }
+    private bool CanStop() => State != AudioPlaybackState.Stopped;
 
-    private void Raise(string property) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(property));
+    private bool CanPlayPrevious() => _currentTrack != null && (!IsLive || IndexBeforeCurrent() >= 0);
+
+    private bool CanPlayNext() => IndexAfterCurrent(wraps: true) >= 0;
+
+    private bool CanChangeRepeat() => !IsLive;
 }
