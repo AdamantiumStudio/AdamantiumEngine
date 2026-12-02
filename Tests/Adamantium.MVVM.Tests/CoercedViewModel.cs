@@ -23,5 +23,3 @@ public partial class CoercedViewModel : AdamantiumViewModel
 
     private string RefuseNone(string value) => value ?? Name;
 }
-
-public sealed record Sample(int Value);

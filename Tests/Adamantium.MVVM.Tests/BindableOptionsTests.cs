@@ -14,20 +14,6 @@ namespace Adamantium.MVVM.Tests;
 [TestFixture]
 public class BindableOptionsTests
 {
-    private const string AttributeStubs = @"
-namespace Adamantium.MVVM
-{
-    [System.AttributeUsage(System.AttributeTargets.Field | System.AttributeTargets.Property)]
-    public sealed class BindableAttribute : System.Attribute
-    {
-        public string Coerce { get; set; }
-        public bool ComparesByReference { get; set; }
-    }
-
-    [System.AttributeUsage(System.AttributeTargets.Class)]
-    public sealed class ViewModelAttribute : System.Attribute {}
-}";
-
     [Test]
     public void Coerce_KeepsTheValueWithinBounds()
     {
@@ -188,13 +174,16 @@ namespace Demo
         " + members + @"
     }
 }";
+        // The real attributes and base view model: the platform's assemblies and Adamantium.MVVM's.
         var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES"))
             .Split(Path.PathSeparator)
             .Where(p => p.Length > 0)
+            .Append(typeof(BindableAttribute).Assembly.Location)
+            .Distinct()
             .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
             .ToArray();
         var compilation = CSharpCompilation.Create("BindableOptionsProbe",
-            new[] { CSharpSyntaxTree.ParseText(AttributeStubs), CSharpSyntaxTree.ParseText(source) },
+            new[] { CSharpSyntaxTree.ParseText(source) },
             references,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
