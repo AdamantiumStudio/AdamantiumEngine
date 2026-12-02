@@ -98,51 +98,57 @@ public class SceneBuilderTests
         return entities;
     }
 
-    // The scene's skybox and frame are built into it and written back - a skybox that did not load keeps its asset; a
-    // scene as a new one is writes no section, and a file without one sets them back to the defaults.
+    // The scene's frame is built into it and written back; a scene as a new one writes no section, and a file without one
+    // sets it back to the defaults.
     [Test]
     public async Task TheEnvironment_IsBuiltIntoTheScene_AndWrittenBack()
     {
         var scene = new SceneFile
         {
-            Environment = new SceneEnvironmentEntry
-            {
-                Skybox = "missing.dds", SkyboxStrength = 2, HighDynamicRange = true, Exposure = -1, Glow = 0.1f
-            }
+            Environment = new SceneEnvironmentEntry { HighDynamicRange = true, Exposure = -1, Glow = 0.1f }
         };
         await Build(scene);
         var environment = universe.EntityWorld.MainScene.Environment;
 
         var back = SceneCapture.Capture(universe.EntityWorld.MainScene).Environment;
-        var built = (environment.SkyboxAsset, environment.SkyboxStrength, environment.HighDynamicRange, environment.Exposure,
-            environment.Glow);
-        var skybox = environment.Skybox;
+        var built = (environment.HighDynamicRange, environment.Exposure, environment.Glow);
         await Build(new SceneFile());
 
         Assert.Multiple(() =>
         {
-            Assert.That(built, Is.EqualTo(("missing.dds", 2f, true, -1f, 0.1f)));
-            Assert.That(skybox, Is.Null, "a skybox that did not load");
-            Assert.That((back.Skybox, back.SkyboxStrength, back.HighDynamicRange, back.Exposure, back.Glow),
-                Is.EqualTo(("missing.dds", 2f, true, -1f, 0.1f)));
-            Assert.That(environment.SkyboxAsset, Is.Null, "a file without the section");
+            Assert.That(built, Is.EqualTo((true, -1f, 0.1f)));
+            Assert.That((back.HighDynamicRange, back.Exposure, back.Glow), Is.EqualTo((true, -1f, 0.1f)));
+            Assert.That(environment.HighDynamicRange, Is.False, "a file without the section");
             Assert.That(SceneCapture.Capture(universe.EntityWorld.MainScene).Environment, Is.Null);
         });
     }
 
-    // No skybox asset loads none: the asset service is not asked for one.
+    // A skybox is kept on its entity as the components a scene keeps by type are - its asset, strength and turn - and
+    // built back so, its entity shown as a skybox; the builder loads none of its cube, which what draws it loads.
     [Test]
-    public async Task NoSkyboxAsset_LoadsNone()
+    public async Task ASkybox_IsWrittenAndBuiltBack_WithoutLoadingItsCube()
     {
-        var builder = new SceneBuilder(universe.EntityWorld.MainScene, assets);
+        var entity = new Entity(null, "Sky");
+        entity.AddComponent(new Marker());
+        entity.AddComponent(new Skybox { TexturePath = "Skyboxes/Studio.dds", Strength = 2 });
+        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 1f);
+        universe.EntityWorld.EntityManager.AddEntity(entity, universe.EntityWorld.MainScene);
+        universe.EntityWorld.ForceUpdate();
+        var file = SceneCapture.Capture(universe.EntityWorld.MainScene);
+        universe.EntityWorld.EntityManager.RemoveEntity(entity);
+        universe.EntityWorld.ForceUpdate();
 
-        var none = await builder.LoadSkyboxAsync(null);
-        var empty = await builder.LoadSkyboxAsync("");
+        var built = (await Build(file)).Single();
+        var skybox = built.GetComponent<Skybox>();
 
         Assert.Multiple(() =>
         {
-            Assert.That(none, Is.Null);
-            Assert.That(empty, Is.Null);
+            Assert.That(skybox, Is.Not.Null);
+            Assert.That(skybox?.TexturePath, Is.EqualTo("Skyboxes/Studio.dds"));
+            Assert.That(skybox?.Strength, Is.EqualTo(2f));
+            Assert.That(skybox?.Texture, Is.Null, "no cube loaded by the builder");
+            Assert.That(built.Transform.Rotation, Is.EqualTo(entity.Transform.Rotation));
+            Assert.That(built.IconKey, Is.EqualTo(EntityIconKeys.Skybox));
             Assert.That(assets.Loads, Is.Empty);
         });
     }

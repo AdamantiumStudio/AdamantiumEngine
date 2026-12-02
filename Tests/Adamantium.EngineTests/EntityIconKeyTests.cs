@@ -54,6 +54,27 @@ public class EntityIconKeyTests
         Assert.That(entity.IconKey, Is.EqualTo(EntityIconKeys.DirectionalLight));
     }
 
+    // A skybox shows on an entity with nothing else of its own, while it is there; a light keeps the icon of its kind.
+    [Test]
+    public void ASkybox_ShowsOnAPlainEntityWhileItIsThere()
+    {
+        var plain = new Entity(null, "Sky");
+        var lamp = new LightTemplate().BuildEntity(null, "Light", LightType.Point);
+        var skybox = new Skybox();
+
+        plain.AddComponent(skybox);
+        lamp.AddComponent(new Skybox());
+        var shown = plain.IconKey;
+        plain.RemoveComponent(skybox);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(shown, Is.EqualTo(EntityIconKeys.Skybox));
+            Assert.That(plain.IconKey, Is.EqualTo(EntityIconKeys.Entity), "taken off");
+            Assert.That(lamp.IconKey, Is.EqualTo(EntityIconKeys.PointLight), "on a light");
+        });
+    }
+
     [Test]
     public void ADuplicate_KeepsItsIcon()
     {

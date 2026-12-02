@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Adamantium.Core;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
@@ -6,6 +7,7 @@ using Adamantium.Engine.Rendering;
 using Adamantium.FX;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core.Assets;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
@@ -14,10 +16,10 @@ using Serilog;
 namespace Adamantium.Engine.EntityServices;
 
 /// <summary>
-/// The very first thing in an output's frame: the skybox of the scene a <see cref="ForwardPlusRenderingProcessor"/> draws,
-/// behind everything else - an editor's ground grid too, which lies over it - and the scene's environment map the PBR
-/// surfaces are lit by, drawn from the skybox by the first view that needs it. The scene's processor attaches it beside
-/// itself.
+/// The very first thing in an output's frame: the <see cref="Adamantium.ECS.Components.Skybox"/> of the scene a
+/// <see cref="ForwardPlusRenderingProcessor"/> draws, behind everything else - an editor's ground grid too, which lies
+/// over it - and the scene's environment map the PBR surfaces are lit by, drawn from the skybox by the first view that
+/// needs it. A skybox naming an asset gets its cube loaded here. The scene's processor attaches it beside itself.
 /// </summary>
 public sealed class SceneBackgroundProcessor : RenderingProcessor
 {
@@ -29,6 +31,14 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
     private ITexture refused;
     private ITexture irradiance;
     private ITexture reflection;
+    // The cube being loaded for a skybox, from the asset it named then; the asset last that did not load, asked for
+    // again on another device or scene.
+    private Task<Texture> loading;
+    private Skybox loadingFor;
+    private string loadingAsset;
+    private string failedAsset;
+    // Whether the scene shown was told to have more than one skybox.
+    private bool toldOfSeveral;
 
     internal SceneBackgroundProcessor(ForwardPlusRenderingProcessor scene)
     {
@@ -44,6 +54,10 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
 
     /// <summary>How bright the skybox is this frame, as a background and as a light.</summary>
     internal float SkyboxStrength { get; private set; }
+
+    /// <summary>From the world's turn to the skybox's, its entity's turned back: what a direction in the world looks up
+    /// in its cubes.</summary>
+    internal Matrix4x4F SkyFromWorld { get; private set; } = Matrix4x4F.Identity;
 
     /// <summary>The light round each direction from the skybox; a white cube without one.</summary>
     internal ITexture EnvironmentIrradiance => irradiance ?? white;
@@ -69,15 +83,24 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
     /// view is the first to need it, else waited for.</summary>
     public override void PreRender()
     {
-        var environment = Scene?.Environment;
-        SkyboxStrength = environment?.SkyboxStrength ?? 1;
+        // Another scene, or the first frame on another device.
         if (!ReferenceEquals(Scene, shownScene))
         {
             shownScene = Scene;
             map = shownScene?.Satellites.GetOrAdd(() => new EnvironmentMap(shownScene));
+            failedAsset = null;
+            toldOfSeveral = false;
         }
 
-        var skybox = IsCube(environment?.Skybox) ? environment.Skybox : null;
+        var shown = ShownSkybox();
+        if (shown != null)
+        {
+            LoadCubeOf(shown);
+        }
+
+        SkyboxStrength = shown?.Strength ?? 1;
+        SkyFromWorld = shown != null ? SkyFromWorldOf(shown.Owner) : Matrix4x4F.Identity;
+        var skybox = IsCube(shown?.Texture) ? shown.Texture : null;
         irradiance = null;
         reflection = null;
         if (skybox != null && map != null && map.Take(GraphicsDevice, skybox, out irradiance, out reflection))
@@ -107,7 +130,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         effect.SkyboxSampler.SetResource(SamplerStates.LinearClampToEdge);
         effect.LinearColorSpace.SetValue(GraphicsDevice.CurrentRenderTarget.SupportsLinearColorSpace() ? 1u : 0u);
         effect.SkyboxStrength.SetValue(SkyboxStrength);
-        effect.WorldFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
+        effect.SkyFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix) * SkyFromWorld);
         effect.InverseScale.SetValue(new Vector2F(1f / projection.M11, 1f / projection.M22));
         effect.FlatView.SetValue(projection.M44 > 0f ? 1u : 0u);
         DrawOverTarget(effect.SkyboxBackgroundPass, ColorBlendEquations.Opaque);
@@ -165,6 +188,106 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
                 AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
                 PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit, level, 1);
         }
+    }
+
+    // The scene's enabled skybox, on an entity enabled in its tree - of several, the first its index holds, told once;
+    // none without a scene.
+    private Skybox ShownSkybox()
+    {
+        if (Scene is not { } shownBy)
+        {
+            return null;
+        }
+
+        Skybox first = null;
+        foreach (var skybox in shownBy.Components.Of<Skybox>())
+        {
+            if (!skybox.IsEnabled)
+            {
+                continue;
+            }
+
+            if (first == null)
+            {
+                first = skybox;
+                continue;
+            }
+
+            if (!toldOfSeveral)
+            {
+                toldOfSeveral = true;
+                Log.Logger.Warning("The scene has more than one skybox enabled; it shows one of them, {Name}'s",
+                    first.Owner?.Name);
+            }
+
+            break;
+        }
+
+        return first;
+    }
+
+    // The skybox's cube loaded from the asset it names when it has none - named anew, or taken by a lost device - and
+    // set on it once loaded, if it names the same asset still. An asset that does not load is told once and not asked
+    // for again until another is named.
+    private void LoadCubeOf(Skybox skybox)
+    {
+        if (loading != null)
+        {
+            if (!loading.IsCompleted)
+            {
+                return;
+            }
+
+            TakeLoaded();
+        }
+
+        var asset = skybox.TexturePath;
+        if (string.IsNullOrEmpty(asset) || skybox.Texture is { IsDisposed: false } || asset == failedAsset)
+        {
+            return;
+        }
+
+        loadingFor = skybox;
+        loadingAsset = asset;
+        loading = Assets.LoadAsync<Texture>(asset, TextureLoadOptions.Colors);
+        // Kept by the assets already - another view loaded it, say: drawn this frame.
+        if (loading.IsCompleted)
+        {
+            TakeLoaded();
+        }
+    }
+
+    private void TakeLoaded()
+    {
+        var loaded = loading;
+        loading = null;
+        if (loaded.IsCompletedSuccessfully)
+        {
+            if (loadingFor.TexturePath == loadingAsset && loadingFor.Texture is null or { IsDisposed: true })
+            {
+                loadingFor.Texture = loaded.Result;
+            }
+        }
+        else if (loadingAsset != failedAsset)
+        {
+            failedAsset = loadingAsset;
+            Log.Logger.Error(loaded.Exception?.GetBaseException(), "The skybox {Asset} did not load", loadingAsset);
+        }
+
+        loadingFor = null;
+    }
+
+    // The world's turn back to the skybox's: its entity's turn through every parent, undone. Scale and place do not
+    // turn a direction.
+    private static Matrix4x4F SkyFromWorldOf(Entity entity)
+    {
+        var turn = Matrix4x4F.Identity;
+        for (var each = entity; each != null; each = each.Owner)
+        {
+            turn *= each.Transform.GetRotationMatrixF();
+        }
+
+        return Matrix4x4F.Transpose(turn);
     }
 
     // A skybox is a cube; any other texture is told once and drawn as none, as is one its device took with it.

@@ -12,4 +12,5 @@ public static class EntityIconKeys
     public const string PointLight = "EntityIcon.PointLight";
     public const string SpotLight = "EntityIcon.SpotLight";
     public const string DirectionalLight = "EntityIcon.DirectionalLight";
+    public const string Skybox = "EntityIcon.Skybox";
 }
