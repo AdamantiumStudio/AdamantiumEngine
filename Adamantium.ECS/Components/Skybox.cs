@@ -4,8 +4,9 @@ using Adamantium.MVVM;
 namespace Adamantium.ECS.Components;
 
 /// <summary>What lies far off round the scene on every side: a cube drawn behind everything, which physical surfaces
-/// take their light and reflections from, turned as its entity and its parents are. A scene shows one enabled skybox;
-/// of several, which one is not set, and the log says so.</summary>
+/// take their light and reflections from, turned as its entity and its parents are. A scene shows one enabled skybox:
+/// enabling one disables the scene's others. A scene given several enabled at once - loaded so, or a tree with one put
+/// into it - shows the first of them, and the log says so.</summary>
 [ViewModel]
 [InspectorComponent(ComponentGroups.Environment, Icon = EntityIconKeys.Skybox)]
 public sealed partial class Skybox : ActivatableComponent
@@ -30,6 +31,24 @@ public sealed partial class Skybox : ActivatableComponent
     public partial float Strength { get; set; }
 
     partial void OnTexturePathChanged(string value) => Texture = null;
+
+    // Enabled, it is the one its scene shows: the others are disabled.
+    protected override void OnEnabledChanged()
+    {
+        base.OnEnabledChanged();
+        if (!IsEnabled || Owner?.Scene is not { } scene)
+        {
+            return;
+        }
+
+        foreach (var other in scene.Components.Of<Skybox>())
+        {
+            if (other != this)
+            {
+                other.IsEnabled = false;
+            }
+        }
+    }
 
     // An entity with nothing else of its own is shown as a skybox while it has one; a light or a model keeps its icon.
     protected override void OnOwnerChanged(Entity oldOwner, Entity newOwner)
