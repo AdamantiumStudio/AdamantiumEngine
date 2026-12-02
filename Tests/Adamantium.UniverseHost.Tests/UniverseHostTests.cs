@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Adamantium.Engine.Scenes;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
+using Adamantium.Multiverse.Input;
 using Adamantium.Multiverse.Remote;
 using NUnit.Framework;
 
@@ -213,6 +214,26 @@ public class UniverseHostTests
         });
     }
 
+    // A game that looks around with the mouse - its LookService holds the pointer and shows a crosshair while the left
+    // button is held - has the viewer told both, the pointer let go of where it was held.
+    [Test]
+    public async Task AGameHoldingThePointer_AndShowingItsCursor_HasTheViewerToldBoth()
+    {
+        await Launch("Drift.ascene", 160, 90);
+        _connection.Host.Focus(true);
+        _connection.Host.MovePointer(40, 30, true);
+        await Task.Delay(200);
+
+        _connection.Host.TakeMouseInput(new MouseInput { InputType = InputType.Down, Button = MouseButton.Left });
+        var held = Take(2);
+        _connection.Host.TakeMouseInput(new MouseInput { InputType = InputType.Up, Button = MouseButton.Left });
+        var letGo = Take(2);
+        await _connection.Host.StopAsync(CancellationToken.None);
+
+        Assert.That(held.Concat(letGo), Is.EqualTo((string[])
+            ["ShowCursor CrossHair", "HoldPointer True at 40,30", "HoldPointer False at 40,30", "ShowCursor Arrow"]));
+    }
+
     // A scene or code the host cannot load fails the launch with the reason, and the host exits with 1.
     [Test]
     public void ALaunchThatCannotLoad_FailsWithTheReason()
@@ -226,6 +247,18 @@ public class UniverseHostTests
             Assert.That(_host.WaitForExit(Patience), Is.True, "the host exits");
             Assert.That(_host.ExitCode, Is.EqualTo(1));
         });
+    }
+
+    // The next cursor and pointer notices the viewer was told; fewer when they do not come in time.
+    private List<string> Take(int count)
+    {
+        var taken = new List<string>();
+        while (taken.Count < count && _viewer.Calls.TryTake(out var call, Patience))
+        {
+            taken.Add(call);
+        }
+
+        return taken;
     }
 
     private Task Launch(string scene, uint width, uint height, FrameSharing sharing = FrameSharing.Auto) =>

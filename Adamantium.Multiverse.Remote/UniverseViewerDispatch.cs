@@ -22,6 +22,14 @@ internal sealed class UniverseViewerDispatch(IUniverseViewer viewer) : IRemoteHa
             case ViewerMethod.EndUniverse:
                 viewer.EndUniverse();
                 break;
+            case ViewerMethod.ShowCursor:
+                viewer.ShowCursor((OutputCursor)arguments.ReadInt32());
+                break;
+            case ViewerMethod.HoldPointer:
+                var hold = arguments.ReadBoolean();
+                var x = arguments.ReadSingle();
+                viewer.HoldPointer(hold, new Vector2F(x, arguments.ReadSingle()));
+                break;
             default:
                 throw new InvalidOperationException($"{(ViewerMethod)method} is not a notice of the viewer.");
         }

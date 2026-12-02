@@ -195,6 +195,13 @@ public class InputWormhole
 
     public Vector2F RelativePosition => output.PointToSurface(absolutePosition);
 
+    /// <summary>The cursor shown over this output.</summary>
+    public OutputCursor Cursor
+    {
+        get => output.Cursor;
+        set => output.Cursor = value;
+    }
+
     /// <summary>Holds the pointer for a drag the universe runs - turning a gizmo, say: the cursor is hidden and pinned, and
     /// the motion arrives as <see cref="RawMouseDelta"/>. Released with false, which puts the cursor back.</summary>
     public void HoldPointer(bool hold)

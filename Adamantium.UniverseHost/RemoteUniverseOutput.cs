@@ -27,6 +27,7 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
     private ISharedSurfaceProducer _producer;
     private SharedSurfaceDescriptor _descriptor;
     private ulong _announced;
+    private OutputCursor _cursor;
     private Vector2F _pointer;
     private volatile bool _pointerOver;
     private volatile bool _keyboardFocused;
@@ -57,7 +58,20 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
 
     public override UniverseOutputDescription Description { get; protected set; }
 
-    public override OutputCursor Cursor { get; set; }
+    public override OutputCursor Cursor
+    {
+        get => _cursor;
+        set
+        {
+            if (value == _cursor)
+            {
+                return;
+            }
+
+            _cursor = value;
+            _viewer.ShowCursor(value);
+        }
+    }
 
     public override object NativeWindow => null;
 
@@ -165,9 +179,7 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
 
     public override Vector2F PointToSurface(Vector2F absolute) => absolute;
 
-    public override void HoldPointer(bool hold, Vector2F origin)
-    {
-    }
+    public override void HoldPointer(bool hold, Vector2F origin) => _viewer.HoldPointer(hold, origin);
 
     void ISharedSurfaceConsumer.Bind(SharedSurfaceDescriptor descriptor)
     {

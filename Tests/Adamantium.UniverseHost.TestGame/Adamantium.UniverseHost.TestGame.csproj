@@ -11,6 +11,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\..\Adamantium.ECS\Adamantium.ECS.csproj" />
+        <ProjectReference Include="..\..\Adamantium.Multiverse\Adamantium.Multiverse.csproj" />
     </ItemGroup>
 
 </Project>

@@ -6,5 +6,7 @@ internal enum ViewerMethod
     Greet,
     ShowSurface,
     ShowFrame,
-    EndUniverse
+    EndUniverse,
+    ShowCursor,
+    HoldPointer
 }
