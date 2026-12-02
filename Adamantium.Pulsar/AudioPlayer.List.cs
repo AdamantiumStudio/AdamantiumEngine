@@ -24,35 +24,33 @@ public sealed partial class AudioPlayer
         _ => InfoOf(track)?.Tags.Title ?? track.Name,
     };
 
-    public bool IsListed(AudioTrack track) => _tracks?.Contains(track) == true;
+    public bool IsListed(AudioTrack track) => Tracks?.Contains(track) == true;
 
     /// <summary>Takes <paramref name="track"/> off <see cref="Tracks"/>. The current one plays on to its end, and the list
     /// goes on from the track that took its place. Whether it was listed.</summary>
-    public bool Remove(AudioTrack track) => _tracks?.Remove(track) == true;
+    public bool Remove(AudioTrack track) => Tracks?.Remove(track) == true;
 
-    private void UseTracks(TrackingCollection<AudioTrack> tracks)
+    partial void OnTracksChanging(TrackingCollection<AudioTrack> value)
     {
-        var old = _tracks;
-        if (tracks == old)
-            return;
+        if (value != Tracks && Tracks is { } old)
+            old.CollectionChanged -= OnListChanged;
+    }
 
-        if (old != null)
-            old.CollectionChanged -= OnTracksChanged;
+    // The numbers are still of the list left: the current track was listed there if it has one.
+    partial void OnTracksChanged(TrackingCollection<AudioTrack> value)
+    {
+        if (value != null)
+            value.CollectionChanged += OnListChanged;
 
-        _tracks = tracks;
-        if (tracks != null)
-            tracks.CollectionChanged += OnTracksChanged;
-
-        RaisePropertyChanged(nameof(Tracks));
-        FindCurrent(wasListed: _currentTrack != null && old?.Contains(_currentTrack) == true);
+        FindCurrent(wasListed: CurrentTrack != null && _numbers.ContainsKey(CurrentTrack));
         Shuffle();
         TellList();
         ForgetUnlisted();
-        ReadInfo(tracks ?? []);
+        ReadInfo(value ?? []);
         TellCommands();
     }
 
-    private void OnTracksChanged(object sender, NotifyCollectionChangedEventArgs e)
+    private void OnListChanged(object sender, NotifyCollectionChangedEventArgs e)
     {
         if (IsShuffled)
             KeepShuffledOrder();
@@ -76,7 +74,7 @@ public sealed partial class AudioPlayer
         var number = 0;
         var stations = 0;
         var total = TimeSpan.Zero;
-        foreach (var track in _tracks ?? [])
+        foreach (var track in Tracks ?? [])
         {
             _numbers[track] = ++number;
             _listed[track] = _listed.GetValueOrDefault(track) + 1;
@@ -128,7 +126,7 @@ public sealed partial class AudioPlayer
         !IsListed(track) && (_isCurrentTakenOff || _numbers.ContainsKey(track));
 
     private bool IsForgotten(AudioTrack track) =>
-        !_numbers.ContainsKey(track) && track != _currentTrack && track != FailedTrack;
+        !_numbers.ContainsKey(track) && track != CurrentTrack && track != FailedTrack;
 
     private void ReadInfo(IEnumerable<AudioTrack> tracks)
     {
@@ -227,24 +225,24 @@ public sealed partial class AudioPlayer
     private void Shuffle()
     {
         _shuffled = [];
-        if (IsShuffled && _tracks is { } tracks)
+        if (IsShuffled && Tracks is { } tracks)
         {
             var others = tracks.ToList();
-            var hasCurrent = _currentTrack != null && others.Remove(_currentTrack);
+            var hasCurrent = CurrentTrack != null && others.Remove(CurrentTrack);
             var drawn = others.ToArray();
             _random.Shuffle(drawn);
             if (hasCurrent)
-                _shuffled.Add(_currentTrack);
+                _shuffled.Add(CurrentTrack);
 
             _shuffled.AddRange(drawn);
         }
 
-        _currentAt = _isCurrentTakenOff ? 0 : IndexOf(GetOrder(), _currentTrack);
+        _currentAt = _isCurrentTakenOff ? 0 : IndexOf(GetOrder(), CurrentTrack);
     }
 
     private void KeepShuffledOrder()
     {
-        if (_tracks is not { } tracks)
+        if (Tracks is not { } tracks)
         {
             _shuffled = [];
             _currentAt = _isCurrentTakenOff ? 0 : -1;
@@ -318,8 +316,8 @@ public sealed partial class AudioPlayer
                 FollowInserted(e.NewStartingIndex, e.NewItems.Count);
                 break;
             default:
-                FindCurrent(wasListed: _currentTrack != null &&
-                                       (_isCurrentTakenOff || _numbers.ContainsKey(_currentTrack)));
+                FindCurrent(wasListed: CurrentTrack != null &&
+                                       (_isCurrentTakenOff || _numbers.ContainsKey(CurrentTrack)));
                 break;
         }
     }
@@ -330,7 +328,7 @@ public sealed partial class AudioPlayer
         {
             for (var at = index; at < index + count; at++)
             {
-                if (_currentTrack != null && _tracks[at] == _currentTrack)
+                if (CurrentTrack != null && Tracks[at] == CurrentTrack)
                 {
                     _currentAt = at;
                     _isCurrentTakenOff = false;
@@ -360,12 +358,12 @@ public sealed partial class AudioPlayer
 
     private void FindCurrent(bool wasListed)
     {
-        var at = IndexOf(GetOrder(), _currentTrack);
+        var at = IndexOf(GetOrder(), CurrentTrack);
         _isCurrentTakenOff = at < 0 && wasListed;
         _currentAt = at >= 0 ? at : _isCurrentTakenOff ? GetOrder().Count : -1;
     }
 
-    private IReadOnlyList<AudioTrack> GetOrder() => IsShuffled ? _shuffled : _tracks ?? (IReadOnlyList<AudioTrack>)[];
+    private IReadOnlyList<AudioTrack> GetOrder() => IsShuffled ? _shuffled : Tracks ?? (IReadOnlyList<AudioTrack>)[];
 
     private int IndexAfterCurrent(bool wraps)
     {
