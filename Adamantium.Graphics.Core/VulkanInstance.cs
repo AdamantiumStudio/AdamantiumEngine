@@ -70,9 +70,9 @@ public unsafe class VulkanInstance : DisposableBase
         // OOMs on modest allocations) is visible at a glance.
         foreach (var adapter in GraphicsAdapters)
         {
-            Console.WriteLine($"[GPU] available: {adapter.AdapterProperties.DeviceName} ({adapter.DeviceType})");
+            Log.Logger.Debug("[GPU] available: {Device} ({Type})", adapter.AdapterProperties.DeviceName, adapter.DeviceType);
         }
-        Console.WriteLine($"[GPU] selected: {discreteAdapter.AdapterProperties.DeviceName} ({discreteAdapter.DeviceType})");
+        Log.Logger.Debug("[GPU] selected: {Device} ({Type})", discreteAdapter.AdapterProperties.DeviceName, discreteAdapter.DeviceType);
 
         // Dump memory heaps/types so we can see the host-visible-DEVICE_LOCAL window size: ~256 MB heap => no
         // Resizable BAR (the BAR window is the bottleneck); a heap ~= total VRAM with a DEVICE_LOCAL|HOST_VISIBLE
@@ -81,12 +81,13 @@ public unsafe class VulkanInstance : DisposableBase
         for (uint h = 0; h < memProps.MemoryHeapCount; h++)
         {
             var heap = memProps.MemoryHeaps.Span[(int)h];
-            Console.WriteLine($"[MEM] heap {h}: {(ulong)heap.Size / (1024 * 1024)} MB flags={(MemoryHeapFlagBits)heap.Flags}");
+            Log.Logger.Debug("[MEM] heap {Heap}: {Megabytes} MB flags={Flags}", h, (ulong)heap.Size / (1024 * 1024),
+                (MemoryHeapFlagBits)heap.Flags);
         }
         for (uint t = 0; t < memProps.MemoryTypeCount; t++)
         {
             var mt = memProps.MemoryTypes.Span[(int)t];
-            Console.WriteLine($"[MEM] type {t}: heap {mt.HeapIndex} {(MemoryPropertyFlags)mt.PropertyFlags}");
+            Log.Logger.Debug("[MEM] type {Type}: heap {Heap} {Flags}", t, mt.HeapIndex, (MemoryPropertyFlags)mt.PropertyFlags);
         }
 
         return discreteAdapter;

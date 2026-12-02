@@ -21,4 +21,8 @@ internal sealed record BindableMemberInfo(
     string PlainPropertyType,
     bool HostIsValueType,
     PropertyAccess Access,
-    DiagnosticInfo Warning = null);
+    string Coerce,
+    bool ComparesByReference,
+    DiagnosticInfo Warning = null,
+    DiagnosticInfo CoerceError = null,
+    DiagnosticInfo ReferenceError = null);

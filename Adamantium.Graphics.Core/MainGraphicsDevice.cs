@@ -423,8 +423,8 @@ public class MainGraphicsDevice : DisposableBase
 
         for (int i = 0; i < queueFamilies.Length; ++i)
         {
-            Console.WriteLine(
-                $"Queue family {i}. QueueFlags: {queueFamilies[i].QueueFlags}. Queue count: {queueFamilies[i].QueueCount}");
+            Serilog.Log.Logger.Debug("Queue family {Family}. QueueFlags: {Flags}. Queue count: {Count}", i,
+                queueFamilies[i].QueueFlags, queueFamilies[i].QueueCount);
         }
 
         var graphicsQueues = queueFamilies.FirstOrDefault(x => x.QueueFlags.HasFlag(QueueFlagBits.GraphicsBit));
@@ -432,8 +432,8 @@ public class MainGraphicsDevice : DisposableBase
         var computeQueues = queueFamilies.FirstOrDefault(x => x.QueueFlags.HasFlag(QueueFlagBits.ComputeBit));
         var computeQueuesCount = computeQueues?.QueueCount ?? 0;
 
-        Console.WriteLine($"{AvailableQueuesCount} queues available for graphics");
-        Console.WriteLine($"{computeQueuesCount} queues available for compute");
+        Serilog.Log.Logger.Debug("{Count} queues available for graphics", AvailableQueuesCount);
+        Serilog.Log.Logger.Debug("{Count} queues available for compute", computeQueuesCount);
         var queuePriorities = new float[AvailableQueuesCount];
         _graphicsQueueHolders = new int[AvailableQueuesCount];
         _graphicsQueueLocks = new object[AvailableQueuesCount];

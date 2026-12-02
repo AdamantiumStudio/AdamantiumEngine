@@ -79,11 +79,11 @@ public unsafe class GraphicsAdapter
         Supports8BitStorage = layout12.StorageBuffer8BitAccess && layout12.ShaderInt8;
         SupportsDescriptorHeap = heapFeatures.DescriptorHeap && HasExtension(Constants.VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME);
 
-        Console.WriteLine($"DescriptorHeap supported={SupportsDescriptorHeap}");
-        Console.WriteLine($"HostImageCopy supported={SupportsHostImageCopy}");
-        Console.WriteLine($"SwapchainMaintenance1 supported={SupportsSwapchainMaintenance1}");
-        Console.WriteLine($"8-bit storage supported={Supports8BitStorage} " +
-                          $"(storageBuffer8BitAccess={(bool)layout12.StorageBuffer8BitAccess}, shaderInt8={(bool)layout12.ShaderInt8})");
+        Serilog.Log.Logger.Debug("DescriptorHeap supported={Supported}", SupportsDescriptorHeap);
+        Serilog.Log.Logger.Debug("HostImageCopy supported={Supported}", SupportsHostImageCopy);
+        Serilog.Log.Logger.Debug("SwapchainMaintenance1 supported={Supported}", SupportsSwapchainMaintenance1);
+        Serilog.Log.Logger.Debug("8-bit storage supported={Supported} (storageBuffer8BitAccess={StorageBuffer}, shaderInt8={ShaderInt8})",
+            Supports8BitStorage, (bool)layout12.StorageBuffer8BitAccess, (bool)layout12.ShaderInt8);
     }
 
     /// <summary>Whether the device exports its timeline semaphores as handles of this type, imports them from such

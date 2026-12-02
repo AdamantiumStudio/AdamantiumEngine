@@ -978,7 +978,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         }
         catch (Exception exception)
         {
-            Console.WriteLine(exception);
+            Serilog.Log.Logger.Error(exception, "A texture could not be made from a bitmap");
             throw;
         }
     }

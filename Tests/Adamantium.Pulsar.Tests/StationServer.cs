@@ -48,6 +48,9 @@ internal sealed class StationServer : IDisposable
 
     public int Connections => Volatile.Read(ref _connections);
 
+    /// <summary>It answers the connections from now on, and sends no sound: a player waits.</summary>
+    public bool SendsNothing { get; set; }
+
     public void Dispose()
     {
         _stopping.Cancel();
@@ -101,6 +104,11 @@ internal sealed class StationServer : IDisposable
                 var headers = $"HTTP/1.1 200 OK\r\nContent-Type: {ContentType}\r\nicy-name: {Name}\r\nicy-br: 128\r\n" +
                     (withTitles ? $"icy-metaint: {Interval}\r\n" : "") + "Connection: close\r\n\r\n";
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(headers), _stopping.Token);
+                if (SendsNothing)
+                {
+                    await Task.Delay(Timeout.Infinite, _stopping.Token);
+                }
+
                 var limit = connection <= Drops ? DropAfter : long.MaxValue;
                 await SendSoundAsync(stream, withTitles, limit);
             }

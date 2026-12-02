@@ -318,7 +318,8 @@ namespace Adamantium.Graphics.Fonts
             if (AtlasData.LayersExhausted && !_warnedLayersExhausted)
             {
                 _warnedLayersExhausted = true;
-                System.Console.WriteLine($"[FONT] Dynamic atlas exhausted all {_layers.MaxCapacity} layers the device allows; further glyphs overwrite the last.");
+                Serilog.Log.Logger.Warning("[FONT] Dynamic atlas exhausted all {Layers} layers the device allows; further glyphs " +
+                                           "overwrite the last.", _layers.MaxCapacity);
             }
 
             lock (_asyncGate)
