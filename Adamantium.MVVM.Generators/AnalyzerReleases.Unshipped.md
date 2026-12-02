@@ -9,3 +9,5 @@ AMVVM001 | Adamantium.MVVM | Warning | MvvmGenerator
 AMVVM002 | Adamantium.MVVM | Error | MvvmGenerator
 AMVVM003 | Adamantium.MVVM | Warning | MvvmGenerator
 AMVVM004 | Adamantium.MVVM | Error | MvvmGenerator
+AMVVM005 | Adamantium.MVVM | Error | MvvmGenerator
+AMVVM006 | Adamantium.MVVM | Error | MvvmGenerator

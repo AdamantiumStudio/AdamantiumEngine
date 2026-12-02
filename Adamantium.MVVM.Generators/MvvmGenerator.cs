@@ -22,6 +22,14 @@ public sealed class MvvmGenerator : IIncrementalGenerator
     private const string ViewModelAttr = "Adamantium.MVVM.ViewModelAttribute";
     private const string InpcName = "System.ComponentModel.INotifyPropertyChanged";
 
+    // The attributes' named arguments, as Roslyn names them: the generator can not reference Adamantium.MVVM for nameof.
+    private const string OverridableKey = "Overridable";
+    private const string CoerceKey = "Coerce";
+    private const string ComparesByReferenceKey = "ComparesByReference";
+    private const string NameKey = "Name";
+    private const string CanExecuteKey = "CanExecute";
+    private const string AllowsConcurrentRunsKey = "AllowsConcurrentRuns";
+
     private static readonly SymbolDisplayFormat FqnFormat = SymbolDisplayFormat.FullyQualifiedFormat
         .WithMiscellaneousOptions(
             SymbolDisplayMiscellaneousOptions.UseSpecialTypes |
@@ -71,6 +79,23 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor CoerceNotResolved = new(
+        "AMVVM005",
+        "[Bindable] Coerce must name a method taking and returning the property's type",
+        "Coerce names '{0}', which is not a method taking one argument of the property's type and returning that type " +
+        "on this type or its bases. The property is generated WITHOUT it, so any value would be taken.",
+        "Adamantium.MVVM",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor ReferenceComparisonOfValueType = new(
+        "AMVVM006",
+        "[Bindable] ComparesByReference needs a reference type",
+        "Property '{0}' is of a value type, which has no reference to compare; it is compared by Equals",
+        "Adamantium.MVVM",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
     private const string ValidatingBaseName = "Adamantium.MVVM.AdamantiumValidatingViewModel";
     private const string ValidationAttributeName = "System.ComponentModel.DataAnnotations.ValidationAttribute";
 
@@ -89,6 +114,8 @@ public sealed class MvvmGenerator : IIncrementalGenerator
                 return;
             }
             if (m.Warning is not null) spc.ReportDiagnostic(m.Warning.ToDiagnostic());   // e.g. AMVVM003; still emit
+            if (m.CoerceError is not null) spc.ReportDiagnostic(m.CoerceError.ToDiagnostic());         // AMVVM005; still emit
+            if (m.ReferenceError is not null) spc.ReportDiagnostic(m.ReferenceError.ToDiagnostic());   // AMVVM006; still emit
             spc.AddSource(m.HintName, EmitBindable(m));
         });
 
@@ -202,12 +229,39 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         var hasValidationAttributes = false;
         var validates = DerivesFrom(type, ValidatingBaseName);
         var overridable = false;
+        var comparesByReference = false;
+        string coerce = null;
         foreach (var na in ctx.Attributes[0].NamedArguments)
         {
-            if (na.Key == "Overridable" && na.Value.Value is true)
+            if (na.Key == OverridableKey && na.Value.Value is true)
             {
                 overridable = true;
             }
+            else if (na.Key == ComparesByReferenceKey && na.Value.Value is true)
+            {
+                comparesByReference = true;
+            }
+            else if (na.Key == CoerceKey)
+            {
+                coerce = na.Value.Value as string;
+            }
+        }
+
+        // Each is reported alongside the emit, which goes on without what it names.
+        var memberType = member is IFieldSymbol typed ? typed.Type : ((IPropertySymbol)member).Type;
+        DiagnosticInfo coerceError = null, referenceError = null;
+        if (!string.IsNullOrEmpty(coerce) && !HasCoercion(type, coerce, memberType, ctx.SemanticModel.Compilation))
+        {
+            coerceError = new DiagnosticInfo(CoerceNotResolved, AttributeLocation(ctx, member, ct), coerce);
+            coerce = null;
+        }
+
+        // An unconstrained type parameter may be a reference type: only a known value type is refused.
+        if (comparesByReference && memberType.IsValueType)
+        {
+            referenceError = new DiagnosticInfo(ReferenceComparisonOfValueType, AttributeLocation(ctx, member, ct),
+                propName);
+            comparesByReference = false;
         }
 
         foreach (var attr in member.GetAttributes())
@@ -255,7 +309,40 @@ public sealed class MvvmGenerator : IIncrementalGenerator
             plainType,
             type.IsValueType,
             access,
-            warning), null);
+            string.IsNullOrEmpty(coerce) ? null : coerce,
+            comparesByReference,
+            warning,
+            coerceError,
+            referenceError), null);
+    }
+
+    // At the attribute that names it, not the member: that is the text to change.
+    private static LocationInfo AttributeLocation(GeneratorAttributeSyntaxContext ctx, ISymbol member,
+        CancellationToken ct) =>
+        ctx.Attributes[0].ApplicationSyntaxReference is { } reference
+            ? LocationInfo.CreateFrom(reference.GetSyntax(ct).GetLocation())
+            : LocationInfo.CreateFrom(member);
+
+    // Any overload of the name, on the type or a base, that the generated setter can call with the value and whose result
+    // it can store: one plain argument of the property's type, returning that type, reachable from the type.
+    private static bool HasCoercion(INamedTypeSymbol type, string name, ITypeSymbol valueType, Compilation compilation)
+    {
+        for (var current = type; current is not null; current = current.BaseType)
+        {
+            foreach (var member in current.GetMembers(name))
+            {
+                if (member is IMethodSymbol { Parameters.Length: 1 } method
+                    && method.Parameters[0].RefKind == RefKind.None
+                    && SymbolEqualityComparer.Default.Equals(method.Parameters[0].Type, valueType)
+                    && SymbolEqualityComparer.Default.Equals(method.ReturnType, valueType)
+                    && compilation.IsSymbolAccessibleWithin(method, type))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     // The implementing declaration must repeat the defining one's modifiers, so they are copied as written.
@@ -304,9 +391,9 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         var attr = ctx.Attributes[0];
         foreach (var na in attr.NamedArguments)
         {
-            if (na.Key == "Name") customName = na.Value.Value as string;
-            else if (na.Key == "CanExecute") canExecute = na.Value.Value as string;
-            else if (na.Key == "AllowsConcurrentRuns") allowsConcurrentRuns = na.Value.Value is true;
+            if (na.Key == NameKey) customName = na.Value.Value as string;
+            else if (na.Key == CanExecuteKey) canExecute = na.Value.Value as string;
+            else if (na.Key == AllowsConcurrentRunsKey) allowsConcurrentRuns = na.Value.Value is true;
         }
 
         var commandName = string.IsNullOrEmpty(customName) ? method.Name + "Command" : customName;
@@ -395,21 +482,15 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         return SourceText.From(sb.ToString(), Encoding.UTF8);
     }
 
-    // Field-backed property: wraps the user's field with SetProperty (raises PropertyChanged for us).
+    // Field-backed property: wraps the user's field.
     private static void EmitFieldProperty(StringBuilder sb, BindableMemberInfo m)
     {
         sb.AppendLine($"    public {m.PropertyType} {m.PropertyName}");
         sb.AppendLine("    {");
         sb.AppendLine($"        get => {m.FieldName};");
         sb.AppendLine("        set");
-        sb.AppendLine("        {");
-        sb.AppendLine($"            On{m.PropertyName}Changing(value);");
-        sb.AppendLine($"            if (SetProperty(ref {m.FieldName}, value))");
-        sb.AppendLine("            {");
-        sb.AppendLine($"                On{m.PropertyName}Changed(value);");
-        EmitSetBody(sb, m, "                ");
-        sb.AppendLine("            }");
-        sb.AppendLine("        }");
+        // Qualified, so a field named as the setter's own local is not hidden by it.
+        EmitSetter(sb, m, "this." + m.FieldName);
         sb.AppendLine("    }");
     }
 
@@ -421,24 +502,47 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         sb.AppendLine("    {");
         sb.AppendLine($"        {m.Access.Getter}get => field;");
         sb.AppendLine($"        {m.Access.Setter}{m.Access.SetterKeyword}");
-        sb.AppendLine("        {");
-        sb.AppendLine($"            On{m.PropertyName}Changing(value);");
-        sb.AppendLine($"            if (!global::System.Collections.Generic.EqualityComparer<{m.PropertyType}>.Default.Equals(field, value))");
-        sb.AppendLine("            {");
-        sb.AppendLine("                field = value;");
-        sb.AppendLine($"                RaisePropertyChanged(\"{m.PropertyName}\");");
-        sb.AppendLine($"                On{m.PropertyName}Changed(value);");
-        EmitSetBody(sb, m, "                ");
-        sb.AppendLine("            }");
-        sb.AppendLine("        }");
+        EmitSetter(sb, m, "field");
         sb.AppendLine("    }");
     }
 
+    // The setter's body over `storage`: coerced (if asked), compared (by Equals or by reference), stored and raised. A
+    // coerced value other than the one set is raised even when nothing was stored, so a binding takes it back.
+    private static void EmitSetter(StringBuilder sb, BindableMemberInfo m, string storage)
+    {
+        var kept = m.Coerce is null ? "value" : "coerced";
+        sb.AppendLine("        {");
+        if (m.Coerce is not null)
+            sb.AppendLine($"            var coerced = {m.Coerce}(value);");
+
+        sb.AppendLine($"            On{m.PropertyName}Changing({kept});");
+        sb.AppendLine($"            if (!{Same(m, storage, kept)})");
+        sb.AppendLine("            {");
+        sb.AppendLine($"                {storage} = {kept};");
+        sb.AppendLine($"                RaisePropertyChanged(\"{m.PropertyName}\");");
+        sb.AppendLine($"                On{m.PropertyName}Changed({kept});");
+        EmitSetBody(sb, m, "                ", kept);
+        sb.AppendLine("            }");
+        if (m.Coerce is not null)
+        {
+            sb.AppendLine($"            else if (!{Same(m, kept, "value")})");
+            sb.AppendLine("            {");
+            sb.AppendLine($"                RaisePropertyChanged(\"{m.PropertyName}\");");
+            sb.AppendLine("            }");
+        }
+
+        sb.AppendLine("        }");
+    }
+
+    private static string Same(BindableMemberInfo m, string left, string right) => m.ComparesByReference
+        ? $"global::System.Object.ReferenceEquals({left}, {right})"
+        : $"global::System.Collections.Generic.EqualityComparer<{m.PropertyType}>.Default.Equals({left}, {right})";
+
     // Shared tail of the setter's changed-branch: validation + dependent property/command notifications.
-    private static void EmitSetBody(StringBuilder sb, BindableMemberInfo m, string indent)
+    private static void EmitSetBody(StringBuilder sb, BindableMemberInfo m, string indent, string value)
     {
         if (m.Validates)
-            sb.AppendLine($"{indent}ValidateProperty(value, \"{m.PropertyName}\");");
+            sb.AppendLine($"{indent}ValidateProperty({value}, \"{m.PropertyName}\");");
         foreach (var affected in m.AffectsProperties)
             sb.AppendLine($"{indent}RaisePropertyChanged(\"{affected}\");");
         foreach (var command in m.AffectsCommands)
@@ -1009,7 +1113,7 @@ public sealed class MvvmGenerator : IIncrementalGenerator
                 if (attr.AttributeClass?.ToDisplayString() != CommandAttr) continue;
                 string custom = null;
                 foreach (var na in attr.NamedArguments)
-                    if (na.Key == "Name") custom = na.Value.Value as string;
+                    if (na.Key == NameKey) custom = na.Value.Value as string;
                 names.Add(string.IsNullOrEmpty(custom) ? method.Name + "Command" : custom);
             }
         }
