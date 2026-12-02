@@ -19,7 +19,8 @@ public interface IUniverseViewer
     /// <summary>The cursor the universe asks for over its frames.</summary>
     void ShowCursor(OutputCursor cursor);
 
-    /// <summary>Holds the pointer for a drag the universe runs - hidden, pinned, its motion still given - or, with false,
-    /// lets go of it at <paramref name="origin"/>: a point on the surface, in its pixels.</summary>
+    /// <summary>Holds the pointer for a drag the universe runs - hidden, pinned, its motion still given - taken at
+    /// <paramref name="origin"/>, a point on the surface in its pixels; with false, lets go of it, the cursor back where
+    /// it was taken.</summary>
     void HoldPointer(bool hold, Vector2F origin);
 }
