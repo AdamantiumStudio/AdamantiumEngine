@@ -58,5 +58,7 @@ public static class BakedSound
                 throw;
             }
         }
+
+        public ISoundDecoder OpenDecoder(Stream file) => storage.OpenDecoder(file);
     }
 }

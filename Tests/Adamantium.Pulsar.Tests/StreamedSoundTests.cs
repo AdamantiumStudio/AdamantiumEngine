@@ -64,6 +64,26 @@ public class StreamedSoundTests
         Assert.That(_firstBlock, Is.EqualTo(samples[..(Block * 2)]).Within(1e-6f));
     }
 
+    // A sound held inside a file of another kind is read by its storage's own decoder: when streamed, and when it says
+    // what it is.
+    [Test]
+    public void ASoundHeldInsideAnotherFile_IsReadByItsStoragesDecoder()
+    {
+        var samples = new FlacSignal(2, 16, 30000).ToFloats();
+        var storage = new ContainedStorage(WavFiles.Floats(48000, 2, samples));
+
+        var info = SoundInfo.Read(storage);
+        _engine.Play(_engine.AddSound(StreamedSound.Open(storage)));
+        WaitUntilHeard();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(info.Codec, Is.EqualTo("WAV"));
+            Assert.That(info.Duration, Is.EqualTo(TimeSpan.FromSeconds(30000 / 48000.0)));
+            Assert.That(_firstBlock, Is.EqualTo(samples[..(Block * 2)]).Within(1e-6f));
+        });
+    }
+
     [Test]
     public void VoicesOfOneSound_ReadItEachForItself()
     {

@@ -260,7 +260,8 @@ public sealed class AudioPlayback : IDisposable
         Close();
         // Said of the sound that plays: the file may be written anew between the two reads.
         var said = SoundInfo.Read(storage, out var length);
-        Sound sound = said.Duration > TimeSpan.Zero ? StreamedSound.Open(storage) : SoundFile.Read(storage.Open());
+        Sound sound = said.Duration > TimeSpan.Zero ? StreamedSound.Open(storage)
+            : SoundFile.Read(storage.OpenDecoder(storage.Open()));
         var info = new SoundInfo(sound.Codec, sound.Format, sound.Duration, SoundInfo.BitrateOf(length, sound.Duration),
             sound.Tags);
         bool ended;
@@ -543,7 +544,7 @@ public sealed class AudioPlayback : IDisposable
     {
         try
         {
-            using var decoder = SoundFile.Open(storage.Open());
+            using var decoder = storage.OpenDecoder(storage.Open());
             while (!cancellation.IsCancellationRequested && waveform.ReadOn(decoder, 1 << 16))
             {
             }

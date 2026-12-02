@@ -16,14 +16,14 @@ public sealed class StreamedSound : Sound
 
     internal override bool IsStreamed => true;
 
-    internal override ISoundDecoder OpenDecoder() => SoundFile.Open(Storage.Open());
+    internal override ISoundDecoder OpenDecoder() => Storage.OpenDecoder(Storage.Open());
 
     /// <summary>Reads what the file says of itself, and leaves the samples.</summary>
     /// <exception cref="InvalidDataException">It is no sound file, or one that can not be streamed.</exception>
     public static StreamedSound Open(ISoundStorage storage)
     {
         ArgumentNullException.ThrowIfNull(storage);
-        using var decoder = SoundFile.Open(storage.Open());
+        using var decoder = storage.OpenDecoder(storage.Open());
         return decoder.Frames switch
         {
             <= 0 => throw new InvalidDataException("The sound file does not say how long it is: it can not be streamed."),
