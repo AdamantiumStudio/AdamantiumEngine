@@ -12,4 +12,7 @@ public static class ComponentGroups
 
     /// <summary>What the player holds: the gamepads' vibration.</summary>
     public const string Input = "Input";
+
+    /// <summary>What lies round the scene and lights it from afar: the skybox.</summary>
+    public const string Environment = "Environment";
 }

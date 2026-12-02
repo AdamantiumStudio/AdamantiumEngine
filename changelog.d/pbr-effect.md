@@ -14,8 +14,7 @@
   `TransitionToShaderRead`, `TransitionToBlend`, `PreserveDepthBetweenPasses`). A processor draws a pass over its whole
   target with `RenderingProcessor.DrawOverTarget`, and into a target beside the frame with `DrawInto`; it leaves the frame
   for targets beside it, keeping its depth, with `LeaveFrameFor` and comes back with `ReturnToFrame`.
-- The skybox is a cube texture - it is loaded from its asset by `SceneBuilder.LoadSkyboxAsync` - a scene's beside
-  its models, and only when the scene names one; `Build` takes it. It lights PBR surfaces through an environment map of two
+- The skybox is a cube texture, a scene's `Skybox` component's. It lights PBR surfaces through an environment map of two
   cubes - the light round each normal, and what is mirrored with a rougher surface at each smaller level - read with
   seamless cube filtering, instead of whole-sky pictures clamped short of the poles. Without a skybox they read a white
   cube in the ambient light's color (`EnvironmentIntensity`), so one formula lights both. The map is made again when the
@@ -28,8 +27,8 @@
 - A scene has one environment map for all its views: the first view to need it makes it, and the others' frames wait on
   a timeline semaphore for it (`IGraphicsDevice.CreateTimelineSemaphore`, `TimelineValueOf`). `Satellites.GetOrAdd`
   puts in a satellite the first of its users brings.
-- A device lost takes the skybox with it, and it is loaded again with the materials' textures, as colors. A texture
-  that no longer loads is left out, told in the log, and the others still load.
+- A device lost takes the materials' textures with it, and they are loaded again. A texture that no longer loads is
+  left out, told in the log, and the others still load.
 - The skybox, the editor's grid and the scene go into one high dynamic range target and through one tone curve when
   the scene has a high dynamic range. Everything drawn - the scene's shaders, its wires and colliders, the grid - takes
   the color space of the target it draws into from that target's format (`SurfaceFormat.SupportsLinearColorSpace`).

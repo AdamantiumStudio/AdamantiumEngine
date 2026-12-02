@@ -7,8 +7,8 @@
 
 // What the environment map's light is taken times: the skybox's strength, or the ambient light over a white map.
 float3 EnvironmentIntensity;
-// From view space to the world's turn, for looking the environment up along a normal or a reflection.
-float4x4 WorldFromView;
+// From view space to the skybox's turn, for looking the environment up along a normal or a reflection.
+float4x4 SkyFromView;
 // The light round each direction: what a matt surface facing it gathers.
 TextureCube<float4> EnvironmentIrradiance;
 // What is mirrored along each direction, by a rougher surface at each smaller level: roughness 0 at the first, 1 at the
@@ -56,7 +56,7 @@ struct CookTorrance : ILightResponse
 // The environment's light a matt surface gathers round its normal, given in view space.
 float3 EnvironmentDiffuse(float3 n)
 {
-    float3 direction = normalize(mul(float4(n, 0.0f), WorldFromView).xyz);
+    float3 direction = normalize(mul(float4(n, 0.0f), SkyFromView).xyz);
     return EnvironmentIrradiance.SampleLevel(environmentSampler, direction, 0).rgb * EnvironmentIntensity;
 }
 
@@ -66,7 +66,7 @@ float3 EnvironmentSpecular(float3 reflection, float rough)
 {
     float width, height, levels;
     EnvironmentReflection.GetDimensions(0, width, height, levels);
-    float3 direction = normalize(mul(float4(reflection, 0.0f), WorldFromView).xyz);
+    float3 direction = normalize(mul(float4(reflection, 0.0f), SkyFromView).xyz);
     return EnvironmentReflection.SampleLevel(environmentSampler, direction, saturate(rough) * (levels - 1.0f)).rgb
            * EnvironmentIntensity;
 }

@@ -82,16 +82,13 @@ public class SceneFileTests
     {
         var scene = new SceneFile
         {
-            Environment = new SceneEnvironmentEntry
-            {
-                Skybox = "Skyboxes/Studio.dds", SkyboxStrength = 0.5f, HighDynamicRange = true
-            }
+            Environment = new SceneEnvironmentEntry { HighDynamicRange = true, Exposure = 0.5f }
         };
 
         var back = WriteAndRead(scene).Environment;
 
-        Assert.That((back.Skybox, back.SkyboxStrength, back.HighDynamicRange, back.Glow),
-            Is.EqualTo(("Skyboxes/Studio.dds", 0.5f, true, Adamantium.ECS.SceneEnvironment.DefaultGlow)));
+        Assert.That((back.HighDynamicRange, back.Exposure, back.Glow),
+            Is.EqualTo((true, 0.5f, Adamantium.ECS.SceneEnvironment.DefaultGlow)));
     }
 
     // A see-through shape keeps how its alpha counts; an opaque one, the default, writes nothing of it.

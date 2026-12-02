@@ -1037,20 +1037,14 @@ public class Universe : IUniverse
         deviceResourcesLost = true;
     }
 
-    // Textures died with the old device and are loaded again in every scene, shown or not - its materials' and its
-    // skybox; the scenes themselves stay.
+    // Textures died with the old device and are loaded again in every scene, shown or not - its materials'; the scenes
+    // themselves stay. A skybox's is loaded again by what draws it.
     private void ReloadSceneTextures()
     {
         var slots = Enum.GetValues<MaterialTexture>();
 
         foreach (var scene in EntityWorld.Scenes)
         {
-            var environment = scene.Environment;
-            if (environment.Skybox is { IsDisposed: true } && environment.SkyboxAsset is { Length: > 0 } skybox)
-            {
-                environment.Skybox = ReloadTexture(skybox, TextureLoadOptions.Colors);
-            }
-
             var roots = scene.RootEntities;
             for (int i = 0; i < roots.Count; i++)
             {

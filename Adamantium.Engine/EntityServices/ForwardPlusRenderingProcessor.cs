@@ -329,7 +329,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private void SetEnvironment(Camera camera)
     {
         effect.EnvironmentIntensity.SetValue(background.Skybox != null ? new Vector3F(background.SkyboxStrength) : Ambient);
-        effect.WorldFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
+        effect.SkyFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix) * background.SkyFromWorld);
         effect.EnvironmentIrradiance.SetResource(background.EnvironmentIrradiance);
         effect.EnvironmentReflection.SetResource(background.EnvironmentReflection);
         effect.EnvironmentSampler.SetResource(SamplerStates.LinearClampToEdge);

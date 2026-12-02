@@ -12,8 +12,8 @@ static const uint Samples = 256;
 TextureCube<float4> Skybox;
 SamplerState skyboxSampler;
 float SkyboxStrength;
-// From view space to the world's turn, for the pixel's ray.
-float4x4 WorldFromView;
+// From view space to the skybox's turn, for the pixel's ray.
+float4x4 SkyFromView;
 // The inverse of the projection's x and y scales, for the pixel's ray in perspective.
 float2 InverseScale;
 // 1 for a flat view, whose every ray goes straight ahead.
@@ -48,9 +48,9 @@ FACE_PIXEL Faces_VS(uint vertexId : SV_VertexID, uint instance : SV_InstanceID)
 float4 Background_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 {
     // The pixel's ray in view space from the projection's scale alone - no far plane, which may lie all but at infinity -
-    // then turned to the world.
+    // then turned to the skybox.
     float3 ray = FlatView != 0 ? float3(0.0f, 0.0f, 1.0f) : float3(input.clip * InverseScale, 1.0f);
-    float3 direction = normalize(mul(float4(ray, 0.0f), WorldFromView).xyz);
+    float3 direction = normalize(mul(float4(ray, 0.0f), SkyFromView).xyz);
     float3 color = Skybox.SampleLevel(skyboxSampler, direction, 0).rgb * SkyboxStrength;
     return float4(ToTargetColorSpace(color), 1.0f);
 }

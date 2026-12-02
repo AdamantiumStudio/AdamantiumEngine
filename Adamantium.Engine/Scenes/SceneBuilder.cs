@@ -48,31 +48,9 @@ public sealed class SceneBuilder
     /// <summary>The game's components the last build could not make - their code threw; their entries are kept.</summary>
     public IReadOnlyList<GameComponentProblem> Problems { get; private set; } = [];
 
-    /// <summary>Loads the models and the skybox of <paramref name="scene"/>, then builds it: for a world no frame is
-    /// running in. A running universe loads with <see cref="LoadModelsAsync"/> and <see cref="LoadSkyboxAsync"/>
-    /// anywhere and builds on its own thread.</summary>
-    public async Task<IReadOnlyList<Entity>> Build(SceneFile scene) =>
-        Build(scene, await LoadModelsAsync(scene), await LoadSkyboxAsync(scene.Environment?.Skybox));
-
-    /// <summary>The skybox in <paramref name="asset"/>, loaded; null for no asset - nothing is loaded then - or when it
-    /// did not load. From any thread.</summary>
-    public async Task<Texture> LoadSkyboxAsync(string asset)
-    {
-        if (string.IsNullOrEmpty(asset))
-        {
-            return null;
-        }
-
-        try
-        {
-            return await assets.LoadAsync<Texture>(asset, TextureLoadOptions.Colors);
-        }
-        catch (Exception exception)
-        {
-            Log.Logger.Error(exception, "Scene: the skybox {Asset} did not load", asset);
-            return null;
-        }
-    }
+    /// <summary>Loads the models of <paramref name="scene"/>, then builds it: for a world no frame is running in. A
+    /// running universe loads with <see cref="LoadModelsAsync"/> anywhere and builds on its own thread.</summary>
+    public async Task<IReadOnlyList<Entity>> Build(SceneFile scene) => Build(scene, await LoadModelsAsync(scene));
 
     /// <summary>The models <paramref name="scene"/> stands, by asset name, each loaded once, all at once; null for one
     /// that did not load. From any thread.</summary>
@@ -105,10 +83,10 @@ public sealed class SceneBuilder
         return loaded;
     }
 
-    /// <summary>Builds <paramref name="scene"/> with its <paramref name="models"/> and its <paramref name="skybox"/>
-    /// loaded already and adds it to the world; the entities made for its entries, section by section in the file's
-    /// order. On the world's thread, between its frames: it looks at what the world holds to keep ids apart.</summary>
-    public IReadOnlyList<Entity> Build(SceneFile scene, IReadOnlyDictionary<string, SceneData> models, Texture skybox)
+    /// <summary>Builds <paramref name="scene"/> with its <paramref name="models"/> loaded already and adds it to the
+    /// world; the entities made for its entries, section by section in the file's order. On the world's thread, between
+    /// its frames: it looks at what the world holds to keep ids apart.</summary>
+    public IReadOnlyList<Entity> Build(SceneFile scene, IReadOnlyDictionary<string, SceneData> models)
     {
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(models);
@@ -118,7 +96,7 @@ public sealed class SceneBuilder
         var inWorld = WorldIds();
         var problems = new List<GameComponentProblem>();
         Problems = problems;
-        (scene.Environment ?? new SceneEnvironmentEntry()).ApplyTo(target.Environment, skybox);
+        (scene.Environment ?? new SceneEnvironmentEntry()).ApplyTo(target.Environment);
 
         foreach (var model in Admitted(scene.Models, byId, inWorld)) Keep(model, MakeModel(model, models), byId, made);
         foreach (var light in Admitted(scene.Lights, byId, inWorld)) Keep(light, MakeLight(light), byId, made);
