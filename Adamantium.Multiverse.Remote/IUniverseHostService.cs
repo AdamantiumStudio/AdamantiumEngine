@@ -30,8 +30,8 @@ public interface IUniverseHostService
     /// world, it is drawn as the last frame placed it.</summary>
     void DrawAtBreakpoint(bool atBreakpointOrStep);
 
-    /// <summary>The game is about to be let go on from a stop: it draws where it stands no more; done once that drawing
-    /// is over, so it never meets a step of the game.</summary>
+    /// <summary>The game is about to be let go on from a stop: it draws where it stands no more. Done at once - a drawing
+    /// under way ends as soon as it can, and may end beside the game's first step.</summary>
     Task GoOnAsync(CancellationToken cancellationToken);
 
     /// <summary>Puts the pointer at <paramref name="x"/>, <paramref name="y"/> in the surface's pixels;

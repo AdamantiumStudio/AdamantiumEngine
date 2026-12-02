@@ -145,12 +145,12 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
         }
     }
 
-    // Done once the drawing waits, so it never meets a step of the game the debugger is about to let go on; answered on
-    // the drawing's own thread, the pool held, the link reading on meanwhile.
+    // Answered at once, not when the drawing is done: a drawing that allocates may wait for a collection the threads the
+    // debugger holds keep from running - it would wait for ever. It ends as soon as it can, beside the game let go on.
     public Task GoOnAsync(CancellationToken cancellationToken)
     {
         _standing = false;
-        return _drawing?.WaitTillItWaitsAsync(cancellationToken) ?? Task.CompletedTask;
+        return Task.CompletedTask;
     }
 
     private void DrawIfStanding()

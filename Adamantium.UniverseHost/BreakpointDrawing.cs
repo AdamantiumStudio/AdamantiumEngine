@@ -6,16 +6,15 @@ namespace Adamantium.UniverseHost;
 
 /// <summary>Draws the world where a debugger holds the game, on a thread of its own (<see cref="UniverseHostThreads.Drawing"/>),
 /// as the viewer asks while the game stands: a stop reached, a size given, a surface asked for. The debugger lets it run
-/// with the link while every other thread of the game is held, the universe's own among them; before the game is let go
-/// on, <see cref="WaitTillItWaitsAsync"/> sees it is done; the universe's drawing lock keeps it from ever drawing beside
-/// the game's own drawing.</summary>
+/// with the link while every other thread of the game is held, the universe's own among them. Let go on, the game is not
+/// kept waiting for it - a drawing may wait for a collection that cannot run until the game does - so it may end beside
+/// the game's first step; the universe's drawing lock keeps it from ever drawing beside the game's own drawing.</summary>
 internal sealed class BreakpointDrawing : IDisposable
 {
     private readonly Universe _universe;
     private readonly RemoteUniverseOutput _output;
     private readonly Func<bool> _standing;
     private readonly AutoResetEvent _asked = new(false);
-    private readonly DrawingWatch _watch = new();
     private volatile bool _ended;
     private bool _atBreakpointOrStep;
 
@@ -38,10 +37,6 @@ internal sealed class BreakpointDrawing : IDisposable
         set => Volatile.Write(ref _atBreakpointOrStep, value);
     }
 
-    /// <summary>Done once it draws no more - at once while it waits to be asked. No thread waits for it: the link's reading
-    /// thread goes on to read what comes, a call called off among it.</summary>
-    public Task WaitTillItWaitsAsync(CancellationToken cancellationToken) => _watch.WaitTillEndedAsync(cancellationToken);
-
     public void Dispose()
     {
         _ended = true;
@@ -58,7 +53,6 @@ internal sealed class BreakpointDrawing : IDisposable
                 return;
             }
 
-            _watch.Begin();
             try
             {
                 // Standing when it starts - not let go on meanwhile; a new size or ring reaches the viewer only with the
@@ -70,10 +64,6 @@ internal sealed class BreakpointDrawing : IDisposable
             catch (Exception exception)
             {
                 Log.Logger.Error(exception, "Drawing the world at a breakpoint failed");
-            }
-            finally
-            {
-                _watch.End();
             }
         }
     }
