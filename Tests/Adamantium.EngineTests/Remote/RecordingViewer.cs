@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Concurrent;
+using Adamantium.Mathematics;
+using Adamantium.Multiverse;
 using Adamantium.Multiverse.Remote;
 
 namespace Adamantium.EngineTests.Remote;
@@ -21,4 +24,9 @@ public class RecordingViewer : IUniverseViewer
     public void ShowFrame(ulong frame) => Calls.Add($"ShowFrame {frame}");
 
     public void EndUniverse() => Calls.Add("EndUniverse");
+
+    public void ShowCursor(OutputCursor cursor) => Calls.Add($"ShowCursor {cursor}");
+
+    public void HoldPointer(bool hold, Vector2F origin) =>
+        Calls.Add(FormattableString.Invariant($"HoldPointer {hold} at {origin.X},{origin.Y}"));
 }

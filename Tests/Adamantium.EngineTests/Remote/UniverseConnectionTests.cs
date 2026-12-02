@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
+using Adamantium.Multiverse;
 using Adamantium.Multiverse.Input;
 using Adamantium.Multiverse.Remote;
 using Adamantium.Vulkan.Core;
@@ -132,6 +133,17 @@ public class UniverseConnectionTests
             Assert.That(_viewer.LastSurface.HandleType, Is.EqualTo(SharedHandleType.OpaqueWin32));
             Assert.That(_viewer.LastSurface.Buffers[1], Is.EqualTo(new RemoteSurfaceBuffer(21, 4096, 22, 23)));
         });
+    }
+
+    [Test]
+    public void TheCursorAndThePointersHold_TheGameAsksFor_ReachTheViewer()
+    {
+        _hostEnd.Viewer.ShowCursor(OutputCursor.CrossHair);
+        _hostEnd.Viewer.HoldPointer(true, new Vector2F(120.5f, 64));
+        _hostEnd.Viewer.HoldPointer(false, new Vector2F(120.5f, 64));
+
+        Assert.That(Take(_viewer.Calls, 3), Is.EqualTo((string[])
+            ["ShowCursor CrossHair", "HoldPointer True at 120.5,64", "HoldPointer False at 120.5,64"]));
     }
 
     // A host held by a debugger has its thread pool held too; only threads the debugger lets run go on. The connection

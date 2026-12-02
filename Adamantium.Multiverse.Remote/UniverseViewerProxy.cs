@@ -17,4 +17,15 @@ internal sealed class UniverseViewerProxy(RemoteLink link) : IUniverseViewer
         link.Tell((int)ViewerMethod.ShowFrame, (ref MessagePackWriter writer) => writer.Write(frame));
 
     public void EndUniverse() => link.Tell((int)ViewerMethod.EndUniverse, null);
+
+    public void ShowCursor(OutputCursor cursor) =>
+        link.Tell((int)ViewerMethod.ShowCursor, (ref MessagePackWriter writer) => writer.Write((int)cursor));
+
+    public void HoldPointer(bool hold, Vector2F origin) =>
+        link.Tell((int)ViewerMethod.HoldPointer, (ref MessagePackWriter writer) =>
+        {
+            writer.Write(hold);
+            writer.Write(origin.X);
+            writer.Write(origin.Y);
+        });
 }
