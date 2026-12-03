@@ -187,6 +187,21 @@ public class AudioPlaybackTests
         RenderUntil(() => _playback.Position > paused);
     }
 
+    // A streamed sound at twice its speed: a second of it in half a second, as heard.
+    [Test]
+    public void AtASpeed_ItGoesThatFast()
+    {
+        _playback.Open(Storage(Sine(1000, 2)));
+        _playback.Speed = 2;
+        _playback.Play();
+        RenderUntil(() => _playback.Position > TimeSpan.Zero);
+
+        Render(50);
+
+        Assert.That(_playback.Position.TotalSeconds, Is.EqualTo(1).Within(0.08));
+        Assert.That(() => _playback.Speed = 5, Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
     [Test]
     public void ASeekWhileStopped_IsWhereItPlaysFrom()
     {

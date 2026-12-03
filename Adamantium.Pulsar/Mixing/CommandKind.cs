@@ -7,6 +7,7 @@ internal enum CommandKind
     SetVoicePaused,
     SetVoiceVolume,
     SetVoicePitch,
+    SetVoiceSpeed,
     SetVoicePan,
     SetVoicePlace,
     SetListener,
