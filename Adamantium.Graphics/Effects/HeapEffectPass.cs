@@ -97,7 +97,7 @@ internal sealed class HeapEffectPass : EffectPass
                 }
                 else
                 {
-                    ReportUnbound(parameter);
+                    ReportUnbound(parameter, resource);
                     slot = placed.Type switch
                     {
                         EffectParameterType.Sampler => heap.FallbackSamplerOffset,

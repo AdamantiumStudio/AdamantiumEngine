@@ -75,7 +75,7 @@ internal sealed class SetsEffectPass : EffectPass
                         var sampler = element < samplers.Length ? samplers[element]?.Sampler : null;
                         if (sampler == null)
                         {
-                            ReportUnbound(bound.Parameter);
+                            ReportUnbound(bound.Parameter, element < samplers.Length ? samplers[element] : null);
                             sampler = manager.FallbackSampler;
                         }
 
@@ -100,7 +100,7 @@ internal sealed class SetsEffectPass : EffectPass
                         var buffer = element < buffers.Length ? buffers[element]?.Resource : null;
                         if (buffer == null || buffer.IsDisposed)
                         {
-                            ReportUnbound(bound.Parameter);
+                            ReportUnbound(bound.Parameter, element < buffers.Length ? buffers[element] : null);
                             buffer = manager.FallbackBuffer;
                         }
 
@@ -126,7 +126,7 @@ internal sealed class SetsEffectPass : EffectPass
                         ITexture texture = element < images.Length ? images[element]?.Resource : null;
                         if (texture == null || texture is DisposableObject { IsDisposed: true })
                         {
-                            ReportUnbound(bound.Parameter);
+                            ReportUnbound(bound.Parameter, element < images.Length ? images[element] : null);
                             texture = manager.FallbackTexture;
                         }
 

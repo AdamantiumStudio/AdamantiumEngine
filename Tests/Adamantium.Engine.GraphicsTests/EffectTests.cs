@@ -174,6 +174,52 @@ technique T { pass P { ComputeShader = CS; } }
             Assert.That(pass.ResourcesBound, Is.False, "the pass has to know it read the stand-in");
         }
 
+        // Left empty on purpose - this pass's shader does not read it: the stand-in all the same, but not a resource
+        // missing, so the pass counts its resources bound. A texture set there afterwards is bound as ever.
+        [Test]
+        public void ATextureLeftUnboundOnPurpose_ReadsTheStandIn_AndIsNoResourceMissing()
+        {
+            const string source = @"
+Texture2D Source;
+float4* Output;
+[shader(""compute"")]
+[numthreads(1, 1, 1)]
+void CS(uint3 tid : SV_DispatchThreadID) { Output[0] = Source.Load(int3(0, 0, 0)); }
+technique T { pass P { ComputeShader = CS; } }
+";
+            var compiled = EffectCompiler.Compile(source, "LeftUnboundSource.fx");
+            Assert.That(compiled.HasErrors, Is.False);
+            var device = GpuFixture.CreateRenderDevice();
+            using var effect = new Effect(device, compiled.EffectData);
+            var pass = effect.Techniques[0].Passes[0];
+            var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, System.IntPtr.Zero);
+            using var presenter = GraphicsPresenter.Create(device, prms, "left_unbound_source");
+            device.SetRenderTargets(presenter.RenderTarget);
+            device.SetDepthBuffer(presenter.DepthBuffer);
+            device.Presenter = presenter;
+
+            effect.Parameters["Source"].SetResource(GraphicsResource.UnboundResource);
+            Draw();
+            var leftUnbound = pass.ResourcesBound;
+            effect.Parameters["Source"].SetResource<ITexture>((ITexture)null);
+            Draw();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(leftUnbound, Is.True, "left empty on purpose, nothing is missing");
+                Assert.That(pass.ResourcesBound, Is.False, "set to null it is a resource not bound again");
+            });
+
+            void Draw()
+            {
+                Assert.That(device.BeginDraw(beforeRenderPass: _ => pass.Apply()), Is.True);
+                device.EndDraw();
+                device.Submit();
+                device.FrameEnded();
+                device.DeviceWaitIdle();
+            }
+        }
+
         // A storage buffer nobody bound reads a buffer of zeros. On the descriptor heap it wrote no index at all, so the
         // shader read whatever buffer was in heap slot 0, and the pass did not know.
         [Test]
