@@ -26,11 +26,23 @@ public static class SceneCapture
 
     /// <summary>Whether the scene keeps <paramref name="entity"/> as an entry of its own - a model's root, a light, a
     /// camera, a spawn point, a group, an empty entity or a shape - and so keeps the game's components on it; a model's
-    /// part is not kept.</summary>
+    /// part is not kept, nor one that is transient or stands under one.</summary>
     public static bool Keeps(Entity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
-        return Entry(entity, [], withPhysics: false) != null;
+        return !IsTransientInTree(entity) && Entry(entity, [], withPhysics: false) != null;
+    }
+
+    // Whether the entity or an owner above it is transient.
+    private static bool IsTransientInTree(Entity entity)
+    {
+        for (var at = entity; at != null; at = at.Owner)
+        {
+            if (at.IsTransient)
+                return true;
+        }
+
+        return false;
     }
 
     public static SceneFile Capture(Scene source)
@@ -61,8 +73,9 @@ public static class SceneCapture
             var entity = visit.Entity;
             var placed = visit.Placed;
 
-            // Taken out and leaving with the next frame - as a view's own camera, its view gone - with its tree.
-            if (entities.IsBeingRemoved(entity))
+            // Taken out and leaving with the next frame - as a view's own camera, its view gone - or made again whenever it
+            // is needed: left out with its tree.
+            if (entities.IsBeingRemoved(entity) || entity.IsTransient)
             {
                 continue;
             }
