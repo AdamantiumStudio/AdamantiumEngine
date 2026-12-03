@@ -17,6 +17,16 @@ public interface ISoundPacketDecoder : IDisposable
     /// <see cref="MostFramesPerPacket"/> frames.</exception>
     int Decode(ReadOnlySpan<byte> packet, Span<float> samples);
 
+    /// <summary>How many packets late a packet's frames come: <see cref="Decode"/> gives those of the packet this many
+    /// before the one it is given, and <see cref="Finish"/> those of the last packets.</summary>
+    int PacketsHeld => 0;
+
+    /// <summary>Gives the frames still held once the packets are over, as <see cref="Decode"/> gives them - at most
+    /// <see cref="MostFramesPerPacket"/> at a time - and returns how many; none once all are given.</summary>
+    /// <exception cref="ArgumentException"><paramref name="samples"/> has room for fewer than
+    /// <see cref="MostFramesPerPacket"/> frames.</exception>
+    int Finish(Span<float> samples) => 0;
+
     /// <summary>The next packet decoded does not follow the last one, as after a seek.</summary>
     void Reset();
 }
