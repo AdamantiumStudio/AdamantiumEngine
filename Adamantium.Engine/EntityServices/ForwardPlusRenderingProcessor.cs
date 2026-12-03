@@ -150,6 +150,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         ReleaseDeviceResources();
         basicEffect = new BasicEffect(GraphicsDevice);
+        // The lines are opaque: their alpha is how much of the frame they cover, which a high dynamic range frame is laid
+        // over the output by.
+        basicEffect.Transparency.SetValue(1f);
         effect = new ForwardPlusEffect(GraphicsDevice);
         toneMapEffect = new ToneMapEffect(GraphicsDevice);
         geometryCache = new MeshGeometryCache(GraphicsDevice);
