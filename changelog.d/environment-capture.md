@@ -6,7 +6,8 @@
   into a scene, again when its entity moves or its range or resolution change, and when `Capture()` asks - not every
   frame. Reflections are read where they meet the box (box projection). Of overlapping captures the smaller boxes come
   first; a view is lit by at most `ForwardPlusRenderingProcessor.MaxCaptures` (8) of them. A capture sees the scene
-  with its direct lights and the skybox, not other captures, see-through surfaces or what an editor draws.
+  with its direct lights and the skybox, not other captures, see-through surfaces or what an editor draws. An editor
+  that shows the selected colliders (`ShowsSelectedColliders`) shows a selected capture's box too, in `CaptureColor`.
 - `IGraphicsDevice.CopyIntoLayer`, copying a target drawn into a layer of a cube; `Texture.FillMipmaps(CommandBuffer)`,
   making a texture's levels, every layer, in the frame's own commands; `TimelineSemaphore` in `Adamantium.Graphics.Core`.
 
