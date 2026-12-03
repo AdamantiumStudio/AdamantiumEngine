@@ -17,7 +17,8 @@ public sealed partial class Skybox : ActivatableComponent
     }
 
     /// <summary>The cube drawn, in linear light: loaded from <see cref="TexturePath"/> when it names one, else one made
-    /// in code. Not kept in the scene's file.</summary>
+    /// in code. Its faces are laid out as cube files are: +Y up, +X right, +Z ahead. Not kept in the scene's file.
+    /// </summary>
     [Bindable]
     public partial Texture Texture { get; set; }
 

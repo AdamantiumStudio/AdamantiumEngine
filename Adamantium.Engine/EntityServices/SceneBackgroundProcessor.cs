@@ -23,6 +23,10 @@ namespace Adamantium.Engine.EntityServices;
 /// </summary>
 public sealed class SceneBackgroundProcessor : RenderingProcessor
 {
+    // A cube file is laid out as every tool makes one: +Y up, +X right, +Z ahead. The engine's up is -Y, its right and
+    // ahead the same: only the height goes the other way.
+    private static readonly Matrix4x4F CubeFromSky = new(1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f);
+
     private readonly ForwardPlusRenderingProcessor scene;
     private SkyboxEffect effect;
     private TextureCube white;
@@ -277,8 +281,8 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         loadingFor = null;
     }
 
-    // The world's turn back to the skybox's: its entity's turn through every parent, undone. Scale and place do not
-    // turn a direction.
+    // The world's turn back to the skybox's: its entity's turn through every parent, undone, then into the cube file's
+    // layout. Scale and place do not turn a direction.
     private static Matrix4x4F SkyFromWorldOf(Entity entity)
     {
         var turn = Matrix4x4F.Identity;
@@ -287,7 +291,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
             turn *= each.Transform.GetRotationMatrixF();
         }
 
-        return Matrix4x4F.Transpose(turn);
+        return Matrix4x4F.Transpose(turn) * CubeFromSky;
     }
 
     // A skybox is a cube; any other texture is told once and drawn as none, as is one its device took with it.
