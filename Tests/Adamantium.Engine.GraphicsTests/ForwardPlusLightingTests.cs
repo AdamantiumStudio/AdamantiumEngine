@@ -618,9 +618,33 @@ public class ForwardPlusLightingTests
         Assert.That(top, Is.LessThan(bottom - 40), $"the floor above {top}, the light below {bottom}");
     }
 
+    // A cube file is drawn the way round it is laid out, not mirrored: looking ahead, along +Z, its right is on the right
+    // of the frame; turned half round, on the left.
+    [TestCase(0.0, true)]
+    [TestCase(180.0, false)]
+    public void ACubeFile_IsDrawnWithItsRightOnTheRight(double yawDegrees, bool rightBrighter)
+    {
+        using var file = new MemoryStream(LeftToRightSkyboxFile());
+        _texture = Texture.Load((Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice, file, LinearPicture);
+        AddSkybox(_texture);
+        var pixels = BackgroundFrame(yawDegrees, 1e9f, $"forward-plus-left-to-right-skybox-{yawDegrees}.png");
+        var left = BrightnessAt(pixels, 2, (int)Size / 2);
+        var right = BrightnessAt(pixels, (int)Size - 3, (int)Size / 2);
+
+        Assert.That(rightBrighter ? right - left : left - right, Is.GreaterThan(40), $"the left {left}, the right {right}");
+    }
+
     // How bright the top and the bottom of the frame come out, the camera at the origin looking level along the yaw
     // given, at nothing but the skybox.
     private int StudioBackgroundTop(double yawDegrees, float far, string savedAs, out int bottom)
+    {
+        var pixels = BackgroundFrame(yawDegrees, far, savedAs);
+        bottom = BrightnessAt(pixels, (int)Size / 2, (int)Size - 3);
+        return BrightnessAt(pixels, (int)Size / 2, 2);
+    }
+
+    // The frame of the camera at the origin looking level along the yaw given, at nothing but the skybox.
+    private byte[] BackgroundFrame(double yawDegrees, float far, string savedAs)
     {
         var eye = _output.Camera;
         eye.ZFar = far;
@@ -632,15 +656,14 @@ public class ForwardPlusLightingTests
             RunFrame();
         }
 
-        var pixels = Pixels(_output.ReadFrame(), savedAs);
-        int BrightnessAt(int x, int y)
-        {
-            var start = (y * (int)Size + x) * 4;
-            return (pixels[start] + pixels[start + 1] + pixels[start + 2]) / 3;
-        }
+        return Pixels(_output.ReadFrame(), savedAs);
+    }
 
-        bottom = BrightnessAt((int)Size / 2, (int)Size - 3);
-        return BrightnessAt((int)Size / 2, 2);
+    // How bright a pixel of a frame is, its color's channels averaged.
+    private static int BrightnessAt(byte[] pixels, int x, int y)
+    {
+        var start = (y * (int)Size + x) * 4;
+        return (pixels[start] + pixels[start + 1] + pixels[start + 2]) / 3;
     }
 
     // The grid knows the frame it is drawn into by the frame itself: in a high dynamic range frame its colors are decoded
@@ -925,9 +948,15 @@ public class ForwardPlusLightingTests
         return _texture;
     }
 
-    // A studio's skybox as a DDS cube: light overhead, dark below, between them along the height. Up is -Y; a face's
-    // texel looks along the direction Vulkan gives it.
-    private static byte[] StudioSkyboxFile()
+    // A studio's skybox as a DDS cube: light overhead, dark below, between them along the height.
+    private static byte[] StudioSkyboxFile() => CubeFile(direction => 0.05f + 0.95f * (1f + direction.Y) / 2f);
+
+    // A DDS cube dark on its left and light on its right, between them across: which way round it is drawn.
+    private static byte[] LeftToRightSkyboxFile() => CubeFile(direction => 0.05f + 0.95f * (1f + direction.X) / 2f);
+
+    // A DDS cube of the light given along each direction, laid out as cube files are: +Y up, +X right, +Z ahead; a
+    // face's texel looks along the direction Vulkan gives it.
+    private static byte[] CubeFile(Func<Vector3F, float> lightAlong)
     {
         const int side = 16;
         using var image = Image.NewCube(side, 1, Adamantium.Vulkan.Core.Format.R32G32B32A32_SFLOAT);
@@ -940,9 +969,16 @@ public class ForwardPlusLightingTests
                 {
                     var across = 2f * (x + 0.5f) / side - 1f;
                     var down = 2f * (y + 0.5f) / side - 1f;
-                    var height = face switch { 2 => 1f, 3 => -1f, _ => -down };
-                    var towardsY = height / MathF.Sqrt(1f + across * across + down * down);
-                    var light = 0.05f + 0.95f * (1f - towardsY) / 2f;
+                    var direction = face switch
+                    {
+                        0 => new Vector3F(1f, -down, -across),
+                        1 => new Vector3F(-1f, -down, across),
+                        2 => new Vector3F(across, 1f, down),
+                        3 => new Vector3F(across, -1f, -down),
+                        4 => new Vector3F(across, -down, 1f),
+                        _ => new Vector3F(-across, -down, -1f)
+                    };
+                    var light = lightAlong(Vector3F.Normalize(direction));
                     var start = (y * side + x) * 4;
                     pixels[start] = pixels[start + 1] = pixels[start + 2] = light;
                     pixels[start + 3] = 1f;
