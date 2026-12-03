@@ -460,6 +460,9 @@ public sealed class SceneBuilder
             material.AlphaMode = entry.AlphaMode;
             material.AlphaCutoff = entry.AlphaCutoff;
             material.Faces = entry.Faces;
+            material.Lighting = entry.Lighting;
+            material.MetallicFactor = entry.Metalness;
+            material.RoughnessFactor = entry.Roughness;
         }
 
         // After the shape's values: the collider its template makes may follow them.

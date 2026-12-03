@@ -226,6 +226,29 @@ public class SceneBuilderTests
         });
     }
 
+    // A physically lit shape's material takes its metalness and roughness, and is written back with them.
+    [Test]
+    public async Task AShapesLighting_GoesToItsMaterial_AndBack()
+    {
+        var scene = new SceneFile();
+        scene.Shapes.Add(new SceneShape
+        {
+            Uid = 51, Name = "Mirror", Type = typeof(SphereShape).FullName, Lighting = LightingModel.PBR,
+            Metalness = 1, Roughness = 0.1f
+        });
+        var mirror = (await Build(scene)).Single();
+
+        var back = SceneCapture.Capture(universe.EntityWorld.MainScene).Shapes.Single();
+
+        Assert.Multiple(() =>
+        {
+            var material = mirror.GetComponent<Material>();
+            Assert.That((material.Lighting, material.MetallicFactor, material.RoughnessFactor),
+                Is.EqualTo((LightingModel.PBR, 1f, 0.1f)));
+            Assert.That((back.Lighting, back.Metalness, back.Roughness), Is.EqualTo((LightingModel.PBR, 1f, 0.1f)));
+        });
+    }
+
     // A body and a collider of an entry are put on its entity over what its kind makes - a shape's template box - and
     // written back; a collider as the kind makes it, and a model's root's, are not written.
     [Test]
