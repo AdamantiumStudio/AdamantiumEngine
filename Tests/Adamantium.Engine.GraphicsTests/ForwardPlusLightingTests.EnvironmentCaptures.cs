@@ -148,20 +148,22 @@ public partial class ForwardPlusLightingTests
     }
 
     // An editor shows a selected capture's box, as it shows a selected collider: its edges over the scene, nothing while
-    // it is not selected.
-    [Test]
-    public void ASelectedCapture_ShowsItsBox()
+    // it is not selected - in a high dynamic range frame as in a plain one, its lines opaque in the scene's light.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ASelectedCapture_ShowsItsBox(bool highDynamicRange)
     {
         _processor.ShowsSelectedColliders = true;
+        _universe.EntityWorld.MainScene.Environment.HighDynamicRange = highDynamicRange;
         var capture = AddCapture(WorldPosition.Zero, 2f, 10f);
         var eye = _output.Camera;
         eye.Owner.Transform.Position = new WorldPosition(0, 0, -5);
         eye.SetFreeLookAt(WorldPosition.Zero);
         var edge = new WorldPosition(1, 0, -1);
 
-        var unselected = BrightestNear(edge, "forward-plus-capture-frame-unselected.png");
+        var unselected = BrightestNear(edge, $"forward-plus-capture-frame-unselected-{highDynamicRange}.png");
         capture.Owner.IsSelected = true;
-        var selected = BrightestNear(edge, "forward-plus-capture-frame-selected.png");
+        var selected = BrightestNear(edge, $"forward-plus-capture-frame-selected-{highDynamicRange}.png");
 
         Assert.Multiple(() =>
         {
