@@ -25,7 +25,7 @@ namespace Adamantium.Engine.GraphicsTests;
 /// <summary>A scene drawn by the Forward+ pass into an output of its universe, as the editor draws it: the transform
 /// service places it for the output's camera, the scene's light manager lights it.</summary>
 [TestFixture]
-public class ForwardPlusLightingTests
+public partial class ForwardPlusLightingTests
 {
     private const uint Size = 256;
     private const int Frames = 4;

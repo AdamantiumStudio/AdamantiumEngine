@@ -24,9 +24,9 @@ public class TextureCube : Texture
 
     /// <summary>A cube of six square faces <paramref name="size"/> wide with <paramref name="mipLevels"/> levels, drawn
     /// into a level at a time - every face at once, after the device's <c>BeginRendering</c> of a level - and read whole
-    /// as a cube.</summary>
+    /// as a cube; <paramref name="usage"/> adds to what it is used for - copied into, say.</summary>
     public static TextureCube New(IGraphicsDevice device, uint size, uint mipLevels, SurfaceFormat format,
-        string name = "")
+        string name = "", ImageUsageFlagBits usage = 0)
     {
         var description = new TextureDescription
         {
@@ -35,7 +35,7 @@ public class TextureCube : Texture
             Depth = 1,
             Dimension = TextureDimension.TextureCube,
             ArrayLayers = Faces,
-            Usage = ImageUsageFlagBits.ColorAttachmentBit | ImageUsageFlagBits.SampledBit,
+            Usage = ImageUsageFlagBits.ColorAttachmentBit | ImageUsageFlagBits.SampledBit | usage,
             Format = format,
             Flags = ImageCreateFlagBits.CubeCompatibleBit,
             InitialLayout = ImageLayout.Undefined,

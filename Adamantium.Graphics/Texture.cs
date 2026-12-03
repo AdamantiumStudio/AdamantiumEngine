@@ -132,12 +132,20 @@ public unsafe class Texture : GraphicsResource, ITexture
         return (properties.OptimalTilingFeatures & halving) == halving;
     }
 
-    // Each level a linear blit of the one above, half its size - every texel the average of the four it covers - so a
-    // surface seen small or at a slant reads the level its pixels span instead of shimmering. Left read by shaders.
     private void FillMipmaps()
     {
         var commands = GraphicsDevice.BeginSingleTimeCommand();
+        FillMipmaps(commands);
+        GraphicsDevice.EndSingleTimeCommand(commands);
+    }
+
+    /// <summary>Records each level below the first as a linear blit of the one above, half its size - every texel the
+    /// average of the four it covers - so a surface seen small or at a slant reads the level its pixels span instead of
+    /// shimmering. Every layer at once; the texture is read by shaders before and after. Outside rendering.</summary>
+    public void FillMipmaps(CommandBuffer commands)
+    {
         var levels = Description.MipLevels;
+        var layers = Math.Max(1u, Description.ArrayLayers);
         GraphicsDevice.InsertImageMemoryBarrier(commands, this, AccessFlagBits2.ShaderReadBit,
             AccessFlagBits2.TransferWriteBit, ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferDstOptimal,
             PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit, 1, levels - 1);
@@ -153,10 +161,10 @@ public unsafe class Texture : GraphicsResource, ITexture
             var blit = new ImageBlit
             {
                 SrcSubresource = new ImageSubresourceLayers
-                    { AspectMask = ImageAspectFlagBits.ColorBit, MipLevel = level - 1, BaseArrayLayer = 0, LayerCount = 1 },
+                    { AspectMask = ImageAspectFlagBits.ColorBit, MipLevel = level - 1, BaseArrayLayer = 0, LayerCount = layers },
                 SrcOffsets = new[] { new Offset3D(), new Offset3D { X = width, Y = height, Z = 1 } },
                 DstSubresource = new ImageSubresourceLayers
-                    { AspectMask = ImageAspectFlagBits.ColorBit, MipLevel = level, BaseArrayLayer = 0, LayerCount = 1 },
+                    { AspectMask = ImageAspectFlagBits.ColorBit, MipLevel = level, BaseArrayLayer = 0, LayerCount = layers },
                 DstOffsets = new[] { new Offset3D(), new Offset3D { X = halfWidth, Y = halfHeight, Z = 1 } }
             };
             commands.BlitImage(VulkanImage, ImageLayout.TransferSrcOptimal, VulkanImage, ImageLayout.TransferDstOptimal, 1,
@@ -175,7 +183,6 @@ public unsafe class Texture : GraphicsResource, ITexture
         GraphicsDevice.InsertImageMemoryBarrier(commands, this, AccessFlagBits2.TransferReadBit,
             AccessFlagBits2.ShaderReadBit, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal,
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit, levels - 1, 1);
-        GraphicsDevice.EndSingleTimeCommand(commands);
     }
 
     private static BufferImageCopy[] Regions(Image image)
@@ -798,7 +805,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         return mipLevels;
     }
 
-    private static int CountMipLevels(int width, int height, int depth)
+    public static int CountMipLevels(int width, int height, int depth)
     {
         /*
          * Math.Max function selects the largest dimension.

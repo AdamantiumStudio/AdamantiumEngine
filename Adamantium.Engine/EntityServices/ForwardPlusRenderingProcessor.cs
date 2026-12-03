@@ -28,7 +28,7 @@ namespace Adamantium.Engine.EntityServices;
 /// reach each cluster of the view, and a pixel is shaded with its own cluster's list only. Directional lights reach
 /// every pixel. The lights are the universe's <see cref="LightManager"/>'s, which has to be among its satellites.
 /// </summary>
-public class ForwardPlusRenderingProcessor : RenderingProcessor
+public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 {
     private const uint ClusterSlices = 24;
     private const uint ClusterCount = 16 * 9 * ClusterSlices;
@@ -59,6 +59,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     private RenderingService attachedTo;
     private SceneBackgroundProcessor background;
     private bool highDynamicRange;
+    private bool capturing;
     private float exposure;
     private float glow;
     private float glowShare;
@@ -191,18 +192,34 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             return;
         }
 
-        var frame = (int)(GraphicsDevice.CurrentFrame % (uint)clusterCounts.Length);
         // Held for the frame: whether it is drawn into a high dynamic range target is decided once, here.
         var environment = Scene?.Environment;
         highDynamicRange = environment?.HighDynamicRange == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
-        var directional = CollectLights(camera);
-        var lights = GraphicsDevice.UploadFrameData<ClusterLight>(frameLights.AsSpan(0, LightCount));
-        SetFrameParameters(camera, frame, directional, lights);
+        TakeEnvironmentCaptures();
+        LightCount = PrepareView(camera, Window.Viewport);
+        prepared = true;
+    }
+
+    // The lights of the view seen through camera over viewport, listed for each of its clusters by the compute pass, and
+    // the environment it is lit by; gives how many lights it has. Outside rendering.
+    private int PrepareView(Camera camera, Viewport viewport)
+    {
+        var frame = (int)(GraphicsDevice.CurrentFrame % (uint)clusterCounts.Length);
+        var count = CollectLights(camera, out var directional);
+        var lights = GraphicsDevice.UploadFrameData<ClusterLight>(frameLights.AsSpan(0, count));
+        SetFrameParameters(camera, viewport, frame, directional, count, lights);
         SetEnvironment(camera);
 
         var device = (GraphicsDevice)GraphicsDevice;
+        // A view drawn before it this frame - a capture's face - has read the lists the pass writes anew.
+        device.BufferBarrier(clusterCounts[frame],
+            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit,
+            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit);
+        device.BufferBarrier(clusterLists[frame],
+            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit,
+            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit);
         effect.ForwardPlusAssignLightsPass.Apply();
         device.Dispatch((ClusterCount + 63) / 64);
         device.BufferBarrier(clusterCounts[frame],
@@ -211,7 +228,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         device.BufferBarrier(clusterLists[frame],
             PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
             PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit);
-        prepared = true;
+        return count;
     }
 
     public override void Draw(AppTime appTime)
@@ -236,6 +253,15 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             return;
         }
 
+        DrawView();
+        TrianglesDrawn = trianglesCounted;
+        TrianglesInScene = trianglesInScene;
+    }
+
+    // The scene's meshes as ActiveCamera sees them, into the target being drawn; while capturing, only what the scene is
+    // - no wires, colliders or see-through surfaces - and nothing counted.
+    private void DrawView()
+    {
         effect.View.SetValue(ActiveCamera.ViewMatrix);
         effect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
         effect.LinearColorSpace.SetValue(GraphicsDevice.CurrentRenderTarget.SupportsLinearColorSpace() ? 1u : 0u);
@@ -250,17 +276,19 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
                 OnDraw(entity);
             }
 
-            TrianglesDrawn = trianglesCounted;
-            TrianglesInScene = trianglesInScene;
             var paletteAddress = GraphicsDevice.UploadFrameData<Matrix4x4F>(palettes.AsSpan(0, paletteMatrices));
-            DrawCalls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count;
+            var calls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count;
             UploadInstances(paletteAddress);
             DrawGroups(groupsDrawn);
             // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
             // see-through surface's own wire goes over it.
             DrawLines(paletteAddress);
-            DrawCalls += DrawSeeThrough();
+            calls += DrawSeeThrough();
             DrawWires(wiresOverBlended, paletteAddress);
+            if (!capturing)
+            {
+                DrawCalls = calls;
+            }
         }
         catch (Exception exception)
         {
@@ -272,21 +300,20 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
     }
 
-    private int CollectLights(Camera camera)
+    // The lights of the scene the output shows, against camera, the directional ones first; a scene without them is lit
+    // by none. Gives how many there are.
+    private int CollectLights(Camera camera, out int directional)
     {
-        // The lights of the scene the output shows; a scene without them is lit by none.
+        directional = 0;
         if (Scene is not { } scene || !scene.Satellites.TryGet<LightManager>(out var lightManager))
         {
-            LightCount = 0;
             return 0;
         }
 
         var count = Append(lightManager.DirectionalLights, camera, 0);
-        var directional = count;
+        directional = count;
         count = Append(lightManager.PointLights, camera, count);
-        count = Append(lightManager.SpotLights, camera, count);
-        LightCount = count;
-        return directional;
+        return Append(lightManager.SpotLights, camera, count);
     }
 
     private int Append(IReadOnlyList<Light> lights, Camera camera, int count)
@@ -303,17 +330,16 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         return count;
     }
 
-    private void SetFrameParameters(Camera camera, int frame, int directional, ulong lights)
+    private void SetFrameParameters(Camera camera, Viewport viewport, int frame, int directional, int count, ulong lights)
     {
         var near = Math.Max(camera.ZNear, 1e-3f);
         var far = Math.Max(Math.Min(camera.ZFar, ClusterFar), near * 2);
         var projection = camera.ProjectionMatrix;
-        var viewport = Window.Viewport;
 
         effect.Lights.SetValue(lights);
         effect.ClusterCounts.SetValue(clusterCounts[frame].GetDeviceAddress());
         effect.ClusterLights.SetValue(clusterLists[frame].GetDeviceAddress());
-        effect.LightCount.SetValue((uint)LightCount);
+        effect.LightCount.SetValue((uint)count);
         effect.DirectionalCount.SetValue((uint)directional);
         effect.ClusterDepth.SetValue(new Vector4F(near, far, ClusterSlices / MathF.Log(far / near), MathF.Log(near)));
         effect.InverseScale.SetValue(new Vector2F(1f / projection.M11, 1f / projection.M22));
@@ -333,6 +359,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.EnvironmentIrradiance.SetResource(background.EnvironmentIrradiance);
         effect.EnvironmentReflection.SetResource(background.EnvironmentReflection);
         effect.EnvironmentSampler.SetResource(SamplerStates.LinearClampToEdge);
+        SetCaptures(camera);
     }
 
     /// <summary>The very first of the frame: its <see cref="SceneBackgroundProcessor"/> calls it before the skybox. A high
@@ -509,14 +536,14 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             var step = walk.Pop();
             var entity = step.Entity;
             var display = step.Display;
-            if (FollowsEditorDisplay
+            if (FollowsEditorDisplay && !capturing
                 && entity.GetComponent<EditorDisplay>() is { IsEnabled: true, Display: not EntityDisplay.Inherited } own)
             {
                 display = own;
             }
 
             // Carried down the walk: an entity selected, or one it stands under.
-            var underSelected = ShowsSelectedColliders && (step.UnderSelected || entity.IsSelected);
+            var underSelected = ShowsSelectedColliders && !capturing && (step.UnderSelected || entity.IsSelected);
             if (!DrawEntity(entity, display, underSelected))
             {
                 continue;
@@ -550,7 +577,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         var inView = InView(entity, collider);
-        if (collider != null && inView && collider.ContainsDataFor(ActiveCamera)
+        if (collider != null && inView && !capturing && collider.ContainsDataFor(ActiveCamera)
             && (collider.DisplayCollider || ShowColliders || shown == EntityDisplay.Collider
                 || underSelected && collider.IsEnabled))
         {
@@ -569,6 +596,17 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
             return true;
         }
 
+        var material = entity.GetComponent<Material>();
+        if (capturing)
+        {
+            if (!IsMaskedOut(material) && material?.AlphaMode != AlphaMode.Blend)
+            {
+                Enqueue(entity, meshData, material, WorldInCapture(entity));
+            }
+
+            return true;
+        }
+
         var transformation = entity.Transform.GetMetadata(ActiveCamera);
         if (!transformation.Enabled)
         {
@@ -576,7 +614,6 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         var (shaded, wired) = Drawn(Display, shown);
-        var material = entity.GetComponent<Material>();
         shaded &= !IsMaskedOut(material);
         if (!shaded && !wired)
         {
@@ -603,6 +640,15 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
         return true;
     }
 
+    // Where the entity stands against the capture's camera: the way from it taken in double, as for a window's camera,
+    // from the world matrix the window's camera worked out this frame when it has one.
+    private Matrix4x4F WorldInCapture(Entity entity)
+    {
+        var world = entity.Transform.GetWorldMatrix(Window.Camera);
+        world.TranslationVector -= cameraPosition.ToVector();
+        return world.As<float>();
+    }
+
     private bool InView(Entity entity, Collider collider)
     {
         var frustum = ActiveCamera.Frustum;
@@ -613,9 +659,17 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
 
         if (sceneIndex != null && sceneIndex.TryGetBox(entity, out var box))
         {
-            // The box against the camera, taken away in double, as the frustum is.
-            return frustum.Contains(new BoundingBox<float>((box.Minimum - cameraPosition.ToVector()).As<float>(),
-                (box.Maximum - cameraPosition.ToVector()).As<float>())) != ContainmentType.Disjoint;
+            // The box against the camera, taken away in double, as the frustum is; a capture takes nothing wholly farther
+            // off than its range.
+            var near = box.Minimum - cameraPosition.ToVector();
+            var far = box.Maximum - cameraPosition.ToVector();
+            if (capturing && Vector3<double>.Max(Vector3<double>.Max(near, -far), Vector3<double>.Zero).Length()
+                > ActiveCamera.ZFar)
+            {
+                return false;
+            }
+
+            return frustum.Contains(new BoundingBox<float>(near.As<float>(), far.As<float>())) != ContainmentType.Disjoint;
         }
 
         // A mesh the index leaves out - one on the view's own camera - has no place for this view; with no index, every
@@ -991,6 +1045,7 @@ public class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         ReleaseWeightedLayers();
         ReleaseSceneLight();
+        ReleaseCaptures();
         toneMapEffect?.Dispose();
         geometryCache?.Dispose();
         effect?.Dispose();

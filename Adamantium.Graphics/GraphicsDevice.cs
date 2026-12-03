@@ -1046,15 +1046,17 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         PipelineStageFlagBits2 sourceStageMask,
         PipelineStageFlagBits2 destinationStageMask,
         uint baseMipLevel,
-        uint levelCount)
+        uint levelCount,
+        uint baseArrayLayer = 0,
+        uint layerCount = ~0U)
     {
         var range = new ImageSubresourceRange
         {
             AspectMask = texture.ImageAspect,
             BaseMipLevel = baseMipLevel,
             LevelCount = levelCount,
-            BaseArrayLayer = 0,
-            LayerCount = (~0U)
+            BaseArrayLayer = baseArrayLayer,
+            LayerCount = layerCount
         };
 
         var barrier = new ImageMemoryBarrier2();
@@ -1075,7 +1077,10 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             ImageMemoryBarrierCount = 1
         });
 
-        if (baseMipLevel == 0 && levelCount == ~0U) texture.ImageLayout = newLayout;
+        if (baseMipLevel == 0 && levelCount == ~0U && baseArrayLayer == 0 && layerCount == ~0U)
+        {
+            texture.ImageLayout = newLayout;
+        }
     }
 
     public void TransitionImagesForRendering(CommandBuffer commandBuffer, params ITexture[] inputTargets)
