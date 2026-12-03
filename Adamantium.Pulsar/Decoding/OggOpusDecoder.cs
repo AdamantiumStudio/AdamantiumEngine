@@ -1,24 +1,16 @@
-using System.Buffers.Binary;
-
 namespace Adamantium.Pulsar.Decoding;
 
-/// <summary>Opus in Ogg (RFC 7845) at 48 kHz: its identification and comment headers, then each packet's streams -
-/// one, or as mapping family 1 or 255 has them, several of one or two channels - mapped to the channels out, with the
-/// header's output gain. The first pre-skip samples are not the sound's; a page's granule is where its last packet
-/// ends, the last page's where the sound does. A seek decodes 80 ms before the sample sought, as 4.6 asks.</summary>
+/// <summary>Opus in Ogg (RFC 7845) at 48 kHz: its identification and comment headers, then each packet, decoded by
+/// <see cref="OpusPacketDecoder"/>. The first pre-skip samples are not the sound's; a page's granule is where its last
+/// packet ends, the last page's where the sound does. A seek decodes 80 ms before the sample sought, as 4.6 asks.
+/// </summary>
 internal sealed class OggOpusDecoder : ISoundDecoder
 {
     private const int PreRoll = 3840;
-    private const int LongestPacket = 5760;
 
     private readonly OggStream _ogg;
     private readonly int _channels;
-    private readonly int _coupled;
-    private readonly byte[] _mapping;
-    private readonly OpusDecoder[] _streams;
-    private readonly float[][] _decoded;
-    private readonly int[] _outputOrder;
-    private readonly float _gain;
+    private readonly OpusPacketDecoder _packets;
     private readonly int _audioPage;
     // Of the stream, in granules: where its first packet begins, and where its sound does, after pre-skip; where it
     // ends, never of one read forward. Read forward, the first granule places them, as no page before is read.
@@ -48,34 +40,9 @@ internal sealed class OggOpusDecoder : ISoundDecoder
                     "The Opus stream's identification header is of a version, a channel mapping or a number of channels not read.");
             }
 
-            _channels = head[9];
-            var preSkip = BinaryPrimitives.ReadUInt16LittleEndian(head[10..]);
-            var gain = BinaryPrimitives.ReadInt16LittleEndian(head[16..]);
-            var family = head[18];
-            int streams;
-            if (family == 0)
-            {
-                streams = 1;
-                _coupled = _channels - 1;
-                _mapping = _channels == 1 ? [0] : [0, 1];
-            }
-            else
-            {
-                streams = head[19];
-                _coupled = head[20];
-                _mapping = head.Slice(21, _channels).ToArray();
-                if (streams == 0 || _coupled > streams || streams + _coupled > 255 ||
-                    _mapping.Any(index => index != 255 && index >= streams + _coupled))
-                {
-                    throw Damaged("its channel mapping names streams there are not");
-                }
-            }
-
-            _outputOrder = family == 1 ? VorbisChannels.SpeakerIndices(_channels) : [.. Enumerable.Range(0, _channels)];
-            _streams = [.. Enumerable.Range(0, streams).Select(stream => new OpusDecoder(stream < _coupled ? 2 : 1))];
-            _decoded = [.. Enumerable.Range(0, streams).Select(stream => new float[LongestPacket * (stream < _coupled ? 2 : 1)])];
-            _gain = (float)Math.Pow(10, gain / (20.0 * 256));
-            Format = new AudioFormat(48000, _channels);
+            _packets = new OpusPacketDecoder(head);
+            Format = _packets.Format;
+            _channels = Format.Channels;
             if (!ogg.TryReadPacket(out var tags, out _, out _) || tags.Length < 8 || !tags.StartsWith("OpusTags"u8))
             {
                 throw Damaged("its comment header is not after the identification");
@@ -84,9 +51,9 @@ internal sealed class OggOpusDecoder : ISoundDecoder
             var comments = VorbisComments.Read(tags[8..]);
             _audioPage = ogg.NextPage;
             _headersEnd = ogg.CurrentPage.Sequence;
-            _preSkip = preSkip;
+            _preSkip = _packets.PreSkip;
             Tags = comments.Tags;
-            _ready = new DecodedSamples(_channels, LongestPacket);
+            _ready = new DecodedSamples(_channels, _packets.MostFramesPerPacket);
             if (ogg.IsForward)
             {
                 // As long as it comes; placed by its first granule.
@@ -97,7 +64,7 @@ internal sealed class OggOpusDecoder : ISoundDecoder
             else
             {
                 _first = FirstGranule();
-                _start = _first + preSkip;
+                _start = _first + _preSkip;
                 Frames = Math.Max(0, LastGranule() - _start);
                 Loop = comments.LoopWithin(Frames);
                 _end = _start + Frames;
@@ -108,6 +75,7 @@ internal sealed class OggOpusDecoder : ISoundDecoder
         }
         catch
         {
+            _packets?.Dispose();
             _ogg.Dispose();
             throw;
         }
@@ -124,17 +92,11 @@ internal sealed class OggOpusDecoder : ISoundDecoder
     public SoundTags Tags { get; }
 
     /// <summary>Whether <paramref name="packet"/>, a first one, is Opus's identification header.</summary>
-    public static bool IsOpus(ReadOnlySpan<byte> packet) => packet.StartsWith("OpusHead"u8);
+    public static bool IsOpus(ReadOnlySpan<byte> packet) => OpusPacketDecoder.IsOpus(packet);
 
     /// <summary>Whether <paramref name="packet"/> is the identification header of a stream this reads: of a version
     /// before 16, mapping family 0 of one or two channels, or 1 or 255 of up to eight.</summary>
-    public static bool IsReadable(ReadOnlySpan<byte> packet) =>
-        IsOpus(packet) && packet.Length >= 19 && packet[8] < 16 && packet[9] > 0 && (packet[18] switch
-        {
-            0 => packet[9] <= 2,
-            1 or 255 => packet[9] <= AudioFormat.MostChannels && packet.Length >= 21 + packet[9],
-            _ => false,
-        });
+    public static bool IsReadable(ReadOnlySpan<byte> packet) => OpusPacketDecoder.IsReadable(packet);
 
     public int Read(Span<float> samples)
     {
@@ -198,7 +160,11 @@ internal sealed class OggOpusDecoder : ISoundDecoder
         _position = sample;
     }
 
-    public void Dispose() => _ogg.Dispose();
+    public void Dispose()
+    {
+        _packets.Dispose();
+        _ogg.Dispose();
+    }
 
     // Decoding from the first packet that begins on the page, with the decoders as at the beginning: placed at
     // <paramref name="start"/>, where the page before ended, the stream's start for the first; -1 to be placed by the
@@ -206,11 +172,7 @@ internal sealed class OggOpusDecoder : ISoundDecoder
     private void Restart(int page, long start)
     {
         _ogg.SeekToPage(page);
-        foreach (var stream in _streams)
-        {
-            stream.Reset();
-        }
-
+        _packets.Reset();
         _ready.Clear();
         if (start >= 0)
         {
@@ -232,16 +194,10 @@ internal sealed class OggOpusDecoder : ISoundDecoder
             _ready.Clear();
         }
 
-        var count = OpusDecoder.SamplesOf(packet);
-        if (count <= 0 || count > LongestPacket)
+        var count = _packets.Decode(packet, _ready.Reserve(_packets.MostFramesPerPacket));
+        if (count == 0)
         {
             return true;
-        }
-
-        var target = _ready.Reserve(count);
-        if (!DecodeStreams(packet, count, target))
-        {
-            target.Clear();
         }
 
         _ready.Add(count);
@@ -255,50 +211,6 @@ internal sealed class OggOpusDecoder : ISoundDecoder
             _isFromItsBeginning = _ogg.IsForward && info.Sequence == _headersEnd + 1;
             var before = info.IsLast && !info.IsContinued && !_ogg.IsForward ? GranuleBefore(_ogg.NextPage - 1, false) : -1;
             _ready.Place(before > granule - _ready.Count && before <= granule ? before : granule - _ready.Count);
-        }
-
-        return true;
-    }
-
-    // Each stream of the packet, then the channels out from them; false where one is damaged.
-    private bool DecodeStreams(ReadOnlySpan<byte> packet, int count, Span<float> target)
-    {
-        var at = 0;
-        for (var stream = 0; stream < _streams.Length; stream++)
-        {
-            var isLast = stream == _streams.Length - 1;
-            var length = isLast ? packet.Length - at : OpusDecoder.LengthOf(packet[at..], true);
-            if (length <= 0 || at + length > packet.Length ||
-                _streams[stream].Decode(packet.Slice(at, length), _decoded[stream], !isLast) != count)
-            {
-                return false;
-            }
-
-            at += length;
-        }
-
-        for (var channel = 0; channel < _channels; channel++)
-        {
-            var index = _mapping[channel];
-            var output = _outputOrder[channel];
-            if (index == 255)
-            {
-                for (var sample = 0; sample < count; sample++)
-                {
-                    target[sample * _channels + output] = 0;
-                }
-
-                continue;
-            }
-
-            var isCoupled = index < 2 * _coupled;
-            var decoded = _decoded[isCoupled ? index / 2 : index - _coupled];
-            var width = isCoupled ? 2 : 1;
-            var offset = isCoupled ? index & 1 : 0;
-            for (var sample = 0; sample < count; sample++)
-            {
-                target[sample * _channels + output] = decoded[sample * width + offset] * _gain;
-            }
         }
 
         return true;
