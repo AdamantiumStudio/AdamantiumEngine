@@ -11,8 +11,10 @@ using Adamantium.Multiverse.Events;
 namespace Adamantium.UniverseHost;
 
 /// <summary>The universe a game plays in outside the editor, with the services the editor gives a game: input, physics,
-/// transforms and the game's code - none of the editor's own tools - and each output drawn as the game shows it.</summary>
-internal sealed class GameUniverse : Universe
+/// transforms and the game's code - none of the editor's own tools - and each output drawn as the game shows it. An
+/// application that gives a game more - a library's processors - derives from it and adds them in
+/// <see cref="Initialize"/>, after the base's, and has the host make it (<see cref="UniverseHost(Func{IDependencyContainer, GameUniverse})"/>).</summary>
+public class GameUniverse : Universe
 {
     private UniverseOutput _output;
     private Camera _sceneCamera;

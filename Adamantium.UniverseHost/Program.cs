@@ -1,3 +1,4 @@
+using Adamantium.Core.DependencyInjection;
 using Serilog;
 using Serilog.Events;
 
@@ -6,8 +7,14 @@ namespace Adamantium.UniverseHost;
 /// <summary>Started with the name of the pipe to serve its viewer on; everything else comes from the viewer.</summary>
 public static class Program
 {
-    public static int Main(string[] args)
+    public static int Main(string[] args) => Run(args);
+
+    /// <summary>Serves a viewer on the pipe <paramref name="args"/> name and plays the game it launches, in what
+    /// <paramref name="makeUniverse"/> makes - an application's own host, giving a game more, starts here too - and
+    /// returns the exit code.</summary>
+    public static int Run(string[] args, Func<IDependencyContainer, GameUniverse> makeUniverse = null)
     {
+        ArgumentNullException.ThrowIfNull(args);
         if (args.Length != 1 || string.IsNullOrWhiteSpace(args[0]))
         {
             Console.Error.WriteLine("Adamantium.UniverseHost <pipe to serve the viewer on>");
@@ -20,7 +27,7 @@ public static class Program
             .CreateLogger();
         try
         {
-            using var host = new UniverseHost();
+            using var host = new UniverseHost(makeUniverse);
             var stopAsked = false;
             Console.CancelKeyPress += (_, cancel) =>
             {
