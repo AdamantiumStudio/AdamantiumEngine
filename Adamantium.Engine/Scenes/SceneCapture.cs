@@ -147,6 +147,9 @@ public static class SceneCapture
             {
                 placedShape.AlphaCutoff = material.AlphaCutoff;
                 placedShape.Faces = material.Faces;
+                placedShape.Lighting = material.Lighting;
+                placedShape.Metalness = material.MetallicFactor;
+                placedShape.Roughness = material.RoughnessFactor;
             }
             ComponentFields.Write(shape, typeof(ActivatableComponent), placedShape.Values, SceneShape.OwnAttributes);
             entry = placedShape;
@@ -156,7 +159,10 @@ public static class SceneCapture
             var kept = new SceneShape
             {
                 Type = unloaded.Entry.Type, Color = unloaded.Entry.Color, AlphaMode = unloaded.Entry.AlphaMode,
-                AlphaCutoff = unloaded.Entry.AlphaCutoff, Faces = unloaded.Entry.Faces, Scale = entity.Transform.ScaleFactor
+                AlphaCutoff = unloaded.Entry.AlphaCutoff, Faces = unloaded.Entry.Faces,
+                Lighting = unloaded.Entry.Lighting, Metalness = unloaded.Entry.Metalness,
+                Roughness = unloaded.Entry.Roughness,
+                Scale = entity.Transform.ScaleFactor
             };
             kept.Values.AddRange(unloaded.Entry.Values);
             // Nothing made of it to read them from: kept as read.

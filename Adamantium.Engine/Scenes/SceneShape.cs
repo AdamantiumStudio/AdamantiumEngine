@@ -2,18 +2,23 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Xml;
 using System.Xml.Serialization;
+using Adamantium.ECS.Components;
 using Adamantium.Graphics.Core.Models;
 
 namespace Adamantium.Engine.Scenes;
 
 /// <summary>A procedural shape of a scene - a cube, a cylinder, a teapot: its recipe, not its mesh. Which shape, its
-/// parameters, its color and how its alpha counts, where it stands, which way it faces and how big it is.</summary>
+/// parameters, its color, how its alpha counts and how it is lit, where it stands, which way it faces and how big it
+/// is.</summary>
 public sealed class SceneShape : ScenePlacement
 {
+    private const float DefaultAlphaCutoff = 0.5f;
+    private const float DefaultRoughness = 1;
+
     /// <summary>The entry's own attributes, which no parameter of the shape can be named.</summary>
     public static readonly IReadOnlyCollection<string> OwnAttributes =
         ["Uid", "Name", "Parent", "Position", "Rotation", "Enabled", "Scale", "Type", "Color", "AlphaMode", "AlphaCutoff",
-            "Faces"];
+            "Faces", "Lighting", "Metalness", "Roughness"];
 
     /// <summary>The full name of the shape's type.</summary>
     [XmlAttribute]
@@ -30,11 +35,21 @@ public sealed class SceneShape : ScenePlacement
     [XmlAttribute]
     public float AlphaCutoff { get; set; } = DefaultAlphaCutoff;
 
-    private const float DefaultAlphaCutoff = 0.5f;
-
     /// <summary>Which faces of the shape are drawn: both, the default.</summary>
     [XmlAttribute]
     public MaterialFaces Faces { get; set; }
+
+    /// <summary>How the shape is lit: Blinn-Phong, the default, or physically.</summary>
+    [XmlAttribute]
+    public LightingModel Lighting { get; set; }
+
+    /// <summary>How metallic the shape is, 0 to 1, when it is lit physically.</summary>
+    [XmlAttribute]
+    public float Metalness { get; set; }
+
+    /// <summary>How rough the shape is, 0 to 1, when it is lit physically: fully rough, the default.</summary>
+    [XmlAttribute]
+    public float Roughness { get; set; } = DefaultRoughness;
 
     [XmlIgnore]
     public Vector3F Scale { get; set; } = Vector3F.One;
@@ -75,4 +90,13 @@ public sealed class SceneShape : ScenePlacement
 
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool ShouldSerializeFaces() => Faces != MaterialFaces.Both;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool ShouldSerializeLighting() => Lighting != LightingModel.BlinnPhong;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool ShouldSerializeMetalness() => Metalness != 0;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool ShouldSerializeRoughness() => Roughness != DefaultRoughness;
 }

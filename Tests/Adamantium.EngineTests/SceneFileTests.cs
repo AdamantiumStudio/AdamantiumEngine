@@ -127,6 +127,32 @@ public class SceneFileTests
         });
     }
 
+    // A shape lit physically is written with its metalness and roughness and read back; Blinn-Phong, fully rough and
+    // not metallic, the defaults, write nothing - files from before read as they were drawn.
+    [Test]
+    public void AShapesLighting_IsReadBack_AndTheDefaultsWriteNone()
+    {
+        var scene = Sample();
+        scene.Shapes.Add(new SceneShape
+        {
+            Uid = 51, Name = "Mirror", Type = "Adamantium.ECS.Components.SphereShape", Lighting = LightingModel.PBR,
+            Metalness = 1, Roughness = 0.1f
+        });
+
+        var back = WriteAndRead(scene);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((back.Shapes[1].Lighting, back.Shapes[1].Metalness, back.Shapes[1].Roughness),
+                Is.EqualTo((LightingModel.PBR, 1f, 0.1f)));
+            Assert.That(back.Shapes[1].Values, Is.Empty, "the entry's own, not parameters of the shape");
+            Assert.That((back.Shapes[0].Lighting, back.Shapes[0].Metalness, back.Shapes[0].Roughness),
+                Is.EqualTo((LightingModel.BlinnPhong, 0f, 1f)));
+            Assert.That(Text(Sample()),
+                Does.Not.Contain("Lighting").And.Not.Contain("Metalness").And.Not.Contain("Roughness"));
+        });
+    }
+
     // A disabled entry is written so and read back; an enabled one, the default, writes nothing of it.
     [Test]
     public void ADisabledEntry_IsReadBack_AndAnEnabledOneWritesNone()

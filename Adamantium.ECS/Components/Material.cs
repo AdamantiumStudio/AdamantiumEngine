@@ -107,8 +107,11 @@ namespace Adamantium.ECS.Components
 
       /// <summary>How the surface is lit: by Blinn-Phong, cheap, or physically based, with metalness, roughness and the
       /// maps.</summary>
-      [Bindable]
+      [Bindable, Affects(nameof(IsPhysicallyBased))]
       public partial LightingModel Lighting { get; set; }
+
+      /// <summary>Whether the surface is lit physically: its metalness and roughness count.</summary>
+      public bool IsPhysicallyBased => Lighting == LightingModel.PBR;
 
       /// <summary>The image of roughness (green) and metalness (blue); the physical model only.</summary>
       [Bindable]
