@@ -25,7 +25,7 @@ internal sealed class EnvironmentMap
     private bool watching;
     private bool released;
     private IGraphicsDevice home;
-    private EnvironmentMapTimeline timeline;
+    private TimelineSemaphore timeline;
     private ulong madeAt;
     private ITexture source;
     private TextureCube irradiance;
@@ -59,7 +59,7 @@ internal sealed class EnvironmentMap
             {
                 LetGo();
                 home = shared;
-                timeline = new EnvironmentMapTimeline(home);
+                timeline = new TimelineSemaphore(home, "Environment map timeline");
                 madeAt = 0;
             }
 

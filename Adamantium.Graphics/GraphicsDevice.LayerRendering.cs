@@ -4,9 +4,40 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
-// Rendering into the layers of a texture's level - every face of a cube at once.
+// Rendering into the layers of a texture's level - every face of a cube at once - and copying into one of them.
 public partial class GraphicsDevice
 {
+    public void CopyIntoLayer(IRenderTarget source, ITexture target, uint layer)
+    {
+        RefuseWhileIssuingAside(nameof(CopyIntoLayer));
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(layer, Math.Max(1u, target.Info.SubresourceRange.LayerCount));
+        var commands = CurrentCommandBuffer;
+        RecordImageMemoryBarrier(commands, source, AccessFlagBits2.ColorAttachmentWriteBit, AccessFlagBits2.TransferReadBit,
+            ImageLayout.ColorAttachmentOptimal, ImageLayout.TransferSrcOptimal,
+            PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.AllTransferBit, 0, ~0U);
+        RecordImageMemoryBarrier(commands, target, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.TransferWriteBit,
+            ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
+            PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit, 0, 1, layer, 1);
+        var copy = new ImageCopy
+        {
+            SrcSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.ColorBit, LayerCount = 1 },
+            DstSubresource = new ImageSubresourceLayers
+                { AspectMask = ImageAspectFlagBits.ColorBit, BaseArrayLayer = layer, LayerCount = 1 },
+            SrcOffset = new Offset3D(),
+            DstOffset = new Offset3D(),
+            Extent = new Extent3D
+                { Width = Math.Min(source.Width, target.Width), Height = Math.Min(source.Height, target.Height), Depth = 1 }
+        };
+        commands.CopyImage(source.GetImage(), ImageLayout.TransferSrcOptimal, target.GetImage(),
+            ImageLayout.TransferDstOptimal, 1, copy);
+        RecordImageMemoryBarrier(commands, source, AccessFlagBits2.TransferReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
+            ImageLayout.TransferSrcOptimal, ImageLayout.ColorAttachmentOptimal,
+            PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.ColorAttachmentOutputBit, 0, ~0U);
+        RecordImageMemoryBarrier(commands, target, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
+            ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
+            PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit, 0, 1, layer, 1);
+    }
+
     public void BeginRendering(ITexture target, uint level)
     {
         RefuseWhileIssuingAside(nameof(BeginRendering));

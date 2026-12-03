@@ -16,6 +16,51 @@ TextureCube<float4> EnvironmentIrradiance;
 TextureCube<float4> EnvironmentReflection;
 SamplerState environmentSampler;
 
+// An environment capture as the view reads it: its box, its cubes and how it gives way (CaptureVolume).
+struct CaptureVolume
+{
+    // From view space to the box's, -1 to 1 across it.
+    float4x4 boxFromView;
+    // From a direction in the box's space to the one its cubes are read along.
+    float4x4 cubeFromBox;
+    // xyz: half the box, in meters; w: how far in from its faces it gives way, in meters.
+    float4 halfSizeBlend;
+    uint reflectionLevels;
+    uint3 reserved;
+};
+
+// The most captures a view is lit by.
+static const uint MaxCaptures = 8;
+
+// The environment captures of the view, the smaller boxes first, and how many.
+CaptureVolume* Captures;
+uint CaptureCount;
+// From view space to the directions the captures' cubes are read along.
+float4x4 CubeFromView;
+// Each capture's light and reflection cubes, by its place in Captures.
+TextureCube<float4> CaptureIrradiance[MaxCaptures];
+TextureCube<float4> CaptureReflection[MaxCaptures];
+
+// How much of the environment a capture gives at a place in its box: all of it inside, less across its blend band, none
+// outside.
+float CaptureShare(CaptureVolume capture, float3 inBox)
+{
+    float3 inside = (1.0f - abs(inBox)) * capture.halfSizeBlend.xyz;
+    float nearest = min(inside.x, min(inside.y, inside.z));
+    return saturate(nearest / max(capture.halfSizeBlend.w, 1e-4f));
+}
+
+// Where a reflection from a place in the box meets the box's walls, as the direction from its centre the capture's cube
+// is read along: what the capture saw there.
+float3 CubeDirectionInBox(CaptureVolume capture, float3 inBox, float3 reflection)
+{
+    float3 along = mul(float4(reflection, 0.0f), capture.boxFromView).xyz;
+    float3 safe = select(abs(along) > 1e-6f, along, 1e-6f);
+    float3 toWall = (select(safe > 0.0f, 1.0f, -1.0f) - inBox) / safe;
+    float t = min(toWall.x, min(toWall.y, toWall.z));
+    return mul(float4(inBox + along * t, 0.0f), capture.cubeFromBox).xyz;
+}
+
 // What one light gives a PBR surface: Cook-Torrance with the GGX distribution, Smith-Schlick geometry and Schlick's
 // Fresnel.
 struct CookTorrance : ILightResponse
@@ -53,22 +98,64 @@ struct CookTorrance : ILightResponse
     }
 };
 
-// The environment's light a matt surface gathers round its normal, given in view space.
-float3 EnvironmentDiffuse(float3 n)
+// The environment's light a matt surface at a place gathers round its normal, both given in view space: the captures
+// whose boxes hold the place, each its share, the skybox the rest.
+float3 EnvironmentDiffuse(float3 n, float3 position)
 {
+    float3 light = 0.0f;
+    float rest = 1.0f;
+    float3 inCube = mul(float4(n, 0.0f), CubeFromView).xyz;
+    // Unrolled, so each capture's cubes are read at an index known when compiled.
+    [unroll]
+    for (uint i = 0; i < MaxCaptures; i++)
+    {
+        if (i < CaptureCount && rest > 0.0f)
+        {
+            CaptureVolume capture = Captures[i];
+            float share = CaptureShare(capture, mul(float4(position, 1.0f), capture.boxFromView).xyz) * rest;
+            if (share > 0.0f)
+            {
+                light += CaptureIrradiance[i].SampleLevel(environmentSampler, inCube, 0).rgb * share;
+                rest -= share;
+            }
+        }
+    }
+
     float3 direction = normalize(mul(float4(n, 0.0f), SkyFromView).xyz);
-    return EnvironmentIrradiance.SampleLevel(environmentSampler, direction, 0).rgb * EnvironmentIntensity;
+    return light + EnvironmentIrradiance.SampleLevel(environmentSampler, direction, 0).rgb * EnvironmentIntensity * rest;
 }
 
-// The environment's light mirrored along a reflection, given in view space, at a roughness: between the two levels of
-// the nearest roughnesses.
-float3 EnvironmentSpecular(float3 reflection, float rough)
+// The environment's light mirrored along a reflection from a place, both given in view space, at a roughness: between
+// the two levels of the nearest roughnesses - from the captures whose boxes hold the place, read where the reflection
+// meets each box, the skybox giving the rest.
+float3 EnvironmentSpecular(float3 reflection, float3 position, float rough)
 {
+    float3 light = 0.0f;
+    float rest = 1.0f;
+    // Unrolled, so each capture's cubes are read at an index known when compiled.
+    [unroll]
+    for (uint i = 0; i < MaxCaptures; i++)
+    {
+        if (i < CaptureCount && rest > 0.0f)
+        {
+            CaptureVolume capture = Captures[i];
+            float3 inBox = mul(float4(position, 1.0f), capture.boxFromView).xyz;
+            float share = CaptureShare(capture, inBox) * rest;
+            if (share > 0.0f)
+            {
+                float level = saturate(rough) * (capture.reflectionLevels - 1.0f);
+                light += CaptureReflection[i].SampleLevel(environmentSampler,
+                                                          CubeDirectionInBox(capture, inBox, reflection), level).rgb * share;
+                rest -= share;
+            }
+        }
+    }
+
     float width, height, levels;
     EnvironmentReflection.GetDimensions(0, width, height, levels);
     float3 direction = normalize(mul(float4(reflection, 0.0f), SkyFromView).xyz);
-    return EnvironmentReflection.SampleLevel(environmentSampler, direction, saturate(rough) * (levels - 1.0f)).rgb
-           * EnvironmentIntensity;
+    return light + EnvironmentReflection.SampleLevel(environmentSampler, direction, saturate(rough) * (levels - 1.0f)).rgb
+           * EnvironmentIntensity * rest;
 }
 
 // The share of the light a surface mirrors from all round at a roughness and a view, as fitted by Karis ("Physically
@@ -85,8 +172,8 @@ float2 EnvironmentShare(float rough, float nv)
 // The environment's light on a surface: what it gathers round its normal, and what it mirrors along its reflection -
 // one bounce, and what the rough surface's further bounces give back of what it misses (Fdez-Aguera, "A
 // Multiple-Scattering Microfacet Model for Real-Time Image-based Lighting", 2019), so a white surface sends back all it
-// gets; the rest of the light is left to the diffuse part.
-float3 EnvironmentLight(CookTorrance surface, float occlusion)
+// gets; the rest of the light is left to the diffuse part. The surface's place is in view space.
+float3 EnvironmentLight(CookTorrance surface, float3 position, float occlusion)
 {
     float nv = max(dot(surface.n, surface.toEye), 1e-4f);
     float3 f0 = lerp(0.04f, surface.base, surface.metal);
@@ -95,8 +182,8 @@ float3 EnvironmentLight(CookTorrance surface, float occlusion)
     float missed = 1.0f - (share.x + share.y);
     float3 average = f0 + (1.0f - f0) / 21.0f;
     float3 mirrored = once + once * average / (1.0f - missed * average) * missed;
-    float3 diffuse = surface.base * (1.0f - surface.metal) * (1.0f - mirrored) * EnvironmentDiffuse(surface.n);
-    float3 specular = EnvironmentSpecular(reflect(-surface.toEye, surface.n), surface.rough) * mirrored;
+    float3 diffuse = surface.base * (1.0f - surface.metal) * (1.0f - mirrored) * EnvironmentDiffuse(surface.n, position);
+    float3 specular = EnvironmentSpecular(reflect(-surface.toEye, surface.n), position, surface.rough) * mirrored;
     return (diffuse + specular) * occlusion;
 }
 
@@ -150,7 +237,7 @@ float4 LitPBR(LIT_PIXEL input, float4 base)
     surface.rough = saturate(copy.surface.y * metalRough.g);
     surface.n = NormalAt(input, copy);
     surface.toEye = normalize(-input.viewPosition);
-    float3 lit = EnvironmentLight(surface, occlusion)
+    float3 lit = EnvironmentLight(surface, input.viewPosition, occlusion)
                  + DirectLight(surface, input.viewPosition, input.position.xy);
     return float4(lit + EmissionOf(input), base.a);
 }

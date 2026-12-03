@@ -25,7 +25,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
 {
     // A cube file is laid out as every tool makes one: +Y up, +X right, +Z ahead. The engine's up is -Y, its right and
     // ahead the same: only the height goes the other way.
-    private static readonly Matrix4x4F CubeFromSky = new(1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f);
+    internal static readonly Matrix4x4F CubeFromSky = new(1f, 0f, 0f, 0f, 0f, -1f, 0f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 0f, 1f);
 
     private readonly ForwardPlusRenderingProcessor scene;
     private SkyboxEffect effect;
@@ -109,7 +109,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         reflection = null;
         if (skybox != null && map != null && map.Take(GraphicsDevice, skybox, out irradiance, out reflection))
         {
-            DrawEnvironmentMap(skybox);
+            DrawEnvironmentMap(skybox, irradiance, reflection);
         }
         else if (skybox == null)
         {
@@ -124,7 +124,19 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
     /// whole of it, in its color space. Nothing for a scene not drawn this frame.</summary>
     public override void Draw(AppTime appTime)
     {
-        if (!scene.BeginFrame() || Skybox == null || Window.Camera is not { } camera)
+        if (!scene.BeginFrame() || Window.Camera is not { } camera)
+        {
+            return;
+        }
+
+        DrawSky(camera);
+    }
+
+    /// <summary>The skybox over the whole of the target being drawn, as <paramref name="camera"/> sees it, in the
+    /// target's color space; nothing without one.</summary>
+    internal void DrawSky(Camera camera)
+    {
+        if (Skybox == null)
         {
             return;
         }
@@ -145,21 +157,22 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
     {
     }
 
-    // The environment map's cubes drawn from the skybox: the light round each normal, then what each level's roughness
-    // mirrors.
-    private void DrawEnvironmentMap(ITexture skybox)
+    /// <summary>The cubes PBR surfaces take light from, drawn from a <paramref name="source"/> cube - the skybox, or what
+    /// an environment capture took: the light round each normal, then what each level's roughness mirrors. Outside
+    /// rendering.</summary>
+    internal void DrawEnvironmentMap(ITexture source, ITexture irradianceCube, ITexture reflectionCube)
     {
-        effect.Skybox.SetResource(skybox);
+        effect.Skybox.SetResource(source);
         effect.SkyboxSampler.SetResource(SamplerStates.LinearClampToEdge);
         effect.Roughness.SetValue(0f);
-        effect.FaceStep.SetValue(1f / irradiance.Width);
-        DrawIntoLevel(irradiance, 0, effect.SkyboxIrradiancePass);
-        var levels = Math.Max(1u, reflection.Info.SubresourceRange.LevelCount);
+        effect.FaceStep.SetValue(1f / irradianceCube.Width);
+        DrawIntoLevel(irradianceCube, 0, effect.SkyboxIrradiancePass);
+        var levels = Math.Max(1u, reflectionCube.Info.SubresourceRange.LevelCount);
         for (var level = 0u; level < levels; level++)
         {
             effect.Roughness.SetValue(level / (float)Math.Max(1u, levels - 1));
-            effect.FaceStep.SetValue(1f / Math.Max(1u, reflection.Width >> (int)level));
-            DrawIntoLevel(reflection, level, effect.SkyboxReflectionPass);
+            effect.FaceStep.SetValue(1f / Math.Max(1u, reflectionCube.Width >> (int)level));
+            DrawIntoLevel(reflectionCube, level, effect.SkyboxReflectionPass);
         }
     }
 

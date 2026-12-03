@@ -153,6 +153,56 @@ public class SceneBuilderTests
         });
     }
 
+    // An environment capture is kept on its entity with its box, blend band, resolution and range, and built back so,
+    // its entity shown as a capture; nothing it captured is kept.
+    [Test]
+    public async Task AnEnvironmentCapture_IsWrittenAndBuiltBack_WithoutItsCubes()
+    {
+        var entity = new Entity(null, "Room light");
+        entity.AddComponent(new Marker());
+        entity.AddComponent(new EnvironmentCapture
+        {
+            Size = new Vector3F(6f, 3f, 4f), BlendDistance = 0.5f, Resolution = 256, Range = 25f
+        });
+        universe.EntityWorld.EntityManager.AddEntity(entity, universe.EntityWorld.MainScene);
+        universe.EntityWorld.ForceUpdate();
+        var file = SceneCapture.Capture(universe.EntityWorld.MainScene);
+        universe.EntityWorld.EntityManager.RemoveEntity(entity);
+        universe.EntityWorld.ForceUpdate();
+
+        var built = (await Build(file)).Single();
+        var capture = built.GetComponent<EnvironmentCapture>();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(capture, Is.Not.Null);
+            Assert.That(capture?.Size, Is.EqualTo(new Vector3F(6f, 3f, 4f)));
+            Assert.That(capture?.BlendDistance, Is.EqualTo(0.5f));
+            Assert.That(capture?.Resolution, Is.EqualTo(256u));
+            Assert.That(capture?.Range, Is.EqualTo(25f));
+            Assert.That(capture?.Reflection, Is.Null, "no cube kept");
+            Assert.That(built.IconKey, Is.EqualTo(EntityIconKeys.EnvironmentCapture));
+        });
+    }
+
+    // A capture is asked for again by Capture, and by a change of its range or resolution, not of its box or blend band,
+    // which light with the cube it has.
+    [Test]
+    public void AnEnvironmentCapture_IsAskedForAgain_ByWhatChangesItsCube()
+    {
+        var capture = new EnvironmentCapture();
+        var asked = capture.CaptureRequests;
+        capture.Size = new Vector3F(2f);
+        capture.BlendDistance = 0.2f;
+        Assert.That(capture.CaptureRequests, Is.EqualTo(asked), "the box and its band");
+        capture.Capture();
+        Assert.That(capture.CaptureRequests, Is.EqualTo(asked + 1), "asked for");
+        capture.Range = 3f;
+        Assert.That(capture.CaptureRequests, Is.EqualTo(asked + 2), "its range");
+        capture.Resolution = 64;
+        Assert.That(capture.CaptureRequests, Is.EqualTo(asked + 3), "its resolution");
+    }
+
     // A masked shape's material takes how its alpha counts and its cutoff, and is written back with them.
     [Test]
     public async Task AShapesAlphaMode_GoesToItsMaterial_AndBack()
