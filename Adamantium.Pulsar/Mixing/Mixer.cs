@@ -95,6 +95,9 @@ internal sealed class Mixer
             case CommandKind.SetVoicePitch:
                 _voices[command.Slot].Pitch = command.Value;
                 break;
+            case CommandKind.SetVoiceSpeed:
+                SetSpeed(ref _voices[command.Slot], command.Stretch, command.Value);
+                break;
             case CommandKind.SetVoicePan:
                 _voices[command.Slot].Pan = command.Value;
                 break;
@@ -156,7 +159,7 @@ internal sealed class Mixer
             var slot = _active[index];
             ref var voice = ref _voices[slot];
             MixVoice(ref voice);
-            Volatile.Write(ref _positions[slot], voice.Stream?.SoundFrame ?? (int)(voice.Position >> 32));
+            Volatile.Write(ref _positions[slot], PositionOf(voice));
             streamsWantMore |= voice.Stream is { WantsMore: true };
         }
 
@@ -169,6 +172,44 @@ internal sealed class Mixer
         ForgetEnded();
         ForgetRemoved();
         Volatile.Write(ref _frame, _frame + BlockFrames);
+    }
+
+    // The frame of its sound heard: where it is read to, less what its stretch read ahead - back round its loop, where
+    // the reading went round it.
+    private int PositionOf(in Voice voice)
+    {
+        var read = voice.Stream?.SoundFrame ?? (int)(voice.Position >> 32);
+        if (voice.Stretch == null)
+        {
+            return read;
+        }
+
+        var heard = read - (int)(voice.Stretch.Behind * SoundReader.StepOf(voice, _sampleRate) >> 32);
+        var loop = voice.Stream?.Loop ?? voice.Sound.Loop;
+        var hasLooped = voice.Stream?.HasLooped ?? voice.HasLooped;
+        if (hasLooped && heard < loop.Start)
+        {
+            heard = loop.End - (loop.Start - heard) % (loop.End - loop.Start);
+        }
+
+        return Math.Max(0, heard);
+    }
+
+    // Played at a speed for the first time, its stretch begins where it is; one told of 1 plays on as it does.
+    private static void SetSpeed(ref Voice voice, TimeStretch stretch, float speed)
+    {
+        if (voice.Stretch == null)
+        {
+            if (speed == 1)
+            {
+                return;
+            }
+
+            voice.Stretch = stretch;
+            stretch.Reset(voice.Format.Channels);
+        }
+
+        voice.Stretch.Speed = speed;
     }
 
     // Stopped again, it ends as soon as either says.
@@ -201,6 +242,11 @@ internal sealed class Mixer
             Position = command.Stream == null ? (long)command.From << 32 : 0,
             IsSpatial = settings.Spatial.HasValue,
         };
+        if (command.Stretch != null)
+        {
+            SetSpeed(ref voice, command.Stretch, settings.Speed);
+        }
+
         _spaces[command.Slot] = new VoiceSpace
         {
             Settings = settings.Spatial ?? default,
@@ -338,8 +384,8 @@ internal sealed class Mixer
         var step = SoundReader.StepOf(voice, _sampleRate);
         if (left == 0 && right == 0 && voice.Left == 0 && voice.Right == 0)
         {
-            voice.Ended = !(voice.Stream == null
-                ? SoundReader.Skip(ref voice, step, frames)
+            voice.Ended = !(voice.Stretch != null ? voice.Stretch.Skip(ref voice, step, frames)
+                : voice.Stream == null ? SoundReader.Skip(ref voice, step, frames)
                 : StreamReader.Skip(ref voice, step, frames));
         }
         else
@@ -347,13 +393,16 @@ internal sealed class Mixer
             var channels = voice.Format.Channels;
             var read = _read.AsSpan(0, frames * channels);
             int got;
-            if (voice.Stream == null)
+            if (voice.Stream == null && voice.Stretch == null)
             {
                 got = SoundReader.Read(ref voice, step, read);
             }
             else
             {
-                got = StreamReader.Read(ref voice, step, read, out var starved);
+                var starved = false;
+                got = voice.Stretch != null
+                    ? voice.Stretch.Read(ref voice, step, read, out starved)
+                    : StreamReader.Read(ref voice, step, read, out starved);
                 _streamGaps += starved && !voice.Starved ? 1 : 0;
                 voice.Starved = starved;
             }

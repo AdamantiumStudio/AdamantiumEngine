@@ -23,6 +23,12 @@ internal sealed class SoundStream(Sound sound, int from, bool loops)
 
     public AudioFormat Format { get; } = sound.Format;
 
+    /// <summary>What repeats where the voice loops.</summary>
+    public SoundLoop Loop { get; } = sound.Loop;
+
+    /// <summary>The voice went round its loop.</summary>
+    public bool HasLooped => loops && from + Read >= sound.Loop.End;
+
     public float[] Downmix { get; } = sound.Downmix;
 
     /// <summary>The frames, each at its number's lowest bits.</summary>

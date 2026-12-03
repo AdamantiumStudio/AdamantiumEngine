@@ -25,6 +25,10 @@ internal struct Voice
     public bool IsReady;
 
     public float Pitch;
+
+    /// <summary>What plays it at a speed of its own, at its pitch; null for one never played so.</summary>
+    public TimeStretch Stretch;
+
     public float Pan;
     public Ramp Volume;
     public Ramp Fade;

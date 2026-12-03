@@ -10,6 +10,9 @@ public readonly record struct VoiceSettings()
     /// <summary>How fast it plays: 2 is twice as fast, an octave higher.</summary>
     public float Pitch { get; init; } = 1;
 
+    /// <summary>How fast it plays at its pitch: 2 is twice as fast, as high as it is; from 0.25 to 4.</summary>
+    public float Speed { get; init; } = 1;
+
     /// <summary>-1 is left, 1 is right. A sound of one channel keeps its power across, 3 dB down in each at 0; of more, the
     /// other side is turned down.</summary>
     public float Pan { get; init; }

@@ -22,6 +22,10 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     private int _mixing;
     // Of each bus whose frames are kept, the last before its volume.
     private readonly PlayedFrames[] _busPlayed;
+    // Of each voice slot played at a speed, what stretches its voices: made here, as the mixer allocates none - again
+    // only for a sound of more channels. And the channels of each slot's sound.
+    private readonly TimeStretch[] _stretches;
+    private readonly int[] _voiceChannels;
     private bool _disposed;
 
     public AudioEngine()
@@ -45,6 +49,8 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         _busParents = new int[settings.Buses];
         Array.Fill(_busParents, -1);
         _busPlayed = new PlayedFrames[settings.Buses];
+        _stretches = new TimeStretch[settings.Voices];
+        _voiceChannels = new int[settings.Voices];
         _endedVoices = new SlotReturns(settings.Voices);
         _removedBuses = new SlotReturns(settings.Buses);
         _mixer = new Mixer(settings, _streamer, _endedVoices, _removedBuses);
@@ -112,6 +118,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     {
         CheckVolume(settings.Volume);
         CheckPitch(settings.Pitch);
+        CheckSpeed(settings.Speed);
         CheckPan(settings.Pan);
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.From, TimeSpan.Zero, nameof(settings));
         settings.Spatial?.Check();
@@ -136,6 +143,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
             }
 
             _mixer.SetPosition(slot, from);
+            _voiceChannels[slot] = data.Format.Channels;
             Post(new Command
             {
                 Kind = CommandKind.Play,
@@ -148,6 +156,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
                     : settings,
                 Frames = fade,
                 From = from,
+                Stretch = settings.Speed != 1 ? StretchOf(slot) : null,
             });
             return new VoiceId(slot, _voices.GenerationOf(slot));
         }
@@ -173,6 +182,24 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     {
         CheckPitch(pitch);
         PostTo(voice, new Command { Kind = CommandKind.SetVoicePitch, Value = pitch });
+    }
+
+    /// <summary>How fast it plays at its pitch, from 0.25 to 4: its sound laid in pieces, as a player plays faster or
+    /// slower. Played so once, it is kept so at 1 - its sound as it is, a few milliseconds of it read ahead.</summary>
+    public void SetSpeed(VoiceId voice, float speed)
+    {
+        CheckSpeed(speed);
+        lock (_lock)
+        {
+            TakeReturns();
+            if (_voices.Holds(voice.Slot, voice.Generation))
+            {
+                Post(new Command
+                {
+                    Kind = CommandKind.SetVoiceSpeed, Slot = voice.Slot, Value = speed, Stretch = StretchOf(voice.Slot),
+                });
+            }
+        }
     }
 
     public void SetPan(VoiceId voice, float pan)
@@ -411,6 +438,20 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
             throw new ArgumentOutOfRangeException(nameof(pitch), pitch, "A pitch is from 0.01 to 100.");
         }
     }
+
+    internal static void CheckSpeed(float speed)
+    {
+        if (speed is not (>= TimeStretch.LeastSpeed and <= TimeStretch.MostSpeed))
+        {
+            throw new ArgumentOutOfRangeException(nameof(speed), speed, "A speed is from 0.25 to 4.");
+        }
+    }
+
+    // Under the lock: of as many channels as the slot's sound.
+    private TimeStretch StretchOf(int slot) =>
+        _stretches[slot] is { } stretch && stretch.Channels >= _voiceChannels[slot]
+            ? stretch
+            : _stretches[slot] = new TimeStretch(_voiceChannels[slot]);
 
     private static bool IsFinite(Vector3F vector) =>
         float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
