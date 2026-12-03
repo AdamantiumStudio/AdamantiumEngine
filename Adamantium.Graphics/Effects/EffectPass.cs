@@ -145,8 +145,15 @@ public abstract class EffectPass : DisposableObject, IEffectPass
 
     private protected abstract void ApplyResources();
 
-    private protected void ReportUnbound(EffectParameter parameter)
+    // The stand-in read for a parameter with no live resource in it. One left empty on purpose
+    // (GraphicsResource.UnboundResource) is what was asked for: neither reported nor counted as a resource not bound.
+    private protected void ReportUnbound(EffectParameter parameter, IHeapResource bound = null)
     {
+        if (bound is { IsLeftUnbound: true })
+        {
+            return;
+        }
+
         ResourcesBound = false;
         if ((_reportedUnbound ??= []).Add(parameter))
         {

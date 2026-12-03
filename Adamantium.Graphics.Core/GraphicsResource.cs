@@ -6,8 +6,13 @@ namespace Adamantium.Graphics.Core;
 /// <summary>
 /// Base class for all <see cref="GraphicsResource"/>.
 /// </summary>
-public abstract class GraphicsResource: DisposableObject
+public abstract partial class GraphicsResource: DisposableObject
 {
+   /// <summary>Put in an effect's parameter, it says the pass leaves it empty on purpose - its shader does not read it
+   /// there: the pass reads the stand-in descriptor and says nothing. A parameter merely never set, or set to null, is
+   /// reported once as not bound.</summary>
+   public static GraphicsResource UnboundResource { get; } = new LeftUnbound();
+
    /// <summary>
    /// <see cref="GraphicsDevice"/>
    /// </summary>
