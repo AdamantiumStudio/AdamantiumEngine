@@ -167,6 +167,132 @@ public class AudioEngineTests
         Assert.That(_engine.PositionOf(voice), Is.EqualTo(4864 * pitch).Within(1));
     }
 
+    // Played at a speed, then at 1 before its first block, its sound is laid in pieces that add up to it as it is.
+    [Test]
+    public void AtSpeedOne_ASoundIsHeardAsItIs_ThenEnds()
+    {
+        var samples = Noise(20000);
+        var voice = _engine.Play(Add(samples), new VoiceSettings { Pan = -1, Speed = 2 });
+        _engine.SetSpeed(voice, 1);
+
+        var rendered = Render(20480);
+
+        for (var frame = 0; frame < samples.Length; frame++)
+        {
+            Assert.That(rendered[frame * 2], Is.EqualTo(samples[frame]).Within(Exact), $"frame {frame}");
+        }
+
+        Assert.That(rendered[(samples.Length * 2)..], Is.All.Zero);
+        Assert.That(_engine.IsPlaying(voice), Is.False);
+    }
+
+    // A sine played faster or slower keeps its pitch - as many periods a second, as loud - and its voice goes on that
+    // much faster through it.
+    [TestCase(0.5f)]
+    [TestCase(1.5f)]
+    [TestCase(2f)]
+    public void AtASpeed_ASineKeepsItsPitch_AndGoesThatFast(float speed)
+    {
+        var voice = _engine.Play(Add(Sine(440, Rate * 4)), new VoiceSettings { Pan = -1, Speed = speed });
+
+        var rendered = Render(24064);
+
+        var crossings = 0;
+        double energy = 0;
+        const int From = 4000;
+        for (var frame = From + 1; frame < 24064; frame++)
+        {
+            crossings += rendered[(frame - 1) * 2] < 0 != rendered[frame * 2] < 0 ? 1 : 0;
+            energy += rendered[frame * 2] * rendered[frame * 2];
+        }
+
+        // No seam where one piece is laid over the next: a step of a 440 Hz sine is 0.058 at most.
+        AssertSmooth(rendered, 0.07f);
+        var seconds = (24064.0 - From - 1) / Rate;
+        Assert.That(crossings / 2 / seconds, Is.EqualTo(440).Within(440 * 0.02));
+        Assert.That(Math.Sqrt(energy / (24064 - From - 1)), Is.EqualTo(Math.Sqrt(0.5)).Within(0.06));
+        // Its pieces read ahead are counted back, to within one.
+        Assert.That(_engine.PositionOf(voice), Is.EqualTo(24064 * speed).Within(1920));
+    }
+
+    [Test]
+    public void AtTwiceItsSpeed_ASoundEndsInHalfItsTime()
+    {
+        var voice = _engine.Play(Add(Sine(440, Rate)), new VoiceSettings { Speed = 2 });
+
+        Render(22016);
+        Assert.That(_engine.IsPlaying(voice), Is.True);
+        Render(3072);
+        Assert.That(_engine.IsPlaying(voice), Is.False);
+    }
+
+    // A sound that fades out at its end is heard fading out, to its last frame: the last piece's second half is played
+    // out, not cut where the next would begin.
+    [TestCase(1.5f)]
+    [TestCase(2f)]
+    public void AtASpeed_ASoundFadingOut_IsHeardToItsEnd(float speed)
+    {
+        const int Fade = 4800;
+        var samples = Constant(24000);
+        for (var frame = 0; frame < Fade; frame++)
+        {
+            samples[^(frame + 1)] = (float)frame / Fade;
+        }
+
+        _engine.Play(Add(samples), new VoiceSettings { Pan = -1, Speed = speed });
+
+        AssertSmooth(Render(24000), 0.01f);
+    }
+
+    // Unheard for a few blocks - its volume 0 - it goes on as fast as it plays from what was heard, not from what it read
+    // ahead.
+    [Test]
+    public void AtASpeed_AVoiceUnheardForAWhile_GoesOnWithoutAJump()
+    {
+        var voice = _engine.Play(Add(Noise(Rate * 4)), new VoiceSettings { Speed = 0.5f });
+        Render(4864);
+        var before = _engine.PositionOf(voice);
+
+        _engine.SetVolume(voice, 0);
+        Render(1024);
+        _engine.SetVolume(voice, 1);
+        Render(1024);
+
+        Assert.That(_engine.PositionOf(voice) - before, Is.EqualTo(2048 * 0.5).Within(300));
+    }
+
+    // Round its loop, what it read ahead counts back round the loop too: where it is heard goes on past its end, not to
+    // its start.
+    [Test]
+    public void AtASpeed_ALoopingVoice_IsHeardRoundItsLoop()
+    {
+        var voice = _engine.Play(Add(Noise(Rate)), new VoiceSettings { Speed = 1.5f, Loops = true });
+        var last = 0;
+        for (var block = 0; block < 300; block++)
+        {
+            Render(256);
+            var position = _engine.PositionOf(voice);
+            var wentRound = last > Rate - 2000 && position < 2000;
+            Assert.That(position > last || wentRound, Is.True, $"block {block}: {last} then {position}");
+            last = position;
+        }
+    }
+
+    [TestCase(0.2f)]
+    [TestCase(4.5f)]
+    public void ASpeedOutOfRange_IsRefused(float speed)
+    {
+        var sound = Add(Constant(100));
+        var voice = _engine.Play(sound);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => _engine.Play(sound, new VoiceSettings { Speed = speed }),
+                Throws.InstanceOf<ArgumentOutOfRangeException>());
+            Assert.That(() => _engine.SetSpeed(voice, speed), Throws.InstanceOf<ArgumentOutOfRangeException>());
+        });
+    }
+
     [Test]
     public void ASoundOfAnotherRate_KeepsItsPitchAndLength()
     {

@@ -34,4 +34,7 @@ internal struct Command
 
     /// <summary>Where a bus's frames are kept.</summary>
     public PlayedFrames Played;
+
+    /// <summary>What plays the voice at its speed: its slot's, made off the output's thread.</summary>
+    public TimeStretch Stretch;
 }

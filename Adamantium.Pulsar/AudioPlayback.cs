@@ -37,6 +37,7 @@ public sealed class AudioPlayback : IDisposable
     // Of the sound, the frame it plays from while stopped.
     private long _from;
     private float _volume = 1;
+    private float _speed = 1;
     private AudioPlaybackState _state;
     private bool _disposed;
 
@@ -242,6 +243,25 @@ public sealed class AudioPlayback : IDisposable
                 if (!_disposed)
                 {
                     _engine.SetVolume(_bus, value, Fade);
+                }
+            }
+        }
+    }
+
+    /// <summary>How fast it plays, at its pitch: 2 is twice as fast, as high as it is; from 0.25 to 4. A station plays
+    /// as it comes, at 1.</summary>
+    public float Speed
+    {
+        get => _speed;
+        set
+        {
+            AudioEngine.CheckSpeed(value);
+            lock (_lock)
+            {
+                _speed = value;
+                if (!_disposed && _voice != default && _address == null)
+                {
+                    _engine.SetSpeed(_voice, value);
                 }
             }
         }
@@ -562,7 +582,10 @@ public sealed class AudioPlayback : IDisposable
         // The time that is that frame again: of 44.1 kHz a frame is not whole ticks, and both ways cut down.
         var rate = _sound.Format.SampleRate;
         var from = TimeSpan.FromTicks((long)(((Int128)frame * TimeSpan.TicksPerSecond + rate - 1) / rate));
-        return _engine.Play(_soundId, new VoiceSettings { From = from, FadeIn = fadeIn, Bus = _bus });
+        return _engine.Play(_soundId, new VoiceSettings
+        {
+            From = from, FadeIn = fadeIn, Bus = _bus, Speed = _address == null ? _speed : 1,
+        });
     }
 
     // Stops, and lets the sound go; whether that changed what is said - it was playing or paused, or a station was said -
