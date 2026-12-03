@@ -121,7 +121,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     public bool ShowColliders { get; set; }
 
     /// <summary>Whether the colliders of what is selected in its scene, and of all under it, are drawn - as an editor
-    /// shows the selected entity's collider; a model's root shows its parts'.</summary>
+    /// shows the selected entity's collider; a model's root shows its parts' - and the boxes of the environment captures
+    /// among them.</summary>
     public bool ShowsSelectedColliders { get; set; }
 
     /// <summary>The color colliders are drawn in.</summary>
@@ -277,7 +278,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             }
 
             var paletteAddress = GraphicsDevice.UploadFrameData<Matrix4x4F>(palettes.AsSpan(0, paletteMatrices));
-            var calls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count;
+            var calls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count + captureFrames.Count;
             UploadInstances(paletteAddress);
             DrawGroups(groupsDrawn);
             // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
@@ -564,6 +565,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         if (!entity.Visible)
         {
             return false;
+        }
+
+        if (underSelected && entity.GetComponent<EnvironmentCapture>() is { } capture)
+        {
+            captureFrames.Add(capture);
         }
 
         // Colliders are for the physics only: a mesh without one is still drawn, culled by its box in the scene's index.
@@ -989,6 +995,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             DrawCollider(entity, collider);
         }
+
+        foreach (var capture in captureFrames)
+        {
+            DrawCaptureFrame(capture);
+        }
     }
 
     private void ForgetFrame()
@@ -1001,6 +1012,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         wires.Clear();
         wiresOverBlended.Clear();
         colliders.Clear();
+        captureFrames.Clear();
     }
 
     private void Recycle(List<MeshDrawGroup> recycled)

@@ -147,6 +147,50 @@ public partial class ForwardPlusLightingTests
         });
     }
 
+    // An editor shows a selected capture's box, as it shows a selected collider: its edges over the scene, nothing while
+    // it is not selected.
+    [Test]
+    public void ASelectedCapture_ShowsItsBox()
+    {
+        _processor.ShowsSelectedColliders = true;
+        var capture = AddCapture(WorldPosition.Zero, 2f, 10f);
+        var eye = _output.Camera;
+        eye.Owner.Transform.Position = new WorldPosition(0, 0, -5);
+        eye.SetFreeLookAt(WorldPosition.Zero);
+        var edge = new WorldPosition(1, 0, -1);
+
+        var unselected = BrightestNear(edge, "forward-plus-capture-frame-unselected.png");
+        capture.Owner.IsSelected = true;
+        var selected = BrightestNear(edge, "forward-plus-capture-frame-selected.png");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(selected, Is.GreaterThan(100), "selected: its box's edge");
+            Assert.That(unselected, Is.LessThan(30), "not selected: nothing");
+        });
+    }
+
+    // The brightest pixel within one of where a point falls, the frames run.
+    private int BrightestNear(WorldPosition point, string savedAs)
+    {
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            RunFrame();
+        }
+
+        var pixels = Pixels(_output.ReadFrame(), savedAs);
+        var centre = PixelStart(_output.Camera, point) / 4;
+        var brightest = 0;
+        for (var dy = -1; dy <= 1; dy++)
+        for (var dx = -1; dx <= 1; dx++)
+        {
+            var at = Math.Clamp(centre + dy * (int)Size + dx, 0, (int)(Size * Size) - 1) * 4;
+            brightest = Math.Max(brightest, (pixels[at] + pixels[at + 1] + pixels[at + 2]) / 3);
+        }
+
+        return brightest;
+    }
+
     // Six walls round the origin, three meters off, each glowing its color: +X, -X, -Y (up), +Y, +Z, -Z.
     private void AddRoom(Vector3F east, Vector3F west, Vector3F up, Vector3F down, Vector3F ahead, Vector3F behind)
     {

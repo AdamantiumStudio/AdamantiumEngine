@@ -40,6 +40,7 @@ public partial class ForwardPlusLightingTests
     private Universe _universe;
     private OffscreenOutput _output;
     private RenderingService _rendering;
+    private ForwardPlusRenderingProcessor _processor;
     private Texture _texture;
 
     [SetUp]
@@ -58,7 +59,8 @@ public partial class ForwardPlusLightingTests
         _universe.AddOutput(_output);
         RunFrame();
         var rendering = _universe.CreateRenderService<RenderingService>(_output);
-        rendering.AttachProcessor(new ForwardPlusRenderingProcessor());
+        _processor = new ForwardPlusRenderingProcessor();
+        rendering.AttachProcessor(_processor);
         _rendering = rendering;
     }
 

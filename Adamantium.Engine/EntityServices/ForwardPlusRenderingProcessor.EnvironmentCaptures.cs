@@ -6,8 +6,12 @@ using Adamantium.ECS.Components;
 using Adamantium.Engine.Rendering;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core.Models;
+using Adamantium.Graphics.Core.Vertices;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse;
+using Adamantium.ProceduralGeometry;
+using Adamantium.ProceduralGeometry.Shapes;
 using Adamantium.Vulkan.Core;
 using Serilog;
 using Texture = Adamantium.Graphics.Texture;
@@ -46,11 +50,17 @@ public partial class ForwardPlusRenderingProcessor
     private readonly HashSet<EnvironmentCapture> capturesHeld = [];
     private readonly HashSet<EnvironmentCapture> capturesFailed = [];
     private readonly List<CaptureVolume> captureVolumes = [];
+    private readonly List<EnvironmentCapture> captureFrames = [];
     private readonly IRenderTarget[] faceTargets = new IRenderTarget[1];
     private bool toldOfManyCaptures;
     private IRenderTarget captureFace;
     private IDepthStencilBuffer captureDepth;
     private Camera captureCamera;
+    // A box a meter wide each way, outlined: a selected capture's box is drawn as it, sized and turned.
+    private Mesh captureFrame;
+
+    /// <summary>The color a selected environment capture's box is drawn in.</summary>
+    public Vector3F CaptureColor { get; set; } = new(0.55f, 0.8f, 1f);
 
     // Every enabled capture of the scene that has no cube yet, or one taken before it moved or was asked for again: taken
     // now, before the view's own frame. One this view took that is no longer in its scene lets go of its cubes. Outside
@@ -327,12 +337,7 @@ public partial class ForwardPlusRenderingProcessor
     private CaptureVolume VolumeOf(EnvironmentCapture capture, Camera camera)
     {
         var owner = capture.Owner;
-        var turn = Matrix4x4F.Identity;
-        for (var each = owner; each != null; each = each.Owner)
-        {
-            turn *= each.Transform.GetRotationMatrixF();
-        }
-
+        var turn = TurnOf(owner);
         var half = Vector3F.Max(capture.Size * 0.5f, new Vector3F(1e-3f));
         var centre = (PlaceOf(owner) - camera.WorldPosition).As<float>();
         var boxFromView = Matrix4x4F.Invert(camera.ViewMatrix) * Matrix4x4.CreateTranslation(-centre)
@@ -348,6 +353,31 @@ public partial class ForwardPlusRenderingProcessor
     }
 
     // By the device that made them, which may no longer be the processor's.
+    // How an entity is turned in the world, through its parents: what its capture's box turns by. Scale does not.
+    private static Matrix4x4F TurnOf(Entity entity)
+    {
+        var turn = Matrix4x4F.Identity;
+        for (var each = entity; each != null; each = each.Owner)
+        {
+            turn *= each.Transform.GetRotationMatrixF();
+        }
+
+        return turn;
+    }
+
+    // A selected capture's box over the scene, in the capture's color: its size, turned with its entity, where it stands
+    // against the camera.
+    private void DrawCaptureFrame(EnvironmentCapture capture)
+    {
+        captureFrame ??= Shapes.Cube.GenerateGeometry(GeometryType.Outlined, 1, 1, 1, 1);
+        var place = capture.Owner.Transform.GetMetadata(ActiveCamera).WorldMatrixF.TranslationVector;
+        var world = Matrix4x4.CreateScale(capture.Size) * TurnOf(capture.Owner) * Matrix4x4.CreateTranslation(place);
+        basicEffect.Wvp.SetValue(world * ActiveCamera.ViewProjectionMatrix);
+        basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(CaptureColor));
+        basicEffect.BasicColoredPass.Apply();
+        geometryCache.GetOrCreate(captureFrame, typeof(MeshVertex)).Draw(GraphicsDevice, RenderState.Default);
+    }
+
     private void ReleaseCaptures()
     {
         foreach (var capture in capturesHeld)
