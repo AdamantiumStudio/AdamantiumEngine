@@ -669,12 +669,12 @@ public partial class PhysicsProcessor
             if (component is not Collider { IsEnabled: true } collider)
                 continue;
 
-            // A mesh holds no volume to weigh: a body moved by forces cannot hold one.
-            if (collider is MeshCollider && kind == BodyKind.Dynamic)
+            // A mesh or ground holds no volume to weigh: a body moved by forces cannot hold one.
+            if (collider is MeshCollider or HeightFieldCollider && kind == BodyKind.Dynamic)
             {
                 if (_toldOfDynamicMesh.Add(entity.Uid))
-                    Log.Logger.Warning("A mesh collider is for a static or kinematic body; the dynamic body of {Body} "
-                                       + "leaves the one of {Entity}", body.Name, entity.Name);
+                    Log.Logger.Warning("A mesh or height field collider is for a static or kinematic body; the dynamic "
+                                       + "body of {Body} leaves the one of {Entity}", body.Name, entity.Name);
 
                 continue;
             }

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Threading;
 using Adamantium.Core;
 using Adamantium.DarkMatter;
+using Adamantium.DarkMatter.Shapes;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.ECS.Physics;
@@ -1540,6 +1541,35 @@ public partial class PhysicsServiceTests
         Frames(3);
 
         Assert.That(box.Transform.Position.Y, Is.EqualTo(-0.5).Within(0.02));
+    }
+
+    // Ground given as heights - a terrain's piece - holds what falls on it at the height under it; a mesh its entity
+    // draws leaves the heights as they were given.
+    [Test]
+    public void ABoxDroppedOnHeightFieldGround_RestsAtTheHeightUnderIt()
+    {
+        UseSteppedPhysics();
+        var ground = new Entity(null, "Ground");
+        ground.AddComponent(new MeshData { Mesh = FloorMesh(1) });
+        var heights = new float[11 * 11];
+        // Up is -Y: the ground stands a metre up everywhere.
+        Array.Fill(heights, -1f);
+        var collider = new HeightFieldCollider();
+        collider.SetShape(new HeightFieldCollisionShape(11, 11, heights, 1, 1));
+        ground.AddComponent(collider);
+        ground.AddComponent(new RigidBody { Kind = BodyKind.Static });
+        _world.EntityManager.AddEntity(ground, _world.MainScene);
+        Settle();
+        var box = AddBox("Box", new WorldPosition(0.3, -4, 0.2), 0.5);
+        Play();
+        Frames(3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(box.Transform.Position.Y, Is.EqualTo(-1.5).Within(0.02));
+            Assert.That(collider.Shape.ColumnCount, Is.EqualTo(11), "the mesh does not refit it");
+            Assert.That(collider.Bounds.Size.X, Is.EqualTo(10).Within(1e-4));
+        });
     }
 
     [Test]

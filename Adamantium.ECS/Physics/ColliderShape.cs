@@ -103,6 +103,15 @@ internal readonly struct ColliderShape
                     Vector3F.Zero, QuaternionF.Identity);
                 return true;
             }
+            case HeightFieldCollider heightField:
+            {
+                if (heightField.Shape is not { } ground)
+                    throw new ArgumentException("The height field collider holds no heights: none were given it.");
+
+                shape = new ColliderShape(Stretched(ground, Vector3F.Abs(heightField.Scale) * size),
+                    heightField.Position * scale, heightField.Turn);
+                return true;
+            }
             case CylinderCollider cylinder:
             {
                 var start = cylinder.Cylinder.Start * scale;
@@ -158,6 +167,25 @@ internal readonly struct ColliderShape
                 shape = null;
                 return false;
         }
+    }
+
+    // Ground stretched as its collider and entity are: its spacing along X and Z, its heights along Y; unstretched, the
+    // ground itself.
+    private static HeightFieldCollisionShape Stretched(HeightFieldCollisionShape ground, Vector3F stretch)
+    {
+        if (stretch == Vector3F.One)
+            return ground;
+
+        var heights = new float[ground.ColumnCount * ground.RowCount];
+        for (var row = 0; row < ground.RowCount; row++)
+        {
+            for (var column = 0; column < ground.ColumnCount; column++)
+                heights[row * ground.ColumnCount + column] = ground.GetHeight(column, row) * stretch.Y;
+        }
+
+        return new HeightFieldCollisionShape(ground.ColumnCount, ground.RowCount, heights,
+            MathF.Max(ground.SpacingX * stretch.X, CollisionShape.MinimumSize),
+            MathF.Max(ground.SpacingZ * stretch.Z, CollisionShape.MinimumSize));
     }
 
     // The box's corners turned, then scaled as the entity is, about the box's center.
