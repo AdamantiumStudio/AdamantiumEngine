@@ -76,6 +76,25 @@ public class SoundPacketDecoderTests
     }
 
     [Test]
+    public void OpusAndVorbis_HoldNothing_PastTheLastPacket()
+    {
+        var opus = PacketsOf(Read("opus.music96.opus"));
+        var vorbis = PacketsOf(Read("ogg.stereo44.ogg"));
+        using ISoundPacketDecoder opusDecoder = new OpusPacketDecoder(opus[0]);
+        using ISoundPacketDecoder vorbisDecoder = new VorbisPacketDecoder(vorbis[0], vorbis[1], vorbis[2]);
+        DecodeAll(opusDecoder, opus.Skip(2));
+        DecodeAll(vorbisDecoder, vorbis.Skip(3));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(opusDecoder.PacketsHeld, Is.Zero);
+            Assert.That(vorbisDecoder.PacketsHeld, Is.Zero);
+            Assert.That(opusDecoder.Finish(new float[opusDecoder.MostFramesPerPacket * 2]), Is.Zero);
+            Assert.That(vorbisDecoder.Finish(new float[vorbisDecoder.MostFramesPerPacket * 2]), Is.Zero);
+        });
+    }
+
+    [Test]
     public void HeadersOfAnotherCodec_AreRefused()
     {
         var packets = PacketsOf(Read("ogg.stereo44.ogg"));
