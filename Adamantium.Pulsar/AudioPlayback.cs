@@ -271,7 +271,8 @@ public sealed class AudioPlayback : IDisposable
     public void Open(string path) => Open(new SoundFileStorage(path));
 
     /// <summary>Stops what played, and opens <paramref name="storage"/>'s sound, stopped at its beginning: streamed, or
-    /// whole where it does not say how long it is.</summary>
+    /// whole where it does not say how long it is - but of a live storage, streamed of no length
+    /// (<see cref="SoundInfo.IsLive"/>).</summary>
     /// <exception cref="InvalidDataException">It is no sound file, or one that can not be read; what played is closed.
     /// </exception>
     public void Open(ISoundStorage storage)
@@ -280,10 +281,12 @@ public sealed class AudioPlayback : IDisposable
         Close();
         // Said of the sound that plays: the file may be written anew between the two reads.
         var said = SoundInfo.Read(storage, out var length);
-        Sound sound = said.Duration > TimeSpan.Zero ? StreamedSound.Open(storage)
+        Sound sound = storage.IsLive || said.Duration > TimeSpan.Zero ? StreamedSound.Open(storage)
             : SoundFile.Read(storage.OpenDecoder(storage.Open()));
-        var info = new SoundInfo(sound.Codec, sound.Format, sound.Duration, SoundInfo.BitrateOf(length, sound.Duration),
-            sound.Tags);
+        var info = storage.IsLive
+            ? new SoundInfo(sound.Codec, sound.Format, TimeSpan.Zero, 0, sound.Tags) { IsLive = true }
+            : new SoundInfo(sound.Codec, sound.Format, sound.Duration, SoundInfo.BitrateOf(length, sound.Duration),
+                sound.Tags);
         bool ended;
         bool changed;
         lock (_lock)
@@ -526,6 +529,10 @@ public sealed class AudioPlayback : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             storage = _storage ?? throw new InvalidOperationException(
                 _address != null ? "A station has no waveform: it plays as it comes." : "No sound is open.");
+            if (storage.IsLive)
+            {
+                throw new InvalidOperationException("A live sound has no waveform: it plays as it comes.");
+            }
             waveform = new SoundWaveform(_sound.Format.Channels, parts, _sound.Frames);
         }
 
