@@ -178,6 +178,14 @@ public interface IDynamicStateDevice
     /// <summary>Dispatches the bound compute shader; recorded outside a rendering pass.</summary>
     void Dispatch(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1);
 
+    /// <summary>Records work on the card that belongs to no frame - effects applied, dispatches, barriers - into a
+    /// command buffer of its own and submits it at once. Gives the value <see cref="IsAsideDone"/> is true at once the
+    /// work is done.</summary>
+    ulong SubmitCompute(System.Action record);
+
+    /// <summary>Whether the work <see cref="SubmitCompute"/> gave <paramref name="value"/> for is done on the card.</summary>
+    bool IsAsideDone(ulong value);
+
     /// <summary>A draw whose counts come from <paramref name="indirectBuffer"/> (VkDrawIndirectCommand, 16 bytes each).
     /// </summary>
     void DrawIndirect(IBuffer vertexBuffer, IBuffer indirectBuffer, uint drawCount = 1, uint stride = 16);

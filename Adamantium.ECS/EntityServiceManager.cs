@@ -175,6 +175,17 @@ namespace Adamantium.ECS
             }
         }
 
+        /// <summary>Hands each active compute service's work to the card (<see cref="IEntityService.Compute"/>): after
+        /// every service updated, before any draws, whether an output draws or not.</summary>
+        public void Compute(AppTime appTime)
+        {
+            foreach (var service in _snapshot)
+            {
+                if (service.IsComputeService && service.IsActive)
+                    service.Compute(appTime);
+            }
+        }
+
         /// <summary>Brings what each active service of the engine's draws from up to date with the world as the game left
         /// it - at a breakpoint or a step, before it is drawn there, on another thread, the world's own held. Only while it
         /// is held inside a game service's update, where breakpoints are: anywhere else the engine may be halfway through

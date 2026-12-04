@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Adamantium.Core;
 
 namespace Adamantium.ECS;
 
@@ -19,8 +20,15 @@ public interface IEntityService : IUpdateService, IRenderService
     
     bool IsRenderingService { get; }
 
-    /// <summary>Whether the service takes part in the frame: an inactive one is not updated, drawn or presented - a
-    /// sleeping one costs nothing - and is only told the frame ended.</summary>
+    /// <summary>Whether the service has a compute phase: <see cref="Compute"/>, every frame after all services updated
+    /// and before any draws, whether an output draws or not.</summary>
+    bool IsComputeService { get; }
+
+    /// <summary>Hands the service's work to the card: its processors' compute phase.</summary>
+    void Compute(AppTime appTime);
+
+    /// <summary>Whether the service takes part in the frame: an inactive one is not updated, computed, drawn or
+    /// presented - a sleeping one costs nothing - and is only told the frame ended.</summary>
     bool IsActive { get; set; }
 
     /// <summary>Whether the service is put to sleep when its <see cref="IUpdateService.Update"/> throws, the others

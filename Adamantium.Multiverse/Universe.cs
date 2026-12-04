@@ -1117,6 +1117,7 @@ public class Universe : IUniverse
         }
 
         EntityWorld.ServiceManager.Update(time);
+        EntityWorld.ServiceManager.Compute(time);
     }
 
     /// <summary>Draws every output once, the world as it stands - no step of the game, no action posted, no end of a
