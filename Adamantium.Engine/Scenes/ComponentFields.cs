@@ -13,8 +13,9 @@ namespace Adamantium.Engine.Scenes;
 /// getter and setter declared above a given base type, of a type the scene writes as text - numbers,
 /// <see cref="bool"/>, strings, enumerations, vectors, quaternions, points of the world. A property overridden or hidden
 /// counts once, as the most derived type has it. Read back through <see cref="TypeParser"/>, as markup reads its values.
+/// The editor moves a component between processes so too: a game's, where the debugger holds it, and its copy.
 /// </summary>
-internal static class ComponentFields
+public static class ComponentFields
 {
     /// <summary>Adds the fields of <paramref name="component"/> declared above <paramref name="below"/> to
     /// <paramref name="values"/>; one named as an attribute the entry has of its own (<paramref name="taken"/>) is

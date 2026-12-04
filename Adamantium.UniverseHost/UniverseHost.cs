@@ -325,6 +325,9 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
             service.Project = physics;
 
         _run = GameRun.Start(world.MainScene);
+        // Found by its scene: what edits the game outside its frames - the editor where the debugger holds it - tells the
+        // game's services of it as the editor does while it plays.
+        world.MainScene.Satellites.Add(_run);
         _launched.TrySetResult();
     }
 
