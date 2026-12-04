@@ -267,7 +267,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     // Per render device: the transient per-frame constant-buffer arena (see CreateRenderDevice for why it's not shared).
     private EffectPass.DynamicBufferPool[] _dynamicBufferPools;
-    public EffectPass.DynamicBufferPool CurrentBufferPool => _recording?.Constants ?? _dynamicBufferPools[CurrentFrame];
+    public EffectPass.DynamicBufferPool CurrentBufferPool =>
+        _recording?.Constants ?? _asideConstants ?? _dynamicBufferPools[CurrentFrame];
 
     public uint MaxFramesInFlight { get; private set; }
 
@@ -637,7 +638,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     public CommandBuffer CurrentCommandBuffer => _swallowing
         ? throw new InvalidOperationException("Nothing may be sent to a command buffer while a fingerprint is taken.")
-        : _recording?.Buffer ?? commandBuffers[CurrentFrame];
+        : _recording?.Buffer ?? _asideCommands ?? commandBuffers[CurrentFrame];
 
     private void InitializeRenderDevice()
     {
