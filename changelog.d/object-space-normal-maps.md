@@ -6,6 +6,8 @@
   third texture coordinates, how far it moves to where the mesh's coarser level puts it, and the lit passes move it that
   far bit by bit between the two distances from the eye - so a change to the coarser level is never seen.
 - A collider's hidden lines are drawn too, dimmed, under what hides them.
+- `UniverseCameras.CollectCurrentCameras(universe, cameras, scene)`: the cameras of the visible outputs showing one
+  scene.
 
 ### Fixed
 
