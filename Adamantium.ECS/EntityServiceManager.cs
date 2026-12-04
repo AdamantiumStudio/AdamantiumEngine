@@ -176,13 +176,25 @@ namespace Adamantium.ECS
         }
 
         /// <summary>Hands each active compute service's work to the card (<see cref="IEntityService.Compute"/>): after
-        /// every service updated, before any draws, whether an output draws or not.</summary>
+        /// every service updated, before any draws, whether an output draws or not. One that throws is treated as a
+        /// failed update is: put to sleep when it <see cref="IEntityService.SleepsWhenUpdateFails"/>.</summary>
         public void Compute(AppTime appTime)
         {
             foreach (var service in _snapshot)
             {
-                if (service.IsComputeService && service.IsActive)
+                if (!service.IsComputeService || !service.IsActive)
+                    continue;
+
+                try
+                {
                     service.Compute(appTime);
+                }
+                catch (Exception exception) when (service.SleepsWhenUpdateFails)
+                {
+                    Log.Logger.Error(exception, "The service {Service} failed to compute and is put to sleep",
+                        service.GetType().FullName);
+                    service.IsActive = false;
+                }
             }
         }
 

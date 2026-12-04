@@ -154,6 +154,36 @@ namespace Adamantium.Engine.GraphicsTests
             });
         }
 
+        // A recording that throws submits nothing and keeps nothing: its command buffer and its constants are taken again
+        // by the next, so failing every frame grows nothing on the device; and the next submission still runs.
+        [Test]
+        public void ComputeWhoseRecordingThrows_KeepsNothing_AndTheNextStillRuns()
+        {
+            var gd = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+            void Failing() => gd.SubmitCompute(() => throw new InvalidOperationException("the recording's own mistake"));
+
+            Assert.That(Failing, Throws.InvalidOperationException);
+            var afterOne = gd.RegisteredResourceCount;
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.That(Failing, Throws.InvalidOperationException);
+            }
+
+            var done = gd.SubmitCompute(() => { });
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (!gd.IsAsideDone(done) && waited.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                System.Threading.Thread.Yield();
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(gd.RegisteredResourceCount, Is.EqualTo(afterOne), "nothing more kept on the device");
+                Assert.That(gd.IsAsideDone(done), Is.True, "the next submission ran");
+                Assert.That(gd.HasNoFramesInFlight, Is.True, "idle once its compute is done");
+            });
+        }
+
         [Test]
         public void ComputeDispatch_WritesPatternViaBda()
         {

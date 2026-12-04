@@ -238,8 +238,9 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// when whatever was in flight at hand-over time has certainly retired. Zero on a device that never draws.</summary>
     ulong FrameTicket { get; }
 
-    /// <summary>Whether every frame this device has submitted has finished on the GPU, so nothing it recorded can still
-    /// be read. A device that is not drawing - an off-screen one between two bakes - answers true.</summary>
+    /// <summary>Whether every frame this device has submitted has finished on the GPU, and its compute of no frame too
+    /// (<see cref="IDynamicStateDevice.SubmitCompute"/>), so nothing it recorded can still be read. A device that is not
+    /// drawing - an off-screen one between two bakes - answers true.</summary>
     bool HasNoFramesInFlight { get; }
 
     void AddResource(GraphicsResource resource);

@@ -22,6 +22,9 @@ public partial class HeightFieldCollider : Collider
     private Matrix4x4F placedBy;
     private Matrix4x4F carry = Matrix4x4F.Identity;
     private Vector3F[] corners = [];
+    // The lowest and highest height of the shape they were found for: found again for another, however it came - a copy
+    // takes its shape without SetShape.
+    private HeightFieldCollisionShape rangeOf;
     private float lowest;
     private float highest;
 
@@ -36,26 +39,16 @@ public partial class HeightFieldCollider : Collider
     /// <summary>Takes <paramref name="shape"/> as the ground; null empties the collider.</summary>
     public void SetShape(HeightFieldCollisionShape shape)
     {
-        lowest = float.MaxValue;
-        highest = float.MinValue;
-        if (shape != null)
-        {
-            for (var row = 0; row < shape.RowCount; row++)
-            {
-                for (var column = 0; column < shape.ColumnCount; column++)
-                {
-                    var height = shape.GetHeight(column, row);
-                    if (!float.IsNaN(height))
-                    {
-                        lowest = MathF.Min(lowest, height);
-                        highest = MathF.Max(highest, height);
-                    }
-                }
-            }
-        }
-
         Shape = shape;
         Reshape();
+    }
+
+    /// <summary>The copy takes the same heights - a shape is never changed, so the two share it - and its placement.
+    /// </summary>
+    public override void CloneValues(IComponent clone)
+    {
+        base.CloneValues(clone);
+        ((HeightFieldCollider)clone).SetShape(Shape);
     }
 
     public override void ClearData()
@@ -235,11 +228,36 @@ public partial class HeightFieldCollider : Collider
     // The box round the heights in the shape's own space; a field all holes is flat at nought.
     private BoundingBox<float> Box()
     {
+        if (!ReferenceEquals(rangeOf, Shape))
+        {
+            FindRange(Shape);
+            rangeOf = Shape;
+        }
+
         var halfX = (Shape.ColumnCount - 1) * Shape.SpacingX * 0.5f;
         var halfZ = (Shape.RowCount - 1) * Shape.SpacingZ * 0.5f;
         var low = lowest <= highest ? lowest : 0;
         var high = lowest <= highest ? highest : 0;
         return new BoundingBox<float>(new Vector3F(-halfX, low, -halfZ), new Vector3F(halfX, high, halfZ));
+    }
+
+    // The lowest and highest of the heights that are numbers: none, and the lowest stays above the highest.
+    private void FindRange(HeightFieldCollisionShape shape)
+    {
+        lowest = float.MaxValue;
+        highest = float.MinValue;
+        for (var row = 0; row < shape.RowCount; row++)
+        {
+            for (var column = 0; column < shape.ColumnCount; column++)
+            {
+                var height = shape.GetHeight(column, row);
+                if (!float.IsNaN(height))
+                {
+                    lowest = MathF.Min(lowest, height);
+                    highest = MathF.Max(highest, height);
+                }
+            }
+        }
     }
 
     // A ray carried into the heights' own space keeps its lengths along it, so the distance the cells give places the

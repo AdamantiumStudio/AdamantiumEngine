@@ -136,9 +136,11 @@ namespace Adamantium.ECS
         }
 
         /// <summary>The compute phase: each enabled processor's <see cref="IEntityProcessor.Compute"/>, one that throws
-        /// logged and the others run on.</summary>
+        /// logged and the others run on. A device not made when the content loaded - the card not ready then - is made
+        /// here once it is.</summary>
         public virtual void Compute(AppTime appTime)
         {
+            MakeComputeDevice();
             foreach (var processor in processors)
             {
                 if (!processor.IsEnabled) continue;
@@ -212,13 +214,7 @@ namespace Adamantium.ECS
         /// <summary>Loads the processors; a compute service with no device first gets one of its own.</summary>
         public virtual void LoadContent()
         {
-            if (IsComputeService && GraphicsDevice == null)
-            {
-                GraphicsDeviceService ??= EntityWorld.Satellites.Get<IGraphicsDeviceService>();
-                GraphicsDevice = GraphicsDeviceService?.CreateRenderDevice();
-                ownsGraphicsDevice = GraphicsDevice != null;
-            }
-
+            MakeComputeDevice();
             foreach (var processor in processors)
             {
                 processor.LoadContent();
@@ -253,6 +249,22 @@ namespace Adamantium.ECS
 
         public virtual void UpdateAtBreakpoint()
         {
+        }
+
+        // A compute service with no device gets one of its own, once the card is ready to make it.
+        private void MakeComputeDevice()
+        {
+            if (!IsComputeService || GraphicsDevice != null)
+                return;
+
+            if (GraphicsDeviceService == null && EntityWorld.Satellites.TryGet<IGraphicsDeviceService>(out var service))
+                GraphicsDeviceService = service;
+
+            if (GraphicsDeviceService is not { IsReady: true })
+                return;
+
+            GraphicsDevice = GraphicsDeviceService.CreateRenderDevice();
+            ownsGraphicsDevice = GraphicsDevice != null;
         }
 
         private void OnPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)

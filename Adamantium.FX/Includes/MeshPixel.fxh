@@ -114,13 +114,12 @@ float4 BaseColorOf(LIT_PIXEL input)
         : SurfaceOf(input) * float4(1.0f, 1.0f, 1.0f, input.albedo.a);
 }
 
-// A masked surface's texel, the pixel left out below the cutoff. Only masked passes call it: a discard anywhere in a
-// shader turns off the early depth test.
-float4 MaskedSurfaceOf(LIT_PIXEL input)
+// A masked surface's pixel left out where its texel's alpha, times the copy's, is below the cutoff. Only masked passes
+// call it - a discard anywhere in a shader turns off the early depth test - and after their lighting, which takes
+// derivatives a pixel left out of its quad would make undefined.
+void CutOut(LIT_PIXEL input, float surfaceAlpha)
 {
-    float4 surface = SurfaceOf(input);
-    clip(surface.a * input.albedo.a - input.alphaCutoff);
-    return surface;
+    clip(surfaceAlpha * input.albedo.a - input.alphaCutoff);
 }
 
 // The surface's normal, unit length; turned over when the eye sees the back of the triangle - a two-sided surface's back

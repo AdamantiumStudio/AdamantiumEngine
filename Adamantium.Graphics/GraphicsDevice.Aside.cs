@@ -29,25 +29,35 @@ public partial class GraphicsDevice
             throw new InvalidOperationException("An aside compute is already being recorded.");
 
         var constants = TakeAsideConstants();
-        var result = SubmitAside(buffer =>
+        Result result;
+        try
         {
-            _asideCommands = buffer;
-            _asideConstants = constants;
-            try
+            result = SubmitAside(buffer =>
             {
-                // A command buffer of its own binds the descriptors, and knows nothing bound before.
-                ForgetCommandState();
-                DescriptorManager.BindTo(this);
-                record();
-            }
-            finally
-            {
-                _asideCommands = null;
-                _asideConstants = null;
-                // The frame's command buffer binds again what it needs: the state known was the aside one's.
-                ForgetCommandState();
-            }
-        }, null, 0, 0, null);
+                _asideCommands = buffer;
+                _asideConstants = constants;
+                try
+                {
+                    // A command buffer of its own binds the descriptors, and knows nothing bound before.
+                    ForgetCommandState();
+                    DescriptorManager.BindTo(this);
+                    record();
+                }
+                finally
+                {
+                    _asideCommands = null;
+                    _asideConstants = null;
+                    // The frame's command buffer binds again what it needs: the state known was the aside one's.
+                    ForgetCommandState();
+                }
+            }, null, 0, 0, null);
+        }
+        catch
+        {
+            // A recording that threw submitted nothing: its constants are free again.
+            _asideConstantPools.Add((constants, 0));
+            throw;
+        }
 
         if (result != Result.Success)
         {
@@ -98,7 +108,18 @@ public partial class GraphicsDevice
         var buffer = TakeAsideBuffer();
         buffer.ResetCommandBuffer(0);
         buffer.BeginCommandBuffer(new CommandBufferBeginInfo { Flags = CommandBufferUsageFlagBits.OneTimeSubmitBit });
-        record(buffer);
+        try
+        {
+            record(buffer);
+        }
+        catch
+        {
+            // Never submitted: ended and free for the next, which resets it.
+            buffer.EndCommandBuffer();
+            _asideBuffers.Add((buffer, 0));
+            throw;
+        }
+
         buffer.EndCommandBuffer();
 
         _asideSubmitted++;
