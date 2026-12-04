@@ -18,9 +18,6 @@ public sealed class StreamedSound : Sound
 
     internal ISoundStorage Storage { get; }
 
-    /// <summary>Its storage is live: it says no length.</summary>
-    internal bool IsLive => _isLive;
-
     internal override bool IsStreamed => true;
 
     internal override bool ComesOn => _isLive;

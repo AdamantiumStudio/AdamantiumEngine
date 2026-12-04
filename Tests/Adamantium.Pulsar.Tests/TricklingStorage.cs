@@ -15,7 +15,8 @@ internal sealed class TricklingStorage : ISoundStorage
     /// <summary>The next frames come.</summary>
     public void Give(long frames) => Interlocked.Add(ref _given, frames);
 
-    public Stream Open() => Stream.Null;
+    // Only forward, as a connection's: it has no length to ask.
+    public Stream Open() => new System.IO.Compression.GZipStream(Stream.Null, System.IO.Compression.CompressionMode.Decompress);
 
     public ISoundDecoder OpenDecoder(Stream file)
     {

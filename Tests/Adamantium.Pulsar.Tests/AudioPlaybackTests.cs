@@ -59,6 +59,7 @@ public class AudioPlaybackTests
             Assert.That(_playback.Duration, Is.EqualTo(TimeSpan.Zero));
             Assert.That(_playback.Info.Format, Is.EqualTo(TricklingStorage.Format));
             Assert.That(() => _playback.ReadWaveform(10, CancellationToken.None), Throws.InvalidOperationException);
+            Assert.That(SoundInfo.Read(storage).IsLive, Is.True, "said so read for a list too");
         });
     }
 

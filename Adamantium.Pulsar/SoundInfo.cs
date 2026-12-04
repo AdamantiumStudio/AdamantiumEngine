@@ -9,7 +9,8 @@ namespace Adamantium.Pulsar;
 /// <param name="Tags">What the file says of what it holds: title, artist, album and the like.</param>
 public sealed record SoundInfo(string Codec, AudioFormat Format, TimeSpan Duration, int Bitrate, SoundTags Tags)
 {
-    /// <summary>A station's, which plays as it comes: of no length, not sought in.</summary>
+    /// <summary>Of no length: a station's, which plays as it comes and is not sought in, or a live storage's
+    /// (<see cref="ISoundStorage.IsLive"/>), sought by its decoder.</summary>
     public bool IsLive { get; init; }
 
     /// <summary>The station's name, as it says it; null where it does not, and of a file.</summary>
@@ -68,6 +69,14 @@ public sealed record SoundInfo(string Codec, AudioFormat Format, TimeSpan Durati
     {
         ArgumentNullException.ThrowIfNull(storage);
         var stream = storage.Open();
+        // A live storage's: of no length, nor bytes to count - its stream may go only forward.
+        if (storage.IsLive)
+        {
+            length = 0;
+            using var live = storage.OpenDecoder(stream);
+            return new SoundInfo(live.Codec, live.Format, TimeSpan.Zero, 0, live.Tags) { IsLive = true };
+        }
+
         try
         {
             length = stream.Length - stream.Position;
