@@ -108,18 +108,27 @@ internal readonly struct ColliderShape
                 if (heightField.Shape is not { } ground)
                     throw new ArgumentException("The height field collider holds no heights: none were given it.");
 
+                // An entity mirrored along X - where its scale's mirror is put - mirrors the field along its own X, then
+                // turns it the other way round about it, as a box's turn is; what is left of the scale stretches it.
                 var turn = heightField.Turn;
-                // Each of its own axes as the entity's scale carries it: along the entity's axes, or every way alike.
-                // Turned on an entity scaled unevenly - or mirrored one way but not all - the grid would be skewed.
-                var mirroredAlike = (scale.X < 0) == (scale.Y < 0) && (scale.Y < 0) == (scale.Z < 0);
-                if (!IsAlongAxes(turn) && !(Vector3.IsEven(size) && mirroredAlike))
+                var ownMirror = Vector3F.One;
+                var left = scale;
+                if (left.X < 0)
+                {
+                    turn = new QuaternionF(turn.X, -turn.Y, -turn.Z, turn.W);
+                    ownMirror = new Vector3F(-1, 1, 1);
+                    left = new Vector3F(-left.X, left.Y, left.Z);
+                }
+
+                // Turned on an entity scaled unevenly - or mirrored along more than X - the grid would be skewed.
+                if (!IsAlongAxes(turn) && !(Vector3.IsEven(size) && left.Y >= 0 && left.Z >= 0))
                     throw new ArgumentException(
                         "The height field collider is turned on an entity scaled unevenly: no height field fits it skewed.");
 
-                var stretch = new Vector3F(StretchAlong(Vector3F.UnitX, turn, scale),
-                    StretchAlong(Vector3F.UnitY, turn, scale), StretchAlong(Vector3F.UnitZ, turn, scale));
-                shape = new ColliderShape(Stretched(ground, heightField.Scale * stretch), heightField.Position * scale,
-                    turn);
+                var stretch = new Vector3F(StretchAlong(Vector3F.UnitX, turn, left),
+                    StretchAlong(Vector3F.UnitY, turn, left), StretchAlong(Vector3F.UnitZ, turn, left));
+                shape = new ColliderShape(Stretched(ground, heightField.Scale * ownMirror * stretch),
+                    heightField.Position * scale, turn);
                 return true;
             }
             case CylinderCollider cylinder:
@@ -182,7 +191,8 @@ internal readonly struct ColliderShape
     // Ground stretched as its collider and entity are: its spacing along X and Z, its heights along Y; unstretched, the
     // ground itself.
     // A ground stretched along its own axes; a stretch below nought mirrors it - the columns or rows the other way round,
-    // the heights upside down - about its center, where it stands.
+    // the heights upside down - about its center, where it stands. A cell mirrored one way is split along its other
+    // diagonal, as every cell of the shape is split the same way: within the cell the two may stand apart a little.
     private static HeightFieldCollisionShape Stretched(HeightFieldCollisionShape ground, Vector3F stretch)
     {
         if (stretch == Vector3F.One)

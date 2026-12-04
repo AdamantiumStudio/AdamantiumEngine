@@ -114,8 +114,7 @@ public partial class GraphicsDevice
         }
         catch
         {
-            // Never submitted: ended and free for the next, which resets it.
-            buffer.EndCommandBuffer();
+            // Never submitted: free for the next, which resets it however far it was recorded.
             _asideBuffers.Add((buffer, 0));
             throw;
         }

@@ -136,11 +136,9 @@ namespace Adamantium.ECS
         }
 
         /// <summary>The compute phase: each enabled processor's <see cref="IEntityProcessor.Compute"/>, one that throws
-        /// logged and the others run on. A device not made when the content loaded - the card not ready then - is made
-        /// here once it is.</summary>
+        /// logged and the others run on.</summary>
         public virtual void Compute(AppTime appTime)
         {
-            MakeComputeDevice();
             foreach (var processor in processors)
             {
                 if (!processor.IsEnabled) continue;
@@ -251,7 +249,8 @@ namespace Adamantium.ECS
         {
         }
 
-        // A compute service with no device gets one of its own, once the card is ready to make it.
+        // A compute service with no device gets one of its own when its content loads; with no card ready then, it has
+        // none - its processors work without - until its content loads again.
         private void MakeComputeDevice()
         {
             if (!IsComputeService || GraphicsDevice != null)

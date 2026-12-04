@@ -43,14 +43,6 @@ public partial class HeightFieldCollider : Collider
         Reshape();
     }
 
-    /// <summary>The copy takes the same heights - a shape is never changed, so the two share it - and its placement.
-    /// </summary>
-    public override void CloneValues(IComponent clone)
-    {
-        base.CloneValues(clone);
-        ((HeightFieldCollider)clone).SetShape(Shape);
-    }
-
     public override void ClearData()
     {
         colliderData.Clear();

@@ -59,6 +59,25 @@ public class HeightFieldShapeTests
         });
     }
 
+    // Mirrored along X - where an entity's mirror is put - and turned off the axes, an evenly sized field still has its
+    // shape: mirrored along its own X, turned the other way round.
+    [Test]
+    public void AMirroredTurnedField_KeepsItsShape()
+    {
+        var collider = new HeightFieldCollider();
+        collider.SetShape(Ground());
+        collider.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, MathF.PI / 6);
+
+        var shape = ShapeOn(collider, new Vector3F(-2, 2, 2));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(shape.GetHeight(0, 0), Is.EqualTo(-4), "the columns the other way round, twice as high");
+            Assert.That(shape.SpacingX, Is.EqualTo(2).Within(1e-4));
+            Assert.That(shape.SpacingZ, Is.EqualTo(4).Within(1e-4));
+        });
+    }
+
     // Turned 30° on an entity stretched along X only, the grid would be skewed: no height field fits it.
     [Test]
     public void AFieldTurnedOnAnUnevenScale_IsRefused()
