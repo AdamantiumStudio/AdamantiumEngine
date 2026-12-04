@@ -17,12 +17,20 @@ public class AssetService : DisposableObject, IAssetService
 {
     private const string WritingExtension = ".writing";
 
+    // How long a watched file is let settle after its last event: a write comes as a burst of them.
+    private const int SettleMilliseconds = 100;
+
     private static readonly StringComparer FileNameComparer =
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private readonly object sync = new();
     private readonly Dictionary<AssetKey, Task<object>> kept = new();
     private readonly Dictionary<string, byte[]> embedded = new(StringComparer.Ordinal);
+    // The watched files, by full path, with the kept loads each was read for; a watcher per folder holding any.
+    private readonly Dictionary<string, List<AssetKey>> watched = new(FileNameComparer);
+    private readonly Dictionary<string, FileSystemWatcher> watchers = new(FileNameComparer);
+    private readonly HashSet<string> changedFiles = new(FileNameComparer);
+    private Timer settling;
 
     public AssetService(IDependencyResolver serviceProvider, Satellites satellites)
     {
@@ -112,6 +120,8 @@ public class AssetService : DisposableObject, IAssetService
         return Task.Run(() => LoadAsync(assetType, assetName, options)).GetAwaiter().GetResult();
     }
 
+    public event EventHandler<AssetChangedEventArgs> AssetChanged;
+
     public void Unload()
     {
         List<Task<object>> loads;
@@ -119,6 +129,9 @@ public class AssetService : DisposableObject, IAssetService
         {
             loads = new List<Task<object>>(kept.Values);
             kept.Clear();
+            watched.Clear();
+            changedFiles.Clear();
+            UnwatchEmptyFolders();
         }
 
         foreach (var load in loads)
@@ -147,6 +160,8 @@ public class AssetService : DisposableObject, IAssetService
                     loads.Add(load);
                 }
             }
+
+            Unwatch(assetType, assetName);
         }
 
         foreach (var load in loads)
@@ -162,6 +177,7 @@ public class AssetService : DisposableObject, IAssetService
         if (disposeManagedResources)
         {
             Unload();
+            settling?.Dispose();
         }
 
         base.Dispose(disposeManagedResources);
@@ -178,6 +194,8 @@ public class AssetService : DisposableObject, IAssetService
         }
 
         var key = new AssetKey(assetType, assetName, keptLoad.Variant);
+        // The file to watch, found before the lock: resolvers look on disk. An embedded asset has none.
+        var file = keptLoad.WatchesFile && !IsEmbedded(assetName) ? Find(PathOf(assetName, keptLoad)) : null;
         lock (sync)
         {
             if (kept.TryGetValue(key, out var load) && !IsGone(load))
@@ -187,7 +205,147 @@ public class AssetService : DisposableObject, IAssetService
 
             load = Task.Run(() => Read(assetType, assetName, options));
             kept[key] = load;
+            if (file != null)
+            {
+                Watch(Path.GetFullPath(file), key);
+            }
+
             return load;
+        }
+    }
+
+    private bool IsEmbedded(string assetName)
+    {
+        lock (sync)
+        {
+            return embedded.ContainsKey(assetName);
+        }
+    }
+
+    // Under the lock: the file noted as read for the load, its folder watched.
+    private void Watch(string file, AssetKey key)
+    {
+        if (!watched.TryGetValue(file, out var keys))
+        {
+            watched[file] = keys = new List<AssetKey>();
+        }
+
+        if (!keys.Contains(key))
+        {
+            keys.Add(key);
+        }
+
+        var folder = Path.GetDirectoryName(file);
+        if (folder == null || watchers.ContainsKey(folder) || !Directory.Exists(folder))
+        {
+            return;
+        }
+
+        var watcher = new FileSystemWatcher(folder)
+        {
+            IncludeSubdirectories = false,
+            NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size
+        };
+        watcher.Changed += OnFileEvent;
+        watcher.Created += OnFileEvent;
+        // A file written whole elsewhere and moved over the old one arrives under its own name.
+        watcher.Renamed += OnFileEvent;
+        watcher.EnableRaisingEvents = true;
+        watchers[folder] = watcher;
+    }
+
+    // Under the lock: the loads of a name no longer watched.
+    private void Unwatch(Type assetType, string assetName)
+    {
+        List<string> emptied = null;
+        foreach (var (file, keys) in watched)
+        {
+            keys.RemoveAll(key => key.Type == assetType && key.Name == assetName);
+            if (keys.Count == 0)
+            {
+                (emptied ??= new List<string>()).Add(file);
+            }
+        }
+
+        if (emptied == null)
+        {
+            return;
+        }
+
+        foreach (var file in emptied)
+        {
+            watched.Remove(file);
+        }
+
+        UnwatchEmptyFolders();
+    }
+
+    // Under the lock: a folder's watcher let go once no watched file is in it.
+    private void UnwatchEmptyFolders()
+    {
+        List<string> idle = null;
+        foreach (var folder in watchers.Keys)
+        {
+            if (!watched.Keys.Any(file => FileNameComparer.Equals(Path.GetDirectoryName(file), folder)))
+            {
+                (idle ??= new List<string>()).Add(folder);
+            }
+        }
+
+        if (idle == null)
+        {
+            return;
+        }
+
+        foreach (var folder in idle)
+        {
+            watchers.Remove(folder, out var watcher);
+            watcher?.Dispose();
+        }
+    }
+
+    private void OnFileEvent(object sender, FileSystemEventArgs e)
+    {
+        lock (sync)
+        {
+            if (!watched.ContainsKey(e.FullPath))
+            {
+                return;
+            }
+
+            changedFiles.Add(e.FullPath);
+            settling ??= new Timer(_ => Settle());
+            settling.Change(SettleMilliseconds, Timeout.Infinite);
+        }
+    }
+
+    // The burst over: each changed file's loads let go of and said, outside the lock.
+    private void Settle()
+    {
+        var changed = new List<AssetChangedEventArgs>();
+        lock (sync)
+        {
+            foreach (var file in changedFiles)
+            {
+                if (!watched.Remove(file, out var keys))
+                {
+                    continue;
+                }
+
+                foreach (var key in keys)
+                {
+                    kept.Remove(key);
+                    changed.Add(new AssetChangedEventArgs(key.Type, key.Name, file));
+                }
+            }
+
+            changedFiles.Clear();
+            UnwatchEmptyFolders();
+        }
+
+        foreach (var change in changed)
+        {
+            AssetChanged?.Invoke(this, change);
         }
     }
 
