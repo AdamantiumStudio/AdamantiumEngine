@@ -30,7 +30,8 @@ struct MeshInstance
     uint3 slots;
     // Below this alpha an opaque pass leaves the pixel out.
     float alphaCutoff;
-    // rgb: the light the surface gives off, its strength in; a: unused.
+    // rgb: the light the surface gives off, its strength in; a: 1 when the normal map holds the mesh's own normals, 0 when
+    // it bends the tangent frame.
     float4 emission;
     // x metalness, y roughness, z how much the normal map bends, w how much the occlusion map darkens (PBR only).
     float4 surface;
@@ -119,11 +120,15 @@ float4 MaskedSurfaceOf(LIT_PIXEL input)
     return surface;
 }
 
-// The surface's normal, unit length and turned to face the eye: the back of a two-sided surface is lit as its front.
-float3 FacingNormal(float3 normal, float3 toEye)
+// The surface's normal, unit length; turned over when the eye sees the back of the triangle - a two-sided surface's back
+// lit as its front. Which side is seen comes from how the position changes across the pixel, not from the normal: a
+// smooth normal leans away from the eye on a slope still seen from the front, and turning it there lit it from below.
+float3 FacingNormal(float3 normal, float3 toEye, float3 position)
 {
     float3 n = dot(normal, normal) > 1e-8f ? normalize(normal) : toEye;
-    return dot(n, toEye) < 0.0f ? -n : n;
+    float3 across = cross(ddx(position), ddy(position));
+    float3 seen = dot(across, toEye) < 0.0f ? -across : across;
+    return dot(n, seen) < 0.0f ? -n : n;
 }
 
 MeshInstance InstanceOf(uint instanceId)

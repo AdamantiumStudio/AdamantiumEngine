@@ -193,7 +193,18 @@ float3 EnvironmentLight(CookTorrance surface, float3 position, float occlusion)
 // without tangents has its frame found from how the position and the texture coordinates change across the pixel.
 float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
 {
-    float3 n = FacingNormal(input.viewNormal, normalize(-input.viewPosition));
+    float3 toEye = normalize(-input.viewPosition);
+    if (copy.maps.y != NoMap && copy.emission.a > 0.5f)
+    {
+        // A map of the mesh's own normals - a ground's, from its heights - turned as the copy is, then as the view, and
+        // blended with the mesh's by how much the map counts.
+        float3 own = MapOf(copy.maps.y, input.uv, float4(0.5f, 0.5f, 1.0f, 1.0f)).xyz * 2.0f - 1.0f;
+        float3 mapped = mul(copy.Turned(own), (float3x3)view);
+        float3 blended = lerp(normalize(input.viewNormal), normalize(mapped), copy.surface.z);
+        return FacingNormal(blended, toEye, input.viewPosition);
+    }
+
+    float3 n = FacingNormal(input.viewNormal, toEye, input.viewPosition);
     if (copy.maps.y == NoMap)
     {
         return n;

@@ -33,6 +33,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private const uint ClusterSlices = 24;
     private const uint ClusterCount = 16 * 9 * ClusterSlices;
     private const uint MaxLightsPerCluster = 128;
+    // How much nearer a collider's lines are drawn, as a share of their distance: two centimetres at ten metres.
+    private const float ColliderTowardEye = 0.002f;
 
     private static readonly BufferUsageFlags StorageUsage =
         BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
@@ -783,7 +785,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var surface = material == null
             ? default
             : new Vector4F(material.MetallicFactor, material.RoughnessFactor, material.NormalScale, material.OcclusionStrength);
-        var emission = material == null ? default : material.Emission with { W = 0 };
+        var emission = material == null
+            ? default
+            : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps);
 
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
@@ -1035,10 +1039,19 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var transform = entity.Transform.GetMetadata(ActiveCamera);
         basicEffect.Wvp.SetValue(transform.WorldMatrixF * ActiveCamera.ViewProjectionMatrix);
         basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor));
+        // In front of the surface it lies on - a ground's collider on the ground's mesh - not in and out of it.
+        basicEffect.TowardEye.SetValue(ColliderTowardEye);
         basicEffect.BasicColoredPass.Apply();
-        if (collider.GetVisualRepresentation() is { } outline)
+        try
         {
-            geometryCache.GetOrCreate(outline, typeof(MeshVertex)).Draw(GraphicsDevice, RenderState.Default);
+            if (collider.GetVisualRepresentation() is { } outline)
+            {
+                geometryCache.GetOrCreate(outline, typeof(MeshVertex)).Draw(GraphicsDevice, RenderState.Default);
+            }
+        }
+        finally
+        {
+            basicEffect.TowardEye.SetValue(0f);
         }
     }
 

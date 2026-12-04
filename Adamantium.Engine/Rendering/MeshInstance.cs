@@ -26,7 +26,9 @@ public readonly struct MeshInstance
     /// <summary>Below this alpha an opaque pass leaves a pixel out; 0 keeps every pixel.</summary>
     public readonly float AlphaCutoff;
 
-    /// <summary>The light it gives off, its strength in; the alpha is unused.</summary>
+    /// <summary>The light it gives off, its strength in; the alpha is 1 when its normal map holds the mesh's own normals
+    /// (<see cref="Adamantium.ECS.Components.Material.IsNormalMapInObjectSpace"/>), 0 when it bends the tangent frame.
+    /// </summary>
     public readonly Vector4F Emission;
 
     /// <summary>Its metalness, roughness, how much its normal map bends and how much its occlusion map darkens.</summary>
