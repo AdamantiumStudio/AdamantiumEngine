@@ -1,3 +1,4 @@
+using System.Linq;
 using Adamantium.Core;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
@@ -14,7 +15,7 @@ using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>A tool dragging what a third-person camera follows - the camera rides on it.</summary>
+/// <summary>A tool dragging what a third-person camera follows - the camera rides on it - and a drag cut off.</summary>
 [TestFixture]
 public class ThirdPersonDragTests
 {
@@ -86,6 +87,29 @@ public class ThirdPersonDragTests
         Assert.That((moved - start).Length(), Is.GreaterThan(0.1), "the drag moves the target");
         Assert.That((target.Transform.Position - moved).Length(), Is.LessThan(1e-4),
             "the pointer stood still, and so does the target");
+    }
+
+    // Another tool put in use while a drag holds the target: the drag ends there, and what it changed is told.
+    [Test]
+    public void AnotherToolInTheMiddleOfADrag_TellsWhatTheDragChanged()
+    {
+        selection.Current = target;
+        tools.Tool = new MoveTool();
+        Frame();
+        EntityEdit told = null;
+        tools.Edited += (_, args) => told = args.Edit;
+
+        var grab = PixelOf(target.Transform.Pivot);
+        output.Pointer = grab;
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        output.Pointer = grab + new Vector2F(-40, 0);
+        Frame();
+        tools.Tool = new SelectTool();
+
+        Assert.That(Frame, Throws.Nothing);
+        Assert.That(told?.Entities.Single().Entity, Is.EqualTo(target), "the drag so far, a step to undo");
     }
 
     // The camera looked through, selected, stands its handles in its own eye: they are left out of its view, and a press
