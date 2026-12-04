@@ -27,6 +27,7 @@ public partial class HeightFieldCollider : Collider
     private HeightFieldCollisionShape rangeOf;
     private float lowest;
     private float highest;
+    private int outlineStep = 1;
 
     /// <summary>The heights, or null while the collider is empty.</summary>
     [Bindable]
@@ -35,6 +36,26 @@ public partial class HeightFieldCollider : Collider
     /// <summary>How <see cref="Shape"/> is carried from its own space to where the collider stands in its entity's: by
     /// the collider's placement.</summary>
     public Matrix4x4F Carry => carry;
+
+    /// <summary>Every how many rows and columns of samples the shown outline draws a line, each line through every sample
+    /// along it, so it lies on the ground as it is: 1, every cell's edges; more, a sparser grid - a far piece of ground's,
+    /// whose every cell is lines too dense to read - its last row and column always drawn. At least 1; the collider itself
+    /// keeps every cell.</summary>
+    public int OutlineStep
+    {
+        get => outlineStep;
+        set
+        {
+            value = Math.Max(value, 1);
+            if (outlineStep == value)
+            {
+                return;
+            }
+
+            outlineStep = value;
+            MarkOutlineStale();
+        }
+    }
 
     /// <summary>Takes <paramref name="shape"/> as the ground; null empties the collider.</summary>
     public void SetShape(HeightFieldCollisionShape shape)
@@ -170,31 +191,50 @@ public partial class HeightFieldCollider : Collider
         return BoundsOf(new BoundingBox<float>(minimum, maximum));
     }
 
-    // Each cell's edges along X and Z, a hole's left out.
+    // Lines along X on every OutlineStep-th row and along Z on every OutlineStep-th column, each from sample to sample, a
+    // hole's edges left out.
     protected override Mesh BuildOutline()
     {
         List<Vector3<double>> lines = [];
         var shape = Shape;
         if (shape != null)
         {
-            for (var row = 0; row < shape.RowCount; row++)
+            foreach (var row in Stepped(shape.RowCount, outlineStep))
             {
-                for (var column = 0; column < shape.ColumnCount; column++)
+                for (var column = 0; column + 1 < shape.ColumnCount; column++)
                 {
-                    if (column + 1 < shape.ColumnCount)
-                    {
-                        AddEdge(lines, shape, column, row, column + 1, row);
-                    }
+                    AddEdge(lines, shape, column, row, column + 1, row);
+                }
+            }
 
-                    if (row + 1 < shape.RowCount)
-                    {
-                        AddEdge(lines, shape, column, row, column, row + 1);
-                    }
+            foreach (var column in Stepped(shape.ColumnCount, outlineStep))
+            {
+                for (var row = 0; row + 1 < shape.RowCount; row++)
+                {
+                    AddEdge(lines, shape, column, row, column, row + 1);
                 }
             }
         }
 
         return new Mesh(PrimitiveType.LineList).SetPoints(lines);
+    }
+
+    // Every step-th of count samples from the first, the last always among them.
+    private static int[] Stepped(int count, int step)
+    {
+        if (count <= 0)
+        {
+            return [];
+        }
+
+        var taken = new List<int>(count / step + 2);
+        for (var at = 0; at < count - 1; at += step)
+        {
+            taken.Add(at);
+        }
+
+        taken.Add(count - 1);
+        return [.. taken];
     }
 
     private void AddEdge(List<Vector3<double>> lines, HeightFieldCollisionShape shape, int fromColumn, int fromRow,

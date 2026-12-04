@@ -54,4 +54,9 @@ public interface IAssetService
 
    /// <summary>Forgets and disposes an asset kept; false when it is not.</summary>
    bool Unload(Type assetType, string assetName);
+
+   /// <summary>The file of an asset loaded with <see cref="AssetLoadOptions.WatchesFile"/> changed on disk: the service
+   /// let go of its copy, and the next load reads the file again. Raised off any thread, once for a burst of writes.
+   /// </summary>
+   event EventHandler<AssetChangedEventArgs> AssetChanged;
 }

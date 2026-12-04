@@ -49,4 +49,11 @@ internal sealed class CountingAssets : IAssetService
     public bool Unload<T>(string assetName) => false;
 
     public bool Unload(Type assetType, string assetName) => false;
+
+    // Its assets are made in memory: no file of theirs changes.
+    public event EventHandler<AssetChangedEventArgs> AssetChanged
+    {
+        add { }
+        remove { }
+    }
 }

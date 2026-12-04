@@ -128,7 +128,8 @@ public class ToolsService : EntityService, INotifyUniverse
         foreach (var part in framedParts)
         {
             var chosen = removing ? Selection.ChosenToRemove(part) : Selection.ChosenByClick(part);
-            if (!into.Contains(chosen))
+            // A generated part with nothing lasting over it chooses nothing.
+            if (chosen != null && !into.Contains(chosen))
             {
                 into.Add(chosen);
             }

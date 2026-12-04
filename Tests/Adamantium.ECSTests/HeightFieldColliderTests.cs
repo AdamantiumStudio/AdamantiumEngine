@@ -74,6 +74,30 @@ public class HeightFieldColliderTests
         Assert.That(outline!.Points, Has.Length.EqualTo(44));
     }
 
+    // A sparser outline - a far piece of ground's - draws the lines of every other row and column, each through every
+    // sample along it, the last row and column always; the outline shown is built anew for it, the cells untouched.
+    [Test]
+    public void ItsOutline_EveryStepthSample_IsBuiltAnewWhenTheStepChanges()
+    {
+        var collider = new HeightFieldCollider();
+        collider.SetShape(Slope());
+
+        var fine = collider.GetVisualRepresentation().Points.Length;
+        collider.OutlineStep = 2;
+        var coarse = collider.GetVisualRepresentation().Points.Length;
+        collider.OutlineStep = 0;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fine, Is.EqualTo(44));
+            // Rows 0 and 2, four edges along X on each; columns 0, 2 and 4, two edges along Z on each: 14 lines.
+            Assert.That(coarse, Is.EqualTo(28));
+            Assert.That(collider.OutlineStep, Is.EqualTo(1), "never finer than every sample");
+            Assert.That(collider.GetVisualRepresentation().Points, Has.Length.EqualTo(44));
+            Assert.That(collider.Shape.ColumnCount, Is.EqualTo(5), "the collider keeps every cell");
+        });
+    }
+
     [Test]
     public void Empty_ItHoldsNothing()
     {
