@@ -78,6 +78,20 @@ public class HeightFieldShapeTests
         });
     }
 
+    // Mirrored along every axis and turned off the axes, it is mirrored along all its own: the columns the other way round,
+    // the heights upside down.
+    [Test]
+    public void AFieldMirroredEveryWay_KeepsItsShape()
+    {
+        var collider = new HeightFieldCollider();
+        collider.SetShape(Ground());
+        collider.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, MathF.PI / 6);
+
+        var shape = ShapeOn(collider, new Vector3F(-1, -1, -1));
+
+        Assert.That(shape.GetHeight(0, 0), Is.EqualTo(2));
+    }
+
     // Turned 30° on an entity stretched along X only, the grid would be skewed: no height field fits it.
     [Test]
     public void AFieldTurnedOnAnUnevenScale_IsRefused()

@@ -110,20 +110,26 @@ internal readonly struct ColliderShape
 
                 // An entity mirrored along X - where its scale's mirror is put - mirrors the field along its own X, then
                 // turns it the other way round about it, as a box's turn is; what is left of the scale stretches it.
+                // Mirrored along every axis, it is mirrored along all its own, whatever its turn.
                 var turn = heightField.Turn;
                 var ownMirror = Vector3F.One;
                 var left = scale;
-                if (left.X < 0)
+                if (left.X < 0 && left.Y < 0 && left.Z < 0)
+                {
+                    ownMirror = -Vector3F.One;
+                    left = -left;
+                }
+                else if (left.X < 0)
                 {
                     turn = new QuaternionF(turn.X, -turn.Y, -turn.Z, turn.W);
                     ownMirror = new Vector3F(-1, 1, 1);
                     left = new Vector3F(-left.X, left.Y, left.Z);
                 }
 
-                // Turned on an entity scaled unevenly - or mirrored along more than X - the grid would be skewed.
+                // Turned on an entity scaled unevenly - or mirrored along Y or Z alone - the grid would be skewed.
                 if (!IsAlongAxes(turn) && !(Vector3.IsEven(size) && left.Y >= 0 && left.Z >= 0))
-                    throw new ArgumentException(
-                        "The height field collider is turned on an entity scaled unevenly: no height field fits it skewed.");
+                    throw new ArgumentException("The height field collider is turned on an entity scaled unevenly, or " +
+                                                "mirrored along Y or Z alone: no height field fits it skewed.");
 
                 var stretch = new Vector3F(StretchAlong(Vector3F.UnitX, turn, left),
                     StretchAlong(Vector3F.UnitY, turn, left), StretchAlong(Vector3F.UnitZ, turn, left));
