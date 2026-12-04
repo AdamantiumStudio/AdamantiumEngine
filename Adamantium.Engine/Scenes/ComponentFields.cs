@@ -22,7 +22,7 @@ public static class ComponentFields
     /// logged and left out.</summary>
     public static void Write(Component component, Type below, List<SceneValue> values, IReadOnlyCollection<string> taken)
     {
-        foreach (var property in Properties(component.GetType(), below))
+        foreach (var property in ListProperties(component.GetType(), below))
         {
             if (Contains(taken, property.Name))
             {
@@ -45,7 +45,7 @@ public static class ComponentFields
     public static void Read(IReadOnlyList<SceneValue> values, Component component, Type below)
     {
         var properties = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
-        foreach (var property in Properties(component.GetType(), below))
+        foreach (var property in ListProperties(component.GetType(), below))
         {
             properties[property.Name] = property;
         }
@@ -83,7 +83,9 @@ public static class ComponentFields
         return false;
     }
 
-    private static List<PropertyInfo> Properties(Type type, Type below)
+    /// <summary>The fields of <paramref name="type"/> declared above <paramref name="below"/>, those a null value leaves
+    /// out of <see cref="Write"/> among them.</summary>
+    public static IReadOnlyList<PropertyInfo> ListProperties(Type type, Type below)
     {
         var found = new List<PropertyInfo>();
         var names = new HashSet<string>(StringComparer.Ordinal);

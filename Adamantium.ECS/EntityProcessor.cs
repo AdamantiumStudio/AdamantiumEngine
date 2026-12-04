@@ -54,8 +54,14 @@ public abstract class EntityProcessor<T>: IEntityProcessor where T: class, IEnti
     // Told while it still has its service, as it is told once it has it: what it ends on detaching may tell the service.
     public void Detach()
     {
-        OnDetached();
-        AssociatedService = null;
+        try
+        {
+            OnDetached();
+        }
+        finally
+        {
+            AssociatedService = null;
+        }
     }
 
     protected virtual void OnAttached()
