@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -182,6 +184,104 @@ public class AssetServiceTests
         assets.Load<Asset>("a", Kept);
 
         Assert.That(reader.LastOptions, Is.SameAs(Kept));
+    }
+
+    private static readonly AssetLoadOptions Watched = new()
+    {
+        AllowDuplication = false, IgnoreRootDirectory = true, WatchesFile = true
+    };
+
+    // A file of a kept, watched asset written again - three writes in a burst, as a save may be: the service lets go of
+    // its copy and says so once, and the next load reads the file again.
+    [Test]
+    public void AWatchedAssetsFileWrittenAgain_IsLetGoOfAndSaidOnce()
+    {
+        using var folder = new TemporaryAssetFolder();
+        var file = folder.Write("ground.txt", "first");
+        var reader = new CountingReader();
+        using var assets = CreateService(reader);
+        var said = new List<AssetChangedEventArgs>();
+        using var heard = new ManualResetEventSlim();
+        assets.AssetChanged += (_, e) =>
+        {
+            lock (said) said.Add(e);
+            heard.Set();
+        };
+
+        var first = assets.Load<Asset>(file, Watched);
+        File.WriteAllText(file, "second");
+        File.WriteAllText(file, "third");
+        File.WriteAllText(file, "fourth");
+        var wasHeard = heard.Wait(TimeSpan.FromSeconds(10));
+        Thread.Sleep(300);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(wasHeard, Is.True, "the change was said");
+            Assert.That(said, Has.Count.EqualTo(1), "once for the burst");
+            Assert.That(said[0].AssetType, Is.EqualTo(typeof(Asset)));
+            Assert.That(said[0].AssetName, Is.EqualTo(file));
+            Assert.That(said[0].AssetPath, Is.EqualTo(Path.GetFullPath(file)).IgnoreCase);
+            Assert.That(first.IsDisposed, Is.False, "the copy held is the holder's");
+            Assert.That(assets.Load<Asset>(file, Watched), Is.Not.SameAs(first), "read again");
+            Assert.That(reader.Reads, Is.EqualTo(2));
+        });
+    }
+
+    // Kept first by a load that did not ask to watch, then asked by one that does: watched from then on, the copy kept the
+    // same until the file is written again.
+    [Test]
+    public void AnAssetKeptUnwatched_IsWatchedOnceALoadAsks()
+    {
+        using var folder = new TemporaryAssetFolder();
+        var file = folder.Write("ground.txt", "first");
+        using var assets = CreateService(new CountingReader());
+        using var heard = new ManualResetEventSlim();
+        assets.AssetChanged += (_, _) => heard.Set();
+
+        var unwatched = assets.Load<Asset>(file, Kept);
+        var watched = assets.Load<Asset>(file, Watched);
+        File.WriteAllText(file, "second");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(watched, Is.SameAs(unwatched), "the copy kept");
+            Assert.That(heard.Wait(TimeSpan.FromSeconds(10)), Is.True, "the change was said");
+        });
+    }
+
+    // Not asked to watch, or unloaded since: a file written again says nothing, and the copy kept stays.
+    [Test]
+    public void AnAssetNotWatched_OrUnloaded_SaysNothingWhenItsFileChanges()
+    {
+        using var folder = new TemporaryAssetFolder();
+        var kept = folder.Write("kept.txt", "first");
+        var unloaded = folder.Write("unloaded.txt", "first");
+        using var assets = CreateService(new CountingReader());
+        var said = 0;
+        assets.AssetChanged += (_, _) => Interlocked.Increment(ref said);
+
+        var keptCopy = assets.Load<Asset>(kept, Kept);
+        assets.Load<Asset>(unloaded, Watched);
+        assets.Unload<Asset>(unloaded);
+        File.WriteAllText(kept, "second");
+        File.WriteAllText(unloaded, "second");
+        Thread.Sleep(600);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Volatile.Read(ref said), Is.Zero);
+            Assert.That(assets.Load<Asset>(kept, Kept), Is.SameAs(keptCopy));
+        });
+    }
+
+    // An embedded asset has no file: asked to watch it, the service loads it all the same.
+    [Test]
+    public void AnEmbeddedAssetAskedToBeWatched_LoadsAsEver()
+    {
+        using var assets = CreateService(new CountingReader());
+
+        Assert.That(() => assets.Load<Asset>("a", Watched), Throws.Nothing);
     }
 
     private static AssetService CreateService(CountingReader reader)

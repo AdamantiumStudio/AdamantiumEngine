@@ -115,6 +115,36 @@ public class ToolsServiceTests
         });
     }
 
+    // A generated piece - of terrain - is never chosen: the lasting entity it stands under is, also by Control.
+    [Test]
+    public void AGeneratedPiece_ChoosesTheLastingEntityItStandsUnder()
+    {
+        var selection = new Selection();
+        var ground = new Entity(null, "Terrain");
+        var piece = new Entity(ground, "Piece 0, 0") { IsTransient = true };
+        var deeper = new Entity(piece, "Part") { IsTransient = true };
+        var (model, _, _, _) = Model();
+        var onModel = new Entity(model, "Generated") { IsTransient = true };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(selection.ChosenByClick(piece), Is.SameAs(ground));
+            Assert.That(selection.ChosenByClick(deeper), Is.SameAs(ground), "through every generated owner");
+            Assert.That(selection.ChosenByClick(onModel), Is.SameAs(model), "under a model: the model");
+            Assert.That(selection.ChosenToRemove(piece), Is.SameAs(ground), "Control: as a click would");
+        });
+
+        selection.Current = ground;
+        Assert.Multiple(() =>
+        {
+            Assert.That(selection.ChosenByClick(piece), Is.SameAs(ground), "never the piece, however often clicked");
+            Assert.That(selection.ChosenToRemove(piece), Is.SameAs(ground));
+        });
+
+        var alone = new Entity(null, "Alone") { IsTransient = true };
+        Assert.That(selection.ChosenByClick(alone), Is.Null, "nothing lasting over it: nothing");
+    }
+
     // Control takes out what a part belongs to as it is selected: the model, or the part itself.
     [Test]
     public void TakingOut_ChoosesTheSelectedOwnerOfThePart()

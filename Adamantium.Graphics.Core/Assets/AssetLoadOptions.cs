@@ -10,6 +10,11 @@ public class AssetLoadOptions
     /// <summary>The name is the asset's path as it is, not taken from the service's root directory.</summary>
     public bool IgnoreRootDirectory { get; set; }
 
+    /// <summary>A kept asset's file is watched: written again, the service lets go of its copy - the one who holds it
+    /// keeps it - and says so (<see cref="IAssetService.AssetChanged"/>), and the next load reads the file again. Only
+    /// with <see cref="AllowDuplication"/> off, and for an asset read from a file.</summary>
+    public bool WatchesFile { get; set; }
+
     /// <summary>What keeps loads of one asset apart, each kept on its own - a picture taken as colors from the same one
     /// taken as data - compared by value; none where every load of it reads it alike.</summary>
     public virtual object Variant => null;

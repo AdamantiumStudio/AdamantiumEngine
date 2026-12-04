@@ -28,9 +28,15 @@ public class Selection
 
     /// <summary>What a click or a frame on <paramref name="part"/> of a model's form selects: the model it belongs to
     /// (<see cref="ModelOf"/>) first; once anything of that model - the model itself or a part of it - is selected,
-    /// the part itself, so the parts are reached one click further. Null for null.</summary>
+    /// the part itself, so the parts are reached one click further. A generated part (<see cref="Entity.IsTransient"/>),
+    /// a piece of terrain, is never chosen: the nearest lasting entity it stands under is. Null for null.</summary>
     public Entity ChosenByClick(Entity part)
     {
+        while (part is { IsTransient: true })
+        {
+            part = part.Owner;
+        }
+
         var model = ModelOf(part);
         return model == null || ReferenceEquals(model, part) || HoldsAnyOf(model) ? part : model;
     }

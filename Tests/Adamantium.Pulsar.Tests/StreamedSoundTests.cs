@@ -285,6 +285,39 @@ public class StreamedSoundTests
         WaitUntilHeard();
     }
 
+    // A live storage's sound says no length - though its decoder says none either, it is streamed -; its voice waits
+    // where nothing more came yet - neither ended nor gone on -, and plays on from there once more comes.
+    [Test]
+    public void ALiveSound_WaitsForMore_AndPlaysOnOnceItComes()
+    {
+        // Enough to begin with, as of any streamed sound.
+        var storage = new TricklingStorage();
+        storage.Give(Block * 40);
+        var voice = _engine.Play(_engine.AddSound(StreamedSound.Open(storage)));
+        WaitUntilHeard();
+        for (var block = 0; block < 100; block++)
+        {
+            Render(_engine);
+        }
+
+        var position = _engine.PositionOf(voice);
+        Assert.Multiple(() =>
+        {
+            Assert.That(_engine.IsPlaying(voice), Is.True, "waits, not ended");
+            // But the frames read with the last: two after it.
+            Assert.That(position, Is.InRange(Block * 40 - 2, Block * 40), "as far as what came");
+        });
+        storage.Give(Block * 40);
+
+        Assert.That(
+            SpinWait.SpinUntil(() =>
+            {
+                Render(_engine);
+                return _engine.PositionOf(voice) > position;
+            }, Patience),
+            Is.True, "plays on with what came");
+    }
+
     [Test]
     public void ASoundThatDoesNotSayItsLength_IsNotStreamed()
     {
