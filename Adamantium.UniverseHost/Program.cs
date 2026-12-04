@@ -17,7 +17,9 @@ public static class Program
         ArgumentNullException.ThrowIfNull(args);
         if (args.Length != 1 || string.IsNullOrWhiteSpace(args[0]))
         {
-            Console.Error.WriteLine("Adamantium.UniverseHost <pipe to serve the viewer on>");
+            // The program run - an application's own host too - by its name.
+            var name = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "Adamantium.UniverseHost";
+            Console.Error.WriteLine(name + " <pipe to serve the viewer on>");
             return 2;
         }
 
