@@ -1120,9 +1120,13 @@ public class Universe : IUniverse
         EntityWorld.ServiceManager.Compute(time);
     }
 
+    /// <summary>Whether this thread is inside a drawing now: held there by a debugger, what it evaluates is too.</summary>
+    protected bool IsDrawingOnThisThread => drawing.IsHeldByCurrentThread;
+
     /// <summary>Draws every output once, the world as it stands - no step of the game, no action posted, no end of a
     /// frame: for a universe whose own thread is held where it stands, by a debugger, called on another thread that is
-    /// let run meanwhile. A size asked for since is taken first, as a frame's start takes it; a surface asked for, as the
+    /// let run meanwhile, or on the held one by what the debugger evaluates there - nothing while it is held inside a
+    /// drawing. A size asked for since is taken first, as a frame's start takes it; a surface asked for, as the
     /// drawing does. Nothing - the outputs keep their last frame - while the loop readies the outputs or draws, held
     /// there or in a GPU call: whether anything was drawn. <paramref name="atBreakpointOrStep"/>: held at a statement of
     /// the game's code - what it moved since the last frame is drawn where it is
@@ -1130,7 +1134,8 @@ public class Universe : IUniverse
     /// </summary>
     public bool DrawAtBreakpoint(bool atBreakpointOrStep)
     {
-        if (!drawing.TryEnter())
+        // Asked on the held thread - by a debugger's evaluation - inside a drawing it was held in: none runs inside it.
+        if (IsDrawingOnThisThread || !drawing.TryEnter())
         {
             return false;
         }

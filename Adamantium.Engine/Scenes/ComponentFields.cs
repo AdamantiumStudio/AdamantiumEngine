@@ -13,15 +13,16 @@ namespace Adamantium.Engine.Scenes;
 /// getter and setter declared above a given base type, of a type the scene writes as text - numbers,
 /// <see cref="bool"/>, strings, enumerations, vectors, quaternions, points of the world. A property overridden or hidden
 /// counts once, as the most derived type has it. Read back through <see cref="TypeParser"/>, as markup reads its values.
+/// The editor moves a component between processes so too: a game's, where the debugger holds it, and its copy.
 /// </summary>
-internal static class ComponentFields
+public static class ComponentFields
 {
     /// <summary>Adds the fields of <paramref name="component"/> declared above <paramref name="below"/> to
     /// <paramref name="values"/>; one named as an attribute the entry has of its own (<paramref name="taken"/>) is
     /// logged and left out.</summary>
     public static void Write(Component component, Type below, List<SceneValue> values, IReadOnlyCollection<string> taken)
     {
-        foreach (var property in Properties(component.GetType(), below))
+        foreach (var property in ListProperties(component.GetType(), below))
         {
             if (Contains(taken, property.Name))
             {
@@ -44,7 +45,7 @@ internal static class ComponentFields
     public static void Read(IReadOnlyList<SceneValue> values, Component component, Type below)
     {
         var properties = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
-        foreach (var property in Properties(component.GetType(), below))
+        foreach (var property in ListProperties(component.GetType(), below))
         {
             properties[property.Name] = property;
         }
@@ -82,7 +83,9 @@ internal static class ComponentFields
         return false;
     }
 
-    private static List<PropertyInfo> Properties(Type type, Type below)
+    /// <summary>The fields of <paramref name="type"/> declared above <paramref name="below"/>, those a null value leaves
+    /// out of <see cref="Write"/> among them.</summary>
+    public static IReadOnlyList<PropertyInfo> ListProperties(Type type, Type below)
     {
         var found = new List<PropertyInfo>();
         var names = new HashSet<string>(StringComparer.Ordinal);
