@@ -12,4 +12,9 @@ public interface ISoundStorage
     /// several - gives a decoder of its own. Called on a thread of the engine's.</summary>
     /// <exception cref="InvalidDataException">It is no sound file, or one that can not be read.</exception>
     ISoundDecoder OpenDecoder(Stream file) => SoundFile.Open(file);
+
+    /// <summary>Its sound goes on as long as it is read - a live stream's -: no end is known, and it is never read whole.
+    /// A read of its decoder that gives fewer frames than asked is no end: more come later, as a station's do. Its
+    /// <see cref="AudioPlayback"/> says no length, and it is sought by its decoder.</summary>
+    bool IsLive => false;
 }

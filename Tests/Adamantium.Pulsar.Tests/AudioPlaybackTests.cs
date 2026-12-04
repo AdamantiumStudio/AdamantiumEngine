@@ -43,6 +43,25 @@ public class AudioPlaybackTests
         Assert.That(_playback.Position, Is.EqualTo(TimeSpan.Zero));
     }
 
+    // A live storage's sound is streamed whatever its decoder says of its length: it says none, and it has no waveform.
+    [Test]
+    public void ALiveSound_SaysNoLength_AndHasNoWaveform()
+    {
+        var storage = new TricklingStorage();
+        storage.Give(Rate);
+
+        _playback.Open(storage);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_playback.Info.IsLive, Is.True);
+            Assert.That(_playback.Info.Duration, Is.EqualTo(TimeSpan.Zero));
+            Assert.That(_playback.Duration, Is.EqualTo(TimeSpan.Zero));
+            Assert.That(_playback.Info.Format, Is.EqualTo(TricklingStorage.Format));
+            Assert.That(() => _playback.ReadWaveform(10, CancellationToken.None), Throws.InvalidOperationException);
+        });
+    }
+
     [Test]
     public void ASoundPlayedToTheEnd_Stops_AndSaysItEnded()
     {
