@@ -496,6 +496,32 @@ public class SceneBuilderTests
         });
     }
 
+    // A transient entity - made again whenever it is needed - is left out of the scene saved, with what stands under it,
+    // and the scene says it keeps neither; the entity it stands under is kept.
+    [Test]
+    public void ATransientEntity_IsNotWritten_NorWhatStandsUnderIt()
+    {
+        var ground = new Entity(null, "Ground");
+        ground.AddComponent(new Marker());
+        var piece = new Entity(ground, "Piece") { IsTransient = true };
+        piece.AddComponent(new Marker());
+        var under = new Entity(piece, "Under the piece");
+        under.AddComponent(new Marker());
+        universe.EntityWorld.EntityManager.AddEntity(ground, universe.EntityWorld.MainScene);
+        universe.EntityWorld.ForceUpdate();
+
+        var back = SceneCapture.Capture(universe.EntityWorld.MainScene);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(back.Markers.Select(marker => marker.Name), Is.EqualTo(new[] { "Ground" }));
+            Assert.That(SceneCapture.Keeps(ground), Is.True);
+            Assert.That(SceneCapture.Keeps(piece), Is.False);
+            Assert.That(SceneCapture.Keeps(under), Is.False, "under a transient entity");
+            Assert.That(piece.Duplicate().IsTransient, Is.True, "a copy is made again as it was");
+        });
+    }
+
     [Test]
     public async Task ParentsThatGoRoundInACircle_PutNoEntityInItself()
     {

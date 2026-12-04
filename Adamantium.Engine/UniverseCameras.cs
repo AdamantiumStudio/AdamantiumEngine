@@ -11,13 +11,20 @@ public static class UniverseCameras
     /// Fills <paramref name="cameras"/> with the camera each visible output looks through now - once, however many
     /// outputs share it. A viewpoint nobody sees is not in it.
     /// </summary>
-    public static void CollectCurrentCameras(this IUniverse universe, List<Camera> cameras)
+    public static void CollectCurrentCameras(this IUniverse universe, List<Camera> cameras) =>
+        CollectCurrentCameras(universe, cameras, null);
+
+    /// <summary>
+    /// Fills <paramref name="cameras"/> with the camera each visible output showing <paramref name="scene"/> looks
+    /// through now - once, however many outputs share it; every visible output's when <paramref name="scene"/> is null.
+    /// </summary>
+    public static void CollectCurrentCameras(this IUniverse universe, List<Camera> cameras, Scene scene)
     {
         cameras.Clear();
         var outputs = universe.Outputs;
         for (int i = 0; i < outputs.Count; i++)
         {
-            if (!outputs[i].IsVisible)
+            if (!outputs[i].IsVisible || (scene != null && !ReferenceEquals(outputs[i].Scene, scene)))
             {
                 continue;
             }

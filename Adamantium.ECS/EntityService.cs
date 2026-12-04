@@ -23,6 +23,8 @@ namespace Adamantium.ECS
         private ExecutionType drawExecutionType;
         [Bindable] private bool isVisible;
         private volatile bool isActive = true;
+        // A compute service with no output's device makes one of its own, and lets it go on unload.
+        private bool ownsGraphicsDevice;
 
         protected IEventAggregator EventAggregator { get; }
 
@@ -35,9 +37,15 @@ namespace Adamantium.ECS
         public abstract bool IsUpdateService { get; }
         public abstract bool IsRenderingService { get; }
 
-        /// <summary>Whether the service takes part in the frame: an inactive one is not updated, drawn or presented - a
-        /// sleeping one costs nothing - and is only told the frame ended. Active from the start; set from any thread.
-        /// </summary>
+        /// <summary>Whether the service has a compute phase: <see cref="Compute"/>, every frame after all services updated
+        /// and before any draws, whether an output draws or not. One with no <see cref="GraphicsDevice"/> of an output's
+        /// gets a device of its own when its content loads - with no targets, for work of no frame
+        /// (<see cref="IDynamicStateDevice.SubmitCompute"/>) - and lets it go when its content unloads.</summary>
+        public virtual bool IsComputeService => false;
+
+        /// <summary>Whether the service takes part in the frame: an inactive one is not updated, computed, drawn or
+        /// presented - a sleeping one costs nothing - and is only told the frame ended. Active from the start; set from
+        /// any thread.</summary>
         public bool IsActive
         {
             get => isActive;
@@ -127,6 +135,18 @@ namespace Adamantium.ECS
             }
         }
 
+        /// <summary>The compute phase: each enabled processor's <see cref="IEntityProcessor.Compute"/>, one that throws
+        /// logged and the others run on.</summary>
+        public virtual void Compute(AppTime appTime)
+        {
+            foreach (var processor in processors)
+            {
+                if (!processor.IsEnabled) continue;
+                try { processor.Compute(appTime); }
+                catch (Exception ex) { Log.Logger.Error(ex, "Processor Compute failed: {Processor}", processor.GetType().Name); }
+            }
+        }
+
         public virtual bool BeginDraw()
         {
             return IsVisible;
@@ -189,19 +209,29 @@ namespace Adamantium.ECS
             }
         }
 
+        /// <summary>Loads the processors; a compute service with no device first gets one of its own.</summary>
         public virtual void LoadContent()
         {
+            MakeComputeDevice();
             foreach (var processor in processors)
             {
                 processor.LoadContent();
             }
         }
 
+        /// <summary>Unloads the processors, then lets go of the device the service made for itself, if it did.</summary>
         public virtual void UnloadContent()
         {
             foreach (var processor in processors)
             {
                 processor.UnloadContent();
+            }
+
+            if (ownsGraphicsDevice)
+            {
+                GraphicsDevice.Dispose();
+                GraphicsDevice = null;
+                ownsGraphicsDevice = false;
             }
         }
 
@@ -217,6 +247,23 @@ namespace Adamantium.ECS
 
         public virtual void UpdateAtBreakpoint()
         {
+        }
+
+        // A compute service with no device gets one of its own when its content loads; with no card ready then, it has
+        // none - its processors work without - until its content loads again.
+        private void MakeComputeDevice()
+        {
+            if (!IsComputeService || GraphicsDevice != null)
+                return;
+
+            if (GraphicsDeviceService == null && EntityWorld.Satellites.TryGet<IGraphicsDeviceService>(out var service))
+                GraphicsDeviceService = service;
+
+            if (GraphicsDeviceService is not { IsReady: true })
+                return;
+
+            GraphicsDevice = GraphicsDeviceService.CreateRenderDevice();
+            ownsGraphicsDevice = GraphicsDevice != null;
         }
 
         private void OnPropertyChanged(object sender, System.ComponentModel.PropertyChangedEventArgs e)

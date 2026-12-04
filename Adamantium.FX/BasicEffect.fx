@@ -3,6 +3,9 @@
 float4x4 wvp;
 float3 meshColor;
 float transparency;
+// How far toward the eye the plain pass draws, as a share of the distance: lines lying on a surface - a collider's on
+// its ground - drawn in front of it rather than in and out. A depth bias would not do: it moves triangles, never lines.
+float towardEye;
 
 // One drawn instance of a gizmo's mesh. The gizmo's seven balls are one sphere seven times over, its three arms one
 // cylinder, its four arrows one triangle: one draw each, with the projection shared.
@@ -84,6 +87,10 @@ PS_OUTPUT_BASIC Basic_VS(MESH_VERTEX input)
 {
     PS_OUTPUT_BASIC output;
     output.position = mul(float4(input.position.xyz, 1.0f), wvp);
+    // A depth d nearer by a share k of it: z/w goes down by about (1 - z/w) k, for a far plane well beyond the near.
+    // Never pushed out past the near plane - an orthographic camera's w is 1 - if it was inside.
+    float pushed = output.position.z - (output.position.w - output.position.z) * towardEye;
+    output.position.z = output.position.z >= 0.0f ? max(pushed, 0.0f) : pushed;
     output.uv = input.uv0;
     output.color = input.color;
     output.normal = input.normal;

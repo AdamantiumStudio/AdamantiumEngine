@@ -117,9 +117,17 @@ namespace Adamantium.ECS.Components
       [Bindable]
       public partial Texture MetallicRoughnessTexture { get; set; }
 
-      /// <summary>The normal map, in the surface's tangent space; the physical model only.</summary>
+      /// <summary>The normal map, in the surface's tangent space - or in the mesh's own when
+      /// <see cref="IsNormalMapInObjectSpace"/>; the physical model only.</summary>
       [Bindable]
       public partial Texture NormalTexture { get; set; }
+
+      /// <summary>Whether <see cref="NormalTexture"/> holds the mesh's own normals - x, y and z as red, green and blue,
+      /// -1 to 1 as 0 to 1 - rather than bends of the surface's tangent frame: a generated ground's, worked out from its
+      /// heights, which lights it per pixel however coarse its mesh. <see cref="NormalScale"/> blends it with the mesh's.
+      /// </summary>
+      [Bindable]
+      public partial bool IsNormalMapInObjectSpace { get; set; }
 
       /// <summary>The ambient occlusion map, in its red; the physical model only.</summary>
       [Bindable]

@@ -25,6 +25,7 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _stopping = new();
     private readonly List<string> _codeFolders = [];
+    private readonly Func<IDependencyContainer, GameUniverse> _makeUniverse;
     private UniverseViewerConnection _connection;
     private GameUniverse _universe;
     private RemoteUniverseOutput _output;
@@ -34,6 +35,13 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
     // Whether the game stands where a debugger holds it: told by its viewer at a stop, forgotten as its loop ends a frame.
     private volatile bool _standing;
     private volatile bool _stopAsked;
+
+    /// <summary>A host whose game plays in what <paramref name="makeUniverse"/> makes of the container - its own
+    /// registrations added there first - or, with none, in a plain <see cref="GameUniverse"/>.</summary>
+    public UniverseHost(Func<IDependencyContainer, GameUniverse> makeUniverse = null)
+    {
+        _makeUniverse = makeUniverse ?? (container => new GameUniverse(container));
+    }
 
     /// <summary>The exit code: 0 once the game played until stopped, else 1 - the reason written to the error output.
     /// </summary>
@@ -202,7 +210,7 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
         var platform = new HeadlessPlatform();
         registry.RegisterInstance<IOutputFactory>(platform);
         registry.RegisterInstance<IWindowingPlatform>(platform);
-        _universe = new GameUniverse(container);
+        _universe = _makeUniverse(container);
         _output = new RemoteUniverseOutput(_universe.Satellites.Get<IUniverseEventAggregator>(), _connection.Viewer,
             _connection.ViewerProcessId, _launch);
         // Before any of the game's code runs: a stop in its start is drawn too.

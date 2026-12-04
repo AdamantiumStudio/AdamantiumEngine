@@ -77,7 +77,15 @@ namespace Adamantium.ECS
         public partial string IconKey { get; set; }
 
         public bool HasName => !string.IsNullOrEmpty(Name);
+
+        /// <summary>Whatever its maker keeps with the entity - a service's own record of it. The engine neither reads nor
+        /// saves it; a copy of the entity holds the same.</summary>
         public object Tag { get; set; }
+
+        /// <summary>Whether the entity is made again whenever it is needed - a piece of terrain, from its seed - so a scene
+        /// saved leaves it out, with what stands under it. Only what is generated is transient.</summary>
+        public bool IsTransient { get; set; }
+
         public bool IsNameImmutable { get; private set; }
 
         [Bindable]
@@ -576,7 +584,8 @@ namespace Adamantium.ECS
                 IsEnabled = original.IsEnabled,
                 IsExpanded = original.IsExpanded,
                 IgnoreInCollisionDetection = original.IgnoreInCollisionDetection,
-                Tag = original.Tag
+                Tag = original.Tag,
+                IsTransient = original.IsTransient
             };
         }
 

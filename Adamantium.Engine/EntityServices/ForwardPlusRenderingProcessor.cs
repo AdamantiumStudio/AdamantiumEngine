@@ -33,6 +33,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private const uint ClusterSlices = 24;
     private const uint ClusterCount = 16 * 9 * ClusterSlices;
     private const uint MaxLightsPerCluster = 128;
+    // How much nearer a collider's lines are drawn, as a share of their distance: two centimetres at ten metres.
+    private const float ColliderTowardEye = 0.002f;
+    // How bright a collider's hidden lines are drawn, as a share of its color.
+    private const float HiddenLineShare = 0.4f;
+
+    // A collider's lines drawn through whatever hides them, leaving the depth as it was.
+    private static readonly RenderState HiddenLines = new(false, CullModeFlagBits.None, false, false, null);
 
     private static readonly BufferUsageFlags StorageUsage =
         BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
@@ -783,8 +790,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var surface = material == null
             ? default
             : new Vector4F(material.MetallicFactor, material.RoughnessFactor, material.NormalScale, material.OcclusionStrength);
-        var emission = material == null ? default : material.Emission with { W = 0 };
-        var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps);
+        var emission = material == null
+            ? default
+            : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
+        var morph = meshData.Morphs ? new Vector4F(meshData.MorphStart, meshData.MorphEnd, 0, 0) : default;
+        var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps,
+            morph);
 
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);
@@ -1030,15 +1041,32 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         recycled.Clear();
     }
 
+    // The whole outline first, dimmed, through whatever hides it - a ground's collider under the ground's coarser mesh -
+    // then what is seen of it over that, in its own color.
     private void DrawCollider(Entity entity, Collider collider)
     {
-        var transform = entity.Transform.GetMetadata(ActiveCamera);
-        basicEffect.Wvp.SetValue(transform.WorldMatrixF * ActiveCamera.ViewProjectionMatrix);
-        basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor));
-        basicEffect.BasicColoredPass.Apply();
-        if (collider.GetVisualRepresentation() is { } outline)
+        if (collider.GetVisualRepresentation() is not { } outline)
         {
-            geometryCache.GetOrCreate(outline, typeof(MeshVertex)).Draw(GraphicsDevice, RenderState.Default);
+            return;
+        }
+
+        var transform = entity.Transform.GetMetadata(ActiveCamera);
+        var geometry = geometryCache.GetOrCreate(outline, typeof(MeshVertex));
+        basicEffect.Wvp.SetValue(transform.WorldMatrixF * ActiveCamera.ViewProjectionMatrix);
+        // In front of the surface it lies on - a ground's collider on the ground's mesh - not in and out of it.
+        basicEffect.TowardEye.SetValue(ColliderTowardEye);
+        try
+        {
+            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor * HiddenLineShare));
+            basicEffect.BasicColoredPass.Apply();
+            geometry.Draw(GraphicsDevice, HiddenLines);
+            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor));
+            basicEffect.BasicColoredPass.Apply();
+            geometry.Draw(GraphicsDevice, RenderState.Default);
+        }
+        finally
+        {
+            basicEffect.TowardEye.SetValue(0f);
         }
     }
 

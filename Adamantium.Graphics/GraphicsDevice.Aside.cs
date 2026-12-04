@@ -1,14 +1,104 @@
 using System;
 using System.Collections.Generic;
+using Adamantium.Graphics.Effects;
 using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
 public partial class GraphicsDevice
 {
+    // An aside compute's own constants, each pool kept until the work it went with is done.
+    private const ulong AsideConstantsPage = 128 * 1024;
+
     private readonly List<(CommandBuffer Buffer, ulong Done)> _asideBuffers = new();
+    private readonly List<(EffectPass.DynamicBufferPool Pool, ulong Done)> _asideConstantPools = new();
     private Semaphore _asideTimeline;
     private ulong _asideSubmitted;
+    // While an aside compute records: the command buffer and the constants its effects and dispatches go to.
+    private CommandBuffer _asideCommands;
+    private EffectPass.DynamicBufferPool _asideConstants;
+
+    /// <summary>Records work on the graphics card that belongs to no frame - effects applied, dispatches, barriers - into
+    /// a command buffer of its own and submits it at once, any time on the thread that records for this device: a
+    /// world's generation, worked out whether any output draws or not. Gives the value the device's aside timeline
+    /// reaches once the work is done (<see cref="IsAsideDone"/>). Nothing drawn: no frame, no targets.</summary>
+    public ulong SubmitCompute(Action record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (_asideCommands != null)
+            throw new InvalidOperationException("An aside compute is already being recorded.");
+
+        var constants = TakeAsideConstants();
+        Result result;
+        try
+        {
+            result = SubmitAside(buffer =>
+            {
+                _asideCommands = buffer;
+                _asideConstants = constants;
+                try
+                {
+                    // A command buffer of its own binds the descriptors, and knows nothing bound before.
+                    ForgetCommandState();
+                    DescriptorManager.BindTo(this);
+                    record();
+                }
+                finally
+                {
+                    _asideCommands = null;
+                    _asideConstants = null;
+                    // The frame's command buffer binds again what it needs: the state known was the aside one's.
+                    ForgetCommandState();
+                }
+            }, null, 0, 0, null);
+        }
+        catch
+        {
+            // A recording that threw submitted nothing: its constants are free again.
+            _asideConstantPools.Add((constants, 0));
+            throw;
+        }
+
+        if (result != Result.Success)
+        {
+            _asideConstantPools.Add((constants, 0));
+            throw new InvalidOperationException($"The aside compute could not be submitted: {result}");
+        }
+
+        _asideConstantPools.Add((constants, _asideSubmitted));
+        return _asideSubmitted;
+    }
+
+    /// <summary>Whether the aside work that gave <paramref name="value"/> is done on the card.</summary>
+    public bool IsAsideDone(ulong value)
+    {
+        if (_asideTimeline == null)
+            return true;
+
+        LogicalDevice.GetSemaphoreCounterValue(_asideTimeline, out var done);
+        return done >= value;
+    }
+
+    // A constants pool whose work is done, emptied, or a new one.
+    private EffectPass.DynamicBufferPool TakeAsideConstants()
+    {
+        if (_asideTimeline != null)
+        {
+            LogicalDevice.GetSemaphoreCounterValue(_asideTimeline, out var done);
+            for (var i = 0; i < _asideConstantPools.Count; i++)
+            {
+                if (_asideConstantPools[i].Done <= done)
+                {
+                    var free = _asideConstantPools[i].Pool;
+                    _asideConstantPools.RemoveAt(i);
+                    free.Reset();
+                    return free;
+                }
+            }
+        }
+
+        return new EffectPass.DynamicBufferPool(this, AsideConstantsPage);
+    }
 
     public Result SubmitAside(Action<CommandBuffer> record, Semaphore wait, PipelineStageFlagBits2 waitStage, ulong waitValue,
         IReadOnlyList<(Semaphore Semaphore, ulong Value)> signals)
@@ -18,7 +108,17 @@ public partial class GraphicsDevice
         var buffer = TakeAsideBuffer();
         buffer.ResetCommandBuffer(0);
         buffer.BeginCommandBuffer(new CommandBufferBeginInfo { Flags = CommandBufferUsageFlagBits.OneTimeSubmitBit });
-        record(buffer);
+        try
+        {
+            record(buffer);
+        }
+        catch
+        {
+            // Never submitted: free for the next, which resets it however far it was recorded.
+            _asideBuffers.Add((buffer, 0));
+            throw;
+        }
+
         buffer.EndCommandBuffer();
 
         _asideSubmitted++;
@@ -111,6 +211,12 @@ public partial class GraphicsDevice
         }
 
         _asideBuffers.Clear();
+        foreach (var (pool, _) in _asideConstantPools)
+        {
+            pool.Dispose();
+        }
+
+        _asideConstantPools.Clear();
         if (_asideTimeline != null)
         {
             LogicalDevice.DestroySemaphore(_asideTimeline);

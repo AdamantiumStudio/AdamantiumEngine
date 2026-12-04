@@ -76,8 +76,10 @@ float4 LitTextured_PS(LIT_PIXEL input) : SV_TARGET
 [shader("fragment")]
 float4 LitMaskedTextured_PS(LIT_PIXEL input) : SV_TARGET
 {
-    float4 surface = MaskedSurfaceOf(input);
+    // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
+    float4 surface = SurfaceOf(input);
     float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    CutOut(input, surface.a);
     return float4(lit + EmissionOf(input), 1.0f);
 }
 
@@ -105,9 +107,11 @@ float4 PBROpaque_PS(LIT_PIXEL input) : SV_TARGET
 [shader("fragment")]
 float4 PBRMasked_PS(LIT_PIXEL input) : SV_TARGET
 {
+    // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
     float4 base = BaseColorOf(input);
+    float3 lit = LitPBR(input, base).rgb;
     clip(base.a - input.alphaCutoff);
-    return float4(ToTargetColorSpace(LitPBR(input, base).rgb), 1.0f);
+    return float4(ToTargetColorSpace(lit), 1.0f);
 }
 
 [shader("fragment")]

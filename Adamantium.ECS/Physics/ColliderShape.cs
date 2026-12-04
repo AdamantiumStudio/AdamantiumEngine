@@ -103,6 +103,40 @@ internal readonly struct ColliderShape
                     Vector3F.Zero, QuaternionF.Identity);
                 return true;
             }
+            case HeightFieldCollider heightField:
+            {
+                if (heightField.Shape is not { } ground)
+                    throw new ArgumentException("The height field collider holds no heights: none were given it.");
+
+                // An entity mirrored along X - where its scale's mirror is put - mirrors the field along its own X, then
+                // turns it the other way round about it, as a box's turn is; what is left of the scale stretches it.
+                // Mirrored along every axis, it is mirrored along all its own, whatever its turn.
+                var turn = heightField.Turn;
+                var ownMirror = Vector3F.One;
+                var left = scale;
+                if (left.X < 0 && left.Y < 0 && left.Z < 0)
+                {
+                    ownMirror = -Vector3F.One;
+                    left = -left;
+                }
+                else if (left.X < 0)
+                {
+                    turn = new QuaternionF(turn.X, -turn.Y, -turn.Z, turn.W);
+                    ownMirror = new Vector3F(-1, 1, 1);
+                    left = new Vector3F(-left.X, left.Y, left.Z);
+                }
+
+                // Turned on an entity scaled unevenly - or mirrored along Y or Z alone - the grid would be skewed.
+                if (!IsAlongAxes(turn) && !(Vector3.IsEven(size) && left.Y >= 0 && left.Z >= 0))
+                    throw new ArgumentException("The height field collider is turned on an entity scaled unevenly, or " +
+                                                "mirrored along Y or Z alone: no height field fits it skewed.");
+
+                var stretch = new Vector3F(StretchAlong(Vector3F.UnitX, turn, left),
+                    StretchAlong(Vector3F.UnitY, turn, left), StretchAlong(Vector3F.UnitZ, turn, left));
+                shape = new ColliderShape(Stretched(ground, heightField.Scale * ownMirror * stretch),
+                    heightField.Position * scale, turn);
+                return true;
+            }
             case CylinderCollider cylinder:
             {
                 var start = cylinder.Cylinder.Start * scale;
@@ -158,6 +192,44 @@ internal readonly struct ColliderShape
                 shape = null;
                 return false;
         }
+    }
+
+    // Ground stretched as its collider and entity are: its spacing along X and Z, its heights along Y; unstretched, the
+    // ground itself.
+    // A ground stretched along its own axes; a stretch below nought mirrors it - the columns or rows the other way round,
+    // the heights upside down - about its center, where it stands. A cell mirrored one way is split along its other
+    // diagonal, as every cell of the shape is split the same way: within the cell the two may stand apart a little.
+    private static HeightFieldCollisionShape Stretched(HeightFieldCollisionShape ground, Vector3F stretch)
+    {
+        if (stretch == Vector3F.One)
+            return ground;
+
+        var columns = ground.ColumnCount;
+        var rows = ground.RowCount;
+        var heights = new float[columns * rows];
+        for (var row = 0; row < rows; row++)
+        {
+            var fromRow = stretch.Z < 0 ? rows - 1 - row : row;
+            for (var column = 0; column < columns; column++)
+            {
+                var fromColumn = stretch.X < 0 ? columns - 1 - column : column;
+                heights[row * columns + column] = ground.GetHeight(fromColumn, fromRow) * stretch.Y;
+            }
+        }
+
+        return new HeightFieldCollisionShape(columns, rows, heights,
+            MathF.Max(ground.SpacingX * MathF.Abs(stretch.X), CollisionShape.MinimumSize),
+            MathF.Max(ground.SpacingZ * MathF.Abs(stretch.Z), CollisionShape.MinimumSize));
+    }
+
+    // How far the entity's scale stretches one of a part's own axes turned by its turn: the length the axis takes, below
+    // nought where the scale turns it the other way - a mirror.
+    private static float StretchAlong(Vector3F axis, QuaternionF turn, Vector3F scale)
+    {
+        var turned = Vector3F.Transform(axis, turn);
+        var scaled = turned * scale;
+        var length = scaled.Length();
+        return Vector3F.Dot(scaled, turned) < 0 ? -length : length;
     }
 
     // The box's corners turned, then scaled as the entity is, about the box's center.

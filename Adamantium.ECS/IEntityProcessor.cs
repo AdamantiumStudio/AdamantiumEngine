@@ -6,6 +6,11 @@ public interface IEntityProcessor
 {
     public void Update(AppTime appTime);
 
+    /// <summary>The compute phase of a compute service: work handed to the card after every service updated and
+    /// before any draws, through the service's device (<see cref="Adamantium.Graphics.Core.IDynamicStateDevice.SubmitCompute"/>).
+    /// </summary>
+    public void Compute(AppTime appTime);
+
     // Out-of-render-pass work (e.g. a GPU compute dispatch) recorded in the renderer's beforeRenderPass hook, before
     // the render pass begins and before Draw. No-op for processors that don't need it.
     public void PreRender();

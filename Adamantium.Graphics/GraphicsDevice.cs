@@ -267,7 +267,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     // Per render device: the transient per-frame constant-buffer arena (see CreateRenderDevice for why it's not shared).
     private EffectPass.DynamicBufferPool[] _dynamicBufferPools;
-    public EffectPass.DynamicBufferPool CurrentBufferPool => _recording?.Constants ?? _dynamicBufferPools[CurrentFrame];
+    public EffectPass.DynamicBufferPool CurrentBufferPool =>
+        _asideConstants ?? _recording?.Constants ?? _dynamicBufferPools[CurrentFrame];
 
     public uint MaxFramesInFlight { get; private set; }
 
@@ -637,7 +638,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     public CommandBuffer CurrentCommandBuffer => _swallowing
         ? throw new InvalidOperationException("Nothing may be sent to a command buffer while a fingerprint is taken.")
-        : _recording?.Buffer ?? commandBuffers[CurrentFrame];
+        // An aside compute is recorded innermost - in a recording too - so its own buffer wins.
+        : _asideCommands ?? _recording?.Buffer ?? commandBuffers[CurrentFrame];
 
     private void InitializeRenderDevice()
     {
@@ -930,6 +932,12 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         get
         {
             if (_recordingFrame)
+            {
+                return false;
+            }
+
+            // Compute of no frame still on the card may read what is retired, as a frame's work may.
+            if (_asideTimeline != null && !IsAsideDone(_asideSubmitted))
             {
                 return false;
             }

@@ -90,6 +90,100 @@ namespace Adamantium.Engine.GraphicsTests
             Adamantium.Graphics.Buffer.New(device, (ulong)(count * sizeof(uint)), BufferUsageFlags.StorageBuffer,
                 MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
 
+        // Compute that belongs to no frame: no presenter, no targets, no BeginDraw - an effect applied and dispatched into
+        // a command buffer of its own, submitted at once; done once the aside timeline says so, its constants its own.
+        [Test]
+        public void ComputeSubmittedAside_RunsWithoutAFrame_AndIsDoneWhenItsValueIsReached()
+        {
+            const int count = 64;
+            var device = GpuFixture.CreateRenderDevice();
+            var gd = (GraphicsDevice)device;
+            var compiled = Adamantium.EffectsCompiler.EffectCompiler.Compile("""
+                StructuredBuffer<uint> In;
+                RWStructuredBuffer<uint> Out;
+                uint Bias;
+                [numthreads(64, 1, 1)]
+                void CS(uint3 id : SV_DispatchThreadID) { Out[id.x] = In[id.x] * 3 + Bias; }
+                technique T { pass { ComputeShader = CS; } }
+                """, "AsideCompute.fx");
+            Assert.That(compiled.HasErrors, Is.False, string.Join("\n", compiled.Logger.Messages));
+            using var effect = new Effect(device, compiled.EffectData);
+            using var input = Storage(gd, count);
+            using var first = Storage(gd, count);
+            using var second = Storage(gd, count);
+            var values = new uint[count];
+            for (var i = 0; i < count; i++)
+            {
+                values[i] = (uint)i;
+            }
+
+            input.SetData(values);
+            effect.Parameters["In"].SetResource(input);
+
+            ulong Run(Adamantium.Graphics.Buffer output, uint bias) => gd.SubmitCompute(() =>
+            {
+                effect.Parameters["Out"].SetResource(output);
+                effect.Parameters["Bias"].SetValue(bias);
+                effect.Techniques[0].Passes[0].Apply();
+                gd.Dispatch(1);
+                gd.BufferBarrier(output,
+                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
+                    PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+            });
+
+            // Two in a row, each with its own constant: the second's does not overwrite the first's.
+            var firstDone = Run(first, 7);
+            var secondDone = Run(second, 100);
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (!gd.IsAsideDone(secondDone) && waited.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                System.Threading.Thread.Yield();
+            }
+
+            var fromFirst = new uint[count];
+            var fromSecond = new uint[count];
+            first.GetData(fromFirst);
+            second.GetData(fromSecond);
+            Assert.Multiple(() =>
+            {
+                Assert.That(secondDone, Is.GreaterThan(firstDone));
+                Assert.That(gd.IsAsideDone(firstDone), Is.True);
+                Assert.That(fromFirst[5], Is.EqualTo(22u));
+                Assert.That(fromSecond[5], Is.EqualTo(115u));
+                Assert.That(fromSecond[63], Is.EqualTo(289u));
+            });
+        }
+
+        // A recording that throws submits nothing and keeps nothing: its command buffer and its constants are taken again
+        // by the next, so failing every frame grows nothing on the device; and the next submission still runs.
+        [Test]
+        public void ComputeWhoseRecordingThrows_KeepsNothing_AndTheNextStillRuns()
+        {
+            var gd = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+            void Failing() => gd.SubmitCompute(() => throw new InvalidOperationException("the recording's own mistake"));
+
+            Assert.That(Failing, Throws.InvalidOperationException);
+            var afterOne = gd.RegisteredResourceCount;
+            for (var i = 0; i < 5; i++)
+            {
+                Assert.That(Failing, Throws.InvalidOperationException);
+            }
+
+            var done = gd.SubmitCompute(() => { });
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (!gd.IsAsideDone(done) && waited.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                System.Threading.Thread.Yield();
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(gd.RegisteredResourceCount, Is.EqualTo(afterOne), "nothing more kept on the device");
+                Assert.That(gd.IsAsideDone(done), Is.True, "the next submission ran");
+                Assert.That(gd.HasNoFramesInFlight, Is.True, "idle once its compute is done");
+            });
+        }
+
         [Test]
         public void ComputeDispatch_WritesPatternViaBda()
         {

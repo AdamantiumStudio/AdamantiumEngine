@@ -30,12 +30,16 @@ struct MeshInstance
     uint3 slots;
     // Below this alpha an opaque pass leaves the pixel out.
     float alphaCutoff;
-    // rgb: the light the surface gives off, its strength in; a: unused.
+    // rgb: the light the surface gives off, its strength in; a: 1 when the normal map holds the mesh's own normals, 0 when
+    // it bends the tangent frame.
     float4 emission;
     // x metalness, y roughness, z how much the normal map bends, w how much the occlusion map darkens (PBR only).
     float4 surface;
     // Its maps in meshTextures, NoMap where it has none: x metalness and roughness, y normals, z occlusion, w emission.
     uint4 maps;
+    // x: how far from the eye its vertices start morphing into its coarser level, y: how far they have all the way; no
+    // morph when y is not past x. z, w: unused.
+    float4 morph;
 
     float4 Placed(float4 position)
     {
@@ -110,20 +114,23 @@ float4 BaseColorOf(LIT_PIXEL input)
         : SurfaceOf(input) * float4(1.0f, 1.0f, 1.0f, input.albedo.a);
 }
 
-// A masked surface's texel, the pixel left out below the cutoff. Only masked passes call it: a discard anywhere in a
-// shader turns off the early depth test.
-float4 MaskedSurfaceOf(LIT_PIXEL input)
+// A masked surface's pixel left out where its texel's alpha, times the copy's, is below the cutoff. Only masked passes
+// call it - a discard anywhere in a shader turns off the early depth test - and after their lighting, which takes
+// derivatives a pixel left out of its quad would make undefined.
+void CutOut(LIT_PIXEL input, float surfaceAlpha)
 {
-    float4 surface = SurfaceOf(input);
-    clip(surface.a * input.albedo.a - input.alphaCutoff);
-    return surface;
+    clip(surfaceAlpha * input.albedo.a - input.alphaCutoff);
 }
 
-// The surface's normal, unit length and turned to face the eye: the back of a two-sided surface is lit as its front.
-float3 FacingNormal(float3 normal, float3 toEye)
+// The surface's normal, unit length; turned over when the eye sees the back of the triangle - a two-sided surface's back
+// lit as its front. Which side is seen comes from how the position changes across the pixel, not from the normal: a
+// smooth normal leans away from the eye on a slope still seen from the front, and turning it there lit it from below.
+float3 FacingNormal(float3 normal, float3 toEye, float3 position)
 {
     float3 n = dot(normal, normal) > 1e-8f ? normalize(normal) : toEye;
-    return dot(n, toEye) < 0.0f ? -n : n;
+    float3 across = cross(ddx(position), ddy(position));
+    float3 seen = dot(across, toEye) < 0.0f ? -across : across;
+    return dot(n, seen) < 0.0f ? -n : n;
 }
 
 MeshInstance InstanceOf(uint instanceId)
@@ -131,10 +138,25 @@ MeshInstance InstanceOf(uint instanceId)
     return Instances[InstanceBase + instanceId];
 }
 
-// A vertex of a copy, at a position and with a normal and a tangent already in the mesh's own space.
-LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float4 tangent, float2 uv)
+// How far a vertex has moved to where the mesh's coarser level puts it, 0 to 1: by its distance from the eye, where it
+// stands before it moves - the same for every piece sharing it.
+float MorphAt(MeshInstance instance, float4 position)
+{
+    if (instance.morph.y <= instance.morph.x)
+    {
+        return 0.0f;
+    }
+
+    float distance = length(mul(instance.Placed(position), view).xyz);
+    return saturate((distance - instance.morph.x) / (instance.morph.y - instance.morph.x));
+}
+
+// A vertex of a copy, at a position and with a normal and a tangent already in the mesh's own space; a morphing mesh's
+// moved by how far toward its coarser level its distance takes it.
+LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float4 tangent, float2 uv, float3 morph)
 {
     LIT_PIXEL output;
+    position.xyz += morph * MorphAt(instance, position);
     float4 placed = instance.Placed(position);
     output.position = mul(placed, viewProjection);
     output.viewPosition = mul(placed, view).xyz;
@@ -153,8 +175,9 @@ LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, 
 [shader("vertex")]
 LIT_PIXEL Lit_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
 {
+    // A morphing mesh carries how far each vertex moves in its second and third texture coordinates.
     return LitOf(InstanceOf(instanceId), InstanceBase + instanceId, float4(input.position.xyz, 1.0f), input.normal,
-        input.tan, input.uv0);
+        input.tan, input.uv0, float3(input.uv1, input.uv2.x));
 }
 
 // The vertex goes where its joints carry it first, then the copy places it.
@@ -165,7 +188,8 @@ LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
     float4x4 skin = SkinOf(Palettes + instance.slots.x, instance.slots.y, input.jointIndices,
         input.jointWeights);
     return LitOf(instance, InstanceBase + instanceId, mul(float4(input.position.xyz, 1.0f), skin),
-        mul(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0);
+        mul(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0,
+        float3(0.0f, 0.0f, 0.0f));
 }
 
 // A see-through pixel, in any order with the others over it (weighted blended order-independent transparency, McGuire
