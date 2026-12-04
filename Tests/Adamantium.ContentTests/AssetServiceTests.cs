@@ -228,6 +228,28 @@ public class AssetServiceTests
         });
     }
 
+    // Kept first by a load that did not ask to watch, then asked by one that does: watched from then on, the copy kept the
+    // same until the file is written again.
+    [Test]
+    public void AnAssetKeptUnwatched_IsWatchedOnceALoadAsks()
+    {
+        using var folder = new TemporaryAssetFolder();
+        var file = folder.Write("ground.txt", "first");
+        using var assets = CreateService(new CountingReader());
+        using var heard = new ManualResetEventSlim();
+        assets.AssetChanged += (_, _) => heard.Set();
+
+        var unwatched = assets.Load<Asset>(file, Kept);
+        var watched = assets.Load<Asset>(file, Watched);
+        File.WriteAllText(file, "second");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(watched, Is.SameAs(unwatched), "the copy kept");
+            Assert.That(heard.Wait(TimeSpan.FromSeconds(10)), Is.True, "the change was said");
+        });
+    }
+
     // Not asked to watch, or unloaded since: a file written again says nothing, and the copy kept stays.
     [Test]
     public void AnAssetNotWatched_OrUnloaded_SaysNothingWhenItsFileChanges()

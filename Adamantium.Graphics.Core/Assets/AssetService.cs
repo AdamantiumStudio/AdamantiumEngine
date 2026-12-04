@@ -198,6 +198,12 @@ public class AssetService : DisposableObject, IAssetService
         var file = keptLoad.WatchesFile && !IsEmbedded(assetName) ? Find(PathOf(assetName, keptLoad)) : null;
         lock (sync)
         {
+            // Watched from now on even when kept already by a load that did not ask to be.
+            if (file != null)
+            {
+                Watch(Path.GetFullPath(file), key);
+            }
+
             if (kept.TryGetValue(key, out var load) && !IsGone(load))
             {
                 return load;
@@ -205,11 +211,6 @@ public class AssetService : DisposableObject, IAssetService
 
             load = Task.Run(() => Read(assetType, assetName, options));
             kept[key] = load;
-            if (file != null)
-            {
-                Watch(Path.GetFullPath(file), key);
-            }
-
             return load;
         }
     }
