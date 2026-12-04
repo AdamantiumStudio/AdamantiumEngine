@@ -37,12 +37,17 @@ public readonly struct MeshInstance
     /// <summary>Its maps' indices, <see cref="NoMap"/> where it has none.</summary>
     public readonly MaterialMapIndices Maps;
 
+    /// <summary>x: how far from the eye its vertices start morphing into its coarser level, y: how far they have all the
+    /// way (<see cref="Adamantium.ECS.Components.MeshData.Morphs"/>); none when y is not past x. z, w: unused.</summary>
+    public readonly Vector4F Morph;
+
     /// <summary>An index that names no texture.</summary>
     public const uint NoMap = uint.MaxValue;
 
     public MeshInstance(Matrix4x4F world, Vector4F albedo, uint paletteFirst, uint paletteCount, uint texture,
-        float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps)
+        float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps, Vector4F morph)
     {
+        Morph = morph;
         World = world;
         Albedo = albedo;
         PaletteFirst = paletteFirst;
