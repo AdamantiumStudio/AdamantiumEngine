@@ -16,6 +16,9 @@ internal interface IHeapResource
 
     // A slot to read from: set, and its resource not disposed since - a disposed one's slot is retired or reused.
     bool HasLiveSlot { get; }
+
+    // Left empty on purpose (GraphicsResource.UnboundResource): the stand-in is read without a word.
+    bool IsLeftUnbound { get; }
 }
 
 internal class ResourceInfo<T> : IHeapResource where T : class
@@ -42,8 +45,11 @@ internal class ResourceInfo<T> : IHeapResource where T : class
             }
 
             resource = value;
+            IsLeftUnbound = false;
         }
     }
+
+    public bool IsLeftUnbound { get; private set; }
 
     public int SlotIndex { get; set; }
 
@@ -59,12 +65,14 @@ internal class ResourceInfo<T> : IHeapResource where T : class
     /// <summary>The sampler a bound <see cref="SamplerState"/> stands for, on descriptor sets.</summary>
     public Sampler Sampler { get; internal set; }
 
-    /// <summary>Bound to nothing: what SetResource(null) means.</summary>
-    internal void Clear()
+    /// <summary>Bound to nothing: what SetResource(null) means - and, <paramref name="leftUnbound"/>, what
+    /// SetResource(GraphicsResource.UnboundResource) means: nothing, on purpose.</summary>
+    internal void Clear(bool leftUnbound = false)
     {
         Resource = null;
         GlobalHeapOffset = uint.MaxValue;
         Sampler = null;
+        IsLeftUnbound = leftUnbound;
     }
 }
 
@@ -176,22 +184,23 @@ internal abstract class EffectResourceLinker : IEffectResourceLinker
 
     private void Resolve(EffectData.ResourceParameter parameter, object value, int index)
     {
+        var leftUnbound = ReferenceEquals(value, GraphicsResource.UnboundResource);
         switch (parameter.Type)
         {
             case EffectParameterType.UniformBuffer:
-                BindConstantBuffer(parameter, value);
+                BindConstantBuffer(parameter, leftUnbound ? null : value);
                 break;
             case EffectParameterType.Sampler:
-                Bind(parameter, Samplers, value as SamplerState, index, Bound);
+                Bind(parameter, Samplers, value as SamplerState, index, Bound, leftUnbound);
                 break;
             case EffectParameterType.SampledImage1D:
             case EffectParameterType.SampledImage2D:
             case EffectParameterType.SampledImage3D:
             case EffectParameterType.SampledImageCube:
-                Bind(parameter, SampledImages, value as Texture, index, Bound);
+                Bind(parameter, SampledImages, leftUnbound ? null : value as Texture, index, Bound, leftUnbound);
                 break;
             case EffectParameterType.StorageBuffer:
-                Bind(parameter, StorageBuffers, value as Buffer, index, Bound);
+                Bind(parameter, StorageBuffers, leftUnbound ? null : value as Buffer, index, Bound, leftUnbound);
                 break;
             default:
                 throw new NotSupportedException(
@@ -207,7 +216,7 @@ internal abstract class EffectResourceLinker : IEffectResourceLinker
     }
 
     private void Bind<T>(EffectData.ResourceParameter parameter, Dictionary<EffectData.Parameter, ResourceInfo<T>[]> bound,
-        T value, int index, Action<ResourceInfo<T>> prepare) where T : class
+        T value, int index, Action<ResourceInfo<T>> prepare, bool leftUnbound) where T : class
     {
         if (index >= parameter.Count)
         {
@@ -224,7 +233,7 @@ internal abstract class EffectResourceLinker : IEffectResourceLinker
         infos[index] ??= new ResourceInfo<T>();
         if (value == null)
         {
-            infos[index].Clear();
+            infos[index].Clear(leftUnbound);
             return;
         }
 
