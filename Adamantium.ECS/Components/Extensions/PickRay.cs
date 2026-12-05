@@ -41,7 +41,8 @@ public readonly struct PickRay
         return FromViewProjection(camera, pixel, camera.ViewMatrix * camera.ProjectionMatrix);
     }
 
-    /// <summary>Through another projection, such as the camera's screen-space one for what it draws over the scene.</summary>
+    /// <summary>Through another projection, such as the camera's screen-space one for what it draws over the scene. Its
+    /// depth reversed as a camera's are: the near plane at clip depth 1.</summary>
     public static PickRay FromViewProjection(CameraBase camera, Vector2F pixel, Matrix4x4F viewProjection)
     {
         // Inverted once for the ray and its neighbour a pixel over, as Vector3F.Unproject would for every point.
@@ -53,15 +54,15 @@ public readonly struct PickRay
         return new PickRay(ray, camera, atOrigin, perDepth);
     }
 
-    // From the near plane through the middle of the depth range, not the far plane: with a far plane all but at
-    // infinity, a point unprojected there goes to infinity at some turns of the view, and the direction with it - NaN,
-    // or pointing back. Halfway, a perspective point stands about twice the near distance off: always a number. The
-    // pixel goes to clip space as Vector3F.Unproject takes it there.
+    // From the near plane - at clip depth 1, the depth being reversed - through the middle of the depth range, not the
+    // far plane: with a far plane all but at infinity, a point unprojected there goes to infinity at some turns of the
+    // view, and the direction with it - NaN, or pointing back. Halfway, a perspective point stands about twice the near
+    // distance off: always a number. The pixel goes to clip space as Vector3F.Unproject takes it there.
     private static Ray<float> Through(CameraBase camera, Vector2F pixel, in Matrix4x4F inverse)
     {
         var clipX = pixel.X / camera.Width * 2 - 1;
         var clipY = pixel.Y / camera.Height * 2 - 1;
-        var near = Vector3F.TransformCoordinate(new Vector3F(clipX, clipY, 0), inverse);
+        var near = Vector3F.TransformCoordinate(new Vector3F(clipX, clipY, 1), inverse);
         var beyond = Vector3F.TransformCoordinate(new Vector3F(clipX, clipY, 0.5f), inverse);
         return new Ray<float>(near, Vector3F.Normalize(beyond - near));
     }

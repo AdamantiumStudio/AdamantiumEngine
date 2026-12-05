@@ -43,12 +43,14 @@ struct PS_INPUT
 struct PS_OUTPUT
 {
     float4 color : SV_TARGET;
-    // Never nearer than the rasterized ground: the depth test keeps its early rejection for what comes after.
-    float depth : SV_DepthGreaterEqual;
+    // Never nearer than the rasterized ground - the depth being reversed, never greater: the depth test keeps its early
+    // rejection for what comes after.
+    float depth : SV_DepthLessEqual;
 };
 
-// The floor's depth, written per pixel, goes back by half its change across the pixel (every sample behind a face lying
-// on the ground) and these steps of a 32-bit depth buffer by 1.0; the change is capped where it blows up near the eye.
+// The floor's depth, written per pixel, goes back - toward 0, the depth being reversed - by half its change across the
+// pixel (every sample behind a face lying on the ground) and by this share of itself, some steps of a float depth
+// wherever it stands; the change is capped where it blows up near the eye.
 static const float BehindTheGround = 8.0f / 16777216.0f;
 static const float MostSlopePush = 1e-4f;
 
@@ -70,7 +72,7 @@ float GroundDepth(float3 ground)
     float4 clip = mul(float4(ground, 1.0f), viewProjection);
     float depth = clip.z / max(clip.w, 1e-6f);
     float slope = min(0.5f * (abs(ddx(depth)) + abs(ddy(depth))), MostSlopePush);
-    return saturate(depth + slope + BehindTheGround);
+    return saturate(depth - slope - depth * BehindTheGround);
 }
 
 static const int Levels = 8;

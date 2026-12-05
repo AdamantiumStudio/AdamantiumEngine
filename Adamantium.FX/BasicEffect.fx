@@ -87,10 +87,10 @@ PS_OUTPUT_BASIC Basic_VS(MESH_VERTEX input)
 {
     PS_OUTPUT_BASIC output;
     output.position = mul(float4(input.position.xyz, 1.0f), wvp);
-    // A depth d nearer by a share k of it: z/w goes down by about (1 - z/w) k, for a far plane well beyond the near.
-    // Never pushed out past the near plane - an orthographic camera's w is 1 - if it was inside.
-    float pushed = output.position.z - (output.position.w - output.position.z) * towardEye;
-    output.position.z = output.position.z >= 0.0f ? max(pushed, 0.0f) : pushed;
+    // A depth d nearer by a share k of it: the depth being reversed, the near plane at 1, z/w goes up by about z/w k.
+    // Never pushed out past the near plane - at z = w - if it was inside.
+    float pushed = output.position.z + output.position.z * towardEye;
+    output.position.z = output.position.z <= output.position.w ? min(pushed, output.position.w) : pushed;
     output.uv = input.uv0;
     output.color = input.color;
     output.normal = input.normal;

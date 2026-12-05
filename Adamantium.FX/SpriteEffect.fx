@@ -62,7 +62,8 @@ PSInput SpriteVertexShader(SpriteItem item, uint vertexId : SV_VertexID)
         vertex.Position.xy = item.Destination.xy + size;
     }
 
-    vertex.Position.z = item.Depth;
+    // Layer 0 the nearest: at depth 1, the depth being reversed.
+    vertex.Position.z = 1 - item.Depth;
     vertex.Position.w = 1;
     vertex.Color = item.Color;
 

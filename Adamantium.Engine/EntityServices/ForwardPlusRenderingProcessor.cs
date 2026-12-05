@@ -744,9 +744,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         if (overShaded)
         {
+            // Toward the eye: the depth is reversed, so nearer is greater.
             GraphicsDevice.DepthBiasEnabled = true;
-            GraphicsDevice.DepthBiasConstantFactor = -1;
-            GraphicsDevice.DepthBiasSlopeFactor = -1;
+            GraphicsDevice.DepthBiasConstantFactor = 1;
+            GraphicsDevice.DepthBiasSlopeFactor = 1;
         }
 
         try

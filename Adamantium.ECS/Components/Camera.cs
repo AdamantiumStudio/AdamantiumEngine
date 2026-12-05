@@ -12,6 +12,10 @@ namespace Adamantium.ECS.Components
     /// </summary>
     public class Camera : CameraBase
     {
+        // Clip depth turned back from reversed - the near plane at 1 - to the 0-to-1 a frustum is taken from: z becomes
+        // w - z, so the same volume with its near and far planes where a frustum looks for them.
+        private static readonly Matrix4x4F StandardDepth = new(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1, 0, 0, 0, 1, 1);
+
         private QuaternionF rotationToSync;
         private int rotationTime;
         private bool rotationDone = true;
@@ -83,18 +87,15 @@ namespace Adamantium.ECS.Components
         }
 
         /// <summary>
-        /// Initializes camera instance from field of view , window width, window height, near and far planes and initial depth state
+        /// Initializes camera instance from field of view , window width, window height, near and far planes
         /// </summary>
         /// <param name="fov">Field of view</param>
         /// <param name="width">Window width</param>
         /// <param name="height">Window height</param>
         /// <param name="znear">Distance to near plane</param>
         /// <param name="zfar">Distance to far plane</param>
-        /// <param name="inverseDepth">Is depth should be inverted</param>
-        /// <remarks>If <paramref name="inverseDepth"/> is true, then znear and zfar will be swap when creating projection matrix</remarks>
-        public Camera(Single fov, UInt32 width, UInt32 height, Single znear, Single zfar, bool inverseDepth = true)
+        public Camera(Single fov, UInt32 width, UInt32 height, Single znear, Single zfar)
         {
-            IsDepthInversed = !inverseDepth;
             Rotation = QuaternionF.Identity;
 
             LookAt = Vector3<double>.ForwardLH;
@@ -120,7 +121,7 @@ namespace Adamantium.ECS.Components
         }
 
         /// <summary>
-        /// Initializes camera instance from position, lookAt vector, Up vector, field of view , window width, window height, near and far planes and initial depth state
+        /// Initializes camera instance from position, lookAt vector, Up vector, field of view , window width, window height, near and far planes
         /// </summary>
         /// <param name="lookAt">Look at vector defining forward direction</param>
         /// <param name="up">Up vector defining initial up direction</param>
@@ -129,12 +130,9 @@ namespace Adamantium.ECS.Components
         /// <param name="height">Window height</param>
         /// <param name="znear">Distance to near plane</param>
         /// <param name="zfar">Distance to far plane</param>
-        /// <param name="inverseDepth">Is depth should be inverted</param>
-        /// <remarks>If <paramref name="inverseDepth"/> is true, then znear and zfar will be swap when creating projection matrix</remarks>
         public Camera(Vector3<double> lookAt, Vector3<double> up, Single fov, UInt32 width, UInt32 height,
-           Single znear, Single zfar, bool inverseDepth = true)
+           Single znear, Single zfar)
         {
-            IsDepthInversed = inverseDepth;
             Rotation = QuaternionF.Identity;
             LookAt = lookAt;
             Up = up;
@@ -167,7 +165,7 @@ namespace Adamantium.ECS.Components
             BuildOrthoProjection();
             BuildUiProjection();
             ProjectionStale = false;
-            Frustum = new BoundingFrustum<float>(ViewMatrix * ProjectionMatrix);
+            Frustum = new BoundingFrustum<float>(ViewMatrix * ProjectionMatrix * StandardDepth);
             initialized = true;
             base.Initialize();
         }
@@ -177,7 +175,7 @@ namespace Adamantium.ECS.Components
         /// </summary>
         public void UpdateFrustum()
         {
-            Frustum = new BoundingFrustum<float>(ViewMatrix * ProjectionMatrix);
+            Frustum = new BoundingFrustum<float>(ViewMatrix * ProjectionMatrix * StandardDepth);
         }
 
         private Matrix4x4F _viewProjectionMatrix;
@@ -192,28 +190,23 @@ namespace Adamantium.ECS.Components
         ///</remarks>
         public void BuildPerspectiveFoV()
         {
-            float znear = ZNear;
-            float zfar = ZFar;
-            // if (IsDepthInversed)
-            // {
-            //     znear = ZFar;
-            //     zfar = ZNear;
-            // }
-
+            // Reversed depth: the near plane at 1 and the far at 0, as the planes given swapped make it - a float depth's
+            // precision then even out to the far plane, where standard depth leaves almost none.
             if (Width > Height)
             {
-                BuildPerspectiveFovX(znear, zfar);
+                BuildPerspectiveFovX(ZFar, ZNear);
             }
             else
             {
-                BuildPerspectiveFovY(znear, zfar);
+                BuildPerspectiveFovY(ZFar, ZNear);
             }
         }
 
         private void BuildOrthoProjection()
         {
             var far = Math.Max(OrthoFar, OrthoNear + 1);
-            OrthoProjection = Matrix4x4.CreateOrthoLH<float>(Width, Height, OrthoNear, far) * Matrix4x4.CreateScale<float>(OrthoScale.X, OrthoScale.Y, 1);
+            // Reversed depth, as the perspective's.
+            OrthoProjection = Matrix4x4.CreateOrthoLH<float>(Width, Height, far, OrthoNear) * Matrix4x4.CreateScale<float>(OrthoScale.X, OrthoScale.Y, 1);
         }
 
         /// <summary>The projection drawn now: while <see cref="CameraBase.ProjectionType"/> changes, one flowing from the
@@ -372,7 +365,8 @@ namespace Adamantium.ECS.Components
                 return PerspectiveProjection;
             }
 
-            return Matrix4x4.CreateOrthoLH<float>(Width, Height, ZNear, OrthoFar) * Matrix4x4.CreateScale<float>(OrthoScale.X, OrthoScale.Y, 1);
+            // Reversed depth, as the perspective it flows from and into.
+            return Matrix4x4.CreateOrthoLH<float>(Width, Height, OrthoFar, ZNear) * Matrix4x4.CreateScale<float>(OrthoScale.X, OrthoScale.Y, 1);
         }
 
         private void StepToFocus(double depth, double matching)
@@ -407,15 +401,8 @@ namespace Adamantium.ECS.Components
         
         private void BuildUiProjection()
         {
-            float znear = ZNear;
-            float zfar = ZFar;
-            // if (IsDepthInversed)
-            // {
-            //     znear = ZFar;
-            //     zfar = ZNear;
-            // }
-            
-            UiProjection = Matrix4x4.CreateOrthoOffCenter<float>(0, Width, 0, Height, znear, zfar);
+            // Reversed depth: what is drawn on the screen through it is tested against the scene's depth.
+            UiProjection = Matrix4x4.CreateOrthoOffCenter<float>(0, Width, 0, Height, ZFar, ZNear);
         }
 
         private void BuildPerspectiveFovX(float zNear, float zFar)
