@@ -20,6 +20,8 @@ namespace Adamantium.ECS.Components
         // Where the mesh morphs into its coarser self: from MorphStart metres from the eye, all the way by MorphEnd.
         [Bindable] private float morphStart;
         [Bindable] private float morphEnd;
+        // Whether the scene's drawing draws the mesh: off, it is still picked by, for what draws it its own way.
+        [Bindable] private bool isDrawn = true;
 
         /// <summary>Whether the mesh morphs with the distance: each vertex carries, in its second and third texture
         /// coordinates (x and y, then x), how far it moves to where the mesh's coarser level of detail puts it, and moves
@@ -43,7 +45,8 @@ namespace Adamantium.ECS.Components
                 DepthWriteEnabled = DepthWriteEnabled,
                 TopologyOverride = TopologyOverride,
                 MorphStart = MorphStart,
-                MorphEnd = MorphEnd
+                MorphEnd = MorphEnd,
+                IsDrawn = IsDrawn
             };
             return meshComponent;
         }

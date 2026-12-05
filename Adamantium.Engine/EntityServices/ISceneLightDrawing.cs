@@ -1,0 +1,18 @@
+using Adamantium.ECS;
+using Adamantium.ECS.Components;
+using Adamantium.Graphics.Core;
+
+namespace Adamantium.Engine.EntityServices;
+
+/// <summary>Something drawn into a scene's light - the high-range target a <see cref="ForwardPlusRenderingProcessor"/>
+/// lights its scene in - after the scene's opaque surfaces and before its see-through ones, ahead of the tone mapping:
+/// so drawn as bright as the scene, tested against its depth, and seen through what is see-through over it. An entity
+/// service of the world that draws something its own way - a generated thing's surface - is one, and every scene drawing
+/// of its world draws it, the editor's and a game's alike.</summary>
+public interface ISceneLightDrawing
+{
+    /// <summary>Draws into the target bound on <paramref name="device"/>, through <paramref name="camera"/>, what it
+    /// draws of <paramref name="scene"/>; gives how many draw calls it made. The device's state is its own to set, and
+    /// the scene's drawing sets what it needs again after.</summary>
+    int DrawInSceneLight(IGraphicsDevice device, Camera camera, Scene scene);
+}

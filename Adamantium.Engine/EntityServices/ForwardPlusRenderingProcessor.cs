@@ -294,6 +294,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
             // see-through surface's own wire goes over it.
             DrawLines(paletteAddress);
+            calls += DrawSceneLightDrawings();
             calls += DrawSeeThrough();
             DrawWires(wiresOverBlended, paletteAddress);
             if (!capturing)
@@ -586,7 +587,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var collider = entity.GetComponent<Collider>();
         var meshData = entity.GetComponent<MeshData>();
         var shown = display?.Display ?? EntityDisplay.AsView;
-        var drawsMesh = meshData is { Mesh: not null, IsEnabled: true } && shown != EntityDisplay.Collider;
+        var drawsMesh = meshData is { Mesh: not null, IsEnabled: true, IsDrawn: true } && shown != EntityDisplay.Collider;
         if (collider == null && !drawsMesh)
         {
             return true;
@@ -920,6 +921,26 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             key.Pass.Apply();
             key.Geometry.Draw(GraphicsDevice, key.State, (uint)group.Instances.Count);
         }
+    }
+
+    // What the world's services draw into the scene's light their own way, in the services' order; one that fails is
+    // said in the log and the rest still draw. Gives the calls made.
+    private int DrawSceneLightDrawings()
+    {
+        var calls = 0;
+        foreach (var drawing in EntityWorld.GetServices<ISceneLightDrawing>())
+        {
+            try
+            {
+                calls += drawing.DrawInSceneLight(GraphicsDevice, ActiveCamera, Scene);
+            }
+            catch (Exception exception)
+            {
+                Log.Logger.Error(exception, "Drawing {Drawing} into the scene's light failed", drawing.GetType().Name);
+            }
+        }
+
+        return calls;
     }
 
     // The see-through surfaces, in any order, into the weighted layers - beside the frame, tested against its depth -

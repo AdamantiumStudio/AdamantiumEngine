@@ -176,7 +176,7 @@ public sealed class ScreenshotRenderingProcessor : RenderingProcessor
                 continue;
             }
 
-            if (entity.GetComponent<MeshData>() is { Mesh: { HasPoints: true } mesh, IsEnabled: true } meshData)
+            if (entity.GetComponent<MeshData>() is { Mesh: { HasPoints: true } mesh, IsEnabled: true, IsDrawn: true } meshData)
             {
                 DrawMesh(entity, meshData, mesh);
             }
