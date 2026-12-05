@@ -243,7 +243,9 @@ public abstract class EffectPass : DisposableObject, IEffectPass
 
     public class DynamicBufferPool : IDisposable
     {
-        private const BufferUsageFlags PageUsage = BufferUsageFlags.UniformBuffer | BufferUsageFlags.ShaderDeviceAddress;
+        // Copied from as well: a texture's pixels uploaded for the frame.
+        private const BufferUsageFlags PageUsage = BufferUsageFlags.UniformBuffer | BufferUsageFlags.ShaderDeviceAddress
+                                                   | BufferUsageFlags.TransferSrc;
 
         private readonly IGraphicsDevice graphicsDevice;
         private readonly ulong pageSize;

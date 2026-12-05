@@ -11,6 +11,11 @@ namespace Adamantium.Engine.EntityServices;
 /// of its world draws it, the editor's and a game's alike.</summary>
 public interface ISceneLightDrawing
 {
+    /// <summary>Readies on <paramref name="device"/>, before the scene's drawing of the frame begins, what it draws of
+    /// <paramref name="scene"/> - textures written, mip levels made - outside rendering, as a drawing cannot. Every
+    /// drawing of the scene in the frame calls it; once a frame is enough for most.</summary>
+    void PrepareSceneLight(IGraphicsDevice device, Scene scene);
+
     /// <summary>Draws into the target bound on <paramref name="device"/>, through <paramref name="camera"/>, what it
     /// draws of <paramref name="scene"/>; gives how many draw calls it made. The device's state is its own to set, and
     /// the scene's drawing sets what it needs again after.</summary>

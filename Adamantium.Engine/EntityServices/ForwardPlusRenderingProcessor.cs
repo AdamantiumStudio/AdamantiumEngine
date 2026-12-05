@@ -209,8 +209,26 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
         TakeEnvironmentCaptures();
+        PrepareSceneLightDrawings();
         LightCount = PrepareView(camera, Window.Viewport);
         prepared = true;
+    }
+
+    // What the world's services draw into the scene's light readied before the drawing begins; one that fails is said in
+    // the log and the rest still ready theirs.
+    private void PrepareSceneLightDrawings()
+    {
+        foreach (var drawing in EntityWorld.GetServices<ISceneLightDrawing>())
+        {
+            try
+            {
+                drawing.PrepareSceneLight(GraphicsDevice, Scene);
+            }
+            catch (Exception exception)
+            {
+                Log.Logger.Error(exception, "Readying {Drawing} for the scene's light failed", drawing.GetType().Name);
+            }
+        }
     }
 
     // The lights of the view seen through camera over viewport, listed for each of its clusters by the compute pass, and

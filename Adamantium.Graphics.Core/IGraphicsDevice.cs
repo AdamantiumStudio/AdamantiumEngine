@@ -259,6 +259,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// so a draw a recording replays must not take it: the replay would never match its recording.</summary>
     ulong UploadFrameData<T>(ReadOnlySpan<T> data) where T : unmanaged;
 
+    /// <summary>Writes <paramref name="regions"/> into <paramref name="texture"/> in this frame, from its upload pages, on
+    /// the current command buffer - no wait, unlike <see cref="UpdateTextureRegions"/>: what changes every frame, a
+    /// surface worked out on the CPU, every mip level of it given. Outside rendering; shaders read it after.</summary>
+    void UploadFrameTexture(ITexture texture, IReadOnlyList<TextureRegionUpdate> regions);
+
     IEffectResourceLinker CreateEffectResourceLinker();
     
     IEffectPass CreateEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name);

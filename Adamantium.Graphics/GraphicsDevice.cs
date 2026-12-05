@@ -710,6 +710,64 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         return page.GetDeviceAddress() + offset;
     }
 
+    public void UploadFrameTexture(ITexture texture, IReadOnlyList<TextureRegionUpdate> regions)
+    {
+        if (regions.Count == 0)
+        {
+            return;
+        }
+
+        RefuseWhileIssuingAside(nameof(UploadFrameTexture));
+        var pixelSize = texture.SurfaceFormat.SizeInBytes;
+        ulong total = 0;
+        foreach (var region in regions)
+        {
+            CheckRegion(texture, region, pixelSize);
+            total += (ulong)region.Pixels.Length;
+        }
+
+        // Every region in one stretch of the frame's pages, each where a texel of the format may start.
+        var (page, start) = CurrentBufferPool.Allocate(total + (ulong)regions.Count * 16, 16);
+        var copies = new BufferImageCopy[regions.Count];
+        var offset = start;
+        for (var i = 0; i < regions.Count; i++)
+        {
+            var region = regions[i];
+            page.SetData(region.Pixels.Span, (uint)offset);
+            copies[i] = new BufferImageCopy
+            {
+                BufferOffset = offset,
+                BufferRowLength = region.Width,
+                BufferImageHeight = region.Height,
+                ImageSubresource = new ImageSubresourceLayers
+                {
+                    AspectMask = ImageAspectFlagBits.ColorBit,
+                    MipLevel = region.Level,
+                    BaseArrayLayer = region.Layer,
+                    LayerCount = 1,
+                },
+                ImageOffset = new Offset3D { X = region.X, Y = region.Y, Z = 0 },
+                ImageExtent = new Extent3D { Width = region.Width, Height = region.Height, Depth = 1 },
+            };
+            offset = (offset + (ulong)region.Pixels.Length + 15) & ~15UL;
+        }
+
+        // Read by the frames before as it was, or - nothing in it yet - in no layout at all.
+        var commandBuffer = CurrentCommandBuffer;
+        var sampled = texture.ImageLayout == ImageLayout.ShaderReadOnlyOptimal;
+        RecordImageMemoryBarrier(commandBuffer, texture,
+            sampled ? AccessFlagBits2.ShaderReadBit : AccessFlagBits2.None, AccessFlagBits2.TransferWriteBit,
+            sampled ? ImageLayout.ShaderReadOnlyOptimal : ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
+            sampled ? PipelineStageFlagBits2.AllGraphicsBit : PipelineStageFlagBits2.None,
+            PipelineStageFlagBits2.AllTransferBit, 0, ~0U);
+        commandBuffer.CopyBufferToImage(page, texture.GetImage(), ImageLayout.TransferDstOptimal, (uint)copies.Length,
+            copies);
+        RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
+            ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
+            PipelineStageFlagBits2.AllGraphicsBit, 0, ~0U);
+        texture.ImageLayout = ImageLayout.ShaderReadOnlyOptimal;
+    }
+
     public IEffectResourceLinker CreateEffectResourceLinker()
     {
         return DescriptorManager is IDescriptorHeapManager heap
