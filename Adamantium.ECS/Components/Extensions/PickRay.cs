@@ -41,7 +41,8 @@ public readonly struct PickRay
         return FromViewProjection(camera, pixel, camera.ViewMatrix * camera.ProjectionMatrix);
     }
 
-    /// <summary>Through another projection, such as the camera's screen-space one for what it draws over the scene.</summary>
+    /// <summary>Through another projection, such as the camera's screen-space one for what it draws over the scene. Its
+    /// depth reversed as a camera's are: the near plane at clip depth 1.</summary>
     public static PickRay FromViewProjection(CameraBase camera, Vector2F pixel, Matrix4x4F viewProjection)
     {
         // Inverted once for the ray and its neighbour a pixel over, as Vector3F.Unproject would for every point.
