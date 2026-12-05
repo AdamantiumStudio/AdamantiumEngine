@@ -3,19 +3,26 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
+using VulkanBuffer = Adamantium.Vulkan.Core.Buffer;
 
 namespace Adamantium.Graphics;
 
 /// <summary>A ring of frames in <see cref="SharedFrameMemory"/>, each slot imported into a device as a buffer its frames
-/// are copied into. A slot holds a frame of any size up to its own, and says the size it holds; the consumer finds the
-/// frames of one size by <see cref="Describe"/>.</summary>
+/// are copied into - or, where the device imports none of the process's memory, copied into a buffer of its own and
+/// from there into the slot once done. A slot holds a frame of any size up to its own, and says the size it holds; the
+/// consumer finds the frames of one size by <see cref="Describe"/>.</summary>
 internal sealed unsafe class HostFrameRing : IDisposable
 {
     private readonly IGraphicsDevice _device;
     private readonly SurfaceFormat _format;
     private readonly HostSlotBuffer[] _slots;
+    private readonly Buffer[] _readback;
 
-    public HostFrameRing(IGraphicsDevice device, ulong slotCapacity, SurfaceFormat format, uint slotCount)
+    /// <summary>A ring of <paramref name="slotCount"/> slots of <paramref name="slotCapacity"/> bytes; with
+    /// <paramref name="importSlots"/> false its frames go through buffers of the device's own even where it imports
+    /// the slots.</summary>
+    public HostFrameRing(IGraphicsDevice device, ulong slotCapacity, SurfaceFormat format, uint slotCount,
+        bool importSlots = true)
     {
         _device = device;
         _format = format;
@@ -24,16 +31,64 @@ internal sealed unsafe class HostFrameRing : IDisposable
         try
         {
             Timeline = device.CreateTimelineSemaphore();
-            for (uint slot = 0; slot < slotCount; slot++)
+            var imported = importSlots;
+            for (uint slot = 0; slot < slotCount && imported; slot++)
             {
-                _slots[slot] = HostSlotBuffer.Import(device, (nuint)Memory.At(Memory.SlotOffset(slot)), Memory.SlotSize,
-                    BufferUsageFlagBits.TransferDstBit);
+                _slots[slot] = TryImport(device, slot);
+                imported = _slots[slot] != null;
+            }
+
+            // All slots one way: one refused, the others go too.
+            if (!imported)
+            {
+                foreach (var slot in _slots)
+                {
+                    slot?.Dispose();
+                }
+
+                Array.Clear(_slots);
+                _readback = new Buffer[slotCount];
+                var memory = ReadbackMemory(device);
+                for (uint slot = 0; slot < slotCount; slot++)
+                {
+                    _readback[slot] = Buffer.New(device, Memory.SlotSize, BufferUsageFlags.TransferDst, memory);
+                }
             }
         }
         catch
         {
             Dispose();
             throw;
+        }
+    }
+
+    // Read by the CPU each frame: cached where the device has such memory, as uncached reads are slow.
+    private static MemoryPropertyFlags ReadbackMemory(IGraphicsDevice device)
+    {
+        const MemoryPropertyFlags cached =
+            MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent | MemoryPropertyFlags.HostCached;
+        return device.Adapter.TryFindMemoryIndex(uint.MaxValue, cached, out _)
+            ? cached
+            : MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;
+    }
+
+    // A slot imported, or null where the device takes none of the process's memory - it may say it can and still refuse
+    // (RADV with memory shared through a file).
+    private HostSlotBuffer TryImport(IGraphicsDevice device, uint slot)
+    {
+        if (!HostSlotBuffer.CanImport(device))
+        {
+            return null;
+        }
+
+        try
+        {
+            return HostSlotBuffer.Import(device, (nuint)Memory.At(Memory.SlotOffset(slot)), Memory.SlotSize,
+                BufferUsageFlagBits.TransferDstBit);
+        }
+        catch (NotSupportedException)
+        {
+            return null;
         }
     }
 
@@ -92,6 +147,13 @@ internal sealed unsafe class HostFrameRing : IDisposable
     /// first, so the consumer reads it with the frame.</summary>
     public void Finish(uint slot, ulong frame, uint width, uint height)
     {
+        if (_readback != null)
+        {
+            var bytes = FrameBytes(width, height, _format);
+            System.Buffer.MemoryCopy((void*)_readback[slot].MapMemory(), Memory.At(Memory.SlotOffset(slot)),
+                Memory.SlotSize, bytes);
+        }
+
         Memory.WriteFrameSize(Memory.CounterOffset(slot), width, height);
         Memory.WriteCounter(Memory.CounterOffset(slot), frame);
     }
@@ -120,7 +182,8 @@ internal sealed unsafe class HostFrameRing : IDisposable
                 Depth = 1
             }
         };
-        commandBuffer.CopyImageToBuffer(frame.GetImage(), ImageLayout.TransferSrcOptimal, _slots[slot].Buffer, 1, region);
+        var target = _readback != null ? (VulkanBuffer)_readback[slot] : _slots[slot].Buffer;
+        commandBuffer.CopyImageToBuffer(frame.GetImage(), ImageLayout.TransferSrcOptimal, target, 1, region);
         commandBuffer.PipelineBarrier2(new DependencyInfo
         {
             PMemoryBarriers = new[]
@@ -146,6 +209,14 @@ internal sealed unsafe class HostFrameRing : IDisposable
         foreach (var slot in _slots)
         {
             slot?.Dispose();
+        }
+
+        if (_readback != null)
+        {
+            foreach (var buffer in _readback)
+            {
+                buffer?.Dispose();
+            }
         }
 
         if (Timeline != null)

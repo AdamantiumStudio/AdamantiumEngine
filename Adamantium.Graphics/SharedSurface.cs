@@ -301,8 +301,74 @@ public sealed unsafe class SharedSurface : Texture
         var family = device.MainDevice.IsExtensionEnabled(Constants.VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME)
             ? QueueFamilyForeign
             : QueueFamilyExternal;
-        CopyFromImported(device, source, family, ImageLayout.General, copies, count, frame);
+        var drawn = PendingWrites(device, planes[0].Fd);
+        try
+        {
+            CopyFromImported(device, source, family, ImageLayout.General, copies, count, frame, drawn);
+        }
+        finally
+        {
+            if (drawn != null)
+            {
+                device.LogicalDevice.DestroySemaphore(drawn);
+            }
+        }
+
         return true;
+    }
+
+    // DMA_BUF_IOCTL_EXPORT_SYNC_FILE (Linux 6.0): _IOWR('b', 2, struct { u32 flags; s32 fd; }).
+    private const nuint DmaBufExportSyncFile = 0xC0086202;
+    private const uint DmaBufSyncRead = 1;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct DmaBufSyncFile
+    {
+        public uint Flags;
+        public int Fd;
+    }
+
+    // The writes still pending on the buffer - its producer's drawing of the frame - as a semaphore the copy waits for: a
+    // driver that does not wait on a DMA-BUF's writes by itself (implicit sync is the kernel driver's, and not every
+    // one's) would copy a frame half drawn. Null where the kernel or the device cannot say; the copy then relies on
+    // implicit sync.
+    internal static Semaphore PendingWrites(IGraphicsDevice device, int fd)
+    {
+        if (!device.MainDevice.IsExtensionEnabled(Constants.VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME)
+            || (device.Adapter.GetBinarySemaphoreFeatures(ExternalSemaphoreHandleTypeFlagBits.SyncFdBit)
+                & ExternalSemaphoreFeatureFlagBits.ImportableBit) == 0)
+        {
+            return null;
+        }
+
+        var request = new DmaBufSyncFile { Flags = DmaBufSyncRead, Fd = -1 };
+        if (PosixInterop.Ioctl(fd, DmaBufExportSyncFile, &request) != 0)
+        {
+            return null;
+        }
+
+        var logical = device.LogicalDevice;
+        if (logical.CreateSemaphore(new SemaphoreCreateInfo(), null, out var semaphore) != Result.Success)
+        {
+            PosixInterop.Close(request.Fd);
+            return null;
+        }
+
+        // Imported, the sync file is the semaphore's; refused, it is still ours.
+        if (logical.ImportSemaphoreFdKHR(new ImportSemaphoreFdInfoKHR
+            {
+                Semaphore = semaphore,
+                Flags = SemaphoreImportFlagBits.TemporaryBit,
+                HandleType = ExternalSemaphoreHandleTypeFlagBits.SyncFdBit,
+                Fd = request.Fd
+            }) != Result.Success)
+        {
+            PosixInterop.Close(request.Fd);
+            logical.DestroySemaphore(semaphore);
+            return null;
+        }
+
+        return semaphore;
     }
 
     // The regions as copies within both the texture and this surface, the empty ones left out.
@@ -335,12 +401,15 @@ public sealed unsafe class SharedSurface : Texture
     }
 
     // The texture is its producer's again once this returns: the copy is waited for.
+    // ...after the producer's drawing, where it is a semaphore to wait for.
     private void CopyFromImported(IGraphicsDevice device, SharedSurface source, uint sourceFamily, ImageLayout sourceLayout,
-        ImageCopy[] copies, int count, ulong frame)
+        ImageCopy[] copies, int count, ulong frame, Semaphore drawn = null)
     {
+        var given = (_consumeSemaphore, _lastWritten, PipelineStageFlagBits2.AllTransferBit);
         Submitted(device.SubmitAside(
             commandBuffer => RecordCopyFrom(device, commandBuffer, source, sourceFamily, sourceLayout, copies, count),
-            _consumeSemaphore, PipelineStageFlagBits2.AllTransferBit, _lastWritten, [(_produceSemaphore, frame)]), frame);
+            drawn == null ? [given] : [given, (drawn, 0, PipelineStageFlagBits2.AllTransferBit)],
+            [(_produceSemaphore, frame)]), frame);
         WaitForLastWrite();
     }
 
@@ -483,7 +552,9 @@ public sealed unsafe class SharedSurface : Texture
             {
                 new ImageMemoryBarrier2
                 {
-                    SrcStageMask = PipelineStageFlagBits2.TopOfPipeBit,
+                    // At the stage the submit waits at - for the producer's writes, where they are a semaphore - so the
+                    // acquire and the layout change come after them, not only the copy.
+                    SrcStageMask = PipelineStageFlagBits2.AllTransferBit,
                     DstStageMask = PipelineStageFlagBits2.AllTransferBit,
                     SrcAccessMask = AccessFlagBits2.None,
                     DstAccessMask = AccessFlagBits2.TransferReadBit,

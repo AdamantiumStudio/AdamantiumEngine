@@ -108,6 +108,17 @@ public unsafe class GraphicsAdapter
         return (properties.CompatibleHandleTypes & handleType) == handleType ? properties.ExternalSemaphoreFeatures : 0;
     }
 
+    /// <summary>As <see cref="GetTimelineSemaphoreFeatures"/>, for binary semaphores - what a sync file is taken as.</summary>
+    public ExternalSemaphoreFeatureFlagBits GetBinarySemaphoreFeatures(ExternalSemaphoreHandleTypeFlagBits handleType)
+    {
+        _physicalDevice.GetPhysicalDeviceExternalSemaphoreProperties(new PhysicalDeviceExternalSemaphoreInfo
+        {
+            HandleType = handleType
+        }, out var properties);
+
+        return (properties.CompatibleHandleTypes & handleType) == handleType ? properties.ExternalSemaphoreFeatures : 0;
+    }
+
     /// <summary>Whether the device imports, exports or both a 2D optimal image of <paramref name="format"/> used as
     /// <paramref name="usage"/> through memory handles of <paramref name="handleType"/>; none where it takes no such
     /// image.</summary>

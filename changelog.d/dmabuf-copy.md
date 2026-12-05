@@ -7,6 +7,16 @@
   (`VK_EXT_external_memory_dma_buf`, `VK_EXT_image_drm_format_modifier` and `VK_EXT_queue_family_foreign`, now enabled
   where the device has them), `GraphicsAdapter.ImportsDmaBuf` whether it takes a given modifier in so many planes and
   at that size. `GraphicsAdapter.RenderNode`: the adapter's DRM render node, as other processes on Linux pick a GPU by.
+  The copy waits for the writes still pending on the buffer - the producer's drawing of the frame - taken from the
+  kernel as a sync file (Linux 6.0) and imported as a semaphore, not left to the driver's implicit sync, which not every
+  driver has. `IGraphicsDevice.SubmitAside` takes a list of semaphores to wait for;
+  `GraphicsAdapter.GetBinarySemaphoreFeatures`.
+
+### Changed
+
+- `HostMemorySurfaceProducer` works on any device: where the device does not import the memory shared through a file -
+  RADV refuses it though it says it can - each frame is copied into a buffer of the device's own and from there into
+  the slot. `HostMemorySurfaceProducer.CanProduce` is gone, as is the universe output's error for a device without it.
 
 ### Fixed
 

@@ -184,6 +184,34 @@ public class SharedSurfaceCopyFromTests
         }
     }
 
+    // What the copy waits for: the buffer's pending writes, handed over by the kernel as a sync file and taken by the
+    // device as a semaphore - not left to the kernel driver's implicit sync, which not every driver has. (A buffer the
+    // CPU wrote has none pending: the sync file is signaled already, and taking it is what is checked here.)
+    [Test]
+    public void ADmaBufsPendingWrites_AreTakenAsASemaphore()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "DMA-BUF is Linux's");
+        var device = GpuFixture.CreateRenderDevice();
+        Assume.That(device.Adapter.GetBinarySemaphoreFeatures(ExternalSemaphoreHandleTypeFlagBits.SyncFdBit)
+                    & ExternalSemaphoreFeatureFlagBits.ImportableBit, Is.Not.EqualTo((ExternalSemaphoreFeatureFlagBits)0),
+            "the device takes no sync file");
+        using var texture = LinearDmaBuf.TryCreate(device, Size, Size, 0, 0, 255);
+        Assume.That(texture, Is.Not.Null, "the device makes no DMA-BUF the CPU writes");
+
+        var drawn = SharedSurface.PendingWrites(device, texture.Fd);
+        try
+        {
+            Assert.That(drawn, Is.Not.Null, "the kernel (6.0 and later) gives the writes as a sync file");
+        }
+        finally
+        {
+            if (drawn != null)
+            {
+                device.LogicalDevice.DestroySemaphore(drawn);
+            }
+        }
+    }
+
     [Test]
     public void TheLinearModifier_IsImportedInOnePlane_UpToTheDevicesSize()
     {

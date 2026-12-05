@@ -101,6 +101,11 @@ public partial class GraphicsDevice
     }
 
     public Result SubmitAside(Action<CommandBuffer> record, Semaphore wait, PipelineStageFlagBits2 waitStage, ulong waitValue,
+        IReadOnlyList<(Semaphore Semaphore, ulong Value)> signals) =>
+        SubmitAside(record, wait == null ? [] : [(wait, waitValue, waitStage)], signals);
+
+    public Result SubmitAside(Action<CommandBuffer> record,
+        IReadOnlyList<(Semaphore Semaphore, ulong Value, PipelineStageFlagBits2 Stage)> waits,
         IReadOnlyList<(Semaphore Semaphore, ulong Value)> signals)
     {
         RefuseWhileIssuingAside(nameof(SubmitAside));
@@ -122,9 +127,13 @@ public partial class GraphicsDevice
         buffer.EndCommandBuffer();
 
         _asideSubmitted++;
-        var waits = wait == null
-            ? Array.Empty<SemaphoreSubmitInfo>()
-            : new[] { new SemaphoreSubmitInfo { Semaphore = wait, Value = waitValue, StageMask = (ulong)waitStage } };
+        var waitInfos = new SemaphoreSubmitInfo[waits?.Count ?? 0];
+        for (var i = 0; i < waitInfos.Length; i++)
+        {
+            var (semaphore, value, stage) = waits[i];
+            waitInfos[i] = new SemaphoreSubmitInfo { Semaphore = semaphore, Value = value, StageMask = (ulong)stage };
+        }
+
         var signalInfos = new SemaphoreSubmitInfo[1 + (signals?.Count ?? 0)];
         signalInfos[0] = new SemaphoreSubmitInfo
         {
@@ -141,8 +150,8 @@ public partial class GraphicsDevice
 
         var submit = new SubmitInfo2
         {
-            WaitSemaphoreInfoCount = (uint)waits.Length,
-            PWaitSemaphoreInfos = waits,
+            WaitSemaphoreInfoCount = (uint)waitInfos.Length,
+            PWaitSemaphoreInfos = waitInfos,
             CommandBufferInfoCount = 1,
             PCommandBufferInfos = new[] { new CommandBufferSubmitInfo { CommandBuffer = buffer } },
             SignalSemaphoreInfoCount = (uint)signalInfos.Length,
