@@ -77,6 +77,11 @@ public class DescriptorSetManager : DisposableObject, IDescriptorManager
 
     public uint TextureIndex(ITexture texture)
     {
+        if (texture is GraphicsResource { IsRetired: true })
+        {
+            return FallbackTextureIndex;
+        }
+
         if (_textureIndices.TryGetValue(texture, out var found)) return found;
 
         lock (_sync)

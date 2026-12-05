@@ -11,6 +11,12 @@ public static unsafe class PosixInterop
 {
     private const string LibC = "libc";
 
+    private const nuint DmaBufIoctlExportSyncFile = 0xC0086202;
+    private const uint DmaBufSyncRead = 1;
+    private const int AtEmptyPath = 0x1000;
+    private const uint StatXInode = 0x100;
+    private const int StatXInodeOffset = 32;
+
     public const short PollIn = 0x001;
 
     public const int ProtRead = 1;
@@ -105,6 +111,27 @@ public static unsafe class PosixInterop
 
     [DllImport(LibC, EntryPoint = "getuid")]
     public static extern uint GetUid();
+
+    [DllImport(LibC, EntryPoint = "statx", SetLastError = true)]
+    private static extern int StatX(int directory, [MarshalAs(UnmanagedType.LPStr)] string path, int flags, uint mask,
+        byte* result);
+
+    /// <summary>Linux: the inode of the file behind <paramref name="fd"/> - two descriptors of one file give the same,
+    /// two files of one filesystem different ones; 0 when it cannot be read. Read by <c>statx(2)</c>, whose struct is
+    /// laid out the same on every architecture, unlike <c>stat</c>'s.</summary>
+    public static ulong InodeOf(int fd)
+    {
+        var result = stackalloc byte[256];
+        return StatX(fd, "", AtEmptyPath, StatXInode, result) == 0 ? *(ulong*)(result + StatXInodeOffset) : 0;
+    }
+
+    /// <summary>Linux 6.0: the writes still pending on the DMA-BUF <paramref name="fd"/>, as a sync file of the caller's
+    /// (<c>DMA_BUF_IOCTL_EXPORT_SYNC_FILE</c>); -1 where the kernel cannot say.</summary>
+    public static int ExportDmaBufSyncFile(int fd)
+    {
+        var request = new DmaBufSyncFile { Flags = DmaBufSyncRead, Fd = -1 };
+        return Ioctl(fd, DmaBufIoctlExportSyncFile, &request) == 0 ? request.Fd : -1;
+    }
 
     /// <summary>macOS <c>setxattr(2)</c>, which takes a position and options Linux's does not: names and replaces an
     /// extended attribute of a file, such as its quarantine mark.</summary>

@@ -24,7 +24,6 @@ public class HostMemorySurfaceImportTests
     public void AnImportedRing_ShowsEachNewFrame_AsItComes()
     {
         var device = GpuFixture.CreateRenderDevice();
-        Assume.That(HostMemorySurfaceProducer.CanProduce(device), "the device copies no frames into memory of the process");
         using var presenter = CreatePresenter(device);
         var consumer = new RecordingSurfaceConsumer();
         using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm);
@@ -36,7 +35,8 @@ public class HostMemorySurfaceImportTests
         var viewer = GpuFixture.CreateRenderDevice();
         using (var probe = new HostFrameImport(viewer, consumer.Bound[0]))
         {
-            Assert.That(probe.ImportsSlots, Is.True, "the device that made the slots takes them as well");
+            // RADV takes none of the memory shared through a file, on either side; the staging test is the one for it.
+            Assume.That(probe.ImportsSlots, Is.True, "the device takes no memory of the process");
         }
 
         using var viewerPresenter = CreatePresenter(viewer);
@@ -60,7 +60,6 @@ public class HostMemorySurfaceImportTests
     public void ThroughAStagingBuffer_TheFramesLandTheSame_AndTheSlotsAreGivenBack()
     {
         var device = GpuFixture.CreateRenderDevice();
-        Assume.That(HostMemorySurfaceProducer.CanProduce(device), "the device copies no frames into memory of the process");
         using var presenter = CreatePresenter(device);
         var consumer = new RecordingSurfaceConsumer();
         using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm);
@@ -94,13 +93,51 @@ public class HostMemorySurfaceImportTests
         });
     }
 
+    // The producer's side the same way round: where the device does not import the slots (RADV), the frames are copied
+    // into buffers of its own and from there into the slots - and land the same.
+    [Test]
+    public void ThroughTheProducersOwnBuffers_TheFramesLandTheSame_AndTheSlotsAreGivenBack()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        using var presenter = CreatePresenter(device);
+        var consumer = new RecordingSurfaceConsumer();
+        using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm, 0, 0, 3,
+            importSlots: false);
+        device.ClearColor = Colors.Red;
+        Produce(device, presenter, producer);
+        Produce(device, presenter, producer);
+
+        var viewer = GpuFixture.CreateRenderDevice();
+        using var target = SharedSurface.CreateInDevice(viewer, Size, Size, SurfaceFormat.B8G8R8A8.UNorm);
+        using var import = new HostFrameImport(viewer, consumer.Bound[0], importSlots: false);
+        var firstFrame = import.LatchInto(viewer, target);
+        viewer.DeviceWaitIdle();
+        var first = PixelAt(target, 3, 5);
+
+        device.ClearColor = Colors.Lime;
+        ulong[] latched = new ulong[4];
+        for (var frame = 0; frame < latched.Length; frame++)
+        {
+            Produce(device, presenter, producer);
+            latched[frame] = import.LatchInto(viewer, target);
+            viewer.DeviceWaitIdle();
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(firstFrame, Is.EqualTo(2ul), "the newer of the two frames made");
+            Assert.That(first, Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "the first frame, red");
+            Assert.That(PixelAt(target, 3, 5), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the newest, green");
+            Assert.That(latched, Is.EqualTo(new ulong[] { 3, 4, 5, 6 }), "more frames than slots: they were given back");
+        });
+    }
+
     // Slots of the largest screen's frame: a smaller frame is new descriptors of the same memory, handed over with its
     // first frame in it, and the surfaces of both sizes take their own frames from the one ring.
     [Test]
     public void ANewSizeThatFits_IsTheSameRing_AndEachSizeTakesItsOwnFrames()
     {
         var device = GpuFixture.CreateRenderDevice();
-        Assume.That(HostMemorySurfaceProducer.CanProduce(device), "the device copies no frames into memory of the process");
         using var presenter = CreatePresenter(device);
         var consumer = new RecordingSurfaceConsumer();
         using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm, 2 * Size, 2 * Size);
@@ -132,7 +169,6 @@ public class HostMemorySurfaceImportTests
     public void AFrameLargerThanTheSlots_GetsANewRing()
     {
         var device = GpuFixture.CreateRenderDevice();
-        Assume.That(HostMemorySurfaceProducer.CanProduce(device), "the device copies no frames into memory of the process");
         // No screen told: the slots are half again a 32 by 32 frame, rounded up to the device's alignment - 64 KiB at
         // most; a 160 by 160 frame (100 KiB) fits in none of them.
         using var presenter = CreatePresenter(device, 160);

@@ -60,7 +60,8 @@ internal class ResourceInfo<T> : IHeapResource where T : class
     public uint GlobalHeapOffset { get; internal set; } = uint.MaxValue;
 
     public bool HasLiveSlot =>
-        GlobalHeapOffset != uint.MaxValue && resource is not DisposableObject { IsDisposed: true };
+        GlobalHeapOffset != uint.MaxValue
+        && resource is not (GraphicsResource { IsRetired: true } or DisposableObject { IsDisposed: true });
 
     /// <summary>The sampler a bound <see cref="SamplerState"/> stands for, on descriptor sets.</summary>
     public Sampler Sampler { get; internal set; }

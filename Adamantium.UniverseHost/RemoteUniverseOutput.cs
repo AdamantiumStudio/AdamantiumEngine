@@ -269,13 +269,7 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
             return new SharedSurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm);
         }
 
-        if (HostMemorySurfaceProducer.CanProduce(device))
-        {
-            return new HostMemorySurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm, _largestScreenWidth, _largestScreenHeight);
-        }
-
-        throw new NotSupportedException(
-            $"{device.Adapter.AdapterProperties.DeviceName} shares no frames with another process: it exports no GPU memory to it and imports none of the process's.");
+        return new HostMemorySurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm, _largestScreenWidth, _largestScreenHeight);
     }
 
     private RemoteSurfaceBuffer Describe(SharedSurfaceDescriptor surface) =>

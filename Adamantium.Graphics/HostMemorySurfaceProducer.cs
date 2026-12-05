@@ -6,7 +6,8 @@ namespace Adamantium.Graphics;
 
 /// <summary>An <see cref="ISharedSurfaceProducer"/> for a consumer that shares no GPU memory with this process - on
 /// another GPU, or on a driver that shares none between processes: each frame is copied by the GPU into memory shared
-/// through a file (<see cref="SharedHandleType.HostMemory"/>), into the slot the consumer read last. Once the copy is
+/// through a file (<see cref="SharedHandleType.HostMemory"/>), into the slot the consumer read last - straight there where
+/// the device imports that memory, else through a buffer of its own, on any device. Once the copy is
 /// done the slot's counter says which frame it holds, and its size; the consumer writes the frame it read. The ring's
 /// slots are as large as the largest screen's frame, so a new size of the frames is only new descriptors of the same
 /// memory, handed over with its first frame in it; a frame larger than that gets a new ring.</summary>
@@ -16,6 +17,7 @@ public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
     private readonly SurfaceFormat _format;
     private readonly uint _slotCount;
     private readonly ulong _largestFrame;
+    private readonly bool _importSlots;
     private HostFrameRing _ring;
     private SharedSurfaceDescriptor[] _descriptors;
     private uint _width;
@@ -37,15 +39,21 @@ public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
     /// on; a frame larger than that gets a ring of half again its size.</summary>
     public HostMemorySurfaceProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format, uint largestWidth = 0,
         uint largestHeight = 0, uint slotCount = 3)
+        : this(consumer, format, largestWidth, largestHeight, slotCount, importSlots: true)
+    {
+    }
+
+    /// <summary>...with <paramref name="importSlots"/> false, through buffers of the device's own even where it imports
+    /// the slots.</summary>
+    internal HostMemorySurfaceProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format, uint largestWidth,
+        uint largestHeight, uint slotCount, bool importSlots)
     {
         _consumer = consumer ?? throw new ArgumentNullException(nameof(consumer));
         _format = format;
         _slotCount = slotCount;
+        _importSlots = importSlots;
         _largestFrame = HostFrameRing.FrameBytes(largestWidth, largestHeight, format);
     }
-
-    /// <summary>Whether <paramref name="device"/> copies frames into memory of the process.</summary>
-    public static bool CanProduce(IGraphicsDevice device) => HostSlotBuffer.CanImport(device);
 
     public void Produce(IGraphicsDevice device, ITexture frame, uint width, uint height, bool inDevice)
     {
@@ -213,7 +221,7 @@ public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
     {
         var frameBytes = HostFrameRing.FrameBytes(width, height, _format);
         var capacity = frameBytes <= _largestFrame ? _largestFrame : frameBytes + frameBytes / 2;
-        _pendingRing = new HostFrameRing(device, capacity, _format, _slotCount);
+        _pendingRing = new HostFrameRing(device, capacity, _format, _slotCount, _importSlots);
         _pendingRing.RecordCopy(frame, 0, width, height);
         device.AddSignalSemaphore(_pendingRing.Timeline, 1);
         _pendingWidth = width;

@@ -8,6 +8,8 @@ namespace Adamantium.Graphics.Core;
 /// </summary>
 public abstract partial class GraphicsResource: DisposableObject
 {
+   private volatile bool _retired;
+
    /// <summary>Put in an effect's parameter, it says the pass leaves it empty on purpose - its shader does not read it
    /// there: the pass reads the stand-in descriptor and says nothing. A parameter merely never set, or set to null, is
    /// reported once as not bound.</summary>
@@ -21,6 +23,11 @@ public abstract partial class GraphicsResource: DisposableObject
    /// <summary>The device memory this resource holds: its own allocation, or its share of a pooled block; 0 when it
    /// holds none.</summary>
    public virtual ulong DeviceMemoryBytes => 0;
+
+   /// <summary>Whether it is handed to its device to be freed once the frames in flight are done, or disposed: a draw
+   /// recorded after that does not sample it - a texture binds the stand-in in its place, its own slot not even looked
+   /// up, as that one goes with the texture while the frame may still read it.</summary>
+   public bool IsRetired => _retired || IsDisposing || IsDisposed;
 
    internal GraphicsResource()
    {
@@ -43,4 +50,8 @@ public abstract partial class GraphicsResource: DisposableObject
       Disposing += (_, _) => GraphicsDevice.RemoveResource(this);
       Name = name;
    }
+
+   /// <summary>Marks it retired before the hand-over is stamped with the frames in flight: a draw that still found it
+   /// alive is one of them.</summary>
+   internal void MarkRetired() => _retired = true;
 }

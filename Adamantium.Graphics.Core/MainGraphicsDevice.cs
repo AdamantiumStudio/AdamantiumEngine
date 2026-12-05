@@ -105,6 +105,7 @@ public class MainGraphicsDevice : DisposableBase
             return;
         }
 
+        (resource as GraphicsResource)?.MarkRetired();
         lock (_retireSync)
         {
             var devices = graphicsDevices.ToArray();

@@ -98,7 +98,7 @@ internal sealed class SetsEffectPass : EffectPass
                     for (int element = 0; element < count; element++)
                     {
                         var buffer = element < buffers.Length ? buffers[element]?.Resource : null;
-                        if (buffer == null || buffer.IsDisposed)
+                        if (buffer == null || buffer.IsRetired)
                         {
                             ReportUnbound(bound.Parameter, element < buffers.Length ? buffers[element] : null);
                             buffer = manager.FallbackBuffer;
@@ -124,7 +124,7 @@ internal sealed class SetsEffectPass : EffectPass
                     for (int element = 0; element < count; element++)
                     {
                         ITexture texture = element < images.Length ? images[element]?.Resource : null;
-                        if (texture == null || texture is DisposableObject { IsDisposed: true })
+                        if (texture is null or GraphicsResource { IsRetired: true } or DisposableObject { IsDisposed: true })
                         {
                             ReportUnbound(bound.Parameter, element < images.Length ? images[element] : null);
                             texture = manager.FallbackTexture;

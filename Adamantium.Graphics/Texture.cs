@@ -531,6 +531,11 @@ public unsafe class Texture : GraphicsResource, ITexture
                 $"A texture of {description.ArrayLayers} layers is past this device's {limits.MaxImageArrayLayers}.");
         }
 
+        if (description.ImageTiling == ImageTiling.DrmFormatModifierExt)
+        {
+            return 0;
+        }
+
         var result = GraphicsDevice.Adapter.Adapter.GetPhysicalDeviceImageFormatProperties(description.Format,
             description.ImageType, description.ImageTiling, description.Usage, description.Flags, out var format);
         if (result == Result.ErrorFormatNotSupported)
@@ -613,10 +618,16 @@ public unsafe class Texture : GraphicsResource, ITexture
             (uint)description.Format.SizeOfInBytes())
             * (description.ImageType == ImageType._3d ? 1 : Math.Max(1, description.ArrayLayers));
 
+        var imported = memoryTypeBits != uint.MaxValue;
+        if (!GraphicsDevice.Adapter.TryFindMemoryIndex(typeBits, memoryProperties, out var typeIndex) && imported)
+        {
+            typeIndex = (uint)System.Numerics.BitOperations.TrailingZeroCount(typeBits);
+        }
+
         var allocInfo = new MemoryAllocateInfo
         {
             AllocationSize = memRequirements.Size,
-            MemoryTypeIndex = GraphicsDevice.Adapter.FindMemoryIndex(typeBits, memoryProperties)
+            MemoryTypeIndex = typeIndex
         };
         if ((typeBits & (1u << (int)allocInfo.MemoryTypeIndex)) == 0)
         {

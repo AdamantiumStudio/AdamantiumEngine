@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Effects;
 using Adamantium.Vulkan.Core;
 
@@ -101,7 +102,11 @@ public partial class GraphicsDevice
     }
 
     public Result SubmitAside(Action<CommandBuffer> record, Semaphore wait, PipelineStageFlagBits2 waitStage, ulong waitValue,
-        IReadOnlyList<(Semaphore Semaphore, ulong Value)> signals)
+        IReadOnlyList<SemaphoreSignal> signals) =>
+        SubmitAside(record, wait == null ? [] : [new SemaphoreWait(wait, waitValue, waitStage)], signals);
+
+    public Result SubmitAside(Action<CommandBuffer> record, IReadOnlyList<SemaphoreWait> waits,
+        IReadOnlyList<SemaphoreSignal> signals)
     {
         RefuseWhileIssuingAside(nameof(SubmitAside));
 
@@ -122,9 +127,16 @@ public partial class GraphicsDevice
         buffer.EndCommandBuffer();
 
         _asideSubmitted++;
-        var waits = wait == null
-            ? Array.Empty<SemaphoreSubmitInfo>()
-            : new[] { new SemaphoreSubmitInfo { Semaphore = wait, Value = waitValue, StageMask = (ulong)waitStage } };
+        var waitInfos = new SemaphoreSubmitInfo[waits?.Count ?? 0];
+        for (var i = 0; i < waitInfos.Length; i++)
+        {
+            var wait = waits[i];
+            waitInfos[i] = new SemaphoreSubmitInfo
+            {
+                Semaphore = wait.Semaphore, Value = wait.Value, StageMask = (ulong)wait.Stage
+            };
+        }
+
         var signalInfos = new SemaphoreSubmitInfo[1 + (signals?.Count ?? 0)];
         signalInfos[0] = new SemaphoreSubmitInfo
         {
@@ -132,17 +144,17 @@ public partial class GraphicsDevice
         };
         for (var i = 1; i < signalInfos.Length; i++)
         {
-            var (semaphore, value) = signals[i - 1];
+            var signal = signals[i - 1];
             signalInfos[i] = new SemaphoreSubmitInfo
             {
-                Semaphore = semaphore, Value = value, StageMask = (ulong)PipelineStageFlagBits2.AllCommandsBit
+                Semaphore = signal.Semaphore, Value = signal.Value, StageMask = (ulong)PipelineStageFlagBits2.AllCommandsBit
             };
         }
 
         var submit = new SubmitInfo2
         {
-            WaitSemaphoreInfoCount = (uint)waits.Length,
-            PWaitSemaphoreInfos = waits,
+            WaitSemaphoreInfoCount = (uint)waitInfos.Length,
+            PWaitSemaphoreInfos = waitInfos,
             CommandBufferInfoCount = 1,
             PCommandBufferInfos = new[] { new CommandBufferSubmitInfo { CommandBuffer = buffer } },
             SignalSemaphoreInfoCount = (uint)signalInfos.Length,
