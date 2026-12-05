@@ -22,7 +22,10 @@ public enum SharedHandleType
     /// <summary>No handle: the frames are copied into memory shared through a file (<see cref="SharedSurfaceDescriptor.MemoryPath"/>),
     /// where the producer's GPU writes them (VK_EXT_external_memory_host) and the consumer reads them - for processes on
     /// different GPUs, or on a driver that shares no GPU memory between processes.</summary>
-    HostMemory
+    HostMemory,
+    /// <summary>A buffer of the Linux kernel's DMA-BUF, by its file descriptor - a texture of another API, laid out as
+    /// its DRM format modifier says (VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT).</summary>
+    DmaBuf
     // Native Metal (MTLTexture) interop would need VK_EXT_metal_objects, which the binding does not currently
     // generate; on macOS use OpaqueFd (MoltenVK) until that extension is added to the generator.
 }

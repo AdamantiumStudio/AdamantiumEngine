@@ -25,7 +25,13 @@ public unsafe class GraphicsAdapter
         var hostMemoryProperties = HasExtension(Constants.VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME)
             ? new PhysicalDeviceExternalMemoryHostPropertiesEXT { PNext = vulkan11Properties }
             : null;
-        var vulkan12Properties = new PhysicalDeviceVulkan12Properties { PNext = (object)hostMemoryProperties ?? vulkan11Properties };
+        var drmProperties = HasExtension(Constants.VK_EXT_PHYSICAL_DEVICE_DRM_EXTENSION_NAME)
+            ? new PhysicalDeviceDrmPropertiesEXT { PNext = (object)hostMemoryProperties ?? vulkan11Properties }
+            : null;
+        var vulkan12Properties = new PhysicalDeviceVulkan12Properties
+        {
+            PNext = (object)drmProperties ?? (object)hostMemoryProperties ?? vulkan11Properties
+        };
         var vulkan14Properties = new PhysicalDeviceVulkan14Properties { PNext = vulkan12Properties };
         var heapProperties = new PhysicalDeviceDescriptorHeapPropertiesEXT { PNext = vulkan14Properties };
         var hasMeshShaderExtension = HasExtension(Constants.VK_EXT_MESH_SHADER_EXTENSION_NAME);
@@ -50,6 +56,9 @@ public unsafe class GraphicsAdapter
             ? BitConverter.ToInt64(vulkan11Properties.DeviceLUID.Span)
             : null;
         DeviceUuid = vulkan11Properties.DeviceUUID.Length == 16 ? new Guid(vulkan11Properties.DeviceUUID.Span) : Guid.Empty;
+        RenderNode = drmProperties != null && (bool)drmProperties.HasRender
+            ? $"/dev/dri/renderD{drmProperties.RenderMinor}"
+            : null;
         HostPointerAlignment = hostMemoryProperties != null ? hostMemoryProperties.MinImportedHostPointerAlignment : 0UL;
 
         var meshShader = new PhysicalDeviceMeshShaderFeaturesEXT();
@@ -120,6 +129,94 @@ public unsafe class GraphicsAdapter
             : 0;
     }
 
+    /// <summary>Whether the device imports a 2D image of <paramref name="format"/>, <paramref name="width"/> ×
+    /// <paramref name="height"/>, laid out as DRM format modifier <paramref name="modifier"/> says in
+    /// <paramref name="planeCount"/> planes - as many as the modifier has - used as <paramref name="usage"/>, from a
+    /// DMA-BUF. Asked of the device once for each format, use and modifier.</summary>
+    public bool ImportsDmaBuf(Format format, ImageUsageFlagBits usage, ulong modifier, int planeCount, uint width,
+        uint height)
+    {
+        DmaBufImport import;
+        lock (_dmaBufImportsLock)
+        {
+            if (!_dmaBufImports.TryGetValue((format, usage, modifier), out import))
+            {
+                import = AskDmaBufImport(format, usage, modifier);
+                _dmaBufImports[(format, usage, modifier)] = import;
+            }
+        }
+
+        return import.Importable && import.PlaneCount == planeCount && width <= import.MaxWidth
+               && height <= import.MaxHeight;
+    }
+
+    private readonly record struct DmaBufImport(bool Importable, int PlaneCount, uint MaxWidth, uint MaxHeight);
+
+    private readonly object _dmaBufImportsLock = new();
+    private readonly System.Collections.Generic.Dictionary<(Format, ImageUsageFlagBits, ulong), DmaBufImport>
+        _dmaBufImports = new();
+
+    private DmaBufImport AskDmaBufImport(Format format, ImageUsageFlagBits usage, ulong modifier)
+    {
+        var planeCount = DrmModifierPlaneCount(format, modifier);
+        var external = new ExternalImageFormatProperties();
+        var properties = new ImageFormatProperties2 { PNext = external };
+        var info = new PhysicalDeviceImageFormatInfo2
+        {
+            Format = format,
+            Type = ImageType._2d,
+            Tiling = ImageTiling.DrmFormatModifierExt,
+            Usage = usage,
+            PNext = new PhysicalDeviceExternalImageFormatInfo
+            {
+                HandleType = ExternalMemoryHandleTypeFlagBits.DmaBufBitExt,
+                PNext = new PhysicalDeviceImageDrmFormatModifierInfoEXT
+                {
+                    DrmFormatModifier = modifier,
+                    SharingMode = SharingMode.Exclusive
+                }
+            }
+        };
+        if (planeCount == 0 || _physicalDevice.GetPhysicalDeviceImageFormatProperties2(info, ref properties) != Result.Success
+            || (external.ExternalMemoryProperties.ExternalMemoryFeatures & ExternalMemoryFeatureFlagBits.ImportableBit) == 0)
+        {
+            return default;
+        }
+
+        var extent = properties.ImageFormatProperties.MaxExtent;
+        return new DmaBufImport(true, planeCount, extent.Width, extent.Height);
+    }
+
+    // How many planes an image of the format laid out by the modifier has; 0 where the device knows no such modifier.
+    private int DrmModifierPlaneCount(Format format, ulong modifier)
+    {
+        var list = new DrmFormatModifierPropertiesListEXT();
+        var properties = new FormatProperties2 { PNext = list };
+        _physicalDevice.GetPhysicalDeviceFormatProperties2(format, ref properties);
+        if (list.DrmFormatModifierCount == 0)
+        {
+            return 0;
+        }
+
+        var modifiers = new DrmFormatModifierPropertiesEXT[list.DrmFormatModifierCount];
+        for (var i = 0; i < modifiers.Length; i++)
+        {
+            modifiers[i] = new DrmFormatModifierPropertiesEXT();
+        }
+
+        list.PDrmFormatModifierProperties = modifiers;
+        _physicalDevice.GetPhysicalDeviceFormatProperties2(format, ref properties);
+        foreach (var known in list.PDrmFormatModifierProperties.Span)
+        {
+            if (known.DrmFormatModifier == modifier)
+            {
+                return (int)known.DrmFormatModifierPlaneCount;
+            }
+        }
+
+        return 0;
+    }
+
     private bool HasExtension(string name)
     {
         uint count = 0;
@@ -153,6 +250,10 @@ public unsafe class GraphicsAdapter
     /// <summary>The adapter's UUID, the same in every process and API that sees it: a surface shared between processes
     /// is taken on the adapter of the same UUID.</summary>
     public Guid DeviceUuid { get; private set; }
+
+    /// <summary>The adapter's DRM render node on Linux, as other processes there pick a GPU by; null where the driver
+    /// names none.</summary>
+    public string RenderNode { get; private set; }
 
     /// <summary>What the start and size of memory of the process imported as the adapter's must be a multiple of
     /// (VK_EXT_external_memory_host); 0 where it imports none.</summary>

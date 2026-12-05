@@ -1,10 +1,13 @@
 using System;
+using System.Runtime.InteropServices;
+using Adamantium.Core;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
+using VulkanImage = Adamantium.Vulkan.Core.Image;
 
 namespace Adamantium.Engine.GraphicsTests;
 
@@ -90,5 +93,265 @@ public class SharedSurfaceCopyFromTests
 
         Assert.Throws<InvalidOperationException>(() => consumer.CopyFrom(device, IntPtr.Zero,
             SharedHandleType.D3D11Texture, Size, Size, [new Rectangle<int>(0, 0, 2, 2)], 1));
+    }
+
+    [Test]
+    public void TheAdapter_OnLinux_IsNamedByItsRenderNode_WhereItHasOne()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "a render node names a GPU on Linux");
+        var device = GpuFixture.CreateRenderDevice();
+        Assume.That(device.Adapter.RenderNode, Is.Not.Null, "a software device has no render node");
+
+        Assert.That(device.Adapter.RenderNode, Does.Match(@"^/dev/dri/renderD\d+$"));
+    }
+
+    [Test]
+    public void ADmaBuf_IsTaken_WhereTheDeviceImportsOne()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        var imports = OperatingSystem.IsLinux()
+                      && device.MainDevice.IsExtensionEnabled(Constants.VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME)
+                      && device.MainDevice.IsExtensionEnabled(Constants.VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME);
+
+        Assert.That(SharedSurface.CanCopyFrom(device, SharedHandleType.DmaBuf, SurfaceFormat.B8G8R8A8.UNorm),
+            Is.EqualTo(imports));
+    }
+
+    // Chromium's textures on Linux, made here: a DMA-BUF of the device's own, laid out row by row, its pixels written
+    // from the CPU. The region asked for lands in the surface and nothing else does.
+    [Test]
+    public void ADmaBufTexture_ItsRegion_LandsInTheSurface()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "DMA-BUF is Linux's");
+        var device = GpuFixture.CreateRenderDevice();
+        Assume.That(SharedSurface.CanCopyFrom(device, SharedHandleType.DmaBuf, SurfaceFormat.B8G8R8A8.UNorm),
+            "the device imports no DMA-BUF");
+        using var texture = LinearDmaBuf.TryCreate(device, Size, Size, 0, 0, 255);
+        Assume.That(texture, Is.Not.Null, "the device makes no DMA-BUF the CPU writes");
+        using var surface = SharedSurface.CreateInDevice(device, Size, Size, SurfaceFormat.B8G8R8A8.UNorm);
+        surface.WriteRegions(device, [new TextureRegionUpdate(0, 0, 0, 0, Size, Size, new byte[Size * Size * 4])], 1);
+        device.DeviceWaitIdle();
+        GiveBack(device, surface, 1);
+
+        var wrote = surface.CopyFrom(device, [new DmaBufPlane(texture.Fd, texture.Offset, texture.Stride)],
+            LinearDmaBuf.LinearModifier, Size, Size, [new Rectangle<int>(1, 1, 2, 2)], 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(wrote, Is.True);
+            Assert.That(surface.ProduceValue, Is.EqualTo(2ul), "done when the call returns");
+            Assert.That(PixelAt(surface, 1, 2), Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "red, in the region");
+            Assert.That(PixelAt(surface, 3, 0), Is.EqualTo(new byte[] { 0, 0, 0, 0 }), "outside it, as before");
+        });
+    }
+
+    [Test]
+    public void ADmaBuf_WithPlanesInTwoBuffers_IsRefused()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "DMA-BUF is Linux's");
+        var device = GpuFixture.CreateRenderDevice();
+        using var surface = SharedSurface.CreateInDevice(device, Size, Size, SurfaceFormat.B8G8R8A8.UNorm);
+
+        Assert.Throws<NotSupportedException>(() => surface.CopyFrom(device,
+            [new DmaBufPlane(3, 0, Size * 4), new DmaBufPlane(4, 0, Size * 4)], LinearDmaBuf.LinearModifier, Size, Size,
+            [new Rectangle<int>(0, 0, 2, 2)], 1));
+    }
+
+    // A producer may give each plane a descriptor of its own: two of one buffer are one buffer, and what refuses them is
+    // that a linear image has one plane, not two.
+    [Test]
+    public void TwoDescriptorsOfOneBuffer_AreOneBuffer_AndThePlaneCountIsTheModifiers()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "DMA-BUF is Linux's");
+        var device = GpuFixture.CreateRenderDevice();
+        Assume.That(SharedSurface.CanCopyFrom(device, SharedHandleType.DmaBuf, SurfaceFormat.B8G8R8A8.UNorm),
+            "the device imports no DMA-BUF");
+        using var texture = LinearDmaBuf.TryCreate(device, Size, Size, 0, 0, 255);
+        Assume.That(texture, Is.Not.Null, "the device makes no DMA-BUF the CPU writes");
+        using var surface = SharedSurface.CreateInDevice(device, Size, Size, SurfaceFormat.B8G8R8A8.UNorm);
+        var second = PosixInterop.Dup(texture.Fd);
+        try
+        {
+            var refused = Assert.Throws<NotSupportedException>(() => surface.CopyFrom(device,
+                [new DmaBufPlane(texture.Fd, texture.Offset, texture.Stride), new DmaBufPlane(second, texture.Offset, texture.Stride)],
+                LinearDmaBuf.LinearModifier, Size, Size, [new Rectangle<int>(0, 0, 2, 2)], 1));
+
+            Assert.That(refused.Message, Does.Contain("in 2 planes"), "not as planes of two buffers");
+        }
+        finally
+        {
+            PosixInterop.Close(second);
+        }
+    }
+
+    [Test]
+    public void TheLinearModifier_IsImportedInOnePlane_UpToTheDevicesSize()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "DMA-BUF is Linux's");
+        var device = GpuFixture.CreateRenderDevice();
+        Assume.That(SharedSurface.CanCopyFrom(device, SharedHandleType.DmaBuf, SurfaceFormat.B8G8R8A8.UNorm),
+            "the device imports no DMA-BUF");
+        const ImageUsageFlagBits usage = ImageUsageFlagBits.TransferSrcBit | ImageUsageFlagBits.SampledBit;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(device.Adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 1, Size, Size),
+                Is.True);
+            Assert.That(device.Adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 2, Size, Size),
+                Is.False, "a linear image has one plane");
+            Assert.That(device.Adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 1,
+                uint.MaxValue, Size), Is.False, "past the device's size");
+        });
+    }
+
+    private static void GiveBack(IGraphicsDevice device, SharedSurface surface, ulong frame)
+    {
+        var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
+        {
+            Semaphore = surface.ConsumeSemaphore,
+            Value = frame
+        });
+        Assert.That(result, Is.EqualTo(Result.Success));
+    }
+
+    private static byte[] PixelAt(ITexture texture, int x, int y)
+    {
+        using var image = texture.ToImage(0, 0);
+        var pixel = new byte[4];
+        Marshal.Copy(image.DataPointer + (int)((y * Size + x) * 4), pixel, 0, 4);
+        return pixel;
+    }
+
+    // A BGRA image of the device, linear and exported as a DMA-BUF, filled with one color through a mapping.
+    private sealed class LinearDmaBuf : IDisposable
+    {
+        public const ulong LinearModifier = 0;
+
+        private readonly IGraphicsDevice device;
+        private readonly VulkanImage image;
+        private readonly DeviceMemory memory;
+
+        private LinearDmaBuf(IGraphicsDevice device, VulkanImage image, DeviceMemory memory, int fd, SubresourceLayout layout)
+        {
+            this.device = device;
+            this.image = image;
+            this.memory = memory;
+            Fd = fd;
+            Offset = layout.Offset;
+            Stride = (uint)(ulong)layout.RowPitch;
+        }
+
+        public int Fd { get; }
+
+        public ulong Offset { get; }
+
+        public uint Stride { get; }
+
+        public static LinearDmaBuf TryCreate(IGraphicsDevice device, uint width, uint height, byte b, byte g, byte r)
+        {
+            const ExternalMemoryHandleTypeFlagBits dmaBuf = ExternalMemoryHandleTypeFlagBits.DmaBufBitExt;
+            var logical = device.LogicalDevice;
+            var created = logical.CreateImage(new ImageCreateInfo
+            {
+                ImageType = ImageType._2d,
+                Format = Format.B8G8R8A8_UNORM,
+                Extent = new Extent3D { Width = width, Height = height, Depth = 1 },
+                MipLevels = 1,
+                ArrayLayers = 1,
+                Samples = SampleCountFlagBits._1Bit,
+                Tiling = ImageTiling.DrmFormatModifierExt,
+                Usage = ImageUsageFlagBits.TransferSrcBit | ImageUsageFlagBits.SampledBit,
+                SharingMode = SharingMode.Exclusive,
+                InitialLayout = ImageLayout.Undefined,
+                PNext = new ExternalMemoryImageCreateInfo
+                {
+                    HandleTypes = dmaBuf,
+                    PNext = new ImageDrmFormatModifierListCreateInfoEXT
+                    {
+                        DrmFormatModifierCount = 1,
+                        PDrmFormatModifiers = new[] { LinearModifier }
+                    }
+                }
+            }, null, out var image);
+            if (created != Result.Success)
+            {
+                return null;
+            }
+
+            logical.GetImageMemoryRequirements(image, out var requirements);
+            var type = HostVisibleType(device, requirements.MemoryTypeBits);
+            if (type < 0 || logical.AllocateMemory(new MemoryAllocateInfo
+                {
+                    AllocationSize = requirements.Size,
+                    MemoryTypeIndex = (uint)type,
+                    PNext = new ExportMemoryAllocateInfo
+                    {
+                        HandleTypes = dmaBuf,
+                        PNext = new MemoryDedicatedAllocateInfo { Image = image }
+                    }
+                }, null, out var memory) != Result.Success)
+            {
+                logical.DestroyImage(image);
+                return null;
+            }
+
+            logical.BindImageMemory(image, memory, 0);
+            logical.GetImageSubresourceLayout(image, new ImageSubresource { AspectMask = ImageAspectFlagBits.MemoryPlane0BitExt },
+                out var layout);
+            var row = new byte[width * 4];
+            for (var x = 0; x < row.Length; x += 4)
+            {
+                row[x] = b;
+                row[x + 1] = g;
+                row[x + 2] = r;
+                row[x + 3] = 255;
+            }
+
+            if (logical.MapMemory(memory, 0, requirements.Size, 0, out var mapped) != Result.Success || mapped == 0)
+            {
+                logical.DestroyImage(image);
+                logical.FreeMemory(memory);
+                return null;
+            }
+
+            for (var y = 0u; y < height; y++)
+            {
+                Marshal.Copy(row, 0, (IntPtr)(mapped + (nuint)(ulong)layout.Offset + y * (nuint)(ulong)layout.RowPitch),
+                    row.Length);
+            }
+
+            logical.UnmapMemory(memory);
+            if (logical.GetMemoryFdKHR(new MemoryGetFdInfoKHR { Memory = memory, HandleType = dmaBuf }, out var fd)
+                != Result.Success)
+            {
+                logical.DestroyImage(image);
+                logical.FreeMemory(memory);
+                return null;
+            }
+
+            return new LinearDmaBuf(device, image, memory, fd, layout);
+        }
+
+        public void Dispose()
+        {
+            PosixInterop.Close(Fd);
+            device.LogicalDevice.DestroyImage(image);
+            device.LogicalDevice.FreeMemory(memory);
+        }
+
+        private static int HostVisibleType(IGraphicsDevice device, uint typeBits)
+        {
+            const MemoryPropertyFlagBits wanted = MemoryPropertyFlagBits.HostVisibleBit | MemoryPropertyFlagBits.HostCoherentBit;
+            var properties = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();
+            for (var i = 0; i < properties.MemoryTypeCount; i++)
+            {
+                if ((typeBits & (1u << i)) != 0 && (properties.MemoryTypes.Span[i].PropertyFlags & wanted) == wanted)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
     }
 }

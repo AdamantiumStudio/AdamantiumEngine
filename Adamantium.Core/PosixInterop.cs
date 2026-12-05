@@ -106,6 +106,22 @@ public static unsafe class PosixInterop
     [DllImport(LibC, EntryPoint = "getuid")]
     public static extern uint GetUid();
 
+    // Linux statx(2): its struct is laid out the same on every architecture, unlike stat's.
+    [DllImport(LibC, EntryPoint = "statx", SetLastError = true)]
+    private static extern int StatX(int directory, [MarshalAs(UnmanagedType.LPStr)] string path, int flags, uint mask,
+        byte* result);
+
+    /// <summary>Linux: the inode of the file behind <paramref name="fd"/> - two descriptors of one file give the same,
+    /// two files of one filesystem different ones; 0 when it cannot be read.</summary>
+    public static ulong InodeOf(int fd)
+    {
+        const int emptyPath = 0x1000;   // AT_EMPTY_PATH: the descriptor itself
+        const uint inode = 0x100;       // STATX_INO
+        const int inodeOffset = 32;     // stx_ino, after mask, blksize, attributes, nlink, uid, gid, mode and a spare
+        var result = stackalloc byte[256];
+        return StatX(fd, "", emptyPath, inode, result) == 0 ? *(ulong*)(result + inodeOffset) : 0;
+    }
+
     /// <summary>macOS <c>setxattr(2)</c>, which takes a position and options Linux's does not: names and replaces an
     /// extended attribute of a file, such as its quarantine mark.</summary>
     [DllImport(LibC, EntryPoint = "setxattr", SetLastError = true)]

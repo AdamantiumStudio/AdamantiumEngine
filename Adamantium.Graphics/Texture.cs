@@ -531,6 +531,13 @@ public unsafe class Texture : GraphicsResource, ITexture
                 $"A texture of {description.ArrayLayers} layers is past this device's {limits.MaxImageArrayLayers}.");
         }
 
+        // An image laid out by a DRM format modifier is asked of with the modifier, which only who imports it knows; this
+        // query has no room for one - and a driver handed that tiling without it may crash (RADV does).
+        if (description.ImageTiling == ImageTiling.DrmFormatModifierExt)
+        {
+            return 0;
+        }
+
         var result = GraphicsDevice.Adapter.Adapter.GetPhysicalDeviceImageFormatProperties(description.Format,
             description.ImageType, description.ImageTiling, description.Usage, description.Flags, out var format);
         if (result == Result.ErrorFormatNotSupported)
@@ -613,10 +620,18 @@ public unsafe class Texture : GraphicsResource, ITexture
             (uint)description.Format.SizeOfInBytes())
             * (description.ImageType == ImageType._3d ? 1 : Math.Max(1, description.ArrayLayers));
 
+        // Imported memory is where its producer put it - of the properties asked for where the handle allows that, else
+        // of any type it allows (a buffer another process keeps in system memory).
+        var imported = memoryTypeBits != uint.MaxValue;
+        if (!GraphicsDevice.Adapter.TryFindMemoryIndex(typeBits, memoryProperties, out var typeIndex) && imported)
+        {
+            typeIndex = (uint)System.Numerics.BitOperations.TrailingZeroCount(typeBits);
+        }
+
         var allocInfo = new MemoryAllocateInfo
         {
             AllocationSize = memRequirements.Size,
-            MemoryTypeIndex = GraphicsDevice.Adapter.FindMemoryIndex(typeBits, memoryProperties)
+            MemoryTypeIndex = typeIndex
         };
         if ((typeBits & (1u << (int)allocInfo.MemoryTypeIndex)) == 0)
         {
