@@ -1,0 +1,194 @@
+using System.Linq;
+using Adamantium.Engine.Streaming;
+using Adamantium.Mathematics;
+using NUnit.Framework;
+
+namespace Adamantium.EngineTests;
+
+/// <summary>A streamer keeps a source's cells made around its observers: the coarsest first, a few a frame, a made
+/// parent standing in for children still being made, cells made before for a parent, and nothing held that no one wants.
+/// </summary>
+[TestFixture]
+public class CellStreamerTests
+{
+    private static StreamingObserver[] At(double x, double z) => [new(new Vector3<double>(x, 2, z))];
+
+    [Test]
+    public void TheRoot_IsAskedForFirst_AndAFewAFrame()
+    {
+        var tree = new QuadTreePartition(1024, 5);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 4 };
+
+        streamer.Update(At(0, 0));
+
+        Assert.That(source.Asked, Has.Count.EqualTo(4));
+        Assert.That(source.Asked[0], Is.EqualTo(QuadTreePartition.Root));
+        Assert.That(source.Asked.Skip(1).Select(cell => cell.Level), Is.Ordered);
+        Assert.That(source.Shown, Is.Empty, "nothing is made yet");
+        Assert.That(streamer.IsComplete, Is.False);
+    }
+
+    [Test]
+    public void AMadeRoot_StandsInForCellsStillBeingMade_ThenTheyShow()
+    {
+        var tree = new QuadTreePartition(1024, 4);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 1 };
+
+        streamer.Update(At(0, 0));
+        source.MakeAll();
+        streamer.Update(At(0, 0));
+        Assert.That(source.Shown, Is.EqualTo(new[] { QuadTreePartition.Root }));
+
+        // Every cell asked for and made: the chosen ones show, the root stands in no more.
+        for (var frame = 0; frame < 200 && !streamer.IsComplete; frame++)
+        {
+            source.MakeAll();
+            streamer.Update(At(0, 0));
+        }
+
+        Assert.That(streamer.IsComplete, Is.True);
+        var selected = new System.Collections.Generic.HashSet<CellKey>();
+        tree.Select(At(0, 0), 1, selected);
+        Assert.That(source.Shown, Is.EquivalentTo(selected));
+    }
+
+    // The cells over the chosen ones are made first: while finer ones are made, the ground shows as fine as it is ready
+    // place by place - not the root alone until every chosen cell is.
+    [Test]
+    public void WhileFinerCellsAreMade_TheGroundShowsAsFineAsItIsReady()
+    {
+        var tree = new QuadTreePartition(1024, 5);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 5, MostLoading = 1000 };
+
+        // The root and the first level asked for and made first, the rest not yet.
+        streamer.Update(At(0, 0));
+        source.MakeAll();
+        streamer.Update(At(0, 0));
+
+        Assert.That(source.Asked.Take(5).Select(cell => cell.Level), Is.EqualTo(new[] { 0, 1, 1, 1, 1 }));
+        Assert.That(streamer.IsComplete, Is.False);
+        Assert.That(streamer.IsCovered, Is.True, "the ground shows whole, the first level standing in");
+        Assert.That(source.Shown.Select(cell => cell.Level), Is.All.EqualTo(1));
+    }
+
+    [Test]
+    public void NothingMade_CoversNothing()
+    {
+        var tree = new QuadTreePartition(1024, 3);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source);
+
+        streamer.Update(At(0, 0));
+
+        Assert.That(streamer.IsCovered, Is.False);
+    }
+
+    [TestCase(0.0)]
+    [TestCase(0.5)]
+    [TestCase(double.NaN)]
+    public void AHysteresisBelowOne_IsRefused(double hysteresis)
+    {
+        var tree = new QuadTreePartition(1024, 3);
+
+        Assert.Throws<System.ArgumentOutOfRangeException>(() => _ = new CellStreamer(tree, new RecordingCellSource())
+        {
+            Hysteresis = hysteresis
+        });
+    }
+
+    [Test]
+    public void CellsMadeBefore_ShowForACoarserCell_UntilItIsMade()
+    {
+        var tree = new QuadTreePartition(1024, 4);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 64, MostLoading = 1000 };
+        Settle(streamer, source, At(0, 0));
+        var near = source.Shown.ToHashSet();
+
+        // A little away, the finest cells nearby become coarser ones, not made yet: the fine ones still show.
+        var away = At(tree.WidthOf(4) * 2.5, 0);
+        streamer.Update(away);
+        Assert.That(source.Shown.Count, Is.GreaterThan(0));
+        var selected = new System.Collections.Generic.HashSet<CellKey>();
+        tree.Select(away, 1, selected);
+        var unmade = selected.Where(cell => !source.Made.Contains(cell)).ToList();
+        Assert.That(unmade, Is.Not.Empty);
+        Assert.That(source.Shown.Overlaps(near), Is.True, "what was made before fills in");
+
+        Settle(streamer, source, away);
+        Assert.That(source.Shown, Is.EquivalentTo(selected));
+    }
+
+    [Test]
+    public void FarAway_WhatNoOneWants_IsLetGo()
+    {
+        var tree = new QuadTreePartition(1024, 4);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 64, MostLoading = 1000 };
+        Settle(streamer, source, At(-400, -400));
+        var finest = source.Shown.Where(cell => cell.Level == tree.Depth).ToList();
+        Assert.That(finest, Is.Not.Empty);
+
+        Settle(streamer, source, At(400, 400));
+
+        Assert.That(source.LetGo, Is.SupersetOf(finest));
+        Assert.That(streamer.Loaded, Does.Contain(QuadTreePartition.Root), "the root is always kept");
+        Assert.That(streamer.Loaded.Count, Is.EqualTo(source.Made.Count + source.Loading.Count(cell => !source.Made.Contains(cell))));
+    }
+
+    [Test]
+    public void ABorderCrossedBackAndForth_LetsNothingGo()
+    {
+        var tree = new QuadTreePartition(1024, 4);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 64, MostLoading = 1000 };
+        // Just inside the distance at which the root's first child is cut, then just outside it.
+        var inside = tree.WidthOf(1) * tree.RefineDistance * 0.99;
+        var outside = tree.WidthOf(1) * tree.RefineDistance * 1.01;
+        var corner = -tree.Width * 0.5;
+        Settle(streamer, source, At(corner - inside, 0));
+        Settle(streamer, source, At(corner - outside, 0));
+        source.LetGo.Clear();
+
+        for (var crossing = 0; crossing < 4; crossing++)
+        {
+            Settle(streamer, source, At(corner - inside, 0));
+            Settle(streamer, source, At(corner - outside, 0));
+        }
+
+        Assert.That(source.LetGo, Is.Empty);
+    }
+
+    [Test]
+    public void Clear_LetsEveryCellGo()
+    {
+        var tree = new QuadTreePartition(1024, 3);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 64 };
+        Settle(streamer, source, At(0, 0));
+
+        streamer.Clear();
+
+        Assert.That(streamer.Loaded, Is.Empty);
+        Assert.That(source.Shown, Is.Empty);
+        Assert.That(source.Made, Is.Empty);
+    }
+
+    // Frames until every cell chosen shows itself, every cell asked for made at once.
+    private static void Settle(CellStreamer streamer, RecordingCellSource source, StreamingObserver[] observers)
+    {
+        for (var frame = 0; frame < 100; frame++)
+        {
+            streamer.Update(observers);
+            if (streamer.IsComplete && source.Loading.All(source.Made.Contains))
+                return;
+
+            source.MakeAll();
+        }
+
+        Assert.Fail("the streamer never settled");
+    }
+}
