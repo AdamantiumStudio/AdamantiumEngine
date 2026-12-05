@@ -54,6 +54,51 @@ public class CellStreamerTests
         Assert.That(source.Shown, Is.EquivalentTo(selected));
     }
 
+    // The cells over the chosen ones are made first: while finer ones are made, the ground shows as fine as it is ready
+    // place by place - not the root alone until every chosen cell is.
+    [Test]
+    public void WhileFinerCellsAreMade_TheGroundShowsAsFineAsItIsReady()
+    {
+        var tree = new QuadTreePartition(1024, 5);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 5, MostLoading = 1000 };
+
+        // The root and the first level asked for and made first, the rest not yet.
+        streamer.Update(At(0, 0));
+        source.MakeAll();
+        streamer.Update(At(0, 0));
+
+        Assert.That(source.Asked.Take(5).Select(cell => cell.Level), Is.EqualTo(new[] { 0, 1, 1, 1, 1 }));
+        Assert.That(streamer.IsComplete, Is.False);
+        Assert.That(streamer.IsCovered, Is.True, "the ground shows whole, the first level standing in");
+        Assert.That(source.Shown.Select(cell => cell.Level), Is.All.EqualTo(1));
+    }
+
+    [Test]
+    public void NothingMade_CoversNothing()
+    {
+        var tree = new QuadTreePartition(1024, 3);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source);
+
+        streamer.Update(At(0, 0));
+
+        Assert.That(streamer.IsCovered, Is.False);
+    }
+
+    [TestCase(0.0)]
+    [TestCase(0.5)]
+    [TestCase(double.NaN)]
+    public void AHysteresisBelowOne_IsRefused(double hysteresis)
+    {
+        var tree = new QuadTreePartition(1024, 3);
+
+        Assert.Throws<System.ArgumentOutOfRangeException>(() => _ = new CellStreamer(tree, new RecordingCellSource())
+        {
+            Hysteresis = hysteresis
+        });
+    }
+
     [Test]
     public void CellsMadeBefore_ShowForACoarserCell_UntilItIsMade()
     {

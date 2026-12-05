@@ -18,6 +18,8 @@ public sealed class QuadTreePartition : ISpacePartition
     public const int MostDepth = 30;
 
     private readonly Dictionary<CellKey, VerticalRange> heights = new();
+    // The cells still to look at while choosing: kept, so choosing allocates nothing. From one thread at a time.
+    private readonly Stack<CellKey> pending = new();
 
     /// <summary>A tree over a square <paramref name="width"/> wide, cut <paramref name="depth"/> levels below its root.
     /// </summary>
@@ -95,7 +97,8 @@ public sealed class QuadTreePartition : ISpacePartition
 
     public void Select(IReadOnlyList<StreamingObserver> observers, double detail, ICollection<CellKey> selected)
     {
-        var cells = new Stack<CellKey>();
+        var cells = pending;
+        cells.Clear();
         cells.Push(Root);
         while (cells.Count > 0)
         {
