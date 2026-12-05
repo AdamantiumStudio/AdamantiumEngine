@@ -9,7 +9,9 @@
   at that size. `GraphicsAdapter.RenderNode`: the adapter's DRM render node, as other processes on Linux pick a GPU by.
   The copy waits for the writes still pending on the buffer - the producer's drawing of the frame - taken from the
   kernel as a sync file (Linux 6.0) and imported as a semaphore, not left to the driver's implicit sync, which not every
-  driver has. `IGraphicsDevice.SubmitAside` takes a list of semaphores to wait for;
+  driver has. A buffer the producer draws into again is the image imported before - the surface keeps the last few,
+  given back to the producer after each copy - so a frame is not an import of its own. `IGraphicsDevice.SubmitAside`
+  takes a list of semaphores to wait for;
   `GraphicsAdapter.GetBinarySemaphoreFeatures`.
 
 ### Changed

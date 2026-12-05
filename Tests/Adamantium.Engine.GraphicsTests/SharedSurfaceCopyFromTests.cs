@@ -145,6 +145,35 @@ public class SharedSurfaceCopyFromTests
         });
     }
 
+    // A producer draws its frames into a few buffers in turn: one drawn into again is the image imported before, given
+    // back to it between the copies - and the copy shows what was drawn since.
+    [Test]
+    public void ABufferDrawnIntoAgain_IsTheImageImportedBefore_AndItsNewFrameComes()
+    {
+        Assume.That(OperatingSystem.IsLinux(), "DMA-BUF is Linux's");
+        var device = GpuFixture.CreateRenderDevice();
+        Assume.That(SharedSurface.CanCopyFrom(device, SharedHandleType.DmaBuf, SurfaceFormat.B8G8R8A8.UNorm),
+            "the device imports no DMA-BUF");
+        using var texture = LinearDmaBuf.TryCreate(device, Size, Size, 0, 0, 255);
+        Assume.That(texture, Is.Not.Null, "the device makes no DMA-BUF the CPU writes");
+        using var surface = SharedSurface.CreateInDevice(device, Size, Size, SurfaceFormat.B8G8R8A8.UNorm);
+        DmaBufPlane[] planes = [new DmaBufPlane(texture.Fd, texture.Offset, texture.Stride)];
+        Rectangle<int>[] whole = [new Rectangle<int>(0, 0, (int)Size, (int)Size)];
+
+        surface.CopyFrom(device, planes, LinearDmaBuf.LinearModifier, Size, Size, whole, 1);
+        var red = PixelAt(surface, 2, 2);
+        GiveBack(device, surface, 1);
+        texture.Fill(0, 255, 0);
+        surface.CopyFrom(device, planes, LinearDmaBuf.LinearModifier, Size, Size, whole, 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(red, Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "the first frame, red");
+            Assert.That(PixelAt(surface, 2, 2), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the next, green");
+            Assert.That(surface.KeptDmaBufCount, Is.EqualTo(1), "imported once");
+        });
+    }
+
     [Test]
     public void ADmaBuf_WithPlanesInTwoBuffers_IsRefused()
     {
@@ -258,12 +287,19 @@ public class SharedSurfaceCopyFromTests
         private readonly IGraphicsDevice device;
         private readonly VulkanImage image;
         private readonly DeviceMemory memory;
+        private readonly uint width;
+        private readonly uint height;
+        private readonly ulong size;
 
-        private LinearDmaBuf(IGraphicsDevice device, VulkanImage image, DeviceMemory memory, int fd, SubresourceLayout layout)
+        private LinearDmaBuf(IGraphicsDevice device, VulkanImage image, DeviceMemory memory, int fd, SubresourceLayout layout,
+            uint width, uint height, ulong size)
         {
             this.device = device;
             this.image = image;
             this.memory = memory;
+            this.width = width;
+            this.height = height;
+            this.size = size;
             Fd = fd;
             Offset = layout.Offset;
             Stride = (uint)(ulong)layout.RowPitch;
@@ -326,6 +362,27 @@ public class SharedSurfaceCopyFromTests
             logical.BindImageMemory(image, memory, 0);
             logical.GetImageSubresourceLayout(image, new ImageSubresource { AspectMask = ImageAspectFlagBits.MemoryPlane0BitExt },
                 out var layout);
+            if (logical.GetMemoryFdKHR(new MemoryGetFdInfoKHR { Memory = memory, HandleType = dmaBuf }, out var fd)
+                != Result.Success)
+            {
+                logical.DestroyImage(image);
+                logical.FreeMemory(memory);
+                return null;
+            }
+
+            var texture = new LinearDmaBuf(device, image, memory, fd, layout, width, height, requirements.Size);
+            if (!texture.Fill(b, g, r))
+            {
+                texture.Dispose();
+                return null;
+            }
+
+            return texture;
+        }
+
+        /// <summary>Paints the whole buffer one color, through a mapping; false when it cannot be mapped.</summary>
+        public bool Fill(byte b, byte g, byte r)
+        {
             var row = new byte[width * 4];
             for (var x = 0; x < row.Length; x += 4)
             {
@@ -335,29 +392,19 @@ public class SharedSurfaceCopyFromTests
                 row[x + 3] = 255;
             }
 
-            if (logical.MapMemory(memory, 0, requirements.Size, 0, out var mapped) != Result.Success || mapped == 0)
+            var logical = device.LogicalDevice;
+            if (logical.MapMemory(memory, 0, size, 0, out var mapped) != Result.Success || mapped == 0)
             {
-                logical.DestroyImage(image);
-                logical.FreeMemory(memory);
-                return null;
+                return false;
             }
 
             for (var y = 0u; y < height; y++)
             {
-                Marshal.Copy(row, 0, (IntPtr)(mapped + (nuint)(ulong)layout.Offset + y * (nuint)(ulong)layout.RowPitch),
-                    row.Length);
+                Marshal.Copy(row, 0, (IntPtr)(mapped + (nuint)Offset + y * (nuint)Stride), row.Length);
             }
 
             logical.UnmapMemory(memory);
-            if (logical.GetMemoryFdKHR(new MemoryGetFdInfoKHR { Memory = memory, HandleType = dmaBuf }, out var fd)
-                != Result.Success)
-            {
-                logical.DestroyImage(image);
-                logical.FreeMemory(memory);
-                return null;
-            }
-
-            return new LinearDmaBuf(device, image, memory, fd, layout);
+            return true;
         }
 
         public void Dispose()
