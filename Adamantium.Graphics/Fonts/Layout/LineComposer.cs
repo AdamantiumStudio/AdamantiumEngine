@@ -689,6 +689,7 @@ internal sealed class LineComposer
             finalRect = new Size<double>(Math.Ceiling(frames.Max(frame => frame.Right)), Math.Ceiling(frames.Max(frame => frame.Bottom)));
         }
 
+        var longestLine = slots == null && (glyphsData.Count > 0 || dropGlyphs != null) ? LongestLine(finalRect.Width) : 0;
         if (glyphsData.Count > 0)
         {
             ArrangeText();
@@ -807,6 +808,7 @@ internal sealed class LineComposer
             BorderLines = borderLines,
             Shadings = shadings,
             RealTextDimensions = realTextDimensions,
+            LongestLineWidth = longestLine,
             HasPendingFonts = hasPendingFonts,
             Overflows = overflows,
             InkOverflows = inkOverflows,
@@ -1091,6 +1093,60 @@ internal sealed class LineComposer
 
         bool IsRightToLeftParagraph(int index) =>
             TextParagraphs.IsRightToLeftParagraph(paragraphs, text, options.Direction, index);
+
+        // Before the lines are aligned, each line from its start to its last letter - the blanks it ends with left out,
+        // wherever its direction puts them - with its indents and margins; the widest, no wider than the area. Laid again
+        // to it, greedy lines break where they did: each still fits, the word after it still does not. Lines composed a
+        // paragraph at a time, or a drop cap needing room beside it, may break otherwise: they keep the width laid to.
+        double LongestLine(double laidWidth)
+        {
+            if (dropGlyphs != null || options.LineBreaking == LineBreaking.Paragraph)
+            {
+                return laidWidth;
+            }
+
+            var lastShown = new int[lineCount];
+            Array.Fill(lastShown, -1);
+            foreach (var glyph in glyphsData)
+            {
+                if (glyph.PositionInString >= 0 && Shows(glyph))
+                {
+                    lastShown[glyph.LineIndex] = Math.Max(lastShown[glyph.LineIndex], glyph.PositionInString);
+                }
+            }
+
+            var lefts = new double[lineCount];
+            var rights = new double[lineCount];
+            Array.Fill(lefts, double.PositiveInfinity);
+            Array.Fill(rights, double.NegativeInfinity);
+            foreach (var glyph in glyphsData)
+            {
+                var line = glyph.LineIndex;
+                var inLine = Shows(glyph) || IsBlank(glyph.Symbol) && glyph.PositionInString >= 0
+                    && glyph.PositionInString < lastShown[line];
+                if (inLine)
+                {
+                    lefts[line] = Math.Min(lefts[line], Math.Min(glyph.PenX, LeftOf(glyph)));
+                    rights[line] = Math.Max(rights[line], Math.Max(glyph.PenX + glyph.Advance, RightOf(glyph)));
+                }
+            }
+
+            double longest = 0;
+            for (var line = 0; line < lineCount; line++)
+            {
+                if (rights[line] > lefts[line])
+                {
+                    longest = Math.Max(longest, rights[line] - lefts[line] + LineIndent(line) + RightReserve(line));
+                }
+            }
+
+            return renderingParameters.TextArea.Width != Int32.MaxValue ? Math.Min(longest, laidWidth) : longest;
+
+            // A letter, mark or object: not a blank, a newline's caret, hidden text or a glyph of no width at all.
+            bool Shows(GlyphWordData glyph) => !IsBlank(glyph.Symbol) && glyph.Symbol != '\n'
+                                               && !IsHidden(glyph.Attributes)
+                                               && (glyph.Advance != 0 || glyph.Rect.Width != 0);
+        }
 
         double CalculateRealTextDimensions(List<GlyphWordData> glyphs)
         {

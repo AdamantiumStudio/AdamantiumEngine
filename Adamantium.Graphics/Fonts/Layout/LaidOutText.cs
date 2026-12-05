@@ -89,6 +89,10 @@ internal sealed record LaidOutText
 
     public Size<double>? RealTextDimensions { get; init; }
 
+    /// <summary>The width the widest line needs, along the lines and not rounded (<see cref="TextLayout.LongestLineWidth"/>);
+    /// 0 for text wrapped through frames.</summary>
+    public double LongestLineWidth { get; init; }
+
     public Glyph DotGlyph { get; init; }
 
     public bool HasPendingFonts { get; init; }
