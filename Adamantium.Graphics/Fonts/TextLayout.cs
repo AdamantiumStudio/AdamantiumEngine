@@ -314,6 +314,14 @@ public class TextLayout : DisposableObject
     /// takes; 0 before any layout.</summary>
     public double TextBottom => _laid?.TextBottom ?? 0;
 
+    /// <summary>The width the widest line of the text last laid out needs, not rounded: from its start to its last letter,
+    /// with its paragraph's indents and margins, whatever the alignment, no wider than the area. Laid out again to this
+    /// width, the lines break where they did - a wrapping block can stand as wide as its words. Text broken
+    /// <see cref="LineBreaking.Paragraph"/> at a time or set with a <see cref="DropCap"/> could break otherwise: for it,
+    /// the width laid to. Along the lines, down them in vertical text; 0 for text wrapped through <see cref="Frames"/> or
+    /// a <see cref="Shape"/>, and before any layout.</summary>
+    public double LongestLineWidth => _laid?.LongestLineWidth ?? 0;
+
     public TextRenderingParameters RenderingParameters { get; private set; }
 
     public FontAtlas FontAtlas => _quads.FontAtlas;
