@@ -22,8 +22,10 @@ public sealed class CellStreamer
     private readonly List<CellKey> drawn = [];
     private readonly List<CellKey> roots = [];
     private readonly List<CellKey> candidates = [];
+    private readonly HashSet<CellKey> candidateSet = new();
     private readonly List<CellKey> released = [];
     private readonly Dictionary<CellKey, bool> ready = new();
+    private readonly Dictionary<CellKey, double> errors = new();
 
     /// <summary>A streamer of <paramref name="source"/>'s cells over <paramref name="partition"/>, none made yet.
     /// </summary>
@@ -113,21 +115,27 @@ public sealed class CellStreamer
             return;
 
         candidates.Clear();
+        candidateSet.Clear();
         foreach (var cell in roots)
         {
-            if (!requested.Contains(cell))
+            if (!requested.Contains(cell) && candidateSet.Add(cell))
                 candidates.Add(cell);
         }
 
         foreach (var cell in selected)
         {
-            if (!requested.Contains(cell) && !candidates.Contains(cell))
+            if (!requested.Contains(cell) && candidateSet.Add(cell))
                 candidates.Add(cell);
         }
 
+        // Each one's error worked out once, not at every comparison.
+        errors.Clear();
+        foreach (var cell in candidates)
+            errors[cell] = partition.ErrorOf(cell, observers);
+
         candidates.Sort((first, second) => first.Level != second.Level
             ? first.Level.CompareTo(second.Level)
-            : partition.ErrorOf(second, observers).CompareTo(partition.ErrorOf(first, observers)));
+            : errors[second].CompareTo(errors[first]));
 
         for (var index = 0; index < candidates.Count && index < room; index++)
         {
