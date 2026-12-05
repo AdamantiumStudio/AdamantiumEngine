@@ -524,7 +524,9 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     public bool DepthWriteEnable { get; set; } = true;
 
-    public CompareOp DepthCompareFunction { get; set; } = CompareOp.LessOrEqual;
+    /// <summary>How a fragment's depth is tested against the buffer's: by default the nearer passes - depth is reversed,
+    /// the near plane at 1 and the far at 0, so nearer is greater.</summary>
+    public CompareOp DepthCompareFunction { get; set; } = CompareOp.GreaterOrEqual;
 
     public bool DepthBoundsTestEnabled { get; set; } = false;
         
@@ -555,10 +557,11 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     /// <summary>Resets DEPTH ONLY (the stencil, which carries the instanced fills' coverage marks, is untouched) inside
     /// one rectangle of the attachment, mid-pass. A draw that borrows depth as scratch - the strokes' union coverage -
-    /// uses this to start from a known 1.0 over its own bounds, instead of assuming what the rest of the frame left
-    /// there. That assumption is what made the first version of this a frame-wide change. The rectangle is in the
-    /// coordinates scissors are given in, so it is moved by <see cref="TargetOrigin"/> like them.</summary>
-    public void ClearDepthInRect(Rect2D rect)
+    /// uses this to start from a known <paramref name="depth"/> over its own bounds, instead of assuming what the rest of
+    /// the frame left there. That assumption is what made the first version of this a frame-wide change. The rectangle is
+    /// in the coordinates scissors are given in, so it is moved by <see cref="TargetOrigin"/> like them. By default the
+    /// farthest a scene's depth has: 0, the depth being reversed.</summary>
+    public void ClearDepthInRect(Rect2D rect, float depth = 0f)
     {
         if (depthBuffer == null || rect.Extent.Width == 0 || rect.Extent.Height == 0) return;
         if (_originX != 0 || _originY != 0)
@@ -575,11 +578,12 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         var attachment = new ClearAttachment
         {
             AspectMask = ImageAspectFlagBits.DepthBit,
-            ClearValue = new ClearValue { DepthStencil = new ClearDepthStencilValue { Depth = 1.0f, Stencil = 0 } }
+            ClearValue = new ClearValue { DepthStencil = new ClearDepthStencilValue { Depth = depth, Stencil = 0 } }
         };
         if (_hashing)
         {
             Hash(0xC1EA);
+            Hash(BitConverter.SingleToUInt32Bits(depth));
             HashScissor(rect);
             if (_swallowing) return;
         }
@@ -1289,7 +1293,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         return "\nValidation layer messages leading up to it:\n  - " + string.Join("\n  - ", messages);
     }
 
-    public bool BeginDraw(float depth = 1.0f, uint stencil = 0, Action<CommandBuffer> beforeRenderPass = null)
+    public bool BeginDraw(float depth = 0f, uint stencil = 0, Action<CommandBuffer> beforeRenderPass = null)
     {
         _recordingFrame = true;
         CanPresent = false;
@@ -1428,7 +1432,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         BeginRendering(CurrentCommandBuffer, continueRendering: true);
     }
 
-    public void BeginRendering(CommandBuffer commandBuffer, bool continueRendering = false, float depth = 1.0f, uint stencil = 0,
+    public void BeginRendering(CommandBuffer commandBuffer, bool continueRendering = false, float depth = 0f, uint stencil = 0,
         bool keepDepth = false)
     {
         RefuseWhileIssuingAside(nameof(BeginRendering));

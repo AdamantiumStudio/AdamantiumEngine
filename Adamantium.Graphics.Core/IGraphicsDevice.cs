@@ -17,14 +17,14 @@ namespace Adamantium.Graphics.Core;
 
 public interface IDrawableDevice
 {
-    bool BeginDraw(float depth = 1.0f, uint stencil = 0, Action<CommandBuffer> beforeRenderPass = null);
+    bool BeginDraw(float depth = 0f, uint stencil = 0, Action<CommandBuffer> beforeRenderPass = null);
 
     /// <summary>Why the last <see cref="BeginDraw"/> returned false (a device/surface error), else null.</summary>
     string LastFrameError { get; }
 
     /// <summary>Opens a rendering pass on the targets set; <paramref name="keepDepth"/> clears the colors but loads the
     /// depth the buffer holds, for a pass tested against a scene drawn before.</summary>
-    void BeginRendering(CommandBuffer commandBuffer, bool continueRendering = false, float depth = 1.0f, uint stencil = 0,
+    void BeginRendering(CommandBuffer commandBuffer, bool continueRendering = false, float depth = 0f, uint stencil = 0,
         bool keepDepth = false);
     
     void EndDraw();
@@ -164,9 +164,10 @@ public interface IDynamicStateDevice
     /// <summary>Whether there is a depth attachment to borrow at all.</summary>
     bool HasDepthAttachment { get; }
 
-    /// <summary>Resets depth only, not stencil, inside one rectangle of the attachment, mid-pass; the rectangle is in
-    /// the coordinates scissors are given in.</summary>
-    void ClearDepthInRect(Rect2D rect);
+    /// <summary>Resets depth only, not stencil, to <paramref name="depth"/> inside one rectangle of the attachment,
+    /// mid-pass; the rectangle is in the coordinates scissors are given in. By default the farthest a scene's depth has:
+    /// 0, the depth being reversed.</summary>
+    void ClearDepthInRect(Rect2D rect, float depth = 0f);
 
     /// <summary>Suspends the render pass mid-frame, so transfer work goes into the same command buffer. Pair with
     /// <see cref="ResumeRendering"/>.</summary>

@@ -221,12 +221,6 @@ namespace Adamantium.ECS.Components
         protected Vector3<double> TravelOffset { get; set; }
 
         /// <summary>
-        /// Gets or Sets value indicating does ZNear and ZFar planes should be reversed for inverted depth buffer
-        /// </summary>
-        [Bindable]
-        public partial bool IsDepthInversed { get; set; }
-
-        /// <summary>
         /// Pixels per point on the output the camera draws into, as its host's scale gives it: <see cref="Width"/> and
         /// <see cref="Height"/> are pixels, sizes meant to look the same at any scale are points.
         /// </summary>
