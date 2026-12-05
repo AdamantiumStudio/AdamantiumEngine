@@ -172,6 +172,11 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
 
     public uint GetOrAllocateBufferOffset(IBuffer buffer, DescriptorType type)
     {
+        if (buffer is GraphicsResource { IsRetired: true })
+        {
+            return FallbackBufferOffset;
+        }
+
         lock (_heapSync)
         {
             if (_bufferHeapOffsets.TryGetValue(buffer, out var existing)) return existing;
@@ -210,6 +215,11 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
 
     public uint GetOrAllocateTextureOffset(ITexture texture, DescriptorType type)
     {
+        if (texture is GraphicsResource { IsRetired: true })
+        {
+            return FallbackTextureOffset;
+        }
+
         if (_textureHeapOffsets.TryGetValue(texture, out var found)) return found;
 
         lock (_heapSync)

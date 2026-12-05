@@ -26,3 +26,7 @@
   room for the modifier: RADV crashed the process on it.
 - Memory imported from another process is of a type its handle allows: a texture asked for in device memory whose
   handle allows only system memory was refused.
+- A texture handed to its device to be freed (`AddToDeferDisposeQueue`), or disposed, binds the stand-in in a draw
+  recorded after that, in both descriptor models: a frame drawn again from a scene built before the hand-over - a
+  window resized while its content is not built anew yet - wrote the texture's descriptor once it was freed and
+  crashed the process in the driver. `GraphicsResource.IsRetired` tells it.

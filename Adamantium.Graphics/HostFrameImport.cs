@@ -81,7 +81,7 @@ internal sealed class HostFrameImport : IDisposable
 
         var copy = _copyValue + 1;
         var result = device.SubmitAside(commandBuffer => RecordCopy(device, commandBuffer, source, target),
-            null, PipelineStageFlagBits2.None, 0, [(_copies, copy)]);
+            null, PipelineStageFlagBits2.None, 0, [new SemaphoreSignal(_copies, copy)]);
         if (device.MainDevice.Observe(result) != Result.Success)
         {
             return 0;

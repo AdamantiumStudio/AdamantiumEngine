@@ -227,7 +227,7 @@ public class SharedSurfaceCopyFromTests
         using var texture = LinearDmaBuf.TryCreate(device, Size, Size, 0, 0, 255);
         Assume.That(texture, Is.Not.Null, "the device makes no DMA-BUF the CPU writes");
 
-        var drawn = SharedSurface.PendingWrites(device, texture.Fd);
+        var drawn = SharedSurface.ImportPendingWrites(device, texture.Fd);
         try
         {
             Assert.That(drawn, Is.Not.Null, "the kernel (6.0 and later) gives the writes as a sync file");

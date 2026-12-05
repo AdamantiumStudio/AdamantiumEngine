@@ -314,13 +314,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// submitted and nothing will be signaled.
     /// </summary>
     Result SubmitAside(Action<CommandBuffer> record, Semaphore wait, PipelineStageFlagBits2 waitStage, ulong waitValue,
-        IReadOnlyList<(Semaphore Semaphore, ulong Value)> signals);
+        IReadOnlyList<SemaphoreSignal> signals);
 
-    /// <summary>As the other <c>SubmitAside</c>, waiting for each of <paramref name="waits"/> - a timeline semaphore to
-    /// reach its value, a binary one (value 0) to be signaled - at its stage.</summary>
-    Result SubmitAside(Action<CommandBuffer> record,
-        IReadOnlyList<(Semaphore Semaphore, ulong Value, PipelineStageFlagBits2 Stage)> waits,
-        IReadOnlyList<(Semaphore Semaphore, ulong Value)> signals);
+    /// <summary>As the other <c>SubmitAside</c>, waiting for each of <paramref name="waits"/>.</summary>
+    Result SubmitAside(Action<CommandBuffer> record, IReadOnlyList<SemaphoreWait> waits,
+        IReadOnlyList<SemaphoreSignal> signals);
 
     /// <summary>Register a semaphore the next <see cref="IDrawableDevice.Submit"/> must wait on (timelineValue=0 for
     /// binary).</summary>

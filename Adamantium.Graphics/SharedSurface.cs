@@ -46,6 +46,10 @@ public sealed unsafe class SharedSurface : Texture
     private ulong _lastWritten;
     private SharedSurface[] _others = [];
     private HostFrameImport _hostFrames;
+    private const int KeptDmaBufs = 4;
+    private const uint QueueFamilyExternal = ~1u;
+    private const uint QueueFamilyForeign = ~2u;
+    private readonly List<KeptDmaBuf> _dmaBufs = [];
 
     public SharedSurfaceDescriptor Descriptor { get; private set; }
 
@@ -148,7 +152,7 @@ public sealed unsafe class SharedSurface : Texture
 
         _copy ??= New(device, BuildDescription(Width, Height, Description.Format), "SharedSurface(copy)");
 
-        var released = new System.Collections.Generic.List<(Semaphore, ulong)>(BufferCount);
+        var released = new List<SemaphoreSignal>(BufferCount);
         for (var i = 0; i < BufferCount; i++)
         {
             var surface = SurfaceAt(i);
@@ -157,7 +161,7 @@ public sealed unsafe class SharedSurface : Texture
             if (through > surface._consumeSignaled && surface._consumeSemaphore != null)
             {
                 surface._consumeSignaled = through;
-                released.Add((surface._consumeSemaphore, through));
+                released.Add(new SemaphoreSignal(surface._consumeSemaphore, through));
             }
         }
 
@@ -226,7 +230,8 @@ public sealed unsafe class SharedSurface : Texture
 
         var staging = _writeStaging;
         Submitted(device.SubmitAside(commandBuffer => RecordWrite(device, commandBuffer, staging, copies),
-            _consumeSemaphore, PipelineStageFlagBits2.AllTransferBit, _lastWritten, [(_produceSemaphore, frame)]), frame);
+            _consumeSemaphore, PipelineStageFlagBits2.AllTransferBit, _lastWritten,
+            [new SemaphoreSignal(_produceSemaphore, frame)]), frame);
         return true;
     }
 
@@ -234,7 +239,6 @@ public sealed unsafe class SharedSurface : Texture
     /// handle of <paramref name="handleType"/>, in <paramref name="format"/> - what the <c>CopyFrom</c> methods take.</summary>
     public static bool CanCopyFrom(IGraphicsDevice device, SharedHandleType handleType, SurfaceFormat format)
     {
-        // Which modifier a DMA-BUF is laid out with comes with each texture: CopyFrom asks the device of that one.
         if (handleType == SharedHandleType.DmaBuf)
         {
             return OperatingSystem.IsLinux()
@@ -295,13 +299,11 @@ public sealed unsafe class SharedSurface : Texture
             return false;
         }
 
-        // Another driver's buffer - Chromium draws through GL - taken as such, its contents kept: from the foreign
-        // family, in the general layout a DMA-BUF is handed over in, and given back so after the copy.
-        var source = DmaBufSource(device, planes, modifier, width, height, out var cached);
+        var source = ImportOrReuseDmaBuf(device, planes, modifier, width, height, out var cached);
         var family = device.MainDevice.IsExtensionEnabled(Constants.VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME)
             ? QueueFamilyForeign
             : QueueFamilyExternal;
-        var drawn = PendingWrites(device, planes[0].Fd);
+        var drawn = ImportPendingWrites(device, planes[0].Fd);
         try
         {
             CopyFromImported(device, source, family, ImageLayout.General, copies, count, frame, drawn, giveBack: true);
@@ -322,21 +324,13 @@ public sealed unsafe class SharedSurface : Texture
         return true;
     }
 
-    // A producer hands over its frames in a few buffers it draws into in turn: each imported once and kept, by the buffer
-    // and its layout, for the frames that come in it again. As many as a ring a producer draws in may hold; the oldest
-    // goes when another comes - a buffer the producer has let go of, or the ones of a size it drew at before.
-    private const int KeptDmaBufs = 4;
-
-    // One buffer of one modifier and size is laid out one way: its first plane and the count say which.
-    private readonly record struct DmaBufKey(ulong Buffer, ulong Modifier, uint Width, uint Height, int Planes,
-        ulong Offset, uint Stride);
-
-    private readonly List<(DmaBufKey Key, SharedSurface Image)> _dmaBufs = new();
-
-    /// <summary>How many DMA-BUFs this surface keeps imported for the frames that come in them again.</summary>
+    /// <summary>How many DMA-BUFs this surface keeps imported for the frames that come in them again. A producer hands
+    /// over its frames in a few buffers it draws into in turn: each imported once and kept, by the buffer and its layout
+    /// (<see cref="DmaBufKey"/>). As many as a ring a producer draws in may hold; the oldest goes when another comes - a
+    /// buffer the producer has let go of, or the ones of a size it drew at before.</summary>
     internal int KeptDmaBufCount => _dmaBufs.Count;
 
-    private SharedSurface DmaBufSource(IGraphicsDevice device, ReadOnlySpan<DmaBufPlane> planes, ulong modifier,
+    private SharedSurface ImportOrReuseDmaBuf(IGraphicsDevice device, ReadOnlySpan<DmaBufPlane> planes, ulong modifier,
         uint width, uint height, out bool cached)
     {
         var buffer = planes.IsEmpty ? 0 : PosixInterop.InodeOf(planes[0].Fd);
@@ -353,37 +347,26 @@ public sealed unsafe class SharedSurface : Texture
         }
 
         var image = ImportDmaBuf(device, planes, modifier, width, height, Description.Format);
-        cached = buffer != 0;   // a buffer that cannot be told is imported for this frame only
+        cached = buffer != 0;
         if (cached)
         {
             if (_dmaBufs.Count == KeptDmaBufs)
             {
-                _dmaBufs[0].Image.Dispose();   // no copy reads it: each is waited for
+                _dmaBufs[0].Image.Dispose();
                 _dmaBufs.RemoveAt(0);
             }
 
-            _dmaBufs.Add((key, image));
+            _dmaBufs.Add(new KeptDmaBuf(key, image));
         }
 
         return image;
     }
 
-    // DMA_BUF_IOCTL_EXPORT_SYNC_FILE (Linux 6.0): _IOWR('b', 2, struct { u32 flags; s32 fd; }).
-    private const nuint DmaBufExportSyncFile = 0xC0086202;
-    private const uint DmaBufSyncRead = 1;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct DmaBufSyncFile
-    {
-        public uint Flags;
-        public int Fd;
-    }
-
-    // The writes still pending on the buffer - its producer's drawing of the frame - as a semaphore the copy waits for: a
-    // driver that does not wait on a DMA-BUF's writes by itself (implicit sync is the kernel driver's, and not every
-    // one's) would copy a frame half drawn. Null where the kernel or the device cannot say; the copy then relies on
-    // implicit sync.
-    internal static Semaphore PendingWrites(IGraphicsDevice device, int fd)
+    /// <summary>The writes still pending on the buffer - its producer's drawing of the frame - as a semaphore the copy
+    /// waits for: a driver that does not wait on a DMA-BUF's writes by itself (implicit sync is the kernel driver's, and
+    /// not every one's) would copy a frame half drawn. Null where the kernel or the device cannot say; the copy then
+    /// relies on implicit sync. Imported, the sync file is the semaphore's; refused, it is closed.</summary>
+    internal static Semaphore ImportPendingWrites(IGraphicsDevice device, int fd)
     {
         if (!device.MainDevice.IsExtensionEnabled(Constants.VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME)
             || (device.Adapter.GetBinarySemaphoreFeatures(ExternalSemaphoreHandleTypeFlagBits.SyncFdBit)
@@ -392,8 +375,8 @@ public sealed unsafe class SharedSurface : Texture
             return null;
         }
 
-        var request = new DmaBufSyncFile { Flags = DmaBufSyncRead, Fd = -1 };
-        if (PosixInterop.Ioctl(fd, DmaBufExportSyncFile, &request) != 0)
+        var syncFile = PosixInterop.ExportDmaBufSyncFile(fd);
+        if (syncFile < 0)
         {
             return null;
         }
@@ -401,20 +384,19 @@ public sealed unsafe class SharedSurface : Texture
         var logical = device.LogicalDevice;
         if (logical.CreateSemaphore(new SemaphoreCreateInfo(), null, out var semaphore) != Result.Success)
         {
-            PosixInterop.Close(request.Fd);
+            PosixInterop.Close(syncFile);
             return null;
         }
 
-        // Imported, the sync file is the semaphore's; refused, it is still ours.
         if (logical.ImportSemaphoreFdKHR(new ImportSemaphoreFdInfoKHR
             {
                 Semaphore = semaphore,
                 Flags = SemaphoreImportFlagBits.TemporaryBit,
                 HandleType = ExternalSemaphoreHandleTypeFlagBits.SyncFdBit,
-                Fd = request.Fd
+                Fd = syncFile
             }) != Result.Success)
         {
-            PosixInterop.Close(request.Fd);
+            PosixInterop.Close(syncFile);
             logical.DestroySemaphore(semaphore);
             return null;
         }
@@ -422,7 +404,6 @@ public sealed unsafe class SharedSurface : Texture
         return semaphore;
     }
 
-    // The regions as copies within both the texture and this surface, the empty ones left out.
     private ImageCopy[] ClampCopies(IReadOnlyList<Rectangle<int>> regions, uint width, uint height, out int count)
     {
         var right = (int)Math.Min(width, Width);
@@ -451,19 +432,15 @@ public sealed unsafe class SharedSurface : Texture
         return copies;
     }
 
-    // The texture is its producer's again once this returns: the copy is waited for.
-    // ...after the producer's drawing, where it is a semaphore to wait for.
-    // With giveBack, the image goes back to its producer's family and layout after the copy: it is kept, and taken again
-    // with the next frame drawn into it.
     private void CopyFromImported(IGraphicsDevice device, SharedSurface source, uint sourceFamily, ImageLayout sourceLayout,
         ImageCopy[] copies, int count, ulong frame, Semaphore drawn = null, bool giveBack = false)
     {
-        var given = (_consumeSemaphore, _lastWritten, PipelineStageFlagBits2.AllTransferBit);
+        var given = new SemaphoreWait(_consumeSemaphore, _lastWritten, PipelineStageFlagBits2.AllTransferBit);
         Submitted(device.SubmitAside(
             commandBuffer => RecordCopyFrom(device, commandBuffer, source, sourceFamily, sourceLayout, copies, count,
                 giveBack),
-            drawn == null ? [given] : [given, (drawn, 0, PipelineStageFlagBits2.AllTransferBit)],
-            [(_produceSemaphore, frame)]), frame);
+            drawn == null ? [given] : [given, new SemaphoreWait(drawn, 0, PipelineStageFlagBits2.AllTransferBit)],
+            [new SemaphoreSignal(_produceSemaphore, frame)]), frame);
         WaitForLastWrite();
     }
 
@@ -525,8 +502,6 @@ public sealed unsafe class SharedSurface : Texture
         return surface;
     }
 
-    // One allocation imported from the buffer, its planes where the producer laid them; a texture whose planes are in
-    // several buffers would need memory bound per plane, which no producer here has needed.
     private static SharedSurface ImportDmaBuf(IGraphicsDevice device, ReadOnlySpan<DmaBufPlane> planes, ulong modifier,
         uint width, uint height, SurfaceFormat format)
     {
@@ -535,7 +510,6 @@ public sealed unsafe class SharedSurface : Texture
             throw new NotSupportedException($"A DMA-BUF texture of {planes.Length} planes.");
         }
 
-        // A producer may hand each plane its own descriptor of the one buffer: the buffer is told by its inode.
         var fd = planes[0].Fd;
         var buffer = planes.Length > 1 ? PosixInterop.InodeOf(fd) : 0;
         var layouts = new SubresourceLayout[planes.Length];
@@ -576,7 +550,6 @@ public sealed unsafe class SharedSurface : Texture
             }
         };
 
-        // Imported, the duplicate is the allocation's, closed when it is freed; refused, it is closed here.
         var duplicate = -1;
         Func<VulkanImage, object> allocFactory = image => new ImportMemoryFdInfoKHR
         {
@@ -606,8 +579,6 @@ public sealed unsafe class SharedSurface : Texture
             {
                 new ImageMemoryBarrier2
                 {
-                    // At the stage the submit waits at - for the producer's writes, where they are a semaphore - so the
-                    // acquire and the layout change come after them, not only the copy.
                     SrcStageMask = PipelineStageFlagBits2.AllTransferBit,
                     DstStageMask = PipelineStageFlagBits2.AllTransferBit,
                     SrcAccessMask = AccessFlagBits2.None,
@@ -1095,11 +1066,6 @@ public sealed unsafe class SharedSurface : Texture
         return surface;
     }
 
-    private const uint QueueFamilyExternal = ~1u;
-
-    // VK_QUEUE_FAMILY_FOREIGN_EXT: a buffer of another driver or API.
-    private const uint QueueFamilyForeign = ~2u;
-
     private void AcquireFromProducer()
     {
         var device = GraphicsDevice;
@@ -1297,9 +1263,9 @@ public sealed unsafe class SharedSurface : Texture
         _others = [];
         _copy?.Dispose();
         _copy = null;
-        foreach (var (_, image) in _dmaBufs)
+        foreach (var kept in _dmaBufs)
         {
-            image.Dispose();
+            kept.Image.Dispose();
         }
 
         _dmaBufs.Clear();

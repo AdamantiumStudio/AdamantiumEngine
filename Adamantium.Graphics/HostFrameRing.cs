@@ -38,7 +38,6 @@ internal sealed unsafe class HostFrameRing : IDisposable
                 imported = _slots[slot] != null;
             }
 
-            // All slots one way: one refused, the others go too.
             if (!imported)
             {
                 foreach (var slot in _slots)
@@ -48,7 +47,7 @@ internal sealed unsafe class HostFrameRing : IDisposable
 
                 Array.Clear(_slots);
                 _readback = new Buffer[slotCount];
-                var memory = ReadbackMemory(device);
+                var memory = ChooseReadbackMemory(device);
                 for (uint slot = 0; slot < slotCount; slot++)
                 {
                     _readback[slot] = Buffer.New(device, Memory.SlotSize, BufferUsageFlags.TransferDst, memory);
@@ -62,8 +61,7 @@ internal sealed unsafe class HostFrameRing : IDisposable
         }
     }
 
-    // Read by the CPU each frame: cached where the device has such memory, as uncached reads are slow.
-    private static MemoryPropertyFlags ReadbackMemory(IGraphicsDevice device)
+    private static MemoryPropertyFlags ChooseReadbackMemory(IGraphicsDevice device)
     {
         const MemoryPropertyFlags cached =
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent | MemoryPropertyFlags.HostCached;
@@ -72,8 +70,6 @@ internal sealed unsafe class HostFrameRing : IDisposable
             : MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;
     }
 
-    // A slot imported, or null where the device takes none of the process's memory - it may say it can and still refuse
-    // (RADV with memory shared through a file).
     private HostSlotBuffer TryImport(IGraphicsDevice device, uint slot)
     {
         if (!HostSlotBuffer.CanImport(device))

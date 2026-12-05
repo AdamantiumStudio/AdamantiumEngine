@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Adamantium.Vulkan.Core;
 
@@ -8,6 +9,8 @@ public unsafe class GraphicsAdapter
 {
     private PhysicalDevice _physicalDevice;
     private VulkanInstance _vkInstance;
+    private readonly object _dmaBufImportsLock = new();
+    private readonly Dictionary<DmaBufImportQuery, DmaBufImport> _dmaBufImports = new();
 
     public GraphicsAdapter(PhysicalDevice device, VulkanInstance vkInstance)
     {
@@ -147,13 +150,14 @@ public unsafe class GraphicsAdapter
     public bool ImportsDmaBuf(Format format, ImageUsageFlagBits usage, ulong modifier, int planeCount, uint width,
         uint height)
     {
+        var query = new DmaBufImportQuery(format, usage, modifier);
         DmaBufImport import;
         lock (_dmaBufImportsLock)
         {
-            if (!_dmaBufImports.TryGetValue((format, usage, modifier), out import))
+            if (!_dmaBufImports.TryGetValue(query, out import))
             {
-                import = AskDmaBufImport(format, usage, modifier);
-                _dmaBufImports[(format, usage, modifier)] = import;
+                import = AskDmaBufImport(query);
+                _dmaBufImports[query] = import;
             }
         }
 
@@ -161,29 +165,23 @@ public unsafe class GraphicsAdapter
                && height <= import.MaxHeight;
     }
 
-    private readonly record struct DmaBufImport(bool Importable, int PlaneCount, uint MaxWidth, uint MaxHeight);
-
-    private readonly object _dmaBufImportsLock = new();
-    private readonly System.Collections.Generic.Dictionary<(Format, ImageUsageFlagBits, ulong), DmaBufImport>
-        _dmaBufImports = new();
-
-    private DmaBufImport AskDmaBufImport(Format format, ImageUsageFlagBits usage, ulong modifier)
+    private DmaBufImport AskDmaBufImport(DmaBufImportQuery query)
     {
-        var planeCount = DrmModifierPlaneCount(format, modifier);
+        var planeCount = GetDrmModifierPlaneCount(query.Format, query.Modifier);
         var external = new ExternalImageFormatProperties();
         var properties = new ImageFormatProperties2 { PNext = external };
         var info = new PhysicalDeviceImageFormatInfo2
         {
-            Format = format,
+            Format = query.Format,
             Type = ImageType._2d,
             Tiling = ImageTiling.DrmFormatModifierExt,
-            Usage = usage,
+            Usage = query.Usage,
             PNext = new PhysicalDeviceExternalImageFormatInfo
             {
                 HandleType = ExternalMemoryHandleTypeFlagBits.DmaBufBitExt,
                 PNext = new PhysicalDeviceImageDrmFormatModifierInfoEXT
                 {
-                    DrmFormatModifier = modifier,
+                    DrmFormatModifier = query.Modifier,
                     SharingMode = SharingMode.Exclusive
                 }
             }
@@ -198,8 +196,7 @@ public unsafe class GraphicsAdapter
         return new DmaBufImport(true, planeCount, extent.Width, extent.Height);
     }
 
-    // How many planes an image of the format laid out by the modifier has; 0 where the device knows no such modifier.
-    private int DrmModifierPlaneCount(Format format, ulong modifier)
+    private int GetDrmModifierPlaneCount(Format format, ulong modifier)
     {
         var list = new DrmFormatModifierPropertiesListEXT();
         var properties = new FormatProperties2 { PNext = list };
