@@ -7,7 +7,7 @@ using Adamantium.Mathematics;
 
 namespace Adamantium.UI3D;
 
-/// <summary>Shows the scene's <see cref="UIComponent3D"/> trees over their entities, after the scene and before the
+/// <summary>Shows the scene's <see cref="IUIComponent3D"/> trees over their entities, after the scene and before the
 /// editor's tools, knowing none of their controls by its kind: each root - a component of its entity - is measured,
 /// stood over its entity's point by the middle of its bottom edge - turned to the camera, as big on the screen however
 /// far it is - placed, and asked to draw its tree, at its entity's depth, so what the scene drew in front of it hides it.
@@ -15,14 +15,14 @@ namespace Adamantium.UI3D;
 public sealed partial class ControlProcessor : RenderingProcessor
 {
     // A root as this frame shows it.
-    private readonly record struct Shown(UIComponent3D Root, Vector3F Pixel);
+    private readonly record struct Shown(IUIComponent3D Root, Vector3F Pixel);
 
     private static readonly SizeF Unbounded = new(float.PositiveInfinity, float.PositiveInfinity);
 
     private readonly List<Shown> _shown = [];
     // The roots shown this frame and the last: those the last had and this one has not let go of their resources.
-    private HashSet<UIComponent3D> _measured = [];
-    private HashSet<UIComponent3D> _measuredBefore = [];
+    private HashSet<IUIComponent3D> _measured = [];
+    private HashSet<IUIComponent3D> _measuredBefore = [];
     // Pixels a point: the controls' sizes are in points.
     private float _scale = 1;
 
@@ -87,7 +87,7 @@ public sealed partial class ControlProcessor : RenderingProcessor
         _measured.Clear();
     }
 
-    private static void ReleaseAll(HashSet<UIComponent3D> roots)
+    private static void ReleaseAll(HashSet<IUIComponent3D> roots)
     {
         foreach (var root in roots)
         {
@@ -104,7 +104,7 @@ public sealed partial class ControlProcessor : RenderingProcessor
         var camera = ActiveCamera;
         var forward = camera.Forward.As<float>();
         var viewProjection = camera.ViewProjectionMatrix;
-        foreach (var root in scene.Components.Of<UIComponent3D>())
+        foreach (var root in scene.Components.Of<IUIComponent3D>())
         {
             var owner = root.Owner;
             if (!root.IsEnabled || owner == null || !IsShown(owner))

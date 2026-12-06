@@ -8,7 +8,7 @@ namespace Adamantium.UI3D;
 public class Border : UIComponent3D
 {
     public static readonly AdamantiumProperty ChildProperty = AdamantiumProperty.Register(nameof(Child),
-        typeof(UIComponent3D), typeof(Border), new PropertyMetadata(null, OnChildChanged));
+        typeof(IUIComponent3D), typeof(Border), new PropertyMetadata(null, OnChildChanged));
 
     public static readonly AdamantiumProperty BackgroundProperty = AdamantiumProperty.Register(nameof(Background),
         typeof(Color), typeof(Border), new PropertyMetadata(Colors.Transparent));
@@ -18,9 +18,9 @@ public class Border : UIComponent3D
 
     /// <summary>What it holds.</summary>
     [Content]
-    public UIComponent3D Child
+    public IUIComponent3D Child
     {
-        get => GetValue<UIComponent3D>(ChildProperty);
+        get => GetValue<IUIComponent3D>(ChildProperty);
         set => SetValue(ChildProperty, value);
     }
 
@@ -74,13 +74,17 @@ public class Border : UIComponent3D
 
     private static void OnChildChanged(AdamantiumComponent component, AdamantiumPropertyChangedEventArgs e)
     {
-        var border = (Border)component;
-        if (e.OldValue is UIComponent3D old)
+        if (component is not Border border)
+        {
+            return;
+        }
+
+        if (e.OldValue is IUIComponent3D old)
         {
             border.RemoveVisualChild(old);
         }
 
-        if (e.NewValue is UIComponent3D added)
+        if (e.NewValue is IUIComponent3D added)
         {
             border.AddVisualChild(added);
         }

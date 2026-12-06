@@ -1,6 +1,7 @@
 ### Changed
 
-- `Adamantium.UI3D` stands on the UI's base: `UIComponent3D` is a `FundamentalUIComponent`, its controls' properties
+- `Adamantium.UI3D` stands on the UI's base: `UIComponent3D` is a `FundamentalUIComponent` and an `IUIComponent3D` -
+  what the processor, containers and copies work with - its controls' properties
   are `AdamantiumProperty`s - styles, bindings, `DataContext` and inherited values as the 2D controls have them. A tree
   of controls stays within one entity: its root is a component of the entity, the rest are its visual and logical
   children; `Border` (a background and a padding round one child) and `StackPanel` (children one above another or side

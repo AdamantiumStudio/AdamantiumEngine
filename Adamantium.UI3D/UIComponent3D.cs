@@ -13,7 +13,7 @@ namespace Adamantium.UI3D;
 /// camera. Each control measures itself (<see cref="MeasureOverride"/>), takes the room it is given
 /// (<see cref="ArrangeOverride"/>) and draws itself (<see cref="OnRender"/>), in pixels of the screen; sizes are given in
 /// points.</summary>
-public abstract class UIComponent3D : FundamentalUIComponent, IEntityOwner, ICloneableComponent
+public abstract class UIComponent3D : FundamentalUIComponent, IUIComponent3D, IEntityOwner, ICloneableComponent
 {
     public static readonly AdamantiumProperty IsEnabledProperty = AdamantiumProperty.Register(nameof(IsEnabled),
         typeof(bool), typeof(UIComponent3D), new PropertyMetadata(true));
@@ -42,7 +42,7 @@ public abstract class UIComponent3D : FundamentalUIComponent, IEntityOwner, IClo
     public static readonly AdamantiumProperty ForegroundProperty = AdamantiumProperty.Register(nameof(Foreground),
         typeof(Color), typeof(UIComponent3D), new PropertyMetadata(Colors.White, PropertyMetadataOptions.Inherits));
 
-    private readonly List<UIComponent3D> _visualChildren = [];
+    private readonly List<IUIComponent3D> _visualChildren = [];
     private Entity _owner;
 
     /// <summary>Whether it is shown; a root not enabled shows nothing of its tree.</summary>
@@ -130,7 +130,7 @@ public abstract class UIComponent3D : FundamentalUIComponent, IEntityOwner, IClo
     public event EventHandler<OwnerChangedEventArgs> OwnerChanged;
 
     /// <summary>The controls drawn as its part, in the order they are drawn.</summary>
-    public IReadOnlyList<UIComponent3D> VisualChildren => _visualChildren;
+    public IReadOnlyList<IUIComponent3D> VisualChildren => _visualChildren;
 
     /// <summary>The size it asked for when last measured, in pixels.</summary>
     [System.ComponentModel.Browsable(false)]
@@ -195,7 +195,7 @@ public abstract class UIComponent3D : FundamentalUIComponent, IEntityOwner, IClo
 
     /// <summary>Makes <paramref name="child"/> its visual and logical child at <paramref name="index"/> - the end for -1:
     /// drawn as its part in that order, inheriting its values.</summary>
-    protected void AddVisualChild(UIComponent3D child, int index = -1)
+    protected void AddVisualChild(IUIComponent3D child, int index = -1)
     {
         _visualChildren.Insert(index < 0 || index > _visualChildren.Count ? _visualChildren.Count : index, child);
         AddLogicalChild(child);
@@ -203,7 +203,7 @@ public abstract class UIComponent3D : FundamentalUIComponent, IEntityOwner, IClo
     }
 
     /// <summary>Takes <paramref name="child"/> out of its children.</summary>
-    protected void RemoveVisualChild(UIComponent3D child)
+    protected void RemoveVisualChild(IUIComponent3D child)
     {
         if (_visualChildren.Remove(child))
         {
@@ -233,7 +233,7 @@ public abstract class UIComponent3D : FundamentalUIComponent, IEntityOwner, IClo
     private void NoteChanged()
     {
         IFundamentalUIComponent at = this;
-        while (at is UIComponent3D control)
+        while (at is IUIComponent3D control)
         {
             if (control.Owner is { } owner)
             {
@@ -251,7 +251,11 @@ public abstract class UIComponent3D : FundamentalUIComponent, IEntityOwner, IClo
     /// with its tree - and, in a container, copies of its children.</summary>
     public virtual void CloneValues(IComponent clone)
     {
-        var copy = (UIComponent3D)clone;
+        if (clone is not IUIComponent3D copy)
+        {
+            return;
+        }
+
         foreach (var property in AdamantiumPropertyMap.GetRegistered(GetType()))
         {
             if (property.ReadOnly || GetValueSource(property) != ValuePriority.Local)
@@ -260,7 +264,7 @@ public abstract class UIComponent3D : FundamentalUIComponent, IEntityOwner, IClo
             }
 
             var value = GetValue(property);
-            copy.SetValue(property, value is UIComponent3D control ? control.CloneTree() : value);
+            copy.SetValue(property, value is IUIComponent3D control ? control.CloneTree() : value);
         }
     }
 
@@ -269,11 +273,11 @@ public abstract class UIComponent3D : FundamentalUIComponent, IEntityOwner, IClo
     }
 
     /// <summary>A copy of it and of its tree.</summary>
-    public UIComponent3D CloneTree()
+    public IUIComponent3D CloneTree()
     {
-        var copy = (UIComponent3D)Clone();
+        var copy = Clone();
         CloneValues(copy);
-        return copy;
+        return copy as IUIComponent3D;
     }
 
     /// <summary>The size it needs, in pixels; nothing by default.</summary>

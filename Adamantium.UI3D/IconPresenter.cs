@@ -64,9 +64,11 @@ public sealed class IconPresenter : UIComponent3D
 
     private static void OnIconPathChanged(AdamantiumComponent component, AdamantiumPropertyChangedEventArgs e)
     {
-        var icon = (IconPresenter)component;
-        icon._loaded = null;
-        icon._loading = null;
+        if (component is IconPresenter icon)
+        {
+            icon._loaded = null;
+            icon._loading = null;
+        }
     }
 
     // Asks the assets for the named picture, once, and takes it when it has come.

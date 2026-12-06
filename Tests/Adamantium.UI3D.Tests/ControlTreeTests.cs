@@ -116,18 +116,18 @@ public class ControlTreeTests
         panel.Children.Add(bar);
         var border = new Border { Background = Colors.Blue, Child = panel };
 
-        var copy = (Border)border.CloneTree();
+        var copy = border.CloneTree();
 
-        var copiedPanel = (StackPanel)copy.Child;
+        var copiedPanel = copy.VisualChildren[0];
         Assert.Multiple(() =>
         {
-            Assert.That(copy.Background, Is.EqualTo(Colors.Blue));
+            Assert.That(copy.GetValue(Border.BackgroundProperty), Is.EqualTo(Colors.Blue));
             Assert.That(copiedPanel, Is.Not.SameAs(panel));
-            Assert.That(copiedPanel.Spacing, Is.EqualTo(3));
-            Assert.That(copiedPanel.Children, Has.Count.EqualTo(2));
-            Assert.That(((TextBlock)copiedPanel.Children[0]).Text, Is.EqualTo("Guard"));
-            Assert.That(((ProgressBar)copiedPanel.Children[1]).Value, Is.EqualTo(0.25f));
-            Assert.That(copiedPanel.Children[1], Is.Not.SameAs(bar));
+            Assert.That(copiedPanel.GetValue(StackPanel.SpacingProperty), Is.EqualTo(3f));
+            Assert.That(copiedPanel.VisualChildren, Has.Count.EqualTo(2));
+            Assert.That(copiedPanel.VisualChildren[0].GetValue(TextBlock.TextProperty), Is.EqualTo("Guard"));
+            Assert.That(copiedPanel.VisualChildren[1].GetValue(ProgressBar.ValueProperty), Is.EqualTo(0.25f));
+            Assert.That(copiedPanel.VisualChildren[1], Is.Not.SameAs(bar));
         });
     }
 
@@ -142,6 +142,6 @@ public class ControlTreeTests
 
         panel.Children.Move(1, 0);
 
-        Assert.That(panel.VisualChildren, Is.EqualTo(new UIComponent3D[] { second, first }));
+        Assert.That(panel.VisualChildren, Is.EqualTo(new IUIComponent3D[] { second, first }));
     }
 }

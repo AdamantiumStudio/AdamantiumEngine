@@ -18,13 +18,13 @@ public class StackPanel : UIComponent3D
 
     public StackPanel()
     {
-        Children = new TrackingCollection<UIComponent3D>();
+        Children = new TrackingCollection<IUIComponent3D>();
         Children.CollectionChanged += OnChildrenChanged;
     }
 
     /// <summary>What it lays out.</summary>
     [Content]
-    public TrackingCollection<UIComponent3D> Children { get; }
+    public TrackingCollection<IUIComponent3D> Children { get; }
 
     /// <summary>One above another or side by side.</summary>
     public Orientation Orientation
@@ -114,7 +114,7 @@ public class StackPanel : UIComponent3D
 
         if (e.OldItems != null)
         {
-            foreach (UIComponent3D child in e.OldItems)
+            foreach (IUIComponent3D child in e.OldItems)
             {
                 RemoveVisualChild(child);
             }
@@ -123,7 +123,7 @@ public class StackPanel : UIComponent3D
         if (e.NewItems != null)
         {
             var at = e.NewStartingIndex;
-            foreach (UIComponent3D child in e.NewItems)
+            foreach (IUIComponent3D child in e.NewItems)
             {
                 AddVisualChild(child, at < 0 ? -1 : at++);
             }
@@ -134,7 +134,11 @@ public class StackPanel : UIComponent3D
     public override void CloneValues(Adamantium.ECS.Components.IComponent clone)
     {
         base.CloneValues(clone);
-        var copy = (StackPanel)clone;
+        if (clone is not StackPanel copy)
+        {
+            return;
+        }
+
         for (var index = 0; index < Children.Count; index++)
         {
             copy.Children.Add(Children[index].CloneTree());
