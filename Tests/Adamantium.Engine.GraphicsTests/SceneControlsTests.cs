@@ -270,6 +270,49 @@ public class SceneControlsTests
         Assert.That(IsFill(pixels, BarPixel(bar)), Is.False, Describe(pixels, BarPixel(bar)));
     }
 
+    // A control of the game's own, which the processor does not know: it measures, takes its place and draws itself.
+    [Test]
+    public void AControlOfItsOwn_MeasuresAndDrawsItself()
+    {
+        var entity = new Entity(null, "Marked");
+        entity.Transform.Position = WorldPosition.Zero;
+        entity.AddComponent(new Swatch());
+        _universe.EntityWorld.EntityManager.AddEntity(entity, _universe.EntityWorld.MainScene);
+
+        var pixels = Draw("scene-controls-own.png");
+
+        var anchor = AnchorPixel(WorldPosition.Zero);
+        var at = Start(new Vector2F(MathF.Round(anchor.X), MathF.Round(anchor.Y) - Swatch.Side / 2));
+        Assert.That(pixels[at + 2] > 150 && pixels[at] < 100 && pixels[at + 1] < 100, Is.True,
+            $"the swatch's blue: {pixels[at]} {pixels[at + 1]} {pixels[at + 2]}");
+    }
+
+    private sealed class Swatch : Control
+    {
+        public const float Side = 20;
+
+        protected override SizeF MeasureOverride(SizeF availableSize, ILayoutContext context) => new(Side, Side);
+
+        protected override void OnRender(IDrawingContext context) =>
+            context.DrawRectangle(Bounds, Color.FromRgba(40, 60, 220));
+    }
+
+    // Those seen through walls are drawn first: a farther one of them does not cover a nearer bar hidden behind walls.
+    [Test]
+    public void AFartherBarSeenThroughWalls_DoesNotCoverANearerOne()
+    {
+        var far = AddBar(new WorldPosition(0.3, 0, 20));
+        far.Style = new Style { BarFill = Color.FromRgba(40, 200, 60) };
+        far.ShowsThroughWalls = true;
+        AddBar(new WorldPosition(0, 0, 0));
+
+        var pixels = Draw("scene-controls-nearer-through.png");
+
+        var anchor = AnchorPixel(WorldPosition.Zero);
+        Assert.That(IsFill(pixels, new Vector2F(MathF.Round(anchor.X) + 10, MathF.Round(anchor.Y) - 4)), Is.True,
+            "the near bar's red where both are");
+    }
+
     // A measure, not a check: frame time and bytes allocated a frame with many named, barred entities.
     [Explicit, TestCase(0), TestCase(100), TestCase(1000)]
     public void Measure_FramesWithManyControls(int count)
