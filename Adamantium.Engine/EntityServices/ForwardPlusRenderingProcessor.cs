@@ -941,16 +941,25 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
     }
 
-    // What the world's services draw into the scene's light their own way, in the services' order; one that fails is
-    // said in the log and the rest still draw. Gives the calls made.
+    // What the world's services draw into the scene's light their own way, in the services' order, the depth drawn
+    // before them copied for them to read once there is one; one that fails is said in the log and the rest still draw.
+    // Gives the calls made.
     private int DrawSceneLightDrawings()
     {
         var calls = 0;
+        var depthCopied = false;
+        ITexture depth = null;
         foreach (var drawing in EntityWorld.GetServices<ISceneLightDrawing>())
         {
             try
             {
-                calls += drawing.DrawInSceneLight(GraphicsDevice, ActiveCamera, Scene);
+                if (!depthCopied)
+                {
+                    depthCopied = true;
+                    depth = CopySceneDepth();
+                }
+
+                calls += drawing.DrawInSceneLight(GraphicsDevice, ActiveCamera, Scene, depth);
             }
             catch (Exception exception)
             {
@@ -1127,6 +1136,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private void ReleaseDeviceResources()
     {
         ReleaseWeightedLayers();
+        ReleaseSceneDepth();
         ReleaseSceneLight();
         ReleaseCaptures();
         toneMapEffect?.Dispose();

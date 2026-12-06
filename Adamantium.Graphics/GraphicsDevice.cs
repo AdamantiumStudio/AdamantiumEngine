@@ -1073,6 +1073,87 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.DepthStencilAttachmentOptimal, depthTests, depthTests);
     }
 
+    public void CopyDepthBuffer(ITexture into)
+    {
+        RefuseWhileIssuingAside(nameof(CopyDepthBuffer));
+        if (!EnableDynamicRendering || depthBuffer is not { } depth)
+        {
+            throw new InvalidOperationException("No depth buffer is drawn into to copy.");
+        }
+
+        if (depth.MSAALevel != MSAALevel.None)
+        {
+            ResolveDepthBuffer(depth, into);
+        }
+        else
+        {
+            CopySingleDepthBuffer(depth, into);
+        }
+    }
+
+    // Many samples' depth into one: a pass of nothing over the depth buffer, resolving it to its first sample as it
+    // ends - a copy cannot take many samples to one, nor a resolve of images depth.
+    private void ResolveDepthBuffer(IDepthStencilBuffer depth, ITexture into)
+    {
+        const PipelineStageFlagBits2 tests =
+            PipelineStageFlagBits2.EarlyFragmentTestsBit | PipelineStageFlagBits2.LateFragmentTestsBit;
+        // A resolve of depth is done in the color output stage, its writes and reads of the color attachment kind.
+        const PipelineStageFlagBits2 resolving = tests | PipelineStageFlagBits2.ColorAttachmentOutputBit;
+        const AccessFlagBits2 resolveWrites =
+            AccessFlagBits2.ColorAttachmentWriteBit | AccessFlagBits2.DepthStencilAttachmentWriteBit;
+        var commands = CurrentCommandBuffer;
+        InsertImageMemoryBarrier(commands, into, AccessFlagBits2.ShaderReadBit, resolveWrites, ImageLayout.Undefined,
+            ImageLayout.DepthStencilAttachmentOptimal, PipelineStageFlagBits2.FragmentShaderBit, resolving);
+        InsertImageMemoryBarrier(commands, depth, AccessFlagBits2.DepthStencilAttachmentWriteBit,
+            AccessFlagBits2.DepthStencilAttachmentReadBit | AccessFlagBits2.ColorAttachmentReadBit,
+            ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.DepthStencilAttachmentOptimal, tests, resolving);
+        var attachment = new RenderingAttachmentInfo
+        {
+            ImageView = depth.GetImageView(),
+            ImageLayout = ImageLayout.DepthStencilAttachmentOptimal,
+            ResolveMode = ResolveModeFlagBits.SampleZeroBit,
+            ResolveImageView = into.GetImageView(),
+            ResolveImageLayout = ImageLayout.DepthStencilAttachmentOptimal,
+            LoadOp = AttachmentLoadOp.Load,
+            StoreOp = AttachmentStoreOp.Store
+        };
+        BeginRendering(commands, [], attachment, depth.Width, depth.Height, 1);
+        commands.EndRendering();
+        InsertImageMemoryBarrier(commands, into, resolveWrites, AccessFlagBits2.ShaderReadBit,
+            ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal, resolving,
+            PipelineStageFlagBits2.FragmentShaderBit);
+    }
+
+    private void CopySingleDepthBuffer(IDepthStencilBuffer depth, ITexture into)
+    {
+        const PipelineStageFlagBits2 tests =
+            PipelineStageFlagBits2.EarlyFragmentTestsBit | PipelineStageFlagBits2.LateFragmentTestsBit;
+        var commands = CurrentCommandBuffer;
+        InsertImageMemoryBarrier(commands, depth, AccessFlagBits2.DepthStencilAttachmentWriteBit,
+            AccessFlagBits2.TransferReadBit, ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.TransferSrcOptimal,
+            tests, PipelineStageFlagBits2.AllTransferBit);
+        InsertImageMemoryBarrier(commands, into, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.TransferWriteBit,
+            ImageLayout.Undefined, ImageLayout.TransferDstOptimal, PipelineStageFlagBits2.FragmentShaderBit,
+            PipelineStageFlagBits2.AllTransferBit);
+        var copy = new ImageCopy
+        {
+            SrcSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.DepthBit, LayerCount = 1 },
+            DstSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.DepthBit, LayerCount = 1 },
+            SrcOffset = new Offset3D(),
+            DstOffset = new Offset3D(),
+            Extent = new Extent3D { Width = depth.Width, Height = depth.Height, Depth = 1 }
+        };
+        commands.CopyImage(depth.GetImage(), ImageLayout.TransferSrcOptimal, into.GetImage(),
+            ImageLayout.TransferDstOptimal, 1, copy);
+        InsertImageMemoryBarrier(commands, depth, AccessFlagBits2.TransferReadBit,
+            AccessFlagBits2.DepthStencilAttachmentReadBit | AccessFlagBits2.DepthStencilAttachmentWriteBit,
+            ImageLayout.TransferSrcOptimal, ImageLayout.DepthStencilAttachmentOptimal, PipelineStageFlagBits2.AllTransferBit,
+            tests);
+        InsertImageMemoryBarrier(commands, into, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
+            ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
+            PipelineStageFlagBits2.FragmentShaderBit);
+    }
+
     public void InsertImageMemoryBarrier(
         CommandBuffer commandBuffer,
         ITexture texture,

@@ -31,7 +31,8 @@ public class DepthStencilBuffer : Texture, IDepthStencilBuffer
             Depth = 1,
             Dimension = TextureDimension.Texture2D,
             ArrayLayers = 1,
-            Usage = ImageUsageFlagBits.DepthStencilAttachmentBit,
+            // Copied from, one sample, for a drawing to read the depth drawn before it (CopyDepthBuffer).
+            Usage = ImageUsageFlagBits.DepthStencilAttachmentBit | ImageUsageFlagBits.TransferSrcBit,
             Format = (Format)format,
             DesiredImageLayout = ImageLayout.DepthStencilAttachmentOptimal,
             ImageTiling = ImageTiling.Optimal,

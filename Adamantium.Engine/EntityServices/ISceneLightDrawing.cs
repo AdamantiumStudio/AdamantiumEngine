@@ -17,7 +17,9 @@ public interface ISceneLightDrawing
     void PrepareSceneLight(IGraphicsDevice device, Scene scene);
 
     /// <summary>Draws into the target bound on <paramref name="device"/>, through <paramref name="camera"/>, what it
-    /// draws of <paramref name="scene"/>; gives how many draw calls it made. The device's state is its own to set, and
-    /// the scene's drawing sets what it needs again after.</summary>
-    int DrawInSceneLight(IGraphicsDevice device, Camera camera, Scene scene);
+    /// draws of <paramref name="scene"/>; gives how many draw calls it made. <paramref name="sceneDepth"/> is the depth
+    /// the scene's opaque surfaces left, one sample a pixel of the target, for its shaders to read - null where there
+    /// is none to read. The device's state is its own to set, and the scene's drawing sets what it needs again after.
+    /// </summary>
+    int DrawInSceneLight(IGraphicsDevice device, Camera camera, Scene scene, ITexture sceneDepth);
 }
