@@ -164,6 +164,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         basicEffect.Transparency.SetValue(1f);
         effect = new ForwardPlusEffect(GraphicsDevice);
         toneMapEffect = new ToneMapEffect(GraphicsDevice);
+        lensDropsEffect = new LensDropsEffect(GraphicsDevice);
         geometryCache = new MeshGeometryCache(GraphicsDevice);
 
         var frames = (int)Math.Max(1u, GraphicsDevice.MaxFramesInFlight);
@@ -281,6 +282,16 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             // Entered by the skybox before the grid, left after the scene: whatever the scene drew.
             LeaveSceneLight();
+        }
+
+        // Over the frame as the screen shows it; a failure is said in the log, and the frame stays as it is.
+        try
+        {
+            DrawLensDrops(appTime);
+        }
+        catch (Exception exception)
+        {
+            Log.Logger.Error(exception, "Drawing the drops on the camera's lens failed");
         }
     }
 
@@ -1199,6 +1210,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         ReleaseSceneLightDrawings();
         ReleaseSceneDepth();
+        ReleaseLensDropsFrame();
         base.UnloadContent();
     }
 
@@ -1238,6 +1250,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         ReleaseSceneDepth();
         ReleaseSceneLight();
         ReleaseCaptures();
+        ReleaseLensDropsFrame();
+        lensDropsEffect?.Dispose();
         toneMapEffect?.Dispose();
         geometryCache?.Dispose();
         effect?.Dispose();
@@ -1257,6 +1271,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         geometryCache = null;
         effect = null;
         toneMapEffect = null;
+        lensDropsEffect = null;
         basicEffect = null;
     }
 }

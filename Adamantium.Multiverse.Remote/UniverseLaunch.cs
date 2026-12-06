@@ -6,9 +6,9 @@ public sealed class UniverseLaunch
 {
     public string ScenePath { get; set; }
 
-    /// <summary>The game project's physics file (<c>.aphysics</c>): its layers, gravity and steps a second; null for the
-    /// defaults.</summary>
-    public string ProjectPhysicsPath { get; set; }
+    /// <summary>The game project's settings file (<c>.asettings</c>, or a project's <c>.aphysics</c> of before): its
+    /// physics and graphics; null for the defaults.</summary>
+    public string ProjectSettingsPath { get; set; }
 
     public string[] ContentFolders { get; set; } = [];
 

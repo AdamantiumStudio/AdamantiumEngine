@@ -281,7 +281,7 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
         try
         {
             var scene = SceneFile.Read(_launch.ScenePath);
-            var physics = _launch.ProjectPhysicsPath is { } physicsPath ? ProjectPhysics.Read(physicsPath) : null;
+            var settings = _launch.ProjectSettingsPath is { } settingsPath ? ProjectSettings.Read(settingsPath) : null;
             var assemblies = LoadCode();
             var builder = new SceneBuilder(_universe.EntityWorld.MainScene, _universe.Assets);
             var models = await builder.LoadModelsAsync(scene);
@@ -289,7 +289,7 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
             {
                 try
                 {
-                    Start(scene, physics, assemblies, builder, models);
+                    Start(scene, settings, assemblies, builder, models);
                 }
                 catch (Exception exception)
                 {
@@ -303,7 +303,7 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
         }
     }
 
-    private void Start(SceneFile file, ProjectPhysics physics, IReadOnlyList<Assembly> assemblies, SceneBuilder builder,
+    private void Start(SceneFile file, ProjectSettings settings, IReadOnlyList<Assembly> assemblies, SceneBuilder builder,
         IReadOnlyDictionary<string, Adamantium.Graphics.Core.Models.SceneData> models)
     {
         var world = _universe.EntityWorld;
@@ -322,7 +322,9 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
             _universe.LookThrough(camera);
 
         if (world.GetService<IPhysicsService>() is { } service)
-            service.Project = physics;
+            service.Project = settings?.Physics;
+
+        ProjectGraphics.Of(world).CopyFrom(settings?.Graphics ?? new ProjectGraphics());
 
         _run = GameRun.Start(world.MainScene);
         // Found by its scene: what edits the game outside its frames - the editor where the debugger holds it - tells the

@@ -10,7 +10,7 @@ namespace Adamantium.ECS.Components
     /// <summary>
     /// Component represents camera
     /// </summary>
-    public class Camera : CameraBase
+    public partial class Camera : CameraBase
     {
         // Clip depth turned back from reversed - the near plane at 1 - to the 0-to-1 a frustum is taken from: z becomes
         // w - z, so the same volume with its near and far planes where a frustum looks for them.
