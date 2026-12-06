@@ -258,12 +258,24 @@ public sealed unsafe class SharedSurface : Texture
         return (features & ExternalMemoryFeatureFlagBits.ImportableBit) != 0;
     }
 
+    /// <summary>Whether <paramref name="device"/> imports a texture shared as a DMA-BUF in <paramref name="format"/>,
+    /// <paramref name="width"/> × <paramref name="height"/>, laid out as DRM format modifier <paramref name="modifier"/>
+    /// says in <paramref name="planeCount"/> planes - what
+    /// <see cref="CopyFrom(IGraphicsDevice, ReadOnlySpan{DmaBufPlane}, ulong, uint, uint, IReadOnlyList{Rectangle{int}}, ulong)"/>
+    /// takes. For a producer that chooses the layout of its frames before the first: a modifier the device does not
+    /// take would be refused at every copy.</summary>
+    public static bool CanCopyFrom(IGraphicsDevice device, SurfaceFormat format, ulong modifier, int planeCount,
+        uint width, uint height) =>
+        CanCopyFrom(device, SharedHandleType.DmaBuf, format)
+        && device.Adapter.ImportsDmaBuf(format, ImportedTextureUsage, modifier, planeCount, width, height);
+
     /// <summary>
     /// For a producer whose frames are textures of another API on the same adapter - a D3D11 texture by its NT handle:
     /// copies <paramref name="regions"/> of the texture behind <paramref name="handle"/>, <paramref name="width"/> ×
     /// <paramref name="height"/> pixels in this surface's format and drawn to the end, into this surface as frame
     /// <paramref name="frame"/>, and returns once the copy is done - the texture is its producer's again. Test
-    /// <see cref="CanCopyFrom"/> first; a handle the device does not take throws <see cref="NotSupportedException"/>.
+    /// <see cref="CanCopyFrom(IGraphicsDevice, SharedHandleType, SurfaceFormat)"/> first; a handle the device does not
+    /// take throws <see cref="NotSupportedException"/>.
     /// Otherwise as <see cref="WriteRegions"/>: false when no region lies in both the texture and this surface.
     /// </summary>
     public bool CopyFrom(IGraphicsDevice device, IntPtr handle, SharedHandleType handleType, uint width, uint height,
@@ -285,7 +297,9 @@ public sealed unsafe class SharedSurface : Texture
     /// For a producer on Linux whose frames are textures of another API on the same adapter, shared as a DMA-BUF: as
     /// <see cref="CopyFrom(IGraphicsDevice, IntPtr, SharedHandleType, uint, uint, IReadOnlyList{Rectangle{int}}, ulong)"/>,
     /// the texture given by its <paramref name="planes"/>, laid out as DRM format modifier <paramref name="modifier"/>
-    /// says. Test <see cref="CanCopyFrom"/> with <see cref="SharedHandleType.DmaBuf"/> first; a texture the device does
+    /// says. Test <see cref="CanCopyFrom(IGraphicsDevice, SharedHandleType, SurfaceFormat)"/> with
+    /// <see cref="SharedHandleType.DmaBuf"/> first - and the layout by
+    /// <see cref="CanCopyFrom(IGraphicsDevice, SurfaceFormat, ulong, int, uint, uint)"/> -; a texture the device does
     /// not take - its modifier, or planes in more than one buffer - throws <see cref="NotSupportedException"/>. The
     /// descriptors stay the producer's.
     /// </summary>

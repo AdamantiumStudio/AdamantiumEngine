@@ -117,6 +117,31 @@ public class SharedSurfaceCopyFromTests
             Is.EqualTo(imports));
     }
 
+    // A linear BGRA DMA-BUF the device makes and imports is said to be taken, of its one plane; laid out otherwise - a
+    // modifier no driver knows, or planes the modifier does not have - it is not.
+    [Test]
+    public void ADmaBufLayout_IsSaidToBeTaken_AsTheDeviceImportsIt()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        const ulong invalidModifier = 0x00FF_FFFF_FFFF_FFFF;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SharedSurface.CanCopyFrom(device, SurfaceFormat.B8G8R8A8.UNorm, invalidModifier, 1, Size, Size),
+                Is.False, "DRM_FORMAT_MOD_INVALID");
+            Assert.That(SharedSurface.CanCopyFrom(device, SurfaceFormat.B8G8R8A8.UNorm, LinearDmaBuf.LinearModifier, 2,
+                Size, Size), Is.False, "linear in two planes");
+        });
+
+        Assume.That(OperatingSystem.IsLinux(), "DMA-BUF is Linux's");
+        Assume.That(SharedSurface.CanCopyFrom(device, SharedHandleType.DmaBuf, SurfaceFormat.B8G8R8A8.UNorm),
+            "the device imports no DMA-BUF");
+        using var texture = LinearDmaBuf.TryCreate(device, Size, Size, 0, 0, 255);
+        Assume.That(texture, Is.Not.Null, "the device makes no DMA-BUF the CPU writes");
+        Assert.That(SharedSurface.CanCopyFrom(device, SurfaceFormat.B8G8R8A8.UNorm, LinearDmaBuf.LinearModifier, 1,
+            Size, Size), Is.True);
+    }
+
     // Chromium's textures on Linux, made here: a DMA-BUF of the device's own, laid out row by row, its pixels written
     // from the CPU. The region asked for lands in the surface and nothing else does.
     [Test]
