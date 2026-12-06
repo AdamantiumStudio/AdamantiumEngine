@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Adamantium.Engine\Adamantium.Engine.csproj" />
+    <ProjectReference Include="..\Adamantium.UI3D\Adamantium.UI3D.csproj" />
     <ProjectReference Include="..\Adamantium.Multiverse.Remote\Adamantium.Multiverse.Remote.csproj" />
   </ItemGroup>
 
