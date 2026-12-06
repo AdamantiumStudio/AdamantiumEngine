@@ -24,9 +24,18 @@ internal sealed class SceneDepthRecordingService(EntityWorld world) : EntityServ
     {
     }
 
+    /// <summary>The devices drawn on, in order of drawing.</summary>
+    public List<IGraphicsDevice> DrawnOn { get; } = [];
+
+    /// <summary>The devices it was told to let go of, in order.</summary>
+    public List<IGraphicsDevice> Released { get; } = [];
+
     public int DrawInSceneLight(IGraphicsDevice device, Camera camera, Scene scene, ITexture sceneDepth)
     {
         Handed.Add(sceneDepth);
+        DrawnOn.Add(device);
         return 0;
     }
+
+    public void ReleaseDevice(IGraphicsDevice device) => Released.Add(device);
 }

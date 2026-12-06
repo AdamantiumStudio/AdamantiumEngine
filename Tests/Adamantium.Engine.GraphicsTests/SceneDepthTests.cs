@@ -33,11 +33,16 @@ public class SceneDepthTests
         GpuFixture.ReleaseRenderDevices();
     }
 
-    [TestCase(MSAALevel.X4)]
-    [TestCase(MSAALevel.None)]
-    public void ADrawingIntoTheSceneLight_IsHandedTheDepthDrawnBeforeIt(MSAALevel samples)
+    // In a high dynamic range, the scene's light is entered from the frame's rendering: the depth is resolved from the
+    // scene's light, its rendering ending at the copy.
+    [TestCase(MSAALevel.X4, false)]
+    [TestCase(MSAALevel.None, false)]
+    [TestCase(MSAALevel.X4, true)]
+    [TestCase(MSAALevel.None, true)]
+    public void ADrawingIntoTheSceneLight_IsHandedTheDepthDrawnBeforeIt(MSAALevel samples, bool highDynamicRange)
     {
         MakeUniverse(samples);
+        _universe.EntityWorld.MainScene.Environment.HighDynamicRange = highDynamicRange;
         var recording = _universe.EntityWorld.CreateService<SceneDepthRecordingService>(_universe.EntityWorld);
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
         cube.AddComponent(new Material { DiffuseColor = Vector4F.One });
@@ -60,6 +65,27 @@ public class SceneDepthTests
             Assert.That(depth.MSAALevel, Is.EqualTo(MSAALevel.None), "one sample a pixel");
             Assert.That(said, Is.Empty, "no validation error");
         });
+    }
+
+    [Test]
+    public void AWindowClosed_LetsTheDrawingsGoOfItsDevice()
+    {
+        MakeUniverse(MSAALevel.X4);
+        var recording = _universe.EntityWorld.CreateService<SceneDepthRecordingService>(_universe.EntityWorld);
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            RunFrame();
+        }
+
+        Assume.That(recording.DrawnOn, Is.Not.Empty, "the drawing was drawn");
+        Assert.That(recording.Released, Is.Empty, "nothing let go while the window is open");
+
+        _universe.RemoveWindowByContext(_output);
+        RunFrame();
+        RunFrame();
+
+        Assert.That(recording.Released, Is.EqualTo(new[] { recording.DrawnOn.Last() }),
+            "the device it was drawn on, once");
     }
 
     private void MakeUniverse(MSAALevel samples)

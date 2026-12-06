@@ -770,28 +770,11 @@ public unsafe class Texture : GraphicsResource, ITexture
         return _levelTextures[level];
     }
 
-    private Texture _depthTexture;
-
-    /// <summary>The depth of a depth-and-stencil image as a texture of its own, shader-read-only, disposed with this
-    /// texture: a shader samples one aspect, and the image's own view holds both.</summary>
-    public Texture GetDepthTexture()
-    {
-        if (_depthTexture is not { IsDisposed: false })
-        {
-            _depthTexture = new LevelTexture(this, 0, ImageAspectFlagBits.DepthBit);
-        }
-
-        return _depthTexture;
-    }
-
     /// <summary>Whether this texture is a view onto another texture's image rather than the owner of one.</summary>
     internal virtual bool SharesItsImage => false;
 
     private sealed class LevelTexture : Texture
     {
-        // Whether the view is its own - one aspect of the level - not the image's view of it.
-        private readonly bool ownsItsView;
-
         internal override bool SharesItsImage => true;
 
         public LevelTexture(Texture image, uint level)
@@ -801,53 +784,18 @@ public unsafe class Texture : GraphicsResource, ITexture
             Info = image.GetLevelViewInfo(level);
         }
 
-        // One aspect of the level, through a view of its own.
-        public LevelTexture(Texture image, uint level, ImageAspectFlagBits aspect)
-            : base(image.GraphicsDevice, image.GetImage(), LevelDescription(image.Description, level, aspect), 0,
-                image.Name)
-        {
-            var levelInfo = image.GetLevelViewInfo(level);
-            var info = new ImageViewCreateInfo
-            {
-                Image = levelInfo.Image,
-                ViewType = levelInfo.ViewType,
-                Format = levelInfo.Format,
-                Components = levelInfo.Components,
-                SubresourceRange = new ImageSubresourceRange
-                {
-                    AspectMask = aspect,
-                    BaseMipLevel = level,
-                    LevelCount = 1,
-                    BaseArrayLayer = 0,
-                    LayerCount = levelInfo.SubresourceRange.LayerCount
-                }
-            };
-            ImageView = GraphicsDevice.LogicalDevice.CreateImageView(info);
-            Info = info;
-            ownsItsView = true;
-        }
-
         private static TextureDescription LevelDescription(TextureDescription description, uint level)
-            => LevelDescription(description, level, description.ImageAspect);
-
-        private static TextureDescription LevelDescription(TextureDescription description, uint level,
-            ImageAspectFlagBits aspect)
         {
             description.Width = Math.Max(1u, description.Width >> (int)level);
             description.Height = Math.Max(1u, description.Height >> (int)level);
             description.MipLevels = 1;
-            description.ImageAspect = aspect;
             description.DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal;
             return description;
         }
 
         protected override void Dispose(bool disposeManaged)
         {
-            if (!ownsItsView)
-            {
-                ImageView = null;
-            }
-
+            ImageView = null;
             base.Dispose(disposeManaged);
         }
     }
@@ -1270,9 +1218,6 @@ public unsafe class Texture : GraphicsResource, ITexture
 
             _levelTextures = null;
         }
-
-        _depthTexture?.Dispose();
-        _depthTexture = null;
 
         if (_levelViews != null)
         {

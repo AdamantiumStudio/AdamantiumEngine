@@ -22,4 +22,9 @@ public interface ISceneLightDrawing
     /// is none to read. The device's state is its own to set, and the scene's drawing sets what it needs again after.
     /// </summary>
     int DrawInSceneLight(IGraphicsDevice device, Camera camera, Scene scene, ITexture sceneDepth);
+
+    /// <summary>Lets go of what it holds on <paramref name="device"/>: the scene's drawing on it is over - its window
+    /// closed, or its output moved to another device. What frames in flight may still read is let go once they are
+    /// done (<see cref="IGraphicsDevice.AddToDeferDisposeQueue"/>); drawn on it again, it makes it anew.</summary>
+    void ReleaseDevice(IGraphicsDevice device);
 }

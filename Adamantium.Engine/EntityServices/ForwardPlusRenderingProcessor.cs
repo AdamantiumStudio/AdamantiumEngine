@@ -55,6 +55,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private BasicEffect basicEffect;
     private MeshGeometryCache geometryCache;
     private bool prepared;
+    // The device the world's scene-light drawings were last readied on: told to let go of it when the drawing on it ends.
+    private IGraphicsDevice sceneLightDrawnOn;
     private readonly Dictionary<MeshDrawKey, MeshDrawGroup> groups = new();
     private readonly List<MeshDrawGroup> groupsDrawn = [];
     private readonly Stack<MeshDrawGroup> spareGroups = new();
@@ -211,6 +213,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         // Readied first: the captures draw them too.
         PrepareSceneLightDrawings();
         TakeEnvironmentCaptures();
+        // After the captures, which draw into depth of their own.
+        ReadySceneDepthForDrawings();
         LightCount = PrepareView(camera, Window.Viewport);
         prepared = true;
     }
@@ -219,7 +223,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     // the log and the rest still ready theirs.
     private void PrepareSceneLightDrawings()
     {
-        foreach (var drawing in EntityWorld.GetServices<ISceneLightDrawing>())
+        var drawings = EntityWorld.GetServices<ISceneLightDrawing>();
+        if (drawings.Length > 0)
+        {
+            sceneLightDrawnOn = GraphicsDevice;
+        }
+
+        foreach (var drawing in drawings)
         {
             try
             {
@@ -420,6 +430,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         EnsureSceneLight(GraphicsDevice.CurrentRenderTarget, GraphicsDevice.MSAALevel);
         sceneLightTarget[0] = sceneLight;
+        ResolveSceneDepthFromSceneLight();
         LeaveFrameFor(sceneLightTarget);
         sceneLightEntered = true;
     }
@@ -944,15 +955,50 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
     }
 
+    // The scene's depth readied, before the frame's rendering begins, to be copied for the world's scene-light drawings;
+    // nothing when there are none. A failure is said in the log, and they draw without it.
+    private void ReadySceneDepthForDrawings()
+    {
+        if (EntityWorld.GetServices<ISceneLightDrawing>().Length == 0)
+        {
+            ReleaseSceneDepth();
+            return;
+        }
+
+        try
+        {
+            ReadySceneDepth();
+        }
+        catch (Exception exception)
+        {
+            Log.Logger.Error(exception, "Readying the scene's depth for what is drawn into its light failed");
+        }
+    }
+
+    // The scene's depth resolved from the scene's light, which the scene's surfaces are drawn in: not from the frame's
+    // own rendering, which it is entered from with nothing drawn. A failure is said in the log, and the drawings draw
+    // without it.
+    private void ResolveSceneDepthFromSceneLight()
+    {
+        if (!sceneDepthReady || sceneDepthResolving)
+        {
+            return;
+        }
+
+        try
+        {
+            ResolveSceneDepth();
+        }
+        catch (Exception exception)
+        {
+            Log.Logger.Error(exception, "Readying the scene's depth for what is drawn into its light failed");
+        }
+    }
+
     // The depth drawn so far, copied for the world's scene-light drawings to read; null when there are none, or when the
     // copy fails - said in the log, and they draw without it.
     private ITexture CopySceneDepthForDrawings()
     {
-        if (EntityWorld.GetServices<ISceneLightDrawing>().Length == 0)
-        {
-            return null;
-        }
-
         try
         {
             return CopySceneDepth();
@@ -1148,8 +1194,46 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         return new Vector4F(color, alpha);
     }
 
+    // The window closed: what the world's drawings hold on its device let go of, and the scene's depth with it.
+    public override void UnloadContent()
+    {
+        ReleaseSceneLightDrawings();
+        ReleaseSceneDepth();
+        base.UnloadContent();
+    }
+
+    // The world's scene-light drawings told the device they were drawn on is done with; one that fails is said in the
+    // log and the rest still let go.
+    private void ReleaseSceneLightDrawings()
+    {
+        if (sceneLightDrawnOn is not { } device)
+        {
+            return;
+        }
+
+        sceneLightDrawnOn = null;
+        if (EntityWorld == null)
+        {
+            return;
+        }
+
+        foreach (var drawing in EntityWorld.GetServices<ISceneLightDrawing>())
+        {
+            try
+            {
+                drawing.ReleaseDevice(device);
+            }
+            catch (Exception exception)
+            {
+                Log.Logger.Error(exception, "{Drawing} failed to let go of a device", drawing.GetType().Name);
+            }
+        }
+    }
+
     private void ReleaseDeviceResources()
     {
+        // The device drawn on so far: the output may have moved to another, GraphicsDevice already the new one.
+        ReleaseSceneLightDrawings();
         ReleaseWeightedLayers();
         ReleaseSceneDepth();
         ReleaseSceneLight();
