@@ -5,8 +5,8 @@ using Adamantium.Mathematics;
 
 namespace Adamantium.UI3D;
 
-/// <summary>What a <see cref="Control"/> draws itself with, in pixels of the screen, Y down: where it draws, its entity's
-/// depth and whether it is seen through walls are the context's to keep.</summary>
+/// <summary>What a <see cref="UIComponent3D"/> draws itself with, in pixels of the screen, Y down: where it draws, its
+/// entity's depth and whether it is seen through walls are the context's to keep.</summary>
 public interface IDrawingContext
 {
     /// <summary>Pixels a point: a style's sizes are in points.</summary>

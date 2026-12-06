@@ -10,9 +10,9 @@ namespace Adamantium.UI3D;
 /// measures itself (<see cref="MeasureOverride"/>), takes the room it is given (<see cref="ArrangeOverride"/>) and draws
 /// itself (<see cref="OnRender"/>), in pixels of the screen.</summary>
 [ViewModel]
-public abstract partial class Control : ActivatableComponent
+public abstract partial class UIComponent3D : ActivatableComponent
 {
-    protected Control()
+    protected UIComponent3D()
     {
         IsEnabled = true;
     }

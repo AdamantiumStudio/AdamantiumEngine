@@ -6,7 +6,7 @@ namespace Adamantium.UI3D;
 /// <summary>A number on the style's badge background over its entity: a level, how many are in a stack. At least as wide
 /// as it is high.</summary>
 [ViewModel]
-public sealed partial class Badge : Control
+public sealed partial class Badge : UIComponent3D
 {
     private readonly TextLine _line = new();
     private int _written;

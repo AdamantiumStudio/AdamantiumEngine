@@ -6,7 +6,7 @@ namespace Adamantium.UI3D;
 /// <summary>A bar over its entity, filled from the left as far as its value is from its minimum towards its maximum:
 /// health, mana, how far a task has come. As big as the style's bar.</summary>
 [ViewModel]
-public sealed partial class ProgressBar : Control
+public sealed partial class ProgressBar : UIComponent3D
 {
     public ProgressBar()
     {

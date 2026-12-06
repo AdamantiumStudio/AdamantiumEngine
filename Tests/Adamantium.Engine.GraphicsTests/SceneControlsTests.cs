@@ -287,7 +287,7 @@ public class SceneControlsTests
             $"the swatch's blue: {pixels[at]} {pixels[at + 1]} {pixels[at + 2]}");
     }
 
-    private sealed class Swatch : Control
+    private sealed class Swatch : UIComponent3D
     {
         public const float Side = 20;
 

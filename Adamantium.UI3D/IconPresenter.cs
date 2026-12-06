@@ -9,7 +9,7 @@ namespace Adamantium.UI3D;
 /// <summary>An icon over its entity: a quest's mark, a goal, what the entity is. As big as the style's icon; it takes no
 /// room until its picture has loaded.</summary>
 [ViewModel]
-public sealed partial class IconPresenter : Control
+public sealed partial class IconPresenter : UIComponent3D
 {
     // The picture loaded from IconPath: kept here, not in Icon, so a load is no edit of the scene.
     private Texture _loaded;

@@ -6,7 +6,7 @@ namespace Adamantium.UI3D;
 /// <summary>A line of text over its entity: a name, a title, what the entity is. Drawn on the style's background, with
 /// its padding round it.</summary>
 [ViewModel]
-public sealed partial class TextBlock : Control
+public sealed partial class TextBlock : UIComponent3D
 {
     private readonly TextLine _line = new();
 

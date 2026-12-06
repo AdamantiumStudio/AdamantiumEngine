@@ -9,10 +9,10 @@ using Adamantium.Mathematics;
 
 namespace Adamantium.UI3D;
 
-/// <summary>Shows the scene's <see cref="Control"/>s over their entities, after the scene and before the editor's tools,
-/// knowing none of them by its kind: each entity's enabled controls are measured, stood one above another over its point
-/// - turned to the camera, as big on the screen however far they are - placed, and asked to draw themselves, at their
-/// entity's depth, so what the scene drew in front of them hides them.</summary>
+/// <summary>Shows the scene's <see cref="UIComponent3D"/>s over their entities, after the scene and before the editor's
+/// tools, knowing none of them by its kind: each entity's enabled controls are measured, stood one above another over its
+/// point - turned to the camera, as big on the screen however far they are - placed, and asked to draw themselves, at
+/// their entity's depth, so what the scene drew in front of them hides them.</summary>
 public sealed partial class ControlProcessor : RenderingProcessor
 {
     // The controls of one entity, as this frame shows them.
@@ -27,13 +27,13 @@ public sealed partial class ControlProcessor : RenderingProcessor
     private static readonly SizeF Unbounded = new(float.PositiveInfinity, float.PositiveInfinity);
 
     private readonly List<Shown> _shown = [];
-    private readonly List<Control> _controls = [];
+    private readonly List<UIComponent3D> _controls = [];
     private readonly List<SizeF> _sizes = [];
     private readonly List<RectangleF> _placed = [];
     private readonly HashSet<Entity> _owners = [];
     // The controls measured this frame and the last: those the last had and this one has not let go of their resources.
-    private HashSet<Control> _measured = [];
-    private HashSet<Control> _measuredBefore = [];
+    private HashSet<UIComponent3D> _measured = [];
+    private HashSet<UIComponent3D> _measuredBefore = [];
     // Pixels a point: the styles' sizes are in points.
     private float _scale = 1;
 
@@ -94,7 +94,7 @@ public sealed partial class ControlProcessor : RenderingProcessor
         _measured.Clear();
     }
 
-    private static void ReleaseAll(HashSet<Control> controls)
+    private static void ReleaseAll(HashSet<UIComponent3D> controls)
     {
         foreach (var control in controls)
         {
@@ -119,7 +119,7 @@ public sealed partial class ControlProcessor : RenderingProcessor
         var camera = ActiveCamera;
         var forward = camera.Forward.As<float>();
         var viewProjection = camera.ViewProjectionMatrix;
-        foreach (var control in scene.Components.Of<Control>())
+        foreach (var control in scene.Components.Of<UIComponent3D>())
         {
             var owner = control.Owner;
             if (!control.IsEnabled || owner == null || !_owners.Add(owner) || !IsShown(owner))
@@ -139,7 +139,7 @@ public sealed partial class ControlProcessor : RenderingProcessor
             var first = _controls.Count;
             for (var index = 0; index < components.Count; index++)
             {
-                if (components[index] is Control { IsEnabled: true } ofOwner)
+                if (components[index] is UIComponent3D { IsEnabled: true } ofOwner)
                 {
                     ofOwner.Measure(Unbounded, this);
                     _measured.Add(ofOwner);
@@ -159,11 +159,11 @@ public sealed partial class ControlProcessor : RenderingProcessor
     }
 
     // The entity's first enabled control, which places its controls.
-    private static Control LeadOf(IReadOnlyList<IComponent> components)
+    private static UIComponent3D LeadOf(IReadOnlyList<IComponent> components)
     {
         for (var index = 0; index < components.Count; index++)
         {
-            if (components[index] is Control { IsEnabled: true } control)
+            if (components[index] is UIComponent3D { IsEnabled: true } control)
             {
                 return control;
             }

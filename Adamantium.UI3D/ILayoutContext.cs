@@ -3,7 +3,7 @@ using Adamantium.Graphics.Core.Assets;
 
 namespace Adamantium.UI3D;
 
-/// <summary>What a <see cref="Control"/> measures itself with.</summary>
+/// <summary>What a <see cref="UIComponent3D"/> measures itself with.</summary>
 public interface ILayoutContext
 {
     /// <summary>Pixels a point: a style's sizes are in points.</summary>
