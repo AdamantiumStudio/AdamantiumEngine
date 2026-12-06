@@ -36,8 +36,14 @@ public interface IUIComponent3D : IFundamentalUIComponent
     /// <summary>Measures it in <paramref name="availableSize"/>.</summary>
     void Measure(SizeF availableSize, ILayoutContext context);
 
-    /// <summary>Places it and its children in <paramref name="rectangle"/>.</summary>
-    void Arrange(RectangleF rectangle);
+    /// <summary>How it stands across the room it is given; a root, against its entity's point.</summary>
+    HorizontalAlignment HorizontalAlignment { get; set; }
+
+    /// <summary>How it stands down the room it is given; a root, against its entity's point.</summary>
+    VerticalAlignment VerticalAlignment { get; set; }
+
+    /// <summary>Places it in <paramref name="slot"/> by its alignment, its children in it.</summary>
+    void Arrange(RectangleF slot);
 
     /// <summary>Draws it where it was placed, then its visual children over it.</summary>
     void Render(IDrawingContext context);

@@ -1,9 +1,10 @@
 using Adamantium.Mathematics;
+using Adamantium.UI.Core;
 
 namespace Adamantium.UI3D;
 
 /// <summary>Where a tree of controls stands on the screen: its entity's point projected by the camera, and the root
-/// over it.</summary>
+/// against it.</summary>
 internal static class ScreenPlacement
 {
     /// <summary>The pixel <paramref name="inRender"/> - a point less the camera's position - is drawn at, Y down, and its
@@ -22,8 +23,24 @@ internal static class ScreenPlacement
         return true;
     }
 
-    /// <summary>Where a root of <paramref name="size"/> stands: the middle of its bottom edge on <paramref name="anchor"/>,
-    /// on whole pixels, so text and edges stay sharp.</summary>
-    public static RectangleF Over(Vector2F anchor, SizeF size) =>
-        new(MathF.Round(anchor.X - size.Width / 2), MathF.Round(anchor.Y) - size.Height, size.Width, size.Height);
+    /// <summary>Where a root of <paramref name="size"/> stands against <paramref name="anchor"/>, by its alignment: to
+    /// the right of the point, centered on it or to the left of it; below it, centered on it or above it. Stretched stands
+    /// centered across and above it. On whole pixels, so text and edges stay sharp.</summary>
+    public static RectangleF Against(Vector2F anchor, SizeF size, HorizontalAlignment horizontal,
+        VerticalAlignment vertical)
+    {
+        var x = horizontal switch
+        {
+            HorizontalAlignment.Left => anchor.X,
+            HorizontalAlignment.Right => anchor.X - size.Width,
+            _ => anchor.X - size.Width / 2,
+        };
+        var y = vertical switch
+        {
+            VerticalAlignment.Top => anchor.Y,
+            VerticalAlignment.Center => anchor.Y - size.Height / 2,
+            _ => anchor.Y - size.Height,
+        };
+        return new RectangleF(MathF.Round(x), MathF.Round(y), size.Width, size.Height);
+    }
 }

@@ -54,7 +54,7 @@ public class Border3D : UIComponent3D
         return new SizeF(child.DesiredSize.Width + across, child.DesiredSize.Height + down);
     }
 
-    // Its child within the padding.
+    // Its child within the padding, standing there by its own alignment.
     protected override SizeF ArrangeOverride(SizeF finalSize)
     {
         var bounds = Bounds;

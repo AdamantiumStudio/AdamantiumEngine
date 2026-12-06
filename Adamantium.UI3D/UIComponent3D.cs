@@ -33,6 +33,14 @@ public abstract class UIComponent3D : FundamentalUIComponent, IUIComponent3D, IE
     public static readonly AdamantiumProperty HeightProperty = AdamantiumProperty.Register(nameof(Height),
         typeof(float), typeof(UIComponent3D), new PropertyMetadata(float.NaN));
 
+    public static readonly AdamantiumProperty HorizontalAlignmentProperty = AdamantiumProperty.Register(
+        nameof(HorizontalAlignment), typeof(HorizontalAlignment), typeof(UIComponent3D),
+        new PropertyMetadata(HorizontalAlignment.Stretch));
+
+    public static readonly AdamantiumProperty VerticalAlignmentProperty = AdamantiumProperty.Register(
+        nameof(VerticalAlignment), typeof(VerticalAlignment), typeof(UIComponent3D),
+        new PropertyMetadata(VerticalAlignment.Stretch));
+
     public static readonly AdamantiumProperty FontFamilyProperty = AdamantiumProperty.Register(nameof(FontFamily),
         typeof(string), typeof(UIComponent3D), new PropertyMetadata(null, PropertyMetadataOptions.Inherits));
 
@@ -87,6 +95,24 @@ public abstract class UIComponent3D : FundamentalUIComponent, IUIComponent3D, IE
     {
         get => GetValue<float>(HeightProperty);
         set => SetValue(HeightProperty, value);
+    }
+
+    /// <summary>How it stands across the room it is given: at its left, in the middle, at its right, or stretched over
+    /// all of it - unless given its own <see cref="Width"/>, when it stands at the left. A root stands so against its
+    /// entity's point: to the right of it, centered on it, to the left of it; stretched, centered.</summary>
+    public HorizontalAlignment HorizontalAlignment
+    {
+        get => GetValue<HorizontalAlignment>(HorizontalAlignmentProperty);
+        set => SetValue(HorizontalAlignmentProperty, value);
+    }
+
+    /// <summary>How it stands down the room it is given: at its top, in the middle, at its bottom, or stretched over all
+    /// of it - unless given its own <see cref="Height"/>, when it stands at the top. A root stands so against its
+    /// entity's point: below it, centered on it, above it; stretched, above it.</summary>
+    public VerticalAlignment VerticalAlignment
+    {
+        get => GetValue<VerticalAlignment>(VerticalAlignmentProperty);
+        set => SetValue(VerticalAlignmentProperty, value);
     }
 
     /// <summary>The family of its text's font, inherited; null or empty for the system's interface font.</summary>
@@ -158,13 +184,34 @@ public abstract class UIComponent3D : FundamentalUIComponent, IUIComponent3D, IE
         DesiredSize = new SizeF(WholePixels(width), WholePixels(height));
     }
 
-    /// <summary>Places it in <paramref name="rectangle"/>: <see cref="Bounds"/> becomes the rectangle - its children placed
-    /// in it by <see cref="ArrangeOverride"/> - then the rectangle's corner with the size that takes.</summary>
-    public void Arrange(RectangleF rectangle)
+    /// <summary>Places it in <paramref name="slot"/> - the room its parent gives it - by its alignment and its
+    /// <see cref="DesiredSize"/>: <see cref="Bounds"/> becomes where it stands, its children placed in it by
+    /// <see cref="ArrangeOverride"/>, then the size that takes. On whole pixels.</summary>
+    public void Arrange(RectangleF slot)
     {
-        Bounds = rectangle;
-        var size = ArrangeOverride(new SizeF(rectangle.Width, rectangle.Height));
-        Bounds = new RectangleF(rectangle.X, rectangle.Y, size.Width, size.Height);
+        var desired = DesiredSize;
+        var horizontal = HorizontalAlignment;
+        var vertical = VerticalAlignment;
+        // A size of its own is kept, even past the slot; only stretching without one takes the slot's.
+        var width = horizontal == HorizontalAlignment.Stretch && float.IsNaN(Width) ? slot.Width : desired.Width;
+        var height = vertical == VerticalAlignment.Stretch && float.IsNaN(Height) ? slot.Height : desired.Height;
+
+        // Stretch anchors at the start, like Left, as in 2D: what does not fill the slot stays at its origin.
+        var x = horizontal switch
+        {
+            HorizontalAlignment.Center => MathF.Round(slot.X + (slot.Width - width) / 2),
+            HorizontalAlignment.Right => slot.Right - width,
+            _ => slot.X,
+        };
+        var y = vertical switch
+        {
+            VerticalAlignment.Center => MathF.Round(slot.Y + (slot.Height - height) / 2),
+            VerticalAlignment.Bottom => slot.Bottom - height,
+            _ => slot.Y,
+        };
+        Bounds = new RectangleF(x, y, width, height);
+        var size = ArrangeOverride(new SizeF(width, height));
+        Bounds = new RectangleF(x, y, size.Width, size.Height);
     }
 
     /// <summary>Draws it where it was placed, then its visual children over it.</summary>

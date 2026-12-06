@@ -1,4 +1,5 @@
 using Adamantium.Mathematics;
+using Adamantium.UI.Core;
 using NUnit.Framework;
 
 namespace Adamantium.UI3D.Tests;
@@ -48,11 +49,23 @@ public class ScreenPlacementTests
     }
 
     [Test]
-    public void ARoot_StandsByTheMiddleOfItsBottomEdge_OnThePoint_OnWholePixels()
+    public void ARoot_Stretched_StandsByTheMiddleOfItsBottomEdge_OnThePoint_OnWholePixels()
     {
-        var placed = ScreenPlacement.Over(new Vector2F(100.4f, 50.6f), new SizeF(61, 20));
+        var placed = ScreenPlacement.Against(new Vector2F(100.4f, 50.6f), new SizeF(61, 20), HorizontalAlignment.Stretch,
+            VerticalAlignment.Stretch);
 
         Assert.That(placed, Is.EqualTo(new RectangleF(70, 31, 61, 20)));
+    }
+
+    [TestCase(HorizontalAlignment.Left, VerticalAlignment.Top, 100f, 50f)]
+    [TestCase(HorizontalAlignment.Right, VerticalAlignment.Bottom, 40f, 30f)]
+    [TestCase(HorizontalAlignment.Center, VerticalAlignment.Center, 70f, 40f)]
+    public void ARoot_StandsAgainstThePoint_ByItsAlignment(HorizontalAlignment horizontal, VerticalAlignment vertical,
+        float x, float y)
+    {
+        var placed = ScreenPlacement.Against(new Vector2F(100, 50), new SizeF(60, 20), horizontal, vertical);
+
+        Assert.That(placed, Is.EqualTo(new RectangleF(x, y, 60, 20)));
     }
 
     [TestCase(5f, 0f, 10f, ExpectedResult = 0.5f)]
