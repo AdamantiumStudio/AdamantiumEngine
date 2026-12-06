@@ -56,9 +56,13 @@ public sealed class IconPresenter3D : UIComponent3D
 
     protected override void OnRender(IDrawingContext context)
     {
+        // At its own size, at the start of its room: stretching gives it room, not a bigger or squashed picture.
         if (Picture is { } picture)
         {
-            context.DrawImage(picture, Bounds);
+            var bounds = Bounds;
+            var size = DesiredSize;
+            context.DrawImage(picture, new RectangleF(bounds.X, bounds.Y, MathF.Min(size.Width, bounds.Width),
+                MathF.Min(size.Height, bounds.Height)));
         }
     }
 

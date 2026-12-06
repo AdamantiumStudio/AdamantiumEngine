@@ -12,6 +12,7 @@ using Adamantium.Graphics.Fonts;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse;
+using Adamantium.UI.Core;
 using NUnit.Framework;
 using engine::Adamantium.Engine.EntityServices;
 using engine::Adamantium.Engine.Templates;
@@ -325,7 +326,7 @@ public class SceneControlsTests
         FontAtlasStore.SynchronousFill = true;
         var entity = new Entity(null, "Plated");
         entity.Transform.Position = WorldPosition.Zero;
-        var name = new TextBlock3D { Text = "Guard" };
+        var name = new TextBlock3D { Text = "Guard", HorizontalAlignment = HorizontalAlignment.Center };
         var bar = new ProgressBar3D { Value = 1 };
         var stack = new StackPanel3D { Spacing = 4 };
         stack.Children.Add(name);

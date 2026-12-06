@@ -2,6 +2,7 @@ using Adamantium.ECS;
 using Adamantium.Fonts;
 using Adamantium.Graphics.Core.Assets;
 using Adamantium.Mathematics;
+using Adamantium.UI.Core;
 using NUnit.Framework;
 
 namespace Adamantium.UI3D.Tests;
@@ -39,8 +40,52 @@ public class ControlTreeTests
         {
             Assert.That(panel.DesiredSize, Is.EqualTo(new SizeF(112, 20)));
             Assert.That(top.Bounds, Is.EqualTo(new RectangleF(10, 20, 112, 8)));
-            Assert.That(bottom.Bounds, Is.EqualTo(new RectangleF(41, 32, 50, 8)), "centered across, 4 below");
+            Assert.That(bottom.Bounds, Is.EqualTo(new RectangleF(10, 32, 50, 8)), "at the start, 4 below");
         });
+    }
+
+    [Test]
+    public void InAPanel_AChildStandsAcross_ByItsAlignment_StretchedByDefault()
+    {
+        var stretched = new ProgressBar3D();
+        var left = new ProgressBar3D { Width = 20, HorizontalAlignment = HorizontalAlignment.Left };
+        var right = new ProgressBar3D { Width = 20, HorizontalAlignment = HorizontalAlignment.Right };
+        var given = new ProgressBar3D { Width = 20 };
+        var centered = new ProgressBar3D { Width = 20, HorizontalAlignment = HorizontalAlignment.Center };
+        var wider = new ProgressBar3D { Width = 300, HorizontalAlignment = HorizontalAlignment.Center };
+        var panel = new StackPanel3D();
+        panel.Children.Add(stretched);
+        panel.Children.Add(left);
+        panel.Children.Add(right);
+        panel.Children.Add(given);
+        panel.Children.Add(centered);
+        panel.Children.Add(wider);
+
+        panel.Measure(Unbounded, new Layout());
+        panel.Arrange(new RectangleF(0, 0, 200, panel.DesiredSize.Height));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(stretched.Bounds, Is.EqualTo(new RectangleF(0, 0, 200, 8)), "stretched over the panel");
+            Assert.That(left.Bounds, Is.EqualTo(new RectangleF(0, 8, 20, 8)));
+            Assert.That(right.Bounds, Is.EqualTo(new RectangleF(180, 16, 20, 8)));
+            Assert.That(given.Bounds, Is.EqualTo(new RectangleF(0, 24, 20, 8)), "a width of its own: at the start, as in 2D");
+            Assert.That(centered.Bounds, Is.EqualTo(new RectangleF(90, 32, 20, 8)));
+            Assert.That(wider.Bounds, Is.EqualTo(new RectangleF(-50, 40, 300, 8)), "its own width kept past the panel");
+        });
+    }
+
+    [Test]
+    public void InABorder_TheChildStandsWithinThePadding_ByItsAlignment()
+    {
+        var bar = new ProgressBar3D { Width = 20, VerticalAlignment = VerticalAlignment.Bottom,
+            HorizontalAlignment = HorizontalAlignment.Right };
+        var border = new Border3D { Padding = new Thickness(4), Child = bar };
+
+        border.Measure(Unbounded, new Layout());
+        border.Arrange(new RectangleF(0, 0, 100, 50));
+
+        Assert.That(bar.Bounds, Is.EqualTo(new RectangleF(76, 38, 20, 8)));
     }
 
     [Test]
