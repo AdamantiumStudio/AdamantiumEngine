@@ -128,6 +128,11 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     private IRenderTarget[] renderTargets;
     private IDepthStencilBuffer depthBuffer;
+    // The depth buffer of many samples resolved, as each rendering into it ends, into depthResolvedInto - set by
+    // ResolveDepthInto for the frame - and whether a rendering resolving it has begun since.
+    private IDepthStencilBuffer depthResolvedFrom;
+    private IDepthStencilBuffer depthResolvedInto;
+    private bool depthResolveBegun;
 
     public Device LogicalDevice => MainDevice?.LogicalDevice;
     public GraphicsAdapter Adapter => VulkanInstance?.MainGraphicsAdapter;
@@ -408,6 +413,11 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         if (texture.ImageAspect != ImageAspectFlagBits.ColorBit)
         {
             throw new NotSupportedException($"Only color textures take regions; this one is {texture.ImageAspect}.");
+        }
+
+        if (texture.SurfaceFormat.IsCompressed)
+        {
+            throw new NotSupportedException($"A compressed texture ({texture.SurfaceFormat}) takes no regions of texels.");
         }
 
         if (texture is Texture { SharesItsImage: true })
@@ -708,6 +718,68 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         var (page, offset) = CurrentBufferPool.Allocate(Math.Max(bytes, 16), 16);
         page.SetData(data, (uint)offset);
         return page.GetDeviceAddress() + offset;
+    }
+
+    public void UploadFrameTexture(ITexture texture, IReadOnlyList<TextureRegionUpdate> regions)
+    {
+        if (regions.Count == 0)
+        {
+            return;
+        }
+
+        RefuseWhileIssuingAside(nameof(UploadFrameTexture));
+        var pixelSize = texture.SurfaceFormat.SizeInBytes;
+        if (pixelSize <= 0)
+        {
+            throw new NotSupportedException($"A texel of {texture.SurfaceFormat} is of no size known to write.");
+        }
+
+        ulong total = 0;
+        foreach (var region in regions)
+        {
+            CheckRegion(texture, region, pixelSize);
+            total += (ulong)region.Pixels.Length;
+        }
+
+        // Every region in one stretch of the frame's pages, each at a multiple of the texel's size and of 4, as Vulkan
+        // has a copy start - 12 or 6 bytes too, not a power of two the pool aligns to.
+        var step = (ulong)(pixelSize % 4 == 0 ? pixelSize : pixelSize % 2 == 0 ? pixelSize * 2 : pixelSize * 4);
+        var (page, start) = CurrentBufferPool.Allocate(total + (ulong)regions.Count * step, 16);
+        var copies = new BufferImageCopy[regions.Count];
+        var offset = (start + step - 1) / step * step;
+        for (var i = 0; i < regions.Count; i++)
+        {
+            var region = regions[i];
+            page.SetData(region.Pixels.Span, (uint)offset);
+            copies[i] = new BufferImageCopy
+            {
+                BufferOffset = offset,
+                BufferRowLength = region.Width,
+                BufferImageHeight = region.Height,
+                ImageSubresource = new ImageSubresourceLayers
+                {
+                    AspectMask = ImageAspectFlagBits.ColorBit,
+                    MipLevel = region.Level,
+                    BaseArrayLayer = region.Layer,
+                    LayerCount = 1,
+                },
+                ImageOffset = new Offset3D { X = region.X, Y = region.Y, Z = 0 },
+                ImageExtent = new Extent3D { Width = region.Width, Height = region.Height, Depth = 1 },
+            };
+            offset = (offset + (ulong)region.Pixels.Length + step - 1) / step * step;
+        }
+
+        // Kept as it was, whatever layout it is in and whoever read it last - a region updated leaves the rest whole.
+        var commandBuffer = CurrentCommandBuffer;
+        RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.MemoryReadBit | AccessFlagBits2.MemoryWriteBit,
+            AccessFlagBits2.TransferWriteBit, texture.ImageLayout, ImageLayout.TransferDstOptimal,
+            PipelineStageFlagBits2.AllCommandsBit, PipelineStageFlagBits2.AllTransferBit, 0, ~0U);
+        commandBuffer.CopyBufferToImage(page, texture.GetImage(), ImageLayout.TransferDstOptimal, (uint)copies.Length,
+            copies);
+        RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
+            ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
+            PipelineStageFlagBits2.AllCommandsBit, 0, ~0U);
+        texture.ImageLayout = ImageLayout.ShaderReadOnlyOptimal;
     }
 
     public IEffectResourceLinker CreateEffectResourceLinker()
@@ -1015,6 +1087,102 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.DepthStencilAttachmentOptimal, depthTests, depthTests);
     }
 
+    // A resolve of depth is done in the color output stage, its writes of the color attachment kind.
+    private const PipelineStageFlagBits2 DepthResolving = PipelineStageFlagBits2.EarlyFragmentTestsBit
+        | PipelineStageFlagBits2.LateFragmentTestsBit | PipelineStageFlagBits2.ColorAttachmentOutputBit;
+    private const AccessFlagBits2 DepthResolveWrites =
+        AccessFlagBits2.ColorAttachmentWriteBit | AccessFlagBits2.DepthStencilAttachmentWriteBit;
+
+    public void ResolveDepthInto(IDepthStencilBuffer into)
+    {
+        RefuseWhileIssuingAside(nameof(ResolveDepthInto));
+        if (!EnableDynamicRendering || depthBuffer is not { } depth)
+        {
+            throw new InvalidOperationException("No depth buffer is drawn into to resolve.");
+        }
+
+        ArgumentNullException.ThrowIfNull(into);
+        if (into.MSAALevel != MSAALevel.None || into.Width != depth.Width || into.Height != depth.Height
+            || into.SurfaceFormat != depth.SurfaceFormat)
+        {
+            throw new ArgumentException("Depth is resolved into one sample of the depth buffer's format and size.",
+                nameof(into));
+        }
+
+        if (depth.MSAALevel == MSAALevel.None)
+        {
+            return;
+        }
+
+        depthResolvedFrom = depth;
+        depthResolvedInto = into;
+        depthResolveBegun = false;
+    }
+
+    public void CopyDepthBuffer(IDepthStencilBuffer into)
+    {
+        RefuseWhileIssuingAside(nameof(CopyDepthBuffer));
+        if (!EnableDynamicRendering || depthBuffer is not { } depth)
+        {
+            throw new InvalidOperationException("No depth buffer is drawn into to copy.");
+        }
+
+        if (depth.MSAALevel == MSAALevel.None)
+        {
+            CopySingleDepthBuffer(depth, into);
+            return;
+        }
+
+        if (!ReferenceEquals(depthResolvedInto, into) || !ReferenceEquals(depthResolvedFrom, depth) || !depthResolveBegun)
+        {
+            throw new InvalidOperationException(
+                "A depth buffer of many samples is resolved as its rendering ends: ResolveDepthInto before it begins.");
+        }
+
+        // Resolved as the rendering suspended for this ended; done resolving, so the drawings reading it write none.
+        StopResolvingDepth();
+        InsertImageMemoryBarrier(CurrentCommandBuffer, into, DepthResolveWrites, AccessFlagBits2.ShaderReadBit,
+            ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal, DepthResolving,
+            PipelineStageFlagBits2.AllGraphicsBit);
+    }
+
+    private void StopResolvingDepth()
+    {
+        depthResolvedFrom = null;
+        depthResolvedInto = null;
+        depthResolveBegun = false;
+    }
+
+    private void CopySingleDepthBuffer(IDepthStencilBuffer depth, ITexture into)
+    {
+        const PipelineStageFlagBits2 tests =
+            PipelineStageFlagBits2.EarlyFragmentTestsBit | PipelineStageFlagBits2.LateFragmentTestsBit;
+        var commands = CurrentCommandBuffer;
+        InsertImageMemoryBarrier(commands, depth, AccessFlagBits2.DepthStencilAttachmentWriteBit,
+            AccessFlagBits2.TransferReadBit, ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.TransferSrcOptimal,
+            tests, PipelineStageFlagBits2.AllTransferBit);
+        InsertImageMemoryBarrier(commands, into, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.TransferWriteBit,
+            ImageLayout.Undefined, ImageLayout.TransferDstOptimal, PipelineStageFlagBits2.AllGraphicsBit,
+            PipelineStageFlagBits2.AllTransferBit);
+        var copy = new ImageCopy
+        {
+            SrcSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.DepthBit, LayerCount = 1 },
+            DstSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.DepthBit, LayerCount = 1 },
+            SrcOffset = new Offset3D(),
+            DstOffset = new Offset3D(),
+            Extent = new Extent3D { Width = depth.Width, Height = depth.Height, Depth = 1 }
+        };
+        commands.CopyImage(depth.GetImage(), ImageLayout.TransferSrcOptimal, into.GetImage(),
+            ImageLayout.TransferDstOptimal, 1, copy);
+        InsertImageMemoryBarrier(commands, depth, AccessFlagBits2.TransferReadBit,
+            AccessFlagBits2.DepthStencilAttachmentReadBit | AccessFlagBits2.DepthStencilAttachmentWriteBit,
+            ImageLayout.TransferSrcOptimal, ImageLayout.DepthStencilAttachmentOptimal, PipelineStageFlagBits2.AllTransferBit,
+            tests);
+        InsertImageMemoryBarrier(commands, into, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
+            ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
+            PipelineStageFlagBits2.AllGraphicsBit);
+    }
+
     public void InsertImageMemoryBarrier(
         CommandBuffer commandBuffer,
         ITexture texture,
@@ -1295,6 +1463,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     public bool BeginDraw(float depth = 0f, uint stencil = 0, Action<CommandBuffer> beforeRenderPass = null)
     {
+        // A frame broken off before its EndDraw leaves nothing resolving into this one.
+        StopResolvingDepth();
         _recordingFrame = true;
         CanPresent = false;
         LastFrameError = null;
@@ -1493,6 +1663,10 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
                 depthAttachmentInfo.LoadOp = keepDepth ? AttachmentLoadOp.Load : loadOperation;
                 depthAttachmentInfo.StoreOp = AttachmentStoreOp.Store;
                 depthAttachmentInfo.ClearValue = clearDepthValue;
+                if (ReferenceEquals(depthBuffer, depthResolvedFrom))
+                {
+                    ResolveDepthAsRenderingEnds(commandBuffer, depthAttachmentInfo);
+                }
             }
 
             // InsertImageMemoryBarrier(commandBuffer,
@@ -1517,6 +1691,20 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
             BeginRendering(commandBuffer, colorAttachments, depthAttachmentInfo, width, height, 1);
         }
+    }
+
+    // The depth buffer's first sample written into depthResolvedInto as the rendering beginning ends - a copy cannot take
+    // many samples to one, nor a resolve of images depth. Each rendering that ends resolves it anew, after the last.
+    private void ResolveDepthAsRenderingEnds(CommandBuffer commandBuffer, RenderingAttachmentInfo depthAttachment)
+    {
+        var into = depthResolvedInto;
+        RecordImageMemoryBarrier(commandBuffer, into, AccessFlagBits2.ShaderReadBit | DepthResolveWrites,
+            DepthResolveWrites, into.ImageLayout, ImageLayout.DepthStencilAttachmentOptimal,
+            PipelineStageFlagBits2.AllGraphicsBit, DepthResolving, 0, ~0U);
+        depthAttachment.ResolveMode = ResolveModeFlagBits.SampleZeroBit;
+        depthAttachment.ResolveImageView = into.GetImageView();
+        depthAttachment.ResolveImageLayout = ImageLayout.DepthStencilAttachmentOptimal;
+        depthResolveBegun = true;
     }
 
     // Opens rendering into the attachments over width by height, into every one of their layers at once. The depth
@@ -1560,6 +1748,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     public void EndDraw()
     {
         RefuseWhileIssuingAside(nameof(EndDraw));
+        // For the frame alone: a copy never taken - its drawing failed - leaves nothing resolving into the next.
+        StopResolvingDepth();
 
         // Acquired here, after the work: the frame renders offscreen, and acquiring first blocked on the present engine.
         // Everything fallible runs before this, so an aborted frame leaks nothing.

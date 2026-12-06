@@ -176,6 +176,7 @@ public sealed class ScreenshotRenderingProcessor : RenderingProcessor
                 continue;
             }
 
+            // A mesh drawn its own way in the scene (IsDrawn off) shows as its plain surface here: no hole in its place.
             if (entity.GetComponent<MeshData>() is { Mesh: { HasPoints: true } mesh, IsEnabled: true } meshData)
             {
                 DrawMesh(entity, meshData, mesh);

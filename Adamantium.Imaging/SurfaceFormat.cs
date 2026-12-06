@@ -27,6 +27,9 @@ public readonly struct SurfaceFormat : IEquatable<SurfaceFormat>
     /// <summary>Bytes a pixel takes - a block's for a compressed format.</summary>
     public int SizeInBytes => FormatHelper.SizeOfInBytes(Value);
 
+    /// <summary>Whether the format is compressed: its texels kept in blocks of several, not each alone.</summary>
+    public bool IsCompressed => TexelBlocks.Of(Value).Width > 1;
+
     /// <summary>Whether the format has a depth part.</summary>
     public bool HasDepthFormat() =>
         Value is Format.D16_UNORM or Format.D32_SFLOAT or Format.X8_D24_UNORM_PACK32 or Format.D16_UNORM_S8_UINT
