@@ -45,6 +45,8 @@ public partial class ForwardPlusRenderingProcessor
         {
             lens.Seen = camera.LensWettings;
             lens.WetAt = lensSeconds;
+            // Each wetting's water its own, in every run of the game.
+            lens.Seed = Random.Shared.Next(4096);
         }
 
         var age = lensSeconds - lens.WetAt;
@@ -72,7 +74,7 @@ public partial class ForwardPlusRenderingProcessor
         lensDropsEffect.Frame.SetValue(device.MainDevice.DescriptorManager.TextureIndex(lensDropsFrame));
         lensDropsEffect.Lens.SetValue(new Vector4F(1f / target.Width, 1f / target.Height,
             (float)target.Width / target.Height, (float)age));
-        lensDropsEffect.Drops.SetValue(new Vector4F(lens.Seen % 4096, LensDropsDrySeconds, LensDropsBending, 0));
+        lensDropsEffect.Drops.SetValue(new Vector4F(lens.Seed,LensDropsDrySeconds, LensDropsBending, 0));
         DrawOverTarget(lensDropsEffect.LensDropsDropsPass, ColorBlendEquations.Premultiplied);
     }
 

@@ -6,8 +6,9 @@
 - `ProjectGraphics`: `LensDropsAfterSurfacing` and `LensDropsInRain` - whether water drops show on the camera's lens as
   it comes up out of water and in rain. `ProjectGraphics.Of(world)` is the world's own, the game's settings copied in as
   it starts.
-- Water drops on the camera's lens: `Camera.WetLens()` wets it, and `ForwardPlusRenderingProcessor` draws drops over the
-  frame that bend what is behind them, run down and dry in `LensDropsDrySeconds`. Nothing is drawn or copied while the
+- Water on the camera's lens: `Camera.WetLens()` wets it as it comes up out of water, and `ForwardPlusRenderingProcessor`
+  draws over the frame a sheet of water that runs off the lens and breaks into drops, which bend what is behind them,
+  run down and dry in `LensDropsDrySeconds`. Each wetting is laid out its own way. Nothing is drawn or copied while the
   lens is dry.
 
 ### Changed
