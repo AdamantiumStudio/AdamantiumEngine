@@ -1,14 +1,15 @@
 using Adamantium.Mathematics;
 using Adamantium.UI.Core;
+using Adamantium.UI.Core.RoutedEvents;
 
 namespace Adamantium.UI3D;
 
-/// <summary>A number on a background: a level, how many are in a stack. At least as wide as it is high; nothing for 0.
-/// </summary>
+/// <summary>A number on a background: a level, how many are in a stack. Its number is a <see cref="TextBlock3D"/> of
+/// its own, in the font, size and color it inherits; at least as wide as it is high; nothing for 0.</summary>
 public sealed class Badge3D : UIComponent3D
 {
     public static readonly AdamantiumProperty CountProperty = AdamantiumProperty.Register(nameof(Count),
-        typeof(int), typeof(Badge3D), new PropertyMetadata(0));
+        typeof(int), typeof(Badge3D), new PropertyMetadata(0, OnCountChanged));
 
     public static readonly AdamantiumProperty BackgroundProperty = AdamantiumProperty.Register(nameof(Background),
         typeof(Color), typeof(Badge3D), new PropertyMetadata(Color.FromRgba(226, 86, 75)));
@@ -16,9 +17,12 @@ public sealed class Badge3D : UIComponent3D
     public static readonly AdamantiumProperty PaddingProperty = AdamantiumProperty.Register(nameof(Padding),
         typeof(Thickness), typeof(Badge3D), new PropertyMetadata(new Thickness(2)));
 
-    private readonly TextLine _line = new();
-    private int _written;
-    private string _text;
+    private readonly TextBlock3D _number = new();
+
+    public Badge3D()
+    {
+        AddVisualChild(_number);
+    }
 
     /// <summary>The number shown; nothing is shown for 0.</summary>
     public int Count
@@ -43,8 +47,9 @@ public sealed class Badge3D : UIComponent3D
 
     protected override SizeF MeasureOverride(SizeF availableSize, ILayoutContext context)
     {
-        var text = _line.Measure(CountText(), FontFamily, FontSize, context);
-        if (text.Width == 0)
+        _number.Measure(availableSize, context);
+        var text = _number.DesiredSize;
+        if (text.Width <= 0)
         {
             return default;
         }
@@ -54,37 +59,26 @@ public sealed class Badge3D : UIComponent3D
         return new SizeF(MathF.Max(text.Width + (float)(padding.Left + padding.Right), height), height);
     }
 
-    protected override void OnRender(IDrawingContext context)
+    // The number in the middle.
+    protected override SizeF ArrangeOverride(SizeF finalSize)
     {
         var bounds = Bounds;
-        if (bounds.Width <= 0)
-        {
-            return;
-        }
-
-        context.DrawRectangle(bounds, Background);
-        var text = _line.Size;
-        _line.Draw(context, new Vector2F(MathF.Round(bounds.X + (bounds.Width - text.Width) / 2),
-            MathF.Round(bounds.Y + (bounds.Height - text.Height) / 2)), Foreground);
+        var text = _number.DesiredSize;
+        _number.Arrange(new RectangleF(MathF.Round(bounds.X + (finalSize.Width - text.Width) / 2),
+            MathF.Round(bounds.Y + (finalSize.Height - text.Height) / 2), text.Width, text.Height));
+        return finalSize;
     }
 
-    protected override void OnRelease() => _line.Dispose();
-
-    // The number as text, written again only when it changes.
-    private string CountText()
+    protected override void OnRender(IDrawingContext context)
     {
-        var count = Count;
-        if (count == 0)
-        {
-            return null;
-        }
+        context.DrawRectangle(Bounds, Background);
+    }
 
-        if (_text == null || _written != count)
+    private static void OnCountChanged(AdamantiumComponent component, AdamantiumPropertyChangedEventArgs e)
+    {
+        if (component is Badge3D badge)
         {
-            _written = count;
-            _text = count.ToString();
+            badge._number.Text = e.NewValue is int count && count != 0 ? count.ToString() : null;
         }
-
-        return _text;
     }
 }
