@@ -259,6 +259,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// so a draw a recording replays must not take it: the replay would never match its recording.</summary>
     ulong UploadFrameData<T>(ReadOnlySpan<T> data) where T : unmanaged;
 
+    /// <summary>Writes <paramref name="regions"/> into <paramref name="texture"/> in this frame, from its upload pages, on
+    /// the current command buffer - no wait, unlike <see cref="UpdateTextureRegions"/>: what changes every frame, a
+    /// surface worked out on the CPU, every mip level of it given. Outside rendering; shaders read it after.</summary>
+    void UploadFrameTexture(ITexture texture, IReadOnlyList<TextureRegionUpdate> regions);
+
     IEffectResourceLinker CreateEffectResourceLinker();
     
     IEffectPass CreateEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name);
@@ -357,6 +362,18 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
 
     /// <summary>Makes the depth one pass wrote visible to the next that loads it.</summary>
     void PreserveDepthBetweenPasses();
+
+    /// <summary>The depth buffer, of many samples, resolved into <paramref name="into"/> as each rendering into it ends,
+    /// for <see cref="CopyDepthBuffer"/> this frame: before the rendering begins. Nothing for a buffer of one sample,
+    /// which is copied.</summary>
+    void ResolveDepthInto(IDepthStencilBuffer into);
+
+    /// <summary>The depth drawn so far into <paramref name="into"/> - a buffer made to be read, of the depth buffer's
+    /// format and size - and left for a shader to read through its <see cref="IDepthStencilBuffer.DepthTexture"/>; of
+    /// many samples, the first, resolved as the rendering ended (<see cref="ResolveDepthInto"/>), which stops resolving.
+    /// Outside rendering, between <see cref="IDynamicStateDevice.SuspendRendering"/> and
+    /// <see cref="IDynamicStateDevice.ResumeRendering"/>.</summary>
+    void CopyDepthBuffer(IDepthStencilBuffer into);
 
     nuint MapMemory(DeviceMemory memory, ulong offset, ulong size, MemoryMapFlagBits flags);
 
