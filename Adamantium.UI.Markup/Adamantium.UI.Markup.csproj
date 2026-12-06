@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>disable</Nullable>
+        <Configurations>Release;Debug</Configurations>
+        <Platforms>AnyCPU</Platforms>
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <IsPackable>true</IsPackable>
+        <Description>AUML, the markup of Adamantium UI: the parser, the document model and the type resolution shared by its code generator and its runtime loader.</Description>
+        <PackageTags>adamantium;ui;auml;markup;xaml</PackageTags>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <EmbeddedResource Include="Localization\*.alang" LogicalName="Localization/%(Filename)%(Extension)" WithCulture="false" />
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\Adamantium.Core.Shared\Adamantium.Core.Shared.csproj" />
+      <ProjectReference Include="..\Adamantium.Localization\Adamantium.Localization.csproj" />
+    </ItemGroup>
+
+</Project>
