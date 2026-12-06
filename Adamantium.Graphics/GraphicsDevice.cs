@@ -410,6 +410,11 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             throw new NotSupportedException($"Only color textures take regions; this one is {texture.ImageAspect}.");
         }
 
+        if (texture.SurfaceFormat.IsCompressed)
+        {
+            throw new NotSupportedException($"A compressed texture ({texture.SurfaceFormat}) takes no regions of texels.");
+        }
+
         if (texture is Texture { SharesItsImage: true })
         {
             throw new ArgumentException("A view of one level shares its image; write through the texture that owns it.",
@@ -719,6 +724,11 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
         RefuseWhileIssuingAside(nameof(UploadFrameTexture));
         var pixelSize = texture.SurfaceFormat.SizeInBytes;
+        if (pixelSize <= 0)
+        {
+            throw new NotSupportedException($"A texel of {texture.SurfaceFormat} is of no size known to write.");
+        }
+
         ulong total = 0;
         foreach (var region in regions)
         {
@@ -726,10 +736,12 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             total += (ulong)region.Pixels.Length;
         }
 
-        // Every region in one stretch of the frame's pages, each where a texel of the format may start.
-        var (page, start) = CurrentBufferPool.Allocate(total + (ulong)regions.Count * 16, 16);
+        // Every region in one stretch of the frame's pages, each at a multiple of the texel's size and of 4, as Vulkan
+        // has a copy start - 12 or 6 bytes too, not a power of two the pool aligns to.
+        var step = (ulong)(pixelSize % 4 == 0 ? pixelSize : pixelSize % 2 == 0 ? pixelSize * 2 : pixelSize * 4);
+        var (page, start) = CurrentBufferPool.Allocate(total + (ulong)regions.Count * step, 16);
         var copies = new BufferImageCopy[regions.Count];
-        var offset = start;
+        var offset = (start + step - 1) / step * step;
         for (var i = 0; i < regions.Count; i++)
         {
             var region = regions[i];
@@ -749,22 +761,19 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
                 ImageOffset = new Offset3D { X = region.X, Y = region.Y, Z = 0 },
                 ImageExtent = new Extent3D { Width = region.Width, Height = region.Height, Depth = 1 },
             };
-            offset = (offset + (ulong)region.Pixels.Length + 15) & ~15UL;
+            offset = (offset + (ulong)region.Pixels.Length + step - 1) / step * step;
         }
 
-        // Read by the frames before as it was, or - nothing in it yet - in no layout at all.
+        // Kept as it was, whatever layout it is in and whoever read it last - a region updated leaves the rest whole.
         var commandBuffer = CurrentCommandBuffer;
-        var sampled = texture.ImageLayout == ImageLayout.ShaderReadOnlyOptimal;
-        RecordImageMemoryBarrier(commandBuffer, texture,
-            sampled ? AccessFlagBits2.ShaderReadBit : AccessFlagBits2.None, AccessFlagBits2.TransferWriteBit,
-            sampled ? ImageLayout.ShaderReadOnlyOptimal : ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
-            sampled ? PipelineStageFlagBits2.AllGraphicsBit : PipelineStageFlagBits2.None,
-            PipelineStageFlagBits2.AllTransferBit, 0, ~0U);
+        RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.MemoryReadBit | AccessFlagBits2.MemoryWriteBit,
+            AccessFlagBits2.TransferWriteBit, texture.ImageLayout, ImageLayout.TransferDstOptimal,
+            PipelineStageFlagBits2.AllCommandsBit, PipelineStageFlagBits2.AllTransferBit, 0, ~0U);
         commandBuffer.CopyBufferToImage(page, texture.GetImage(), ImageLayout.TransferDstOptimal, (uint)copies.Length,
             copies);
         RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
-            PipelineStageFlagBits2.AllGraphicsBit, 0, ~0U);
+            PipelineStageFlagBits2.AllCommandsBit, 0, ~0U);
         texture.ImageLayout = ImageLayout.ShaderReadOnlyOptimal;
     }
 
@@ -1103,7 +1112,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             AccessFlagBits2.ColorAttachmentWriteBit | AccessFlagBits2.DepthStencilAttachmentWriteBit;
         var commands = CurrentCommandBuffer;
         InsertImageMemoryBarrier(commands, into, AccessFlagBits2.ShaderReadBit, resolveWrites, ImageLayout.Undefined,
-            ImageLayout.DepthStencilAttachmentOptimal, PipelineStageFlagBits2.FragmentShaderBit, resolving);
+            ImageLayout.DepthStencilAttachmentOptimal, PipelineStageFlagBits2.AllGraphicsBit, resolving);
         InsertImageMemoryBarrier(commands, depth, AccessFlagBits2.DepthStencilAttachmentWriteBit,
             AccessFlagBits2.DepthStencilAttachmentReadBit | AccessFlagBits2.ColorAttachmentReadBit,
             ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.DepthStencilAttachmentOptimal, tests, resolving);
@@ -1121,7 +1130,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         commands.EndRendering();
         InsertImageMemoryBarrier(commands, into, resolveWrites, AccessFlagBits2.ShaderReadBit,
             ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal, resolving,
-            PipelineStageFlagBits2.FragmentShaderBit);
+            PipelineStageFlagBits2.AllGraphicsBit);
     }
 
     private void CopySingleDepthBuffer(IDepthStencilBuffer depth, ITexture into)
@@ -1133,7 +1142,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             AccessFlagBits2.TransferReadBit, ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.TransferSrcOptimal,
             tests, PipelineStageFlagBits2.AllTransferBit);
         InsertImageMemoryBarrier(commands, into, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.TransferWriteBit,
-            ImageLayout.Undefined, ImageLayout.TransferDstOptimal, PipelineStageFlagBits2.FragmentShaderBit,
+            ImageLayout.Undefined, ImageLayout.TransferDstOptimal, PipelineStageFlagBits2.AllGraphicsBit,
             PipelineStageFlagBits2.AllTransferBit);
         var copy = new ImageCopy
         {
@@ -1151,7 +1160,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             tests);
         InsertImageMemoryBarrier(commands, into, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
-            PipelineStageFlagBits2.FragmentShaderBit);
+            PipelineStageFlagBits2.AllGraphicsBit);
     }
 
     public void InsertImageMemoryBarrier(

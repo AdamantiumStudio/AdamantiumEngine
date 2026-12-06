@@ -208,8 +208,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         highDynamicRange = environment?.HighDynamicRange == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
-        TakeEnvironmentCaptures();
+        // Readied first: the captures draw them too.
         PrepareSceneLightDrawings();
+        TakeEnvironmentCaptures();
         LightCount = PrepareView(camera, Window.Viewport);
         prepared = true;
     }
@@ -309,10 +310,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             var calls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count + captureFrames.Count;
             UploadInstances(paletteAddress);
             DrawGroups(groupsDrawn);
+            // The surfaces' depth alone, without the lines: water read as meeting a wire would fade along it.
+            var depth = CopySceneDepthForDrawings();
             // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
             // see-through surface's own wire goes over it.
             DrawLines(paletteAddress);
-            calls += DrawSceneLightDrawings();
+            calls += DrawSceneLightDrawings(depth);
             calls += DrawSeeThrough();
             DrawWires(wiresOverBlended, paletteAddress);
             if (!capturing)
@@ -941,24 +944,36 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
     }
 
-    // What the world's services draw into the scene's light their own way, in the services' order, the depth drawn
-    // before them copied for them to read once there is one; one that fails is said in the log and the rest still draw.
-    // Gives the calls made.
-    private int DrawSceneLightDrawings()
+    // The depth drawn so far, copied for the world's scene-light drawings to read; null when there are none, or when the
+    // copy fails - said in the log, and they draw without it.
+    private ITexture CopySceneDepthForDrawings()
+    {
+        if (EntityWorld.GetServices<ISceneLightDrawing>().Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return CopySceneDepth();
+        }
+        catch (Exception exception)
+        {
+            Log.Logger.Error(exception, "Copying the scene's depth for what is drawn into its light failed");
+            return null;
+        }
+    }
+
+    // What the world's services draw into the scene's light their own way, in the services' order, reading depth - the
+    // scene's opaque surfaces' - when there is one; one that fails is said in the log and the rest still draw. Gives the
+    // calls made.
+    private int DrawSceneLightDrawings(ITexture depth)
     {
         var calls = 0;
-        var depthCopied = false;
-        ITexture depth = null;
         foreach (var drawing in EntityWorld.GetServices<ISceneLightDrawing>())
         {
             try
             {
-                if (!depthCopied)
-                {
-                    depthCopied = true;
-                    depth = CopySceneDepth();
-                }
-
                 calls += drawing.DrawInSceneLight(GraphicsDevice, ActiveCamera, Scene, depth);
             }
             catch (Exception exception)
