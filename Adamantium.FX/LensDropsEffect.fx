@@ -55,7 +55,8 @@ DROP_HIT NoDrop()
 
 // The drop covering p - in the frame's heights, across from its left and down from its top - from a drop at center of
 // radius, drawn out by stretch behind it (up the lens) as it runs; kept in hit when it covers more than what is there.
-void TakeDrop(inout DROP_HIT hit, float2 p, float2 center, float radius, float stretch)
+// A pixel is pixel long in p's units.
+void TakeDrop(inout DROP_HIT hit, float2 p, float2 center, float radius, float stretch, float pixel)
 {
     float2 q = (p - center) / max(radius, 1e-4f);
     // Round in front, where it runs to; drawn out behind into a tail narrowing up to the trail.
@@ -65,7 +66,7 @@ void TakeDrop(inout DROP_HIT hit, float2 p, float2 center, float radius, float s
         q.x /= 1.0f - 0.6f * saturate(-q.y) * saturate(stretch - 1.0f);
     }
 
-    float cover = saturate((1.0f - length(q)) * radius / Lens.y + 0.5f);
+    float cover = saturate((1.0f - length(q)) * radius / pixel + 0.5f);
     if (cover > hit.cover)
     {
         hit.inDrop = q;
@@ -107,7 +108,7 @@ DROP_HIT RunningDrop(float2 p, float age, float dryness, out float trail)
         float across = (c + lerp(0.2f, 0.8f, h.x)) * width;
         // Drawn out the more the faster it runs this moment, gathering itself up as it is held back.
         float running = (speed + 0.04f * fits) * (1.0f + 0.3f * cos(age * 3.0f + h.x * 6.2832f));
-        TakeDrop(hit, p, float2(WayAt(y, across, h), y), radius, 1.5f + running * 9.0f);
+        TakeDrop(hit, p, float2(WayAt(y, across, h), y), radius, 1.5f + running * 9.0f, Lens.y);
 
         // Its trail, from where it began to just behind it, thinner where it is older.
         if (p.y > start && p.y < y)
@@ -139,7 +140,7 @@ DROP_HIT Bead(float2 p, float dryness)
         // Mostly small, now and then bigger; anywhere in its cell.
         float radius = lerp(0.06f, 0.42f, h.z * h.z * h.z) * sqrt(saturate(1.0f - dryness));
         float2 center = cell + h.xy;
-        TakeDrop(hit, inCells, center, radius, 1.0f);
+        TakeDrop(hit, inCells, center, radius, 1.0f, Lens.y * BeadCells);
     }
 
     hit.radius /= BeadCells;
