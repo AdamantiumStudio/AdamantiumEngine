@@ -18,10 +18,11 @@ internal sealed class TextLine : IDisposable
     /// <summary>The size of the text laid out, in whole pixels; nothing for no text.</summary>
     public SizeF Size { get; private set; }
 
-    /// <summary>Lays out <paramref name="text"/> in the style's font and size; its <see cref="Size"/>.</summary>
-    public SizeF Measure(string text, Style style, ILayoutContext context)
+    /// <summary>Lays out <paramref name="text"/> in the font of <paramref name="fontFamily"/>, <paramref name="points"/>
+    /// big; its <see cref="Size"/>.</summary>
+    public SizeF Measure(string text, string fontFamily, float points, ILayoutContext context)
     {
-        if (string.IsNullOrEmpty(text) || context.TypefaceOf(style.FontFamily) is not { } typeface)
+        if (string.IsNullOrEmpty(text) || context.TypefaceOf(fontFamily) is not { } typeface)
         {
             _text = null;
             Size = default;
@@ -36,7 +37,7 @@ internal sealed class TextLine : IDisposable
             _text = null;
         }
 
-        var fontSize = style.FontSize * context.Scale;
+        var fontSize = points * context.Scale;
         if (text != _text || fontSize != _fontSize)
         {
             var size = _layout.ProcessText(text, fontSize, new Size<double>(double.NaN, double.NaN), TextWrapping.NoWrap,

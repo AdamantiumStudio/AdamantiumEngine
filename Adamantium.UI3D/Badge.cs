@@ -1,33 +1,57 @@
 using Adamantium.Mathematics;
-using Adamantium.MVVM;
+using Adamantium.UI.Core;
 
 namespace Adamantium.UI3D;
 
-/// <summary>A number on the style's badge background over its entity: a level, how many are in a stack. At least as wide
-/// as it is high.</summary>
-[ViewModel]
-public sealed partial class Badge : UIComponent3D
+/// <summary>A number on a background: a level, how many are in a stack. At least as wide as it is high; nothing for 0.
+/// </summary>
+public sealed class Badge : UIComponent3D
 {
+    public static readonly AdamantiumProperty CountProperty = AdamantiumProperty.Register(nameof(Count),
+        typeof(int), typeof(Badge), new PropertyMetadata(0));
+
+    public static readonly AdamantiumProperty BackgroundProperty = AdamantiumProperty.Register(nameof(Background),
+        typeof(Color), typeof(Badge), new PropertyMetadata(Color.FromRgba(226, 86, 75)));
+
+    public static readonly AdamantiumProperty PaddingProperty = AdamantiumProperty.Register(nameof(Padding),
+        typeof(Thickness), typeof(Badge), new PropertyMetadata(new Thickness(2)));
+
     private readonly TextLine _line = new();
     private int _written;
     private string _text;
 
     /// <summary>The number shown; nothing is shown for 0.</summary>
-    [Bindable]
-    public partial int Count { get; set; }
+    public int Count
+    {
+        get => GetValue<int>(CountProperty);
+        set => SetValue(CountProperty, value);
+    }
+
+    /// <summary>What the number is drawn on.</summary>
+    public Color Background
+    {
+        get => GetValue<Color>(BackgroundProperty);
+        set => SetValue(BackgroundProperty, value);
+    }
+
+    /// <summary>The room round the number, in points.</summary>
+    public Thickness Padding
+    {
+        get => GetValue<Thickness>(PaddingProperty);
+        set => SetValue(PaddingProperty, value);
+    }
 
     protected override SizeF MeasureOverride(SizeF availableSize, ILayoutContext context)
     {
-        var style = ShownStyle;
-        var text = _line.Measure(CountText(), style, context);
+        var text = _line.Measure(CountText(), FontFamily, FontSize, context);
         if (text.Width == 0)
         {
             return default;
         }
 
-        var padding = Pixels(style.Padding, context.Scale) * 2;
-        var height = text.Height + padding;
-        return new SizeF(MathF.Max(text.Width + padding, height), height);
+        var padding = Pixels(Padding, context.Scale);
+        var height = text.Height + (float)(padding.Top + padding.Bottom);
+        return new SizeF(MathF.Max(text.Width + (float)(padding.Left + padding.Right), height), height);
     }
 
     protected override void OnRender(IDrawingContext context)
@@ -38,11 +62,10 @@ public sealed partial class Badge : UIComponent3D
             return;
         }
 
-        var style = ShownStyle;
-        context.DrawRectangle(bounds, style.BadgeBackground);
+        context.DrawRectangle(bounds, Background);
         var text = _line.Size;
         _line.Draw(context, new Vector2F(MathF.Round(bounds.X + (bounds.Width - text.Width) / 2),
-            MathF.Round(bounds.Y + (bounds.Height - text.Height) / 2)), style.Foreground);
+            MathF.Round(bounds.Y + (bounds.Height - text.Height) / 2)), Foreground);
     }
 
     protected override void OnRelease() => _line.Dispose();
@@ -50,15 +73,16 @@ public sealed partial class Badge : UIComponent3D
     // The number as text, written again only when it changes.
     private string CountText()
     {
-        if (Count == 0)
+        var count = Count;
+        if (count == 0)
         {
             return null;
         }
 
-        if (_text == null || _written != Count)
+        if (_text == null || _written != count)
         {
-            _written = Count;
-            _text = Count.ToString();
+            _written = count;
+            _text = count.ToString();
         }
 
         return _text;

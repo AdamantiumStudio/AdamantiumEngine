@@ -26,6 +26,10 @@ namespace Adamantium.Engine.GraphicsTests;
 public class SceneControlsTests
 {
     private const uint Size = 256;
+    // A progress bar's and an icon's own size, in pixels at 100%.
+    private const float BarWidth = 112;
+    private const float BarHeight = 8;
+    private const float IconSide = 32;
     private const int Frames = 4;
 
     private Universe _universe;
@@ -107,7 +111,7 @@ public class SceneControlsTests
         var farWidth = FillWidth(pixels, BarPixel(far));
         Assert.Multiple(() =>
         {
-            Assert.That(nearWidth, Is.EqualTo((int)Style.Default.BarWidth).Within(1), "near");
+            Assert.That(nearWidth, Is.EqualTo(BarWidth).Within(1), "near");
             Assert.That(farWidth, Is.EqualTo(nearWidth).Within(1), "far, as wide as near");
         });
     }
@@ -171,7 +175,7 @@ public class SceneControlsTests
     public void ANearerBar_CoversAFartherOne()
     {
         var far = AddBar(new WorldPosition(0.3, 0, 20));
-        far.Style = new Style { BarFill = Color.FromRgba(40, 200, 60) };
+        far.Fill = Color.FromRgba(40, 200, 60);
         AddBar(new WorldPosition(0, 0, 0));
 
         var pixels = Draw("scene-controls-nearer.png");
@@ -198,7 +202,7 @@ public class SceneControlsTests
         var pixels = Draw("scene-controls-icon.png");
 
         var anchor = AnchorPixel(WorldPosition.Zero);
-        var at = Start(new Vector2F(MathF.Round(anchor.X), MathF.Round(anchor.Y) - Style.Default.IconSize / 2));
+        var at = Start(new Vector2F(MathF.Round(anchor.X), MathF.Round(anchor.Y) - IconSide / 2));
         Assert.That(pixels[at + 1] > 150 && pixels[at] < 100 && pixels[at + 2] < 100, Is.True,
             $"the icon's green: {pixels[at]} {pixels[at + 1]} {pixels[at + 2]}");
         icon.Icon.Dispose();
@@ -302,7 +306,7 @@ public class SceneControlsTests
     public void AFartherBarSeenThroughWalls_DoesNotCoverANearerOne()
     {
         var far = AddBar(new WorldPosition(0.3, 0, 20));
-        far.Style = new Style { BarFill = Color.FromRgba(40, 200, 60) };
+        far.Fill = Color.FromRgba(40, 200, 60);
         far.ShowsThroughWalls = true;
         AddBar(new WorldPosition(0, 0, 0));
 
@@ -311,6 +315,56 @@ public class SceneControlsTests
         var anchor = AnchorPixel(WorldPosition.Zero);
         Assert.That(IsFill(pixels, new Vector2F(MathF.Round(anchor.X) + 10, MathF.Round(anchor.Y) - 4)), Is.True,
             "the near bar's red where both are");
+    }
+
+    // A tree in one entity: a border round a name over a bar; the bar's bottom on the entity's point, its background
+    // round both, the name in the border's color, inherited.
+    [Test]
+    public void ATree_StandsOverItsEntity_ItsTextInTheColorItInherits()
+    {
+        FontAtlasStore.SynchronousFill = true;
+        var entity = new Entity(null, "Plated");
+        entity.Transform.Position = WorldPosition.Zero;
+        var name = new TextBlock { Text = "Guard" };
+        var bar = new ProgressBar { Value = 1 };
+        var stack = new StackPanel { Spacing = 4 };
+        stack.Children.Add(name);
+        stack.Children.Add(bar);
+        var plate = new Border
+        {
+            Background = Color.FromRgba(30, 60, 200),
+            Padding = new Thickness(6),
+            Foreground = Color.FromRgba(250, 220, 40),
+            Child = stack,
+        };
+        entity.AddComponent(plate);
+        _universe.EntityWorld.EntityManager.AddEntity(entity, _universe.EntityWorld.MainScene);
+
+        var pixels = Draw("scene-controls-tree.png");
+
+        var anchor = AnchorPixel(WorldPosition.Zero);
+        var corner = Start(new Vector2F(plate.Bounds.X + 2, plate.Bounds.Y + 2));
+        var yellow = 0;
+        for (var y = (int)name.Bounds.Y; y < (int)name.Bounds.Bottom; y++)
+        {
+            for (var x = (int)name.Bounds.X; x < (int)name.Bounds.Right; x++)
+            {
+                var at = (y * (int)Size + x) * 4;
+                if (pixels[at] > 200 && pixels[at + 1] > 170 && pixels[at + 2] < 120)
+                {
+                    yellow++;
+                }
+            }
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(plate.Bounds.Bottom, Is.EqualTo(MathF.Round(anchor.Y)).Within(0.5f), "the plate's bottom on the point");
+            Assert.That(bar.Bounds.Y, Is.GreaterThan(name.Bounds.Bottom), "the bar under the name");
+            Assert.That(pixels[corner + 2] > 150 && pixels[corner] < 80, Is.True, "the border's blue in its corner");
+            Assert.That(IsFill(pixels, new Vector2F(bar.Bounds.X + 10, bar.Bounds.Y + 4)), Is.True, "the bar's fill");
+            Assert.That(yellow, Is.GreaterThan(10), "the name in the yellow it inherits from the border");
+        });
     }
 
     // A measure, not a check: frame time and bytes allocated a frame with many named, barred entities.
@@ -323,8 +377,10 @@ public class SceneControlsTests
             var entity = new Entity(null, "Many");
             entity.Transform.Position = new WorldPosition(random.NextDouble() * 16 - 8, random.NextDouble() * 16 - 8,
                 random.NextDouble() * 30);
-            entity.AddComponent(new TextBlock { Text = "Guard " + index });
-            entity.AddComponent(new ProgressBar { Value = (float)random.NextDouble() });
+            var plate = new StackPanel { Spacing = 4 };
+            plate.Children.Add(new TextBlock { Text = "Guard " + index });
+            plate.Children.Add(new ProgressBar { Value = (float)random.NextDouble() });
+            entity.AddComponent(plate);
             _universe.EntityWorld.EntityManager.AddEntity(entity, _universe.EntityWorld.MainScene);
         }
 
@@ -372,7 +428,7 @@ public class SceneControlsTests
     private Vector2F BarPixel(ProgressBar bar)
     {
         var anchor = AnchorPixel(bar.Owner.Transform.Position);
-        return new Vector2F(MathF.Round(anchor.X) - Style.Default.BarWidth / 4, MathF.Round(anchor.Y) - Style.Default.BarHeight / 2);
+        return new Vector2F(MathF.Round(anchor.X) - BarWidth / 4, MathF.Round(anchor.Y) - BarHeight / 2);
     }
 
     private Vector2F AnchorPixel(WorldPosition point)
@@ -396,7 +452,7 @@ public class SceneControlsTests
         var width = 0;
         for (var x = 0; x < (int)Size; x++)
         {
-            if (Math.Abs(x - pixel.X) < Style.Default.BarWidth && IsFill(pixels, new Vector2F(x, y)))
+            if (Math.Abs(x - pixel.X) < BarWidth && IsFill(pixels, new Vector2F(x, y)))
             {
                 width++;
             }

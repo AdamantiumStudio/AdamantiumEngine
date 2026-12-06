@@ -1,43 +1,35 @@
 using Adamantium.Mathematics;
-using Adamantium.MVVM;
+using Adamantium.UI.Core;
 
 namespace Adamantium.UI3D;
 
-/// <summary>A line of text over its entity: a name, a title, what the entity is. Drawn on the style's background, with
-/// its padding round it.</summary>
-[ViewModel]
-public sealed partial class TextBlock : UIComponent3D
+/// <summary>A line of text: a name, a title, what the entity is. In its font, size and color, inherited from the
+/// controls it is in.</summary>
+public sealed class TextBlock : UIComponent3D
 {
+    public static readonly AdamantiumProperty TextProperty = AdamantiumProperty.Register(nameof(Text),
+        typeof(string), typeof(TextBlock), new PropertyMetadata(null));
+
     private readonly TextLine _line = new();
 
     /// <summary>The text shown; nothing for null or empty.</summary>
-    [Bindable]
-    public partial string Text { get; set; }
-
-    protected override SizeF MeasureOverride(SizeF availableSize, ILayoutContext context)
+    [Content]
+    public string Text
     {
-        var style = ShownStyle;
-        var text = _line.Measure(Text, style, context);
-        var padding = Pixels(style.Padding, context.Scale) * 2;
-        return text.Width == 0 ? default : new SizeF(text.Width + padding, text.Height + padding);
+        get => GetValue<string>(TextProperty);
+        set => SetValue(TextProperty, value);
     }
+
+    protected override SizeF MeasureOverride(SizeF availableSize, ILayoutContext context) =>
+        _line.Measure(Text, FontFamily, FontSize, context);
 
     protected override void OnRender(IDrawingContext context)
     {
-        var style = ShownStyle;
         var bounds = Bounds;
-        if (bounds.Width <= 0)
+        if (bounds.Width > 0)
         {
-            return;
+            _line.Draw(context, new Vector2F(bounds.X, bounds.Y), Foreground);
         }
-
-        if (style.Background.A > 0)
-        {
-            context.DrawRectangle(bounds, style.Background);
-        }
-
-        var padding = Pixels(style.Padding, context.Scale);
-        _line.Draw(context, new Vector2F(bounds.X + padding, bounds.Y + padding), style.Foreground);
     }
 
     protected override void OnRelease() => _line.Dispose();

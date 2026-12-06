@@ -1,17 +1,23 @@
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core.Assets;
 using Adamantium.Mathematics;
-using Adamantium.MVVM;
+using Adamantium.UI.Core;
+using Adamantium.UI.Core.RoutedEvents;
 using Serilog;
 
 namespace Adamantium.UI3D;
 
-/// <summary>An icon over its entity: a quest's mark, a goal, what the entity is. As big as the style's icon; it takes no
+/// <summary>An icon: a quest's mark, a goal, what the entity is. 32 points square unless given its own size; it takes no
 /// room until its picture has loaded.</summary>
-[ViewModel]
-public sealed partial class IconPresenter : UIComponent3D
+public sealed class IconPresenter : UIComponent3D
 {
-    // The picture loaded from IconPath: kept here, not in Icon, so a load is no edit of the scene.
+    public static readonly AdamantiumProperty IconPathProperty = AdamantiumProperty.Register(nameof(IconPath),
+        typeof(string), typeof(IconPresenter), new PropertyMetadata(null, OnIconPathChanged));
+
+    public static readonly AdamantiumProperty IconProperty = AdamantiumProperty.Register(nameof(Icon),
+        typeof(Texture), typeof(IconPresenter), new PropertyMetadata(null));
+
+    // The picture loaded from IconPath: kept here, not in Icon, so a load is no edit.
     private Texture _loaded;
     private Task<Texture> _loading;
     private string _loadingAsset;
@@ -19,19 +25,17 @@ public sealed partial class IconPresenter : UIComponent3D
 
     /// <summary>The picture's asset, by its name with its extension: PNG, JPEG and the other formats the engine reads.
     /// Naming another lets go of the picture loaded from the last one.</summary>
-    [Bindable]
-    public partial string IconPath { get; set; }
-
-    /// <summary>A picture set in code, drawn instead of the one <see cref="IconPath"/> names. Not kept in the scene's
-    /// file.</summary>
-    [Bindable]
-    public partial Texture Icon { get; set; }
-
-    // Naming another picture lets go of the one loaded from the last.
-    partial void OnIconPathChanged(string value)
+    public string IconPath
     {
-        _loaded = null;
-        _loading = null;
+        get => GetValue<string>(IconPathProperty);
+        set => SetValue(IconPathProperty, value);
+    }
+
+    /// <summary>A picture set in code, drawn instead of the one <see cref="IconPath"/> names.</summary>
+    public Texture Icon
+    {
+        get => GetValue<Texture>(IconProperty);
+        set => SetValue(IconProperty, value);
     }
 
     // Its picture: the one set in code, else the one loaded; none while it loads or when it did not load.
@@ -46,7 +50,7 @@ public sealed partial class IconPresenter : UIComponent3D
             return default;
         }
 
-        var size = Pixels(ShownStyle.IconSize, context.Scale);
+        var size = Pixels(32, context.Scale);
         return new SizeF(size, size);
     }
 
@@ -56,6 +60,13 @@ public sealed partial class IconPresenter : UIComponent3D
         {
             context.DrawImage(picture, Bounds);
         }
+    }
+
+    private static void OnIconPathChanged(AdamantiumComponent component, AdamantiumPropertyChangedEventArgs e)
+    {
+        var icon = (IconPresenter)component;
+        icon._loaded = null;
+        icon._loading = null;
     }
 
     // Asks the assets for the named picture, once, and takes it when it has come.

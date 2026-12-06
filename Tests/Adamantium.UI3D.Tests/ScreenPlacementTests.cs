@@ -48,41 +48,11 @@ public class ScreenPlacementTests
     }
 
     [Test]
-    public void Controls_StandOneAboveAnother_TheFirstOnTop_TheLastOnThePoint()
+    public void ARoot_StandsByTheMiddleOfItsBottomEdge_OnThePoint_OnWholePixels()
     {
-        SizeF[] sizes = [new(60, 20), new(112, 8)];
-        var placed = new RectangleF[2];
+        var placed = ScreenPlacement.Over(new Vector2F(100.4f, 50.6f), new SizeF(61, 20));
 
-        ScreenPlacement.Stack(new Vector2F(100, 50), sizes, 4, placed);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(placed[1], Is.EqualTo(new RectangleF(44, 42, 112, 8)), "the bar, its bottom on the point");
-            Assert.That(placed[0], Is.EqualTo(new RectangleF(70, 18, 60, 20)), "the text, 4 pixels above the bar");
-        });
-    }
-
-    // An empty text or a badge with no number between a name and a bar: the name stands a gap above the bar, as without.
-    [Test]
-    public void AControlOfNoHeight_TakesNoRoom_NorAGap()
-    {
-        SizeF[] sizes = [new(60, 20), default, new(112, 8)];
-        var placed = new RectangleF[3];
-
-        ScreenPlacement.Stack(new Vector2F(100, 50), sizes, 4, placed);
-
-        Assert.That(placed[0], Is.EqualTo(new RectangleF(70, 18, 60, 20)));
-    }
-
-    [Test]
-    public void Controls_StandOnWholePixels()
-    {
-        SizeF[] sizes = [new(61, 20)];
-        var placed = new RectangleF[1];
-
-        ScreenPlacement.Stack(new Vector2F(100.4f, 50.6f), sizes, 4, placed);
-
-        Assert.That(placed[0], Is.EqualTo(new RectangleF(70, 31, 61, 20)));
+        Assert.That(placed, Is.EqualTo(new RectangleF(70, 31, 61, 20)));
     }
 
     [TestCase(5f, 0f, 10f, ExpectedResult = 0.5f)]
