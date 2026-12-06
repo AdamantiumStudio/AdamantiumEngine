@@ -247,7 +247,7 @@ public abstract class UIComponent3D : FundamentalUIComponent, IUIComponent3D, IE
 
     public virtual IComponent Clone() => (IComponent)Activator.CreateInstance(GetType());
 
-    /// <summary>Gives <paramref name="clone"/> its local values - a control among them, as <c>Border.Child</c>, copied
+    /// <summary>Gives <paramref name="clone"/> its local values - a control among them, as <c>Border3D.Child</c>, copied
     /// with its tree - and, in a container, copies of its children.</summary>
     public virtual void CloneValues(IComponent clone)
     {

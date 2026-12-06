@@ -6,17 +6,17 @@ namespace Adamantium.UI3D;
 
 /// <summary>Its children one above another or side by side, in the order they are given, centered across: a name over a
 /// bar, a row of effects. A child of no size takes no room, nor a gap.</summary>
-public class StackPanel : UIComponent3D
+public class StackPanel3D : UIComponent3D
 {
     public static readonly AdamantiumProperty OrientationProperty = AdamantiumProperty.Register(nameof(Orientation),
-        typeof(Orientation), typeof(StackPanel), new PropertyMetadata(Orientation.Vertical));
+        typeof(Orientation), typeof(StackPanel3D), new PropertyMetadata(Orientation.Vertical));
 
     public static readonly AdamantiumProperty SpacingProperty = AdamantiumProperty.Register(nameof(Spacing),
-        typeof(float), typeof(StackPanel), new PropertyMetadata(0f));
+        typeof(float), typeof(StackPanel3D), new PropertyMetadata(0f));
 
     private float _gap;
 
-    public StackPanel()
+    public StackPanel3D()
     {
         Children = new TrackingCollection<IUIComponent3D>();
         Children.CollectionChanged += OnChildrenChanged;
@@ -134,7 +134,7 @@ public class StackPanel : UIComponent3D
     public override void CloneValues(Adamantium.ECS.Components.IComponent clone)
     {
         base.CloneValues(clone);
-        if (clone is not StackPanel copy)
+        if (clone is not StackPanel3D copy)
         {
             return;
         }

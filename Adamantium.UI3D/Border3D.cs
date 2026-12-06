@@ -5,16 +5,16 @@ using Adamantium.UI.Core.RoutedEvents;
 namespace Adamantium.UI3D;
 
 /// <summary>A background with a padding round one child: the plate under a name and a bar.</summary>
-public class Border : UIComponent3D
+public class Border3D : UIComponent3D
 {
     public static readonly AdamantiumProperty ChildProperty = AdamantiumProperty.Register(nameof(Child),
-        typeof(IUIComponent3D), typeof(Border), new PropertyMetadata(null, OnChildChanged));
+        typeof(IUIComponent3D), typeof(Border3D), new PropertyMetadata(null, OnChildChanged));
 
     public static readonly AdamantiumProperty BackgroundProperty = AdamantiumProperty.Register(nameof(Background),
-        typeof(Color), typeof(Border), new PropertyMetadata(Colors.Transparent));
+        typeof(Color), typeof(Border3D), new PropertyMetadata(Colors.Transparent));
 
     public static readonly AdamantiumProperty PaddingProperty = AdamantiumProperty.Register(nameof(Padding),
-        typeof(Thickness), typeof(Border), new PropertyMetadata(default(Thickness)));
+        typeof(Thickness), typeof(Border3D), new PropertyMetadata(default(Thickness)));
 
     /// <summary>What it holds.</summary>
     [Content]
@@ -74,7 +74,7 @@ public class Border : UIComponent3D
 
     private static void OnChildChanged(AdamantiumComponent component, AdamantiumPropertyChangedEventArgs e)
     {
-        if (component is not Border border)
+        if (component is not Border3D border)
         {
             return;
         }

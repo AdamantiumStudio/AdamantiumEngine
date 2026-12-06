@@ -26,9 +26,9 @@ public class ControlTreeTests
     [Test]
     public void APanel_StandsItsChildrenOneAboveAnother_WithItsSpacing()
     {
-        var top = new ProgressBar();
-        var bottom = new ProgressBar { Width = 50 };
-        var panel = new StackPanel { Spacing = 4 };
+        var top = new ProgressBar3D();
+        var bottom = new ProgressBar3D { Width = 50 };
+        var panel = new StackPanel3D { Spacing = 4 };
         panel.Children.Add(top);
         panel.Children.Add(bottom);
 
@@ -46,10 +46,10 @@ public class ControlTreeTests
     [Test]
     public void AChildNotEnabled_TakesNoRoom_NorAGap()
     {
-        var panel = new StackPanel { Spacing = 4 };
-        panel.Children.Add(new ProgressBar());
-        panel.Children.Add(new ProgressBar { IsEnabled = false });
-        panel.Children.Add(new ProgressBar());
+        var panel = new StackPanel3D { Spacing = 4 };
+        panel.Children.Add(new ProgressBar3D());
+        panel.Children.Add(new ProgressBar3D { IsEnabled = false });
+        panel.Children.Add(new ProgressBar3D());
 
         panel.Measure(Unbounded, new Layout());
 
@@ -59,7 +59,7 @@ public class ControlTreeTests
     [Test]
     public void AControlWithNothingToShow_TakesNoRoom_WhateverSizeItIsGiven()
     {
-        var badge = new Badge { Width = 20, Height = 20, Count = 0 };
+        var badge = new Badge3D { Width = 20, Height = 20, Count = 0 };
 
         badge.Measure(Unbounded, new Layout());
 
@@ -69,8 +69,8 @@ public class ControlTreeTests
     [Test]
     public void ABorder_PlacesItsChildWithinItsPadding()
     {
-        var bar = new ProgressBar();
-        var border = new Border { Padding = new Thickness(6), Child = bar };
+        var bar = new ProgressBar3D();
+        var border = new Border3D { Padding = new Thickness(6), Child = bar };
 
         border.Measure(Unbounded, new Layout());
         border.Arrange(new RectangleF(0, 0, border.DesiredSize.Width, border.DesiredSize.Height));
@@ -85,10 +85,10 @@ public class ControlTreeTests
     [Test]
     public void TheForeground_IsInherited_DownTheTree()
     {
-        var text = new TextBlock();
-        var panel = new StackPanel();
+        var text = new TextBlock3D();
+        var panel = new StackPanel3D();
         panel.Children.Add(text);
-        var border = new Border { Foreground = Colors.Yellow, Child = panel };
+        var border = new Border3D { Foreground = Colors.Yellow, Child = panel };
 
         Assert.That(text.Foreground, Is.EqualTo(Colors.Yellow));
     }
@@ -97,8 +97,8 @@ public class ControlTreeTests
     public void AValueSetInTheTree_IsAChangeOfItsEntity()
     {
         var entity = new Entity(null, "Plated");
-        var bar = new ProgressBar();
-        var border = new Border { Child = bar };
+        var bar = new ProgressBar3D();
+        var border = new Border3D { Child = bar };
         entity.AddComponent(border);
         var before = entity.ChangeCount;
 
@@ -110,23 +110,23 @@ public class ControlTreeTests
     [Test]
     public void ACopy_HasTheTreesValuesAndChildren_CopiedNotShared()
     {
-        var bar = new ProgressBar { Value = 0.25f };
-        var panel = new StackPanel { Spacing = 3 };
-        panel.Children.Add(new TextBlock { Text = "Guard" });
+        var bar = new ProgressBar3D { Value = 0.25f };
+        var panel = new StackPanel3D { Spacing = 3 };
+        panel.Children.Add(new TextBlock3D { Text = "Guard" });
         panel.Children.Add(bar);
-        var border = new Border { Background = Colors.Blue, Child = panel };
+        var border = new Border3D { Background = Colors.Blue, Child = panel };
 
         var copy = border.CloneTree();
 
         var copiedPanel = copy.VisualChildren[0];
         Assert.Multiple(() =>
         {
-            Assert.That(copy.GetValue(Border.BackgroundProperty), Is.EqualTo(Colors.Blue));
+            Assert.That(copy.GetValue(Border3D.BackgroundProperty), Is.EqualTo(Colors.Blue));
             Assert.That(copiedPanel, Is.Not.SameAs(panel));
-            Assert.That(copiedPanel.GetValue(StackPanel.SpacingProperty), Is.EqualTo(3f));
+            Assert.That(copiedPanel.GetValue(StackPanel3D.SpacingProperty), Is.EqualTo(3f));
             Assert.That(copiedPanel.VisualChildren, Has.Count.EqualTo(2));
-            Assert.That(copiedPanel.VisualChildren[0].GetValue(TextBlock.TextProperty), Is.EqualTo("Guard"));
-            Assert.That(copiedPanel.VisualChildren[1].GetValue(ProgressBar.ValueProperty), Is.EqualTo(0.25f));
+            Assert.That(copiedPanel.VisualChildren[0].GetValue(TextBlock3D.TextProperty), Is.EqualTo("Guard"));
+            Assert.That(copiedPanel.VisualChildren[1].GetValue(ProgressBar3D.ValueProperty), Is.EqualTo(0.25f));
             Assert.That(copiedPanel.VisualChildren[1], Is.Not.SameAs(bar));
         });
     }
@@ -134,9 +134,9 @@ public class ControlTreeTests
     [Test]
     public void ChildrenMoved_AreDrawnInTheirNewOrder()
     {
-        var first = new ProgressBar();
-        var second = new ProgressBar();
-        var panel = new StackPanel();
+        var first = new ProgressBar3D();
+        var second = new ProgressBar3D();
+        var panel = new StackPanel3D();
         panel.Children.Add(first);
         panel.Children.Add(second);
 

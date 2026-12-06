@@ -5,16 +5,16 @@ namespace Adamantium.UI3D;
 
 /// <summary>A number on a background: a level, how many are in a stack. At least as wide as it is high; nothing for 0.
 /// </summary>
-public sealed class Badge : UIComponent3D
+public sealed class Badge3D : UIComponent3D
 {
     public static readonly AdamantiumProperty CountProperty = AdamantiumProperty.Register(nameof(Count),
-        typeof(int), typeof(Badge), new PropertyMetadata(0));
+        typeof(int), typeof(Badge3D), new PropertyMetadata(0));
 
     public static readonly AdamantiumProperty BackgroundProperty = AdamantiumProperty.Register(nameof(Background),
-        typeof(Color), typeof(Badge), new PropertyMetadata(Color.FromRgba(226, 86, 75)));
+        typeof(Color), typeof(Badge3D), new PropertyMetadata(Color.FromRgba(226, 86, 75)));
 
     public static readonly AdamantiumProperty PaddingProperty = AdamantiumProperty.Register(nameof(Padding),
-        typeof(Thickness), typeof(Badge), new PropertyMetadata(new Thickness(2)));
+        typeof(Thickness), typeof(Badge3D), new PropertyMetadata(new Thickness(2)));
 
     private readonly TextLine _line = new();
     private int _written;

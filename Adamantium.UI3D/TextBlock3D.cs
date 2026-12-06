@@ -5,10 +5,10 @@ namespace Adamantium.UI3D;
 
 /// <summary>A line of text: a name, a title, what the entity is. In its font, size and color, inherited from the
 /// controls it is in.</summary>
-public sealed class TextBlock : UIComponent3D
+public sealed class TextBlock3D : UIComponent3D
 {
     public static readonly AdamantiumProperty TextProperty = AdamantiumProperty.Register(nameof(Text),
-        typeof(string), typeof(TextBlock), new PropertyMetadata(null));
+        typeof(string), typeof(TextBlock3D), new PropertyMetadata(null));
 
     private readonly TextLine _line = new();
 

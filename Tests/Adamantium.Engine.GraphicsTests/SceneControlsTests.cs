@@ -147,7 +147,7 @@ public class SceneControlsTests
     {
         var entity = new Entity(null, "Named");
         entity.Transform.Position = WorldPosition.Zero;
-        entity.AddComponent(new TextBlock { Text = text });
+        entity.AddComponent(new TextBlock3D { Text = text });
         _universe.EntityWorld.EntityManager.AddEntity(entity, _universe.EntityWorld.MainScene);
     }
 
@@ -191,7 +191,7 @@ public class SceneControlsTests
         var entity = new Entity(null, "Marked");
         entity.Transform.Position = WorldPosition.Zero;
         using var picture = new MemoryStream(Bitmap(4, 4, 30, 200, 40));
-        var icon = new IconPresenter
+        var icon = new IconPresenter3D
         {
             Icon = Adamantium.Graphics.Texture.Load((Adamantium.Graphics.GraphicsDevice)_output.GraphicsDevice,
                 picture, new TextureLoadOptions()),
@@ -241,7 +241,7 @@ public class SceneControlsTests
         var entity = new Entity(null, "Counted");
         var position = new WorldPosition(0, 0, distance);
         entity.Transform.Position = position;
-        entity.AddComponent(new Badge { Count = 8 });
+        entity.AddComponent(new Badge3D { Count = 8 });
         _universe.EntityWorld.EntityManager.AddEntity(entity, _universe.EntityWorld.MainScene);
 
         var pixels = Draw("scene-controls-badge.png");
@@ -325,12 +325,12 @@ public class SceneControlsTests
         FontAtlasStore.SynchronousFill = true;
         var entity = new Entity(null, "Plated");
         entity.Transform.Position = WorldPosition.Zero;
-        var name = new TextBlock { Text = "Guard" };
-        var bar = new ProgressBar { Value = 1 };
-        var stack = new StackPanel { Spacing = 4 };
+        var name = new TextBlock3D { Text = "Guard" };
+        var bar = new ProgressBar3D { Value = 1 };
+        var stack = new StackPanel3D { Spacing = 4 };
         stack.Children.Add(name);
         stack.Children.Add(bar);
-        var plate = new Border
+        var plate = new Border3D
         {
             Background = Color.FromRgba(30, 60, 200),
             Padding = new Thickness(6),
@@ -377,9 +377,9 @@ public class SceneControlsTests
             var entity = new Entity(null, "Many");
             entity.Transform.Position = new WorldPosition(random.NextDouble() * 16 - 8, random.NextDouble() * 16 - 8,
                 random.NextDouble() * 30);
-            var plate = new StackPanel { Spacing = 4 };
-            plate.Children.Add(new TextBlock { Text = "Guard " + index });
-            plate.Children.Add(new ProgressBar { Value = (float)random.NextDouble() });
+            var plate = new StackPanel3D { Spacing = 4 };
+            plate.Children.Add(new TextBlock3D { Text = "Guard " + index });
+            plate.Children.Add(new ProgressBar3D { Value = (float)random.NextDouble() });
             entity.AddComponent(plate);
             _universe.EntityWorld.EntityManager.AddEntity(entity, _universe.EntityWorld.MainScene);
         }
@@ -405,11 +405,11 @@ public class SceneControlsTests
             $"MEASURE {count}: {clock.Elapsed.TotalMilliseconds / Measured:0.000} ms a frame, {allocated / Measured} bytes a frame");
     }
 
-    private ProgressBar AddBar(WorldPosition position)
+    private ProgressBar3D AddBar(WorldPosition position)
     {
         var entity = new Entity(null, "Barred");
         entity.Transform.Position = position;
-        var bar = new ProgressBar { Value = 1 };
+        var bar = new ProgressBar3D { Value = 1 };
         entity.AddComponent(bar);
         _universe.EntityWorld.EntityManager.AddEntity(entity, _universe.EntityWorld.MainScene);
         return bar;
@@ -425,7 +425,7 @@ public class SceneControlsTests
     }
 
     // A pixel in the middle of a bar's left half: a full bar's fill.
-    private Vector2F BarPixel(ProgressBar bar)
+    private Vector2F BarPixel(ProgressBar3D bar)
     {
         var anchor = AnchorPixel(bar.Owner.Transform.Position);
         return new Vector2F(MathF.Round(anchor.X) - BarWidth / 4, MathF.Round(anchor.Y) - BarHeight / 2);

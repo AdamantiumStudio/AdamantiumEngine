@@ -6,22 +6,22 @@ namespace Adamantium.UI3D;
 /// <summary>A bar filled from the left as far as its value is from its minimum towards its maximum: health, mana, how far
 /// a task has come. 112 by 8 points unless given its own <see cref="UIComponent3D.Width"/> and
 /// <see cref="UIComponent3D.Height"/>.</summary>
-public sealed class ProgressBar : UIComponent3D
+public sealed class ProgressBar3D : UIComponent3D
 {
     public static readonly AdamantiumProperty ValueProperty = AdamantiumProperty.Register(nameof(Value),
-        typeof(float), typeof(ProgressBar), new PropertyMetadata(0f));
+        typeof(float), typeof(ProgressBar3D), new PropertyMetadata(0f));
 
     public static readonly AdamantiumProperty MinimumProperty = AdamantiumProperty.Register(nameof(Minimum),
-        typeof(float), typeof(ProgressBar), new PropertyMetadata(0f));
+        typeof(float), typeof(ProgressBar3D), new PropertyMetadata(0f));
 
     public static readonly AdamantiumProperty MaximumProperty = AdamantiumProperty.Register(nameof(Maximum),
-        typeof(float), typeof(ProgressBar), new PropertyMetadata(1f));
+        typeof(float), typeof(ProgressBar3D), new PropertyMetadata(1f));
 
     public static readonly AdamantiumProperty FillProperty = AdamantiumProperty.Register(nameof(Fill),
-        typeof(Color), typeof(ProgressBar), new PropertyMetadata(Color.FromRgba(226, 86, 75)));
+        typeof(Color), typeof(ProgressBar3D), new PropertyMetadata(Color.FromRgba(226, 86, 75)));
 
     public static readonly AdamantiumProperty TrackProperty = AdamantiumProperty.Register(nameof(Track),
-        typeof(Color), typeof(ProgressBar), new PropertyMetadata(Color.FromRgba(29, 31, 34)));
+        typeof(Color), typeof(ProgressBar3D), new PropertyMetadata(Color.FromRgba(29, 31, 34)));
 
     /// <summary>The value shown.</summary>
     public float Value

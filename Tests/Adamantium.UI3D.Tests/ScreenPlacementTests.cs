@@ -62,6 +62,6 @@ public class ScreenPlacementTests
     public float ABar_IsFilled_AsFarAsItsValueIsFromItsMinimumTowardsItsMaximum(float value, float minimum,
         float maximum)
     {
-        return new ProgressBar { Value = value, Minimum = minimum, Maximum = maximum }.Filled;
+        return new ProgressBar3D { Value = value, Minimum = minimum, Maximum = maximum }.Filled;
     }
 }

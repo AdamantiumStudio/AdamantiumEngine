@@ -9,13 +9,13 @@ namespace Adamantium.UI3D;
 
 /// <summary>An icon: a quest's mark, a goal, what the entity is. 32 points square unless given its own size; it takes no
 /// room until its picture has loaded.</summary>
-public sealed class IconPresenter : UIComponent3D
+public sealed class IconPresenter3D : UIComponent3D
 {
     public static readonly AdamantiumProperty IconPathProperty = AdamantiumProperty.Register(nameof(IconPath),
-        typeof(string), typeof(IconPresenter), new PropertyMetadata(null, OnIconPathChanged));
+        typeof(string), typeof(IconPresenter3D), new PropertyMetadata(null, OnIconPathChanged));
 
     public static readonly AdamantiumProperty IconProperty = AdamantiumProperty.Register(nameof(Icon),
-        typeof(Texture), typeof(IconPresenter), new PropertyMetadata(null));
+        typeof(Texture), typeof(IconPresenter3D), new PropertyMetadata(null));
 
     // The picture loaded from IconPath: kept here, not in Icon, so a load is no edit.
     private Texture _loaded;
@@ -64,7 +64,7 @@ public sealed class IconPresenter : UIComponent3D
 
     private static void OnIconPathChanged(AdamantiumComponent component, AdamantiumPropertyChangedEventArgs e)
     {
-        if (component is IconPresenter icon)
+        if (component is IconPresenter3D icon)
         {
             icon._loaded = null;
             icon._loading = null;
