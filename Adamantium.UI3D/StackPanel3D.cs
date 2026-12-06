@@ -5,8 +5,8 @@ using Adamantium.UI.Core;
 
 namespace Adamantium.UI3D;
 
-/// <summary>Its children one above another or side by side, in the order they are given, centered across: a name over a
-/// bar, a row of effects. A child of no size takes no room, nor a gap.</summary>
+/// <summary>Its children one above another or side by side, in the order they are given, each standing across the panel
+/// by its own alignment: a name over a bar, a row of effects. A child of no size takes no room, nor a gap.</summary>
 public class StackPanel3D : UIComponent3D
 {
     public static readonly AdamantiumProperty OrientationProperty = AdamantiumProperty.Register(nameof(Orientation),
@@ -87,16 +87,15 @@ public class StackPanel3D : UIComponent3D
                 at += _gap;
             }
 
+            // Its band across the whole panel; the child stands in it by its own alignment.
             if (vertical)
             {
-                child.Arrange(new RectangleF(MathF.Round(bounds.X + (finalSize.Width - size.Width) / 2), at, size.Width,
-                    size.Height));
+                child.Arrange(new RectangleF(bounds.X, at, finalSize.Width, size.Height));
                 at += size.Height;
             }
             else
             {
-                child.Arrange(new RectangleF(at, MathF.Round(bounds.Y + (finalSize.Height - size.Height) / 2), size.Width,
-                    size.Height));
+                child.Arrange(new RectangleF(at, bounds.Y, size.Width, finalSize.Height));
                 at += size.Width;
             }
         }

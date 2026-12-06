@@ -9,9 +9,9 @@ namespace Adamantium.UI3D;
 
 /// <summary>Shows the scene's <see cref="IUIComponent3D"/> trees over their entities, after the scene and before the
 /// editor's tools, knowing none of their controls by its kind: each root - a component of its entity - is measured,
-/// stood over its entity's point by the middle of its bottom edge - turned to the camera, as big on the screen however
-/// far it is - placed, and asked to draw its tree, at its entity's depth, so what the scene drew in front of it hides it.
-/// </summary>
+/// stood against its entity's point by its alignment - over it by the middle of its bottom edge unless it says
+/// otherwise - turned to the camera, as big on the screen however far it is, and asked to draw its tree, at its
+/// entity's depth, so what the scene drew in front of it hides it.</summary>
 public sealed partial class ControlProcessor : RenderingProcessor
 {
     // A root as this frame shows it.
@@ -120,7 +120,8 @@ public sealed partial class ControlProcessor : RenderingProcessor
             }
 
             root.Measure(Unbounded, this);
-            root.Arrange(ScreenPlacement.Over(new Vector2F(pixel.X, pixel.Y), root.DesiredSize));
+            root.Arrange(ScreenPlacement.Against(new Vector2F(pixel.X, pixel.Y), root.DesiredSize, root.HorizontalAlignment,
+                root.VerticalAlignment));
             _measured.Add(root);
             _shown.Add(new Shown(root, pixel));
         }
