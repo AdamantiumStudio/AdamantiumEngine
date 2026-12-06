@@ -29,7 +29,7 @@ drawn by one renderer in one process.
 | `Adamantium.UI.Markup` | The AUML parser and document model |
 | `Adamantium.Navigation` | Navigation, regions and dialogs driven from view-models |
 | `Adamantium.UI.EventGenerators` | Source generator for `Adamantium.UI.Core`: the routed-event plumbing |
-| `Adamantium.UI3D` | Controls shown in the scene over its entities: text, progress bars, icons and badges, turned to the camera, as big on the screen near and far, hidden behind walls |
+| `Adamantium.UI3D` | Controls shown in the scene over its entities, on the UI's base - text, progress bars, icons, badges, borders and stack panels - turned to the camera, as big on the screen near and far, hidden behind walls |
 | `Adamantium.ProceduralGeometry` | Rectangles, ellipses, arcs, polygons, lines, cubes, spheres, cylinders, cones, capsules, grids |
 | `Adamantium.MVVM` | View models with validation, sync and async commands |
 | `Adamantium.Localization` | String tables from `.alang` language files, the application's language, plural rules |

@@ -2,8 +2,8 @@ using Adamantium.Mathematics;
 
 namespace Adamantium.UI3D;
 
-/// <summary>Where the controls of an entity stand on the screen: their entity's point projected by the camera, and the
-/// controls one above another over it.</summary>
+/// <summary>Where a tree of controls stands on the screen: its entity's point projected by the camera, and the root
+/// over it.</summary>
 internal static class ScreenPlacement
 {
     /// <summary>The pixel <paramref name="inRender"/> - a point less the camera's position - is drawn at, Y down, and its
@@ -22,24 +22,8 @@ internal static class ScreenPlacement
         return true;
     }
 
-    /// <summary>Fills <paramref name="placed"/> with where each of <paramref name="sizes"/> stands: one above another,
-    /// the first on top, <paramref name="gap"/> pixels apart, centered over <paramref name="anchor"/>, the last one's
-    /// bottom on it; one of no height takes no room, nor a gap. Whole pixels, so text and edges stay sharp.</summary>
-    public static void Stack(Vector2F anchor, ReadOnlySpan<SizeF> sizes, float gap, Span<RectangleF> placed)
-    {
-        var bottom = MathF.Round(anchor.Y);
-        for (var index = sizes.Length - 1; index >= 0; index--)
-        {
-            var size = sizes[index];
-            if (size.Height <= 0)
-            {
-                placed[index] = new RectangleF(MathF.Round(anchor.X), bottom, 0, 0);
-                continue;
-            }
-
-            var left = MathF.Round(anchor.X - size.Width / 2);
-            placed[index] = new RectangleF(left, bottom - size.Height, size.Width, size.Height);
-            bottom -= size.Height + gap;
-        }
-    }
+    /// <summary>Where a root of <paramref name="size"/> stands: the middle of its bottom edge on <paramref name="anchor"/>,
+    /// on whole pixels, so text and edges stay sharp.</summary>
+    public static RectangleF Over(Vector2F anchor, SizeF size) =>
+        new(MathF.Round(anchor.X - size.Width / 2), MathF.Round(anchor.Y) - size.Height, size.Width, size.Height);
 }

@@ -128,7 +128,7 @@ public sealed partial class ControlProcessor : IDrawingContext, ILayoutContext
         return typeface ?? ((ILayoutContext)this).TypefaceOf(null);
     }
 
-    // Each shown control asked to draw itself at its entity's depth, then what they drew, in two batches.
+    // Each shown root asked to draw its tree at its entity's depth, then what they drew, in batches.
     private void RenderAll()
     {
         _shapes.Clear();
@@ -140,11 +140,8 @@ public sealed partial class ControlProcessor : IDrawingContext, ILayoutContext
         foreach (var shown in _shown)
         {
             _depth = shown.Pixel.Z;
-            _showsThroughWalls = shown.ShowsThroughWalls;
-            for (var index = shown.First; index < shown.First + shown.Count; index++)
-            {
-                _controls[index].Render(this);
-            }
+            _showsThroughWalls = shown.Root.ShowsThroughWalls;
+            shown.Root.Render(this);
         }
 
         var device = GraphicsDevice;
