@@ -107,11 +107,14 @@ public class FontRenderer : GraphicsResource
         effectEffectHead.SetValue(effects == 0 ? -1f : effectHead);
     }
 
-    /// <summary>Draws one block's glyphs straight into the current pass with a caller-built MVP; the pass's clip, MSAA and
-    /// depth state stand. <paramref name="effects"/> is the table its <see cref="GlyphEffect"/>s are in, as
-    /// <see cref="GlyphEffect.ToSlot"/> writes them, from the slot <paramref name="effectHead"/> (-1 for none).</summary>
+    /// <summary>Draws one block's glyphs straight into the current pass with a caller-built MVP; the pass's clip and MSAA
+    /// stand. <paramref name="effects"/> is the table its <see cref="GlyphEffect"/>s are in, as
+    /// <see cref="GlyphEffect.ToSlot"/> writes them, from the slot <paramref name="effectHead"/> (-1 for none). The glyphs
+    /// are tested against the depth already drawn by <paramref name="depthCompare"/> - always passing by default - and
+    /// write their depth where <paramref name="writesDepth"/>.</summary>
     public void DrawLayoutDirect(SamplerState samplerState, Buffer<FontItem> glyphs, uint count, FontAtlas atlas, float fontSize, Color foreground, Matrix4x4F mvp, float opacity,
-        Vector4F clipBox = default, Vector4F clipRadii = default, ulong effects = 0, int effectHead = -1)
+        Vector4F clipBox = default, Vector4F clipRadii = default, ulong effects = 0, int effectHead = -1,
+        CompareOp depthCompare = CompareOp.Always, bool writesDepth = true)
     {
         if (count == 0) return;
 
@@ -120,8 +123,8 @@ public class FontRenderer : GraphicsResource
         GraphicsDevice.ColorBlendEquation = ColorBlendEquations.Premultiplied;
         GraphicsDevice.PrimitiveRestartEnable = true;
         GraphicsDevice.DepthTestEnabled = true;
-        GraphicsDevice.DepthWriteEnable = true;
-        GraphicsDevice.DepthCompareFunction = CompareOp.Always;
+        GraphicsDevice.DepthWriteEnable = writesDepth;
+        GraphicsDevice.DepthCompareFunction = depthCompare;
 
         var fg = foreground.ToVector4();
         // The fade goes in raised to 2.2 so the pixel shader's gamma boost hands it back linear; the color's own alpha stays

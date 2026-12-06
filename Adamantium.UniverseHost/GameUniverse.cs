@@ -7,6 +7,7 @@ using Adamantium.Engine.Managers;
 using Adamantium.Engine.Scenes;
 using Adamantium.Multiverse;
 using Adamantium.Multiverse.Events;
+using Adamantium.UI3D;
 
 namespace Adamantium.UniverseHost;
 
@@ -52,6 +53,7 @@ public class GameUniverse : Universe
         _output = output;
         var rendering = CreateRenderService<RenderingService>(output);
         rendering.AttachProcessor(new ForwardPlusRenderingProcessor());
+        rendering.AttachProcessor(new ControlProcessor());
         if (_sceneCamera != null)
             output.Camera = _sceneCamera;
     }
