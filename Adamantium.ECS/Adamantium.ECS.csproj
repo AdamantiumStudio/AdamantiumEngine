@@ -25,6 +25,7 @@
 
 	<ItemGroup>
 	  <InternalsVisibleTo Include="Adamantium.Engine" />
+	  <InternalsVisibleTo Include="Adamantium.UI3D" />
 	  <InternalsVisibleTo Include="Adamantium.EngineTests" />
 	  <InternalsVisibleTo Include="Adamantium.Engine.GraphicsTests" />
 	</ItemGroup>
