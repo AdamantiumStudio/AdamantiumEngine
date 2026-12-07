@@ -216,6 +216,27 @@ namespace Adamantium.Engine.GraphicsTests
             });
         }
 
+        // A buffer that cannot be copied from, or holds less than the texture's level, is refused before anything is
+        // recorded.
+        [TestCase(BufferUsageFlags.StorageBuffer, 64u, TestName = "ABufferNotMadeToBeCopiedFrom_IsRefused")]
+        [TestCase(BufferUsageFlags.StorageBuffer | BufferUsageFlags.TransferSrc, 63u, TestName = "ABufferSmallerThanTheLevel_IsRefused")]
+        public void CopyIntoTexture_RefusesABufferItCannotCopy(BufferUsageFlags usage, uint size)
+        {
+            var gd = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+            using var texels = Adamantium.Graphics.Buffer.New(gd, size, usage, MemoryPropertyFlags.DeviceLocal);
+            using var texture = Texture.New(gd, new TextureDescription
+            {
+                Width = 4, Height = 4, Depth = 1, ArrayLayers = 1, MipLevels = 1, Samples = MSAALevel.None,
+                Format = Format.R8G8B8A8_UNORM, InitialLayout = ImageLayout.Undefined,
+                DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal, ImageType = ImageType._2d,
+                ImageAspect = ImageAspectFlagBits.ColorBit, Dimension = TextureDimension.Texture2D,
+                Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit
+            });
+
+            Assert.That(() => gd.SubmitCompute(() => gd.CopyIntoTexture(texels, texture)),
+                Throws.ArgumentException.With.Property("ParamName").EqualTo("source"));
+        }
+
         // A recording that throws submits nothing and keeps nothing: its command buffer and its constants are taken again
         // by the next, so failing every frame grows nothing on the device; and the next submission still runs.
         [Test]

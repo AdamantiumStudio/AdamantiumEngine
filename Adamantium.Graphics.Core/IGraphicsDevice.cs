@@ -355,7 +355,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <summary>Copies <paramref name="source"/> - texels of <paramref name="target"/>'s format, row after row with
     /// nothing between, written on the card before or by a shader - into the first level of <paramref name="target"/>'s
     /// first layer, then makes every level below it from it; what the target held is let go, and it is read by shaders
-    /// after. Outside rendering - a generation's work among it (<see cref="IDynamicStateDevice.SubmitCompute"/>).</summary>
+    /// after. Outside rendering - a generation's work among it (<see cref="IDynamicStateDevice.SubmitCompute"/>). The
+    /// buffer is made to be copied from and holds the whole first level; the target is made to be copied into, and from
+    /// as well when it has levels below the first, in a format that filters linearly.</summary>
+    /// <exception cref="ArgumentException">The buffer is not made to be copied from, or holds less than the level.
+    /// </exception>
     void CopyIntoTexture(IBuffer source, ITexture target);
 
     /// <summary>Transitions <paramref name="target"/> to be drawn into anew: what it held is let go.</summary>

@@ -263,17 +263,19 @@ LayeredSurface LayeredAt(LIT_PIXEL input, MeshInstance copy, float3 n)
     layered.roughness = 1.0f;
     layered.n = n;
 
-    // The tiles are read by the place's change across the pixel, taken before any pixel goes its own way below.
+    // The tiles are read by the place's change across the pixel, and the weights read, before any pixel goes its own way
+    // below.
     float3 place = input.layerPosition / max(copy.layerPlace.w, 1e-6f);
     float3 placeX = ddx(place);
     float3 placeY = ddy(place);
+    float4 weights = MapOf(copy.layerWeights, input.uv, float4(0.0f, 0.0f, 0.0f, 0.0f));
     float fade = 1.0f - smoothstep(0.5f * copy.layerFade, copy.layerFade, length(input.viewPosition));
     if (copy.layerWeights == NoMap || fade <= 0.0f)
     {
         return layered;
     }
 
-    float4 shares = MapOf(copy.layerWeights, input.uv, float4(0.0f, 0.0f, 0.0f, 0.0f)) * fade;
+    float4 shares = weights * fade;
     float3 own = normalize(mul((float3x3)copy.world, mul((float3x3)view, n)));
     // The sides seen at a slant left out, so a pixel reads one or two tiles a layer, seldom three.
     float3 sides = pow(abs(own), 4.0f);
@@ -320,7 +322,9 @@ LayeredSurface LayeredAt(LIT_PIXEL input, MeshInstance copy, float3 n)
         bend += bent * share;
     }
 
-    layered.n = normalize(mul(copy.Turned(normalize(own + bend)), (float3x3)view));
+    // The bend turned as the normal is, its length kept through the copy's scale; none leaves the normal as it was.
+    float3 turned = copy.Turned(bend) / max(length(copy.Turned(own)), 1e-6f);
+    layered.n = normalize(n + mul(turned, (float3x3)view));
     return layered;
 }
 

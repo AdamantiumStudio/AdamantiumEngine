@@ -12,6 +12,14 @@ public partial class GraphicsDevice
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(target);
+        if ((source.Usage & BufferUsageFlags.TransferSrc) == 0)
+            throw new ArgumentException("The buffer is not made to be copied from (TransferSrc)", nameof(source));
+
+        var needed = (ulong)target.Width * target.Height * (ulong)target.SurfaceFormat.SizeInBytes;
+        if (source.TotalSize < needed)
+            throw new ArgumentException($"The buffer holds {source.TotalSize} bytes; the texture's level takes {needed}",
+                nameof(source));
+
         RefuseWhileIssuingAside(nameof(CopyIntoTexture));
         var commands = CurrentCommandBuffer;
         var levels = Math.Max(1u, target.Info.SubresourceRange.LevelCount);
