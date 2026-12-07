@@ -717,17 +717,18 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         if (sceneIndex != null && sceneIndex.TryGetBox(entity, out var box))
         {
-            // The box against the camera, taken away in double, as the frustum is; a capture takes nothing wholly farther
-            // off than its range.
-            var near = box.Minimum - cameraPosition.ToVector();
-            var far = box.Maximum - cameraPosition.ToVector();
-            if (capturing && Vector3<double>.Max(Vector3<double>.Max(near, -far), Vector3<double>.Zero).Length()
-                > ActiveCamera.ZFar)
+            // A capture takes nothing wholly farther off than its range.
+            if (capturing)
             {
-                return false;
+                var near = box.Minimum - cameraPosition.ToVector();
+                var far = box.Maximum - cameraPosition.ToVector();
+                if (Vector3<double>.Max(Vector3<double>.Max(near, -far), Vector3<double>.Zero).Length() > ActiveCamera.ZFar)
+                {
+                    return false;
+                }
             }
 
-            return frustum.Contains(new BoundingBox<float>(near.As<float>(), far.As<float>())) != ContainmentType.Disjoint;
+            return ActiveCamera.Sees(box, cameraPosition);
         }
 
         // A mesh the index leaves out - one on the view's own camera - has no place for this view; with no index, every
