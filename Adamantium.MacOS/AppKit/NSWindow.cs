@@ -33,6 +33,9 @@ public static unsafe class NSWindow
     private static readonly IntPtr IsZoomedSelector = ObjCRuntime.RegisterSelector("isZoomed");
     private static readonly IntPtr IsKeyWindowSelector = ObjCRuntime.RegisterSelector("isKeyWindow");
     private static readonly IntPtr BackingScaleFactorSelector = ObjCRuntime.RegisterSelector("backingScaleFactor");
+    private static readonly IntPtr RespondsSelector = ObjCRuntime.RegisterSelector("respondsToSelector:");
+    // AppKit's own; unpublished, so asked only of a window that answers it.
+    private static readonly IntPtr CornerRadiusSelector = ObjCRuntime.RegisterSelector("_cornerRadius");
     private static readonly IntPtr FrameSelector = ObjCRuntime.RegisterSelector("frame");
     private static readonly IntPtr SetFrameSelector = ObjCRuntime.RegisterSelector("setFrame:display:");
     private static readonly IntPtr NumberAtPointSelector =
@@ -138,6 +141,12 @@ public static unsafe class NSWindow
 
     /// <summary>Device pixels per point on the window's screen: 2 on a Retina display.</summary>
     public static double BackingScaleFactorOf(IntPtr window) => NSObject.SendForDouble(window, BackingScaleFactorSelector);
+
+    /// <summary>The radius, in points, AppKit rounds the window's corners with; NaN where the system does not say.</summary>
+    public static double CornerRadiusOf(IntPtr window) =>
+        NSObject.SendForBoolean(window, RespondsSelector, CornerRadiusSelector)
+            ? NSObject.SendForDouble(window, CornerRadiusSelector)
+            : double.NaN;
 
     /// <summary>The window's frame, title bar included, in screen points from the bottom-left of the main screen.
     /// </summary>
