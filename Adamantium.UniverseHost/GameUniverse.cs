@@ -7,17 +7,21 @@ using Adamantium.Engine.Managers;
 using Adamantium.Engine.Scenes;
 using Adamantium.Multiverse;
 using Adamantium.Multiverse.Events;
-using Adamantium.UI3D;
+using Serilog;
 
 namespace Adamantium.UniverseHost;
 
 /// <summary>The universe a game plays in outside the editor, with the services the editor gives a game: input, physics,
-/// transforms and the game's code - none of the editor's own tools - and each output drawn as the game shows it. An
-/// application that gives a game more - a library's processors - derives from it and adds them in
-/// <see cref="Initialize"/>, after the base's, and has the host make it (<see cref="UniverseHost(Func{IDependencyContainer, GameUniverse})"/>).</summary>
+/// transforms and the game's code - none of the editor's own tools - and each output drawn as the game shows it, with the
+/// processors the libraries of the game's code bring (<see cref="SceneRenderingProcessorAttribute"/>). An application
+/// that gives a game more derives from it and adds that in <see cref="Initialize"/>, after the base's, and has the host
+/// make it (<see cref="UniverseHost(Func{IDependencyContainer, GameUniverse})"/>).</summary>
 public class GameUniverse : Universe
 {
+    // The processors of the game's code attached to the output's rendering, each kind once.
+    private readonly HashSet<Type> _codeProcessors = [];
     private UniverseOutput _output;
+    private RenderingService _rendering;
     private Camera _sceneCamera;
 
     public GameUniverse(IDependencyContainer container) : base(UniverseMode.Standalone, false, container)
@@ -36,6 +40,30 @@ public class GameUniverse : Universe
             _output.Camera = camera;
     }
 
+    /// <summary>Attaches to the output's rendering the processors the game's code given now names, and the code it
+    /// refers to (<see cref="SceneRenderingProcessorAttribute"/>): one of each kind not attached yet. Nothing before the
+    /// output comes - it takes them then. On the universe's thread, once the code is given.</summary>
+    public void AttachCodeProcessors()
+    {
+        if (_rendering == null)
+            return;
+
+        foreach (var type in SceneRenderingProcessorAttribute.FindProcessors(Satellites.Get<IWorldCode>().Assemblies))
+        {
+            if (!_codeProcessors.Add(type))
+                continue;
+
+            try
+            {
+                _rendering.AttachProcessor((RenderingProcessor)Activator.CreateInstance(type)!);
+            }
+            catch (Exception exception)
+            {
+                Log.Logger.Error(exception, "The scene's rendering processor {Processor} could not be made", type.FullName);
+            }
+        }
+    }
+
     protected override void Initialize()
     {
         base.Initialize();
@@ -51,9 +79,10 @@ public class GameUniverse : Universe
     private void OnOutputCreated(UniverseOutput output)
     {
         _output = output;
-        var rendering = CreateRenderService<RenderingService>(output);
-        rendering.AttachProcessor(new ForwardPlusRenderingProcessor());
-        rendering.AttachProcessor(new ControlProcessor());
+        _rendering = CreateRenderService<RenderingService>(output);
+        _codeProcessors.Clear();
+        _rendering.AttachProcessor(new ForwardPlusRenderingProcessor());
+        AttachCodeProcessors();
         if (_sceneCamera != null)
             output.Camera = _sceneCamera;
     }
