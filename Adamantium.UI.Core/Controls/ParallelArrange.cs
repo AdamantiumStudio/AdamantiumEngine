@@ -3,7 +3,7 @@ using System.Runtime.ExceptionServices;
 using Adamantium.UI.Core;
 using Adamantium.UI.Core.RoutedEvents;
 
-namespace Adamantium.UI.Controls.Base;
+namespace Adamantium.UI.Core.Controls;
 
 internal sealed class ParallelArrange
 {

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Adamantium.Fonts;
 using Adamantium.UI.Core;
 
-namespace Adamantium.UI.Controls.Base;
+namespace Adamantium.UI.Core.Controls;
 
 internal static class FontArrivals
 {

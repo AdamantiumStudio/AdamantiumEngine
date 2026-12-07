@@ -1,6 +1,6 @@
 using Adamantium.UI.Core.RoutedEvents;
 
-namespace Adamantium.UI.Controls.Base;
+namespace Adamantium.UI.Core.Controls;
 
 internal sealed class EventHandlerSet
 {

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Adamantium.UI.Core;
 using Adamantium.UI.Core.Templates;
 
-namespace Adamantium.UI.Controls;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>
 /// The framework's one store of visuals kept between visits (<c>x:KeepAlive</c>): parking, the key each waits under,

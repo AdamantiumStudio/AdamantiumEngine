@@ -2,7 +2,7 @@
 using Adamantium.UI.Core.Diagnostics;
 using Adamantium.UI.Core.RoutedEvents;
 
-namespace Adamantium.UI.Controls.Base;
+namespace Adamantium.UI.Core.Controls;
 
 public class MeasurableUIComponent : ObservableUIComponent, IName, IMeasurableComponent
 {
