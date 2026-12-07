@@ -72,7 +72,8 @@ public unsafe class GraphicsAdapter
         var layout12 = new PhysicalDeviceVulkan12Features();
         heapFeatures.PNext = layout12;
         layout12.PNext = hostCopy;
-        var features2 = new PhysicalDeviceFeatures2 { PNext = heapFeatures };
+        var vulkan11 = new PhysicalDeviceVulkan11Features { PNext = heapFeatures };
+        var features2 = new PhysicalDeviceFeatures2 { PNext = vulkan11 };
 
         _physicalDevice.GetPhysicalDeviceFeatures2(ref features2);
 
@@ -86,6 +87,7 @@ public unsafe class GraphicsAdapter
         SupportsMeshShaders = hasMeshShaderExtension && meshShader.MeshShader;
         SupportsTaskShaders = SupportsMeshShaders && meshShader.TaskShader;
         SupportsHostImageCopy = hostCopy.HostImageCopy;
+        SupportsYCbCrConversion = vulkan11.SamplerYcbcrConversion;
         SupportsSwapchainMaintenance1 = maintenance.SwapchainMaintenance1;
         SupportsMaintenance7 = maintenance7.Maintenance7;
         Supports8BitStorage = layout12.StorageBuffer8BitAccess && layout12.ShaderInt8;
@@ -268,6 +270,10 @@ public unsafe class GraphicsAdapter
     public ulong HostPointerAlignment { get; private set; }
 
     public bool SupportsHostImageCopy { get; private set; }
+
+    /// <summary>Whether the device turns Y'CbCr textures to RGB as it samples them: the samplerYcbcrConversion feature.
+    /// </summary>
+    public bool SupportsYCbCrConversion { get; private set; }
 
     /// <summary>Whether the device views an array of cubes as one - a DDS of several cubes needs it.</summary>
     public bool SupportsImageCubeArray { get; private set; }

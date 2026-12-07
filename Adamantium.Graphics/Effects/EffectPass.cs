@@ -31,7 +31,12 @@ public abstract class EffectPass : DisposableObject, IEffectPass
     private protected EffectData.Pass pass;
     private protected EffectPassShaders shaders;
     private protected BoundPassResource[] resources = [];
-    private EffectPassShaders previousShaders;
+    // The shaders taken from the cache: those of no conversion first, then those of each set of conversions the textures
+    // with samplers were bound with; the ones held before a Reset until the new ones are taken.
+    private List<EffectPassShaders> held = [];
+    private List<EffectPassShaders> previousHeld = [];
+    // The pass's textures with samplers, among its resources: what picks the shaders.
+    private BoundPassResource[] texturesWithSamplers = [];
     private HashSet<EffectParameter> _reportedUnbound;
 
     /// <summary>
@@ -77,7 +82,66 @@ public abstract class EffectPass : DisposableObject, IEffectPass
         graphicsDevice.CurrentEffectPass = this;
         ResourcesBound = true;
 
+        if (texturesWithSamplers.Length > 0)
+        {
+            ChooseShaders();
+        }
+
         ApplyResources();
+    }
+
+    // The shaders whose fixed samplers are those of the conversions the textures with samplers are bound with - a
+    // texture not bound, or gone, is read as the stand-in, of none.
+    private void ChooseShaders()
+    {
+        var linker = (EffectResourceLinker)Effect.ResourceLinker;
+        if (Matches(shaders, linker))
+        {
+            return;
+        }
+
+        foreach (var variant in held)
+        {
+            if (Matches(variant, linker))
+            {
+                shaders = variant;
+                return;
+            }
+        }
+
+        var conversions = new YCbCrConversion[texturesWithSamplers.Length];
+        for (var i = 0; i < conversions.Length; i++)
+        {
+            conversions[i] = ConversionOf(texturesWithSamplers[i], linker);
+        }
+
+        shaders = GetShaderCache().Acquire(Effect.Data, pass, Effect.Name, Technique?.Name, Name, conversions);
+        held.Add(shaders);
+        if (shaders.UnsupportedReason != null)
+        {
+            throw new NotSupportedException(shaders.UnsupportedReason);
+        }
+    }
+
+    private bool Matches(EffectPassShaders variant, EffectResourceLinker linker)
+    {
+        for (var i = 0; i < texturesWithSamplers.Length; i++)
+        {
+            if (!Equals(variant.Conversions[i], ConversionOf(texturesWithSamplers[i], linker)))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static YCbCrConversion ConversionOf(BoundPassResource bound, EffectResourceLinker linker)
+    {
+        var images = linker.GetSampledImages(bound.Parameter.ParameterDescription);
+        return images.Length > 0 && images[0]?.Resource is { IsRetired: false, IsDisposed: false } texture
+            ? texture.YCbCrConversion
+            : null;
     }
 
     /// <summary>Takes a recompiled declaration of this same pass. The shaders it has are held until it takes the new
@@ -87,11 +151,13 @@ public abstract class EffectPass : DisposableObject, IEffectPass
         if (shaders != null)
         {
             ReleasePrevious();
-            previousShaders = shaders;
+            previousHeld = held;
+            held = [];
             shaders = null;
         }
 
         resources = [];
+        texturesWithSamplers = [];
         Technique = technique;
         this.pass = pass;
     }
@@ -130,17 +196,24 @@ public abstract class EffectPass : DisposableObject, IEffectPass
     public void PrepareData()
     {
         shaders = GetShaderCache().Acquire(Effect.Data, pass, Effect.Name, Technique?.Name, Name);
+        held.Add(shaders);
         ReleasePrevious();
 
         var bound = new BoundPassResource[pass.Resources.Count];
+        List<BoundPassResource> withSamplers = [];
         for (var i = 0; i < bound.Length; i++)
         {
             var resource = pass.Resources[i];
             bound[i] = new BoundPassResource(resource, Effect.Parameters[resource.Name],
                 resource.Type == EffectParameterType.UniformBuffer ? Effect.ConstantBuffers[resource.Name] : null);
+            if (resource.Type == EffectParameterType.TextureWithSampler)
+            {
+                withSamplers.Add(bound[i]);
+            }
         }
 
         resources = bound;
+        texturesWithSamplers = [.. withSamplers];
     }
 
     private protected abstract void ApplyResources();
@@ -223,22 +296,25 @@ public abstract class EffectPass : DisposableObject, IEffectPass
     private void ReleaseShaders()
     {
         ReleasePrevious();
-        if (shaders != null)
+        foreach (var variant in held)
         {
-            GetShaderCache().Release(shaders);
-            shaders = null;
+            GetShaderCache().Release(variant);
         }
 
+        held.Clear();
+        shaders = null;
         resources = [];
+        texturesWithSamplers = [];
     }
 
     private void ReleasePrevious()
     {
-        if (previousShaders != null)
+        foreach (var variant in previousHeld)
         {
-            GetShaderCache().Release(previousShaders);
-            previousShaders = null;
+            GetShaderCache().Release(variant);
         }
+
+        previousHeld = [];
     }
 
     public class DynamicBufferPool : IDisposable

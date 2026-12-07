@@ -9,7 +9,8 @@ namespace Adamantium.EffectsCompiler;
 internal static class PassResourcePlacement
 {
     /// <summary>Puts every pass's stages in pipeline order and places its resources. On the heap the addresses of the
-    /// constant buffers come first, eight bytes each, then the heap indices, four bytes an element; on descriptor sets
+    /// constant buffers come first, eight bytes each, then the heap indices - textures with samplers among the textures
+    /// -, four bytes an element; on descriptor sets
     /// the descriptors follow the bindings. A uniform buffer is a constant buffer when some stage declares it with
     /// values.</summary>
     public static void Place(EffectData data)
@@ -74,7 +75,8 @@ internal static class PassResourcePlacement
         foreach (var link in pass.Stages)
         {
             var declarations = data.Shaders[link.Index].ResourceParameters;
-            PlaceIndices(pass, declarations, IsSampledImage, ref offset);
+            PlaceIndices(pass, declarations, type => IsSampledImage(type) || type == EffectParameterType.TextureWithSampler,
+                ref offset);
             PlaceIndices(pass, declarations, type => type == EffectParameterType.Sampler, ref offset);
             PlaceIndices(pass, declarations, type => type == EffectParameterType.StorageBuffer, ref offset);
         }

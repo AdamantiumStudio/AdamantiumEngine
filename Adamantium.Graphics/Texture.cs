@@ -27,6 +27,9 @@ public unsafe class Texture : GraphicsResource, ITexture
     private ulong _stagingSize;
     private nuint _stagingData;
     private bool _readBackGone;
+    // Its view's own Vulkan conversion, of a texture of Y'CbCr: made as the shaders that read it make theirs, so the two
+    // are alike.
+    private SamplerYcbcrConversion _conversion;
 
     public TextureDescription Description;
 
@@ -261,12 +264,14 @@ public unsafe class Texture : GraphicsResource, ITexture
         }
     }
 
-    protected Texture(IGraphicsDevice device, ImageDescription description, byte[] data, ImageUsageFlagBits usage, ImageLayout desiredLayout) :
+    protected Texture(IGraphicsDevice device, ImageDescription description, byte[] data, ImageUsageFlagBits usage,
+        ImageLayout desiredLayout, YCbCrConversion conversion = null) :
         base(device)
     {
         Description = description;
         Description.Usage |= ImageUsageFlagBits.TransferDstBit | usage;
         Description.DesiredImageLayout = desiredLayout;
+        Description.YCbCrConversion = conversion;
 
         CopyDataToImage((ulong)data.Length, data);
     }
@@ -284,6 +289,7 @@ public unsafe class Texture : GraphicsResource, ITexture
 
         Build(() =>
         {
+            RefusePlanes("made of layers");
             CreateImage(Description, MemoryPropertyFlags.DeviceLocal, out vulkanImage, out vulkanImageMemory);
             Upload(totalSizeInBytes, mapped =>
             {
@@ -316,6 +322,12 @@ public unsafe class Texture : GraphicsResource, ITexture
     {
         Build(() =>
         {
+            if (regions != null)
+            {
+                RefusePlanes("made of a picture's regions");
+            }
+
+            CheckPlanes(Description, totalSizeInBytes);
             CreateImage(Description, MemoryPropertyFlags.DeviceLocal, out vulkanImage, out vulkanImageMemory);
             Upload(totalSizeInBytes,
                 mapped => System.Buffer.MemoryCopy(pointerToPixelData.ToPointer(), (void*)mapped, totalSizeInBytes,
@@ -424,6 +436,13 @@ public unsafe class Texture : GraphicsResource, ITexture
     private void CopyBufferToImage(VkBuffer buffer, VulkanImage image, TextureDescription description)
     {
         var commandBuffer = GraphicsDevice.BeginSingleTimeCommand();
+        if (((SurfaceFormat)description.Format).PlaneCount > 1)
+        {
+            commandBuffer.CopyBufferToImage(buffer, image, ImageLayout.TransferDstOptimal, 2,
+                PlaneRegions(description));
+            GraphicsDevice.EndSingleTimeCommand(commandBuffer);
+            return;
+        }
 
         var region = new BufferImageCopy();
         region.BufferOffset = 0;
@@ -440,6 +459,60 @@ public unsafe class Texture : GraphicsResource, ITexture
         commandBuffer.CopyBufferToImage(buffer, image, ImageLayout.TransferDstOptimal, 1, region);
         GraphicsDevice.EndSingleTimeCommand(commandBuffer);
     }
+
+    // NV12's pixels as they lie in memory, Y' rows then CbCr rows, each plane copied to its own: the CbCr plane a half of
+    // the picture each way.
+    private static BufferImageCopy[] PlaneRegions(TextureDescription description)
+    {
+        var (width, height) = (description.Width, description.Height);
+        return
+        [
+            PlaneRegion(ImageAspectFlagBits.Plane0Bit, 0, width, height),
+            PlaneRegion(ImageAspectFlagBits.Plane1Bit, (ulong)width * height, width / 2, height / 2)
+        ];
+    }
+
+    // The bytes NV12 pixels take: the Y' plane, then the CbCr plane of half as many rows.
+    private static ulong Nv12Size(TextureDescription description) => (ulong)description.Width * description.Height * 3 / 2;
+
+    // Of planes, NV12's pixels are uploaded alone, all of both planes; nothing of planes is read back or made of layers.
+    private static void CheckPlanes(TextureDescription description, ulong given)
+    {
+        if (((SurfaceFormat)description.Format).PlaneCount == 1)
+        {
+            return;
+        }
+
+        if (description.Format != Format.G8_B8R8_2PLANE_420_UNORM || description.ArrayLayers > 1
+                                                                  || description.MipLevels > 1)
+        {
+            throw new NotSupportedException(
+                $"Pixels of {description.Format} are not uploaded; of planes, those of one NV12 picture are.");
+        }
+
+        if (given < Nv12Size(description))
+        {
+            throw new ArgumentException(
+                $"An NV12 picture of {description.Width}×{description.Height} is {Nv12Size(description)} bytes, Y' then " +
+                $"CbCr; {given} are given.");
+        }
+    }
+
+    private void RefusePlanes(string what)
+    {
+        if (SurfaceFormat.PlaneCount > 1)
+        {
+            throw new NotSupportedException($"A texture of {SurfaceFormat.Value} is not {what}: its planes are not.");
+        }
+    }
+
+    private static BufferImageCopy PlaneRegion(ImageAspectFlagBits plane, ulong offset, uint width, uint height) => new()
+    {
+        BufferOffset = offset,
+        ImageSubresource = new ImageSubresourceLayers { AspectMask = plane, MipLevel = 0, BaseArrayLayer = 0, LayerCount = 1 },
+        ImageOffset = new Offset3D(),
+        ImageExtent = new Extent3D { Width = width, Height = height, Depth = 1 }
+    };
 
     private void CopyBufferToLayers(VkBuffer buffer, VulkanImage image, TextureDescription description, ulong layerSize, int layerCount)
     {
@@ -476,6 +549,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     private void RecordCopyToBuffer(CommandBuffer commandBuffer, VkBuffer buffer, uint layer, uint level, uint width,
         uint height)
     {
+        RefusePlanes("read back");
         var region = new BufferImageCopy();
         region.BufferOffset = 0;
         region.BufferRowLength = 0;
@@ -518,6 +592,20 @@ public unsafe class Texture : GraphicsResource, ITexture
         {
             throw new NotSupportedException(
                 $"A {kind} texture of {description.Width}×{description.Height} is past this device's {side} a side.");
+        }
+
+        var (halvedAcross, halvedDown) = description.Format switch
+        {
+            Format.G8_B8R8_2PLANE_420_UNORM or Format.G8_B8_R8_3PLANE_420_UNORM
+                or Format.G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16 or Format.G16_B16R16_2PLANE_420_UNORM => (true, true),
+            Format.G8_B8R8_2PLANE_422_UNORM or Format.G8_B8_R8_3PLANE_422_UNORM => (true, false),
+            _ => (false, false)
+        };
+        if (halvedAcross && description.Width % 2 != 0 || halvedDown && description.Height % 2 != 0)
+        {
+            throw new NotSupportedException(
+                $"A {description.Format} texture of {description.Width}×{description.Height}: one of planes is of an " +
+                "even width and height, its chroma of half as many pixels each way.");
         }
 
         if (cube && description.ArrayLayers > 6 && !GraphicsDevice.Adapter.SupportsImageCubeArray)
@@ -704,9 +792,118 @@ public unsafe class Texture : GraphicsResource, ITexture
             LayerCount = description.ArrayLayers > 1 ? description.ArrayLayers : 1
         };
         createInfo.SubresourceRange = subresourceRange;
+        if (description.YCbCrConversion is { } conversion)
+        {
+            _conversion = CreateConversion(GraphicsDevice, conversion);
+            createInfo.PNext = new SamplerYcbcrConversionInfo { Conversion = _conversion };
+        }
 
         ImageView = GraphicsDevice.LogicalDevice.CreateImageView(createInfo);
         Info = createInfo;
+    }
+
+    /// <summary>The conversion it is turned to RGB by as it is sampled - through a texture-with-sampler parameter only; null
+    /// for a texture that is not of Y'CbCr.</summary>
+    public YCbCrConversion YCbCrConversion => Description.YCbCrConversion;
+
+    /// <summary>The descriptors a combined image sampler of <paramref name="conversion"/> takes in a row on
+    /// <paramref name="device"/> (combinedImageSamplerDescriptorCount); at least one.</summary>
+    internal static uint DescriptorCountOf(IGraphicsDevice device, YCbCrConversion conversion)
+    {
+        var asked = new SamplerYcbcrConversionImageFormatProperties();
+        var properties = new ImageFormatProperties2 { PNext = asked };
+        var result = device.Adapter.Adapter.GetPhysicalDeviceImageFormatProperties2(new PhysicalDeviceImageFormatInfo2
+        {
+            Format = conversion.Format,
+            Type = ImageType._2d,
+            Tiling = ImageTiling.Optimal,
+            Usage = ImageUsageFlagBits.SampledBit
+        }, ref properties);
+        return result == Result.Success ? Math.Max(1u, asked.CombinedImageSamplerDescriptorCount) : 1u;
+    }
+
+    /// <summary>A Vulkan conversion of <paramref name="conversion"/> on <paramref name="device"/>: the texture's view's and
+    /// the sampler's of the shaders that read it are made alike, as Vulkan asks.</summary>
+    /// <exception cref="NotSupportedException">The device converts no texture, or none of that format.</exception>
+    internal static SamplerYcbcrConversion CreateConversion(IGraphicsDevice device, YCbCrConversion conversion)
+    {
+        var result = device.LogicalDevice.CreateSamplerYcbcrConversion(ConversionInfoOf(device, conversion, out _), null,
+            out var made);
+        if (result != Result.Success)
+        {
+            throw new GraphicsEngineException($"Could not make the Y'CbCr conversion {conversion}: {result}");
+        }
+
+        return made;
+    }
+
+    /// <summary>The sampler a shader reads a texture of <paramref name="conversion"/> with, its Vulkan conversion
+    /// <paramref name="made"/> by <see cref="CreateConversion"/>: clamped at the edges, filtered as the chroma is.</summary>
+    internal static SamplerCreateInfo YCbCrSamplerInfoOf(IGraphicsDevice device, YCbCrConversion conversion,
+        SamplerYcbcrConversion made)
+    {
+        ConversionInfoOf(device, conversion, out var filter);
+        return new SamplerCreateInfo
+        {
+            MagFilter = filter,
+            MinFilter = filter,
+            MipmapMode = SamplerMipmapMode.Nearest,
+            AddressModeU = SamplerAddressMode.ClampToEdge,
+            AddressModeV = SamplerAddressMode.ClampToEdge,
+            AddressModeW = SamplerAddressMode.ClampToEdge,
+            MaxLod = 0,
+            BorderColor = BorderColor.FloatOpaqueBlack,
+            PNext = new SamplerYcbcrConversionInfo { Conversion = made }
+        };
+    }
+
+    // The conversion as the device can do it: chroma of video sited as MPEG-2 and later standards site it - at the left
+    // of its pixels, between their rows - where the format allows it, filtered linearly where it allows that.
+    private static SamplerYcbcrConversionCreateInfo ConversionInfoOf(IGraphicsDevice device, YCbCrConversion conversion,
+        out Filter filter)
+    {
+        var adapter = device.Adapter;
+        if (!adapter.SupportsYCbCrConversion)
+        {
+            throw new NotSupportedException(
+                $"{adapter.AdapterProperties.DeviceName} turns no Y'CbCr texture to RGB as it samples it.");
+        }
+
+        adapter.Adapter.GetPhysicalDeviceFormatProperties(conversion.Format, out var properties);
+        var features = properties.OptimalTilingFeatures;
+        var midpoint = (features & FormatFeatureFlagBits.MidpointChromaSamplesBit) != 0;
+        var cosited = (features & FormatFeatureFlagBits.CositedChromaSamplesBit) != 0;
+        if ((features & FormatFeatureFlagBits.SampledImageBit) == 0 || !midpoint && !cosited)
+        {
+            throw new NotSupportedException(
+                $"{adapter.AdapterProperties.DeviceName} samples no {conversion.Format.Value} texture as Y'CbCr.");
+        }
+
+        var linear = (features & FormatFeatureFlagBits.SampledImageYcbcrConversionLinearFilterBit) != 0
+                     && (features & FormatFeatureFlagBits.SampledImageFilterLinearBit) != 0;
+        filter = linear ? Filter.Linear : Filter.Nearest;
+        return new SamplerYcbcrConversionCreateInfo
+        {
+            Format = conversion.Format,
+            YcbcrModel = conversion.Matrix switch
+            {
+                YCbCrMatrix.Bt601 => SamplerYcbcrModelConversion.Ycbcr601,
+                YCbCrMatrix.Bt2020 => SamplerYcbcrModelConversion.Ycbcr2020,
+                _ => SamplerYcbcrModelConversion.Ycbcr709
+            },
+            YcbcrRange = conversion.Range == YCbCrRange.Full ? SamplerYcbcrRange.Full : SamplerYcbcrRange.Narrow,
+            Components = new ComponentMapping
+            {
+                R = ComponentSwizzle.Identity,
+                G = ComponentSwizzle.Identity,
+                B = ComponentSwizzle.Identity,
+                A = ComponentSwizzle.Identity
+            },
+            XChromaOffset = cosited ? ChromaLocation.CositedEven : ChromaLocation.Midpoint,
+            YChromaOffset = midpoint ? ChromaLocation.Midpoint : ChromaLocation.CositedEven,
+            ChromaFilter = filter,
+            ForceExplicitReconstruction = false
+        };
     }
 
     private ImageViewCreateInfo[] _levelInfos;
@@ -730,6 +927,7 @@ public unsafe class Texture : GraphicsResource, ITexture
             ViewType = Info.ViewType is ImageViewType.Cube or ImageViewType.CubeArray ? ImageViewType._2dArray : Info.ViewType,
             Format = Info.Format,
             Components = Info.Components,
+            PNext = Info.PNext,
             SubresourceRange = new ImageSubresourceRange
             {
                 AspectMask = Description.ImageAspect,
@@ -864,7 +1062,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     {
         ArgumentNullException.ThrowIfNull(graphicsDevice);
 
-        return new Texture(graphicsDevice, description, pixelData, usage, desiredLayout);
+        return new Texture(graphicsDevice, description, pixelData, usage, desiredLayout, description.YCbCrConversion);
     }
     
     /// <summary>One texture whose ARRAY LAYERS are <paramref name="layers"/> (all of the same size), uploaded in a single
@@ -1059,6 +1257,7 @@ public unsafe class Texture : GraphicsResource, ITexture
 
     public void CopyTo(Image destination, uint layer = 0, uint level = 0)
     {
+        RefusePlanes("read back");
         if (GraphicsDevice.Adapter.SupportsHostImageCopy &&
             Description.Usage.HasFlag(ImageUsageFlagBits.HostTransferBit))
         {
@@ -1239,6 +1438,12 @@ public unsafe class Texture : GraphicsResource, ITexture
             if (_disposeImage)
             {
                 GraphicsDevice.Destroy(VulkanImage);
+            }
+
+            if (_conversion != null)
+            {
+                GraphicsDevice.LogicalDevice.DestroySamplerYcbcrConversion(_conversion);
+                _conversion = null;
             }
         }
 

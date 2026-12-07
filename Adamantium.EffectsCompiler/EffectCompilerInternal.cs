@@ -547,6 +547,7 @@ internal sealed class EffectCompilerInternal : IDisposable
             (ResourceType.SeparateImage, ShaderResourceDimension.Texture2D) => EffectParameterType.SampledImage2D,
             (ResourceType.SeparateImage, ShaderResourceDimension.Texture3D) => EffectParameterType.SampledImage3D,
             (ResourceType.SeparateImage, ShaderResourceDimension.TextureCube) => EffectParameterType.SampledImageCube,
+            (ResourceType.SampledImage, ShaderResourceDimension.Texture2D) => EffectParameterType.TextureWithSampler,
             (ResourceType.StorageImage, ShaderResourceDimension.Buffer) => EffectParameterType.StorageTexelBuffer,
             (ResourceType.StorageImage, ShaderResourceDimension.Texture1D) => EffectParameterType.StorageImage1D,
             (ResourceType.StorageImage, ShaderResourceDimension.Texture2D) => EffectParameterType.StorageImage2D,

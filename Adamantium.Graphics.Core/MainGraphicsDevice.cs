@@ -520,6 +520,7 @@ public class MainGraphicsDevice : DisposableBase
         var vulkan11Features = new PhysicalDeviceVulkan11Features
         {
             ShaderDrawParameters = true,
+            SamplerYcbcrConversion = GraphicsAdapter.SupportsYCbCrConversion,
         };
 
         var vulkan12Features = new PhysicalDeviceVulkan12Features

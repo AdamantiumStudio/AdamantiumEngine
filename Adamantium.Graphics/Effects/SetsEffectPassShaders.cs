@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using Adamantium.EffectsCompiler;
+using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 using Adamantium.Vulkan.Core.Interop;
 
@@ -17,10 +18,12 @@ internal sealed class SetsEffectPassShaders : EffectPassShaders
         Math.Max(Unsafe.SizeOf<VkDescriptorImageInfo>(), Unsafe.SizeOf<VkDescriptorBufferInfo>());
 
     private DescriptorSetLayout pushLayout;
+    // The samplers of conversions fixed in the layout, made with it; a linear one is the device's shared one.
+    private readonly List<Sampler> ownSamplers = [];
 
     internal SetsEffectPassShaders(GraphicsDevice device, EffectData data, EffectData.Pass pass, string effectName,
-        string techniqueName, string passName)
-        : base(device, data, pass, effectName, techniqueName, passName)
+        string techniqueName, string passName, YCbCrConversion[] conversions)
+        : base(device, data, pass, effectName, techniqueName, passName, conversions)
     {
     }
 
@@ -41,9 +44,8 @@ internal sealed class SetsEffectPassShaders : EffectPassShaders
     public DescriptorUpdateTemplate Template { get; private set; }
 
     /// <inheritdoc />
-    public override void Dispose()
+    private protected override void DisposeBindings()
     {
-        base.Dispose();
         var device = graphicsDevice.LogicalDevice;
         if (Template != null)
         {
@@ -60,6 +62,12 @@ internal sealed class SetsEffectPassShaders : EffectPassShaders
             device.DestroyDescriptorSetLayout(pushLayout);
         }
 
+        foreach (var sampler in ownSamplers)
+        {
+            device.DestroySampler(sampler);
+        }
+
+        ownSamplers.Clear();
         Template = null;
         Layout = null;
         pushLayout = null;
@@ -125,6 +133,13 @@ internal sealed class SetsEffectPassShaders : EffectPassShaders
             {
                 Binding = resource.Binding, DescriptorType = type, DescriptorCount = count, StageFlags = stageMask
             };
+            if (type == DescriptorType.CombinedImageSampler)
+            {
+                var index = TextureWithSamplerIndexOf(resource);
+                bindings[i].PImmutableSamplers = new[] { FixedSamplerOf(index, manager) };
+                layoutKey = Mix(layoutKey, KeyOf(Conversions[index]));
+            }
+
             entries[i] = new DescriptorUpdateTemplateEntry
             {
                 DstBinding = resource.Binding,
@@ -220,10 +235,21 @@ internal sealed class SetsEffectPassShaders : EffectPassShaders
     private void CheckLimits(List<(EffectData.PassResource Resource, DescriptorType Type)> pushed)
     {
         var adapter = graphicsDevice.Adapter;
-        if (Pass.DescriptorCount > adapter.MaxPushDescriptors)
+
+        // A Y'CbCr texture's combined sampler takes as many descriptors as its format asks.
+        var descriptors = (long)Pass.DescriptorCount;
+        foreach (var conversion in Conversions)
+        {
+            if (conversion != null)
+            {
+                descriptors += Texture.DescriptorCountOf(graphicsDevice, conversion) - 1;
+            }
+        }
+
+        if (descriptors > adapter.MaxPushDescriptors)
         {
             throw new NotSupportedException(
-                $"{passName}: {Pass.DescriptorCount} descriptors, and this GPU pushes at most " +
+                $"{passName}: {descriptors} descriptors, and this GPU pushes at most " +
                 $"{adapter.MaxPushDescriptors} at once");
         }
 
@@ -256,11 +282,27 @@ internal sealed class SetsEffectPassShaders : EffectPassShaders
         return 0;
     }
 
+    // The sampler fixed in the layout for the index-th texture with a sampler: a linear one is the device's shared one;
+    // one of a conversion is the layout's own, as its conversion is.
+    private Sampler FixedSamplerOf(int index, DescriptorSetManager manager)
+    {
+        if (Conversions[index] == null)
+        {
+            return manager.SamplerOf(SamplerStates.LinearClampToEdge);
+        }
+
+        Check(graphicsDevice.LogicalDevice.CreateSampler(SamplerInfoOf(index), null, out var sampler),
+            "the sampler of a Y'CbCr conversion");
+        ownSamplers.Add(sampler);
+        return sampler;
+    }
+
     private static DescriptorType GetDescriptorType(EffectParameterType type) => type switch
     {
         EffectParameterType.UniformBuffer => DescriptorType.UniformBuffer,
         EffectParameterType.Sampler => DescriptorType.Sampler,
         EffectParameterType.StorageBuffer => DescriptorType.StorageBuffer,
+        EffectParameterType.TextureWithSampler => DescriptorType.CombinedImageSampler,
         _ => DescriptorType.SampledImage
     };
 

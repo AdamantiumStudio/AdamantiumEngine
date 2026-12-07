@@ -18,6 +18,10 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
     private readonly System.Collections.Generic.Dictionary<IBuffer, uint> _bufferHeapOffsets = new();
     private readonly System.Collections.Generic.Queue<uint> _freeImageSlots = new();
     private readonly System.Collections.Generic.Queue<uint> _freeBufferSlots = new();
+    // Slots of several descriptors in a row, by how many - a Y'CbCr texture's, as its format asks - freed for the next
+    // texture of as many.
+    private readonly System.Collections.Generic.Dictionary<uint, System.Collections.Generic.Queue<uint>> _freeImageRuns = new();
+    private readonly System.Collections.Generic.Dictionary<YCbCrConversion, uint> _descriptorsOfConversion = new();
     private uint _fallbackTextureOffset = uint.MaxValue;
     private uint _fallbackSamplerOffset = uint.MaxValue;
     private ITexture _fallbackTexture;
@@ -157,17 +161,58 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
 
     private enum DescriptorKind { Image, Buffer }
 
-    private void Retire(uint slot, DescriptorKind kind) => graphicsDevice.AddToDeferDisposeQueue(new RetiredSlot(this, slot, kind));
+    private void Retire(uint slot, DescriptorKind kind, uint count = 1) =>
+        graphicsDevice.AddToDeferDisposeQueue(new RetiredSlot(this, slot, kind, count));
 
-    private sealed class RetiredSlot(DescriptorHeapManager heap, uint slot, DescriptorKind kind) : IDisposable
+    private sealed class RetiredSlot(DescriptorHeapManager heap, uint slot, DescriptorKind kind, uint count) : IDisposable
     {
         public void Dispose()
         {
             lock (heap._heapSync)
             {
-                (kind == DescriptorKind.Image ? heap._freeImageSlots : heap._freeBufferSlots).Enqueue(slot);
+                heap.FreeQueueOf(kind, count).Enqueue(slot);
             }
         }
+    }
+
+    private System.Collections.Generic.Queue<uint> FreeQueueOf(DescriptorKind kind, uint count)
+    {
+        if (kind == DescriptorKind.Buffer)
+        {
+            return _freeBufferSlots;
+        }
+
+        if (count == 1)
+        {
+            return _freeImageSlots;
+        }
+
+        if (!_freeImageRuns.TryGetValue(count, out var queue))
+        {
+            queue = new System.Collections.Generic.Queue<uint>();
+            _freeImageRuns.Add(count, queue);
+        }
+
+        return queue;
+    }
+
+    // The descriptors a texture takes in a row: of Y'CbCr, as many as its format asks
+    // (combinedImageSamplerDescriptorCount); else one.
+    private uint DescriptorCountOf(ITexture texture)
+    {
+        if (texture.YCbCrConversion is not { } conversion)
+        {
+            return 1;
+        }
+
+        if (_descriptorsOfConversion.TryGetValue(conversion, out var known))
+        {
+            return known;
+        }
+
+        var count = Texture.DescriptorCountOf(graphicsDevice, conversion);
+        _descriptorsOfConversion[conversion] = count;
+        return count;
     }
 
     public uint GetOrAllocateBufferOffset(IBuffer buffer, DescriptorType type)
@@ -228,10 +273,12 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
 
             uint descSize = (uint)DeviceHeapProperties.ImageDescriptorSize;
             uint descAlignment = LeastCommonMultiple((uint)DeviceHeapProperties.ImageDescriptorAlignment, descSize);
-            uint offset = _freeImageSlots.Count > 0
-                ? _freeImageSlots.Dequeue()
-                : AllocateResourceOffset(descSize, descAlignment);
-            WriteTexture(offset, texture, type);
+            var count = DescriptorCountOf(texture);
+            var free = FreeQueueOf(DescriptorKind.Image, count);
+            uint offset = free.Count > 0
+                ? free.Dequeue()
+                : AllocateResourceOffset(descSize * count, descAlignment);
+            WriteTexture(offset, texture, type, count);
             _textureHeapOffsets[texture] = offset;
             Track(texture as DisposableObject, () => ReleaseTexture(texture));
             return offset;
@@ -249,7 +296,7 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
         lock (_heapSync)
         {
             if (!_textureHeapOffsets.TryRemove(texture, out var slot)) return;
-            Retire(slot, DescriptorKind.Image);
+            Retire(slot, DescriptorKind.Image, DescriptorCountOf(texture));
         }
     }
 
@@ -329,9 +376,19 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
         }
     }
 
+    /// <summary>Writes <paramref name="texture"/>'s descriptor at <paramref name="offset"/>: of a Y'CbCr texture, as many
+    /// as its format takes in a row, its view's conversion with them.</summary>
     public void WriteTexture(uint offset, ITexture texture, DescriptorType type)
     {
-        uint descriptorSize = (uint)graphicsDevice.Adapter.DeviceHeapProperties.ImageDescriptorSize;
+        lock (_heapSync)
+        {
+            WriteTexture(offset, texture, type, DescriptorCountOf(texture));
+        }
+    }
+
+    private void WriteTexture(uint offset, ITexture texture, DescriptorType type, uint count)
+    {
+        uint descriptorSize = (uint)graphicsDevice.Adapter.DeviceHeapProperties.ImageDescriptorSize * count;
 
         var imageInfo = new ImageDescriptorInfoEXT
         {
