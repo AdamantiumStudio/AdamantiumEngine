@@ -1276,7 +1276,7 @@ public class Universe : IUniverse
     {
         var entity = new CameraTemplate().BuildEntity(
             null, $"Main camera for {output.Name}", WorldPosition.Zero, Vector3<double>.ForwardLH, -Vector3<double>.Up,
-            output.Width, output.Height, 0.1f, 1000000.0f);
+            output.Width, output.Height, 0.1f, float.PositiveInfinity);
         entity.Transform.Position = new WorldPosition(0, -3, -20);
         var camera = entity.GetComponent<Camera>();
         camera.SetFreeLookAt(WorldPosition.Zero);

@@ -213,6 +213,19 @@ namespace Adamantium.ECS.Components
         /// entity, it is still on its way there for <see cref="HostChangeTime"/>.</summary>
         public WorldPosition WorldPosition => (Owner?.Transform.WorldPosition ?? WorldPosition.Zero) + TravelOffset;
 
+        /// <summary>Whether any of <paramref name="box"/>, in the world, is within <see cref="Frustum"/>: the box taken
+        /// away from <paramref name="eye"/> - the camera's <see cref="WorldPosition"/>, worked out once by the caller -
+        /// in double, as the frustum is. True while the camera has no frustum.</summary>
+        public bool Sees(in BoundingBox<double> box, in WorldPosition eye)
+        {
+            if (Frustum == default)
+                return true;
+
+            var at = eye.ToVector();
+            return Frustum.Contains(new BoundingBox<float>((box.Minimum - at).As<float>(), (box.Maximum - at).As<float>()))
+                   != ContainmentType.Disjoint;
+        }
+
         /// <summary>How long, in milliseconds, a camera hung on another entity or taken off one takes to get from where it
         /// stood and looked to its new place and view; 0 jumps there.</summary>
         public int HostChangeTime { get; set; } = 250;

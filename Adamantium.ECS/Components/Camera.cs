@@ -34,6 +34,9 @@ namespace Adamantium.ECS.Components
         private const double UnframedDistance = 5;
 
         private const double FocusFloor = 1;
+
+        // How deep what is drawn on the screen reaches with no far plane.
+        private const float UiDepthReach = 1_000_000f;
         private const float SmallestOrthoScale = 1e-6f;
         private const float LargestOrthoScale = 1e6f;
 
@@ -199,6 +202,16 @@ namespace Adamantium.ECS.Components
             else
             {
                 BuildPerspectiveFovY(ZFar, ZNear);
+            }
+
+            // No far plane - a planet across, a star beyond it: the far plane taken to infinity, where reversed depth
+            // lands it on nought, so nothing is cut however far, and depth is the near plane over the distance.
+            if (float.IsPositiveInfinity(ZFar))
+            {
+                var projection = PerspectiveProjection;
+                projection.M33 = 0;
+                projection.M43 = ZNear;
+                PerspectiveProjection = projection;
             }
         }
 
@@ -401,8 +414,10 @@ namespace Adamantium.ECS.Components
         
         private void BuildUiProjection()
         {
-            // Reversed depth: what is drawn on the screen through it is tested against the scene's depth.
-            UiProjection = Matrix4x4.CreateOrthoOffCenter<float>(0, Width, 0, Height, ZFar, ZNear);
+            // Reversed depth: what is drawn on the screen through it is tested against the scene's depth. With no far
+            // plane, its depth spans as far as a camera's sees by default.
+            var far = float.IsFinite(ZFar) ? ZFar : UiDepthReach;
+            UiProjection = Matrix4x4.CreateOrthoOffCenter<float>(0, Width, 0, Height, far, ZNear);
         }
 
         private void BuildPerspectiveFovX(float zNear, float zFar)

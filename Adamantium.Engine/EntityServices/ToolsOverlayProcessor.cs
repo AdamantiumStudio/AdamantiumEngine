@@ -292,7 +292,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
         parts.Clear();
         if (IsPlaced(root))
         {
-            CollectInto(root);
+            CollectInto(root, seenOnly: true);
         }
 
         DrawCollectedOutline(color, points);
@@ -310,7 +310,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
         {
             if (IsPlaced(roots[i]))
             {
-                CollectInto(roots[i]);
+                CollectInto(roots[i], seenOnly: true);
             }
         }
 
@@ -324,7 +324,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
     public void DrawOutlineAlone(Entity entity, Vector4F color, float points)
     {
         parts.Clear();
-        CollectInto(entity, descend: false);
+        CollectInto(entity, descend: false, seenOnly: true);
         DrawCollectedOutline(color, points);
     }
 
@@ -368,8 +368,13 @@ public class ToolsOverlayProcessor : RenderingProcessor
         CollectInto(root);
     }
 
-    private void CollectInto(Entity root, bool descend = true)
+    // With seenOnly, a mesh the scene's index boxes wholly out of view is left out - what is under it still looked at: an
+    // outline is of what the frame shows, and a piece of a planet round its far side or behind the camera adds nothing to
+    // it, however many there are under what is selected.
+    private void CollectInto(Entity root, bool descend = true, bool seenOnly = false)
     {
+        var index = seenOnly ? Scene?.Index : null;
+        var eye = index != null ? ActiveCamera.WorldPosition : default;
         root.VisitInDepth(current =>
         {
             if (!current.Visible)
@@ -379,6 +384,11 @@ public class ToolsOverlayProcessor : RenderingProcessor
 
             var transformation = current.Transform.GetMetadata(ActiveCamera);
             if (!transformation.Enabled)
+            {
+                return descend;
+            }
+
+            if (index != null && index.TryGetBox(current, out var box) && !ActiveCamera.Sees(box, eye))
             {
                 return descend;
             }
