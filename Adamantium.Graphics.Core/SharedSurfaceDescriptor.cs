@@ -55,6 +55,18 @@ public sealed class SharedSurfaceDescriptor
     public uint Height { get; set; }
     public SurfaceFormat Format { get; set; }
 
+    /// <summary>For a Y'CbCr <see cref="Format"/> (NV12): the matrix its values were made from R'G'B' by - the surface
+    /// is sampled as RGB through it.</summary>
+    public YCbCrMatrix YCbCrMatrix { get; set; }
+
+    /// <summary>For a Y'CbCr <see cref="Format"/> (NV12): the range its values take.</summary>
+    public YCbCrRange YCbCrRange { get; set; }
+
+    /// <summary>The conversion the surface is sampled through: of a Y'CbCr <see cref="Format"/>, by
+    /// <see cref="YCbCrMatrix"/> and <see cref="YCbCrRange"/>; null of any other.</summary>
+    public YCbCrConversion YCbCrConversion =>
+        Format.PlaneCount > 1 ? new YCbCrConversion(Format, YCbCrMatrix, YCbCrRange) : null;
+
     /// <summary>Producer→consumer semaphore (signaled when a frame is ready); imported and waited on before sampling.</summary>
     public IntPtr ProduceSemaphoreHandle { get; set; }
 

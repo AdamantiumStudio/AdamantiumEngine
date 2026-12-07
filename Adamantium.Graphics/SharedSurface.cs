@@ -13,8 +13,10 @@ using VulkanImage = Adamantium.Vulkan.Core.Image;
 
 namespace Adamantium.Graphics;
 
-/// <summary>A GPU surface shared across processes and APIs through an OS handle: <see cref="CreateExportable"/> exports one,
-/// <see cref="Import"/> binds a producer's zero-copy. Within one logical device <see cref="CreateInDevice"/> shares it
+/// <summary>A GPU surface shared across processes and APIs through an OS handle:
+/// <see cref="CreateExportable(IGraphicsDevice, uint, uint, SurfaceFormat, SharedHandleType?, string, uint)"/> exports one,
+/// <see cref="Import"/> binds a producer's zero-copy. Within one logical device
+/// <see cref="CreateInDevice(IGraphicsDevice, uint, uint, SurfaceFormat, string, uint)"/> shares it
 /// as it is, with no handle. Owners dispose it explicitly.</summary>
 public sealed unsafe class SharedSurface : Texture
 {
@@ -150,7 +152,7 @@ public sealed unsafe class SharedSurface : Texture
             return;
         }
 
-        _copy ??= New(device, BuildDescription(Width, Height, Description.Format), "SharedSurface(copy)");
+        _copy ??= New(device, BuildDescription(Width, Height, Description.Format, YCbCrConversion), "SharedSurface(copy)");
 
         var released = new List<SemaphoreSignal>(BufferCount);
         for (var i = 0; i < BufferCount; i++)
@@ -190,10 +192,11 @@ public sealed unsafe class SharedSurface : Texture
         }
 
         var pixelSize = SurfaceFormat.SizeInBytes;
+        var planar = SurfaceFormat.PlaneCount > 1;
         ulong total = 0;
         foreach (var region in regions)
         {
-            Adamantium.Graphics.GraphicsDevice.CheckRegion(this, region, pixelSize);
+            Adamantium.Graphics.GraphicsDevice.CheckRegion(this, region, pixelSize, inPlanes: true);
             total += (ulong)region.Pixels.Length;
         }
 
@@ -206,16 +209,24 @@ public sealed unsafe class SharedSurface : Texture
         if (_writeStaging == null || _writeStaging.TotalSize < total)
         {
             _writeStaging?.Dispose();
-            _writeStaging = Buffer.New(device, Math.Max(total, (ulong)Width * Height * (ulong)pixelSize),
+            var whole = planar ? Nv12Size(Width, Height) : (ulong)Width * Height * (ulong)pixelSize;
+            _writeStaging = Buffer.New(device, Math.Max(total, whole),
                 BufferUsageFlags.TransferSrc, MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
         }
 
-        var copies = new BufferImageCopy[regions.Count];
+        var copies = new BufferImageCopy[planar ? regions.Count * 2 : regions.Count];
         ulong offset = 0;
         for (var i = 0; i < regions.Count; i++)
         {
             var region = regions[i];
             _writeStaging.SetData(region.Pixels.Span, (uint)offset);
+            if (planar)
+            {
+                CopiesToPlanes(offset, region.X, region.Y, region.Width, region.Height).CopyTo(copies, i * 2);
+                offset += (ulong)region.Pixels.Length;
+                continue;
+            }
+
             copies[i] = new BufferImageCopy
             {
                 BufferOffset = offset,
@@ -288,7 +299,7 @@ public sealed unsafe class SharedSurface : Texture
             return false;
         }
 
-        using var source = ImportTexture(device, handle, handleType, width, height, Description.Format);
+        using var source = ImportTexture(device, handle, handleType, width, height, Description.Format, YCbCrConversion);
         CopyFromImported(device, source, QueueFamilyExternal, ImageLayout.Undefined, copies, count, frame);
         return true;
     }
@@ -360,7 +371,7 @@ public sealed unsafe class SharedSurface : Texture
             }
         }
 
-        var image = ImportDmaBuf(device, planes, modifier, width, height, Description.Format);
+        var image = ImportDmaBuf(device, planes, modifier, width, height, Description.Format, YCbCrConversion);
         cached = buffer != 0;
         if (cached)
         {
@@ -418,33 +429,56 @@ public sealed unsafe class SharedSurface : Texture
         return semaphore;
     }
 
+    // Of NV12, each region widened to even edges - its colour is one to 2 by 2 pixels - and copied plane by plane.
     private ImageCopy[] ClampCopies(IReadOnlyList<Rectangle<int>> regions, uint width, uint height, out int count)
     {
+        var planar = SurfaceFormat.PlaneCount > 1;
         var right = (int)Math.Min(width, Width);
         var bottom = (int)Math.Min(height, Height);
+        if (planar)
+        {
+            right &= ~1;
+            bottom &= ~1;
+        }
+
         count = 0;
-        var copies = new ImageCopy[regions.Count];
+        var copies = new ImageCopy[planar ? regions.Count * 2 : regions.Count];
         foreach (var region in regions)
         {
             var x = Math.Clamp(region.X, 0, right);
             var y = Math.Clamp(region.Y, 0, bottom);
             var w = Math.Clamp(region.X + region.Width, x, right) - x;
             var h = Math.Clamp(region.Y + region.Height, y, bottom) - y;
-            if (w > 0 && h > 0)
+            if (w <= 0 || h <= 0)
             {
-                copies[count++] = new ImageCopy
-                {
-                    SrcOffset = new Offset3D { X = x, Y = y },
-                    DstOffset = new Offset3D { X = x, Y = y },
-                    Extent = new Extent3D { Width = (uint)w, Height = (uint)h, Depth = 1 },
-                    SrcSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.ColorBit, LayerCount = 1 },
-                    DstSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.ColorBit, LayerCount = 1 }
-                };
+                continue;
             }
+
+            if (!planar)
+            {
+                copies[count++] = PlaneCopy(ImageAspectFlagBits.ColorBit, x, y, (uint)w, (uint)h);
+                continue;
+            }
+
+            var (left, top) = (x & ~1, y & ~1);
+            var (evenWidth, evenHeight) = ((uint)(Math.Min(x + w + 1, right) & ~1) - (uint)left,
+                (uint)(Math.Min(y + h + 1, bottom) & ~1) - (uint)top);
+            copies[count++] = PlaneCopy(ImageAspectFlagBits.Plane0Bit, left, top, evenWidth, evenHeight);
+            copies[count++] = PlaneCopy(ImageAspectFlagBits.Plane1Bit, left / 2, top / 2, evenWidth / 2, evenHeight / 2);
         }
 
         return copies;
     }
+
+    // The copy of a rectangle of one plane - or of a texture's colour - to the same place of another texture.
+    private static ImageCopy PlaneCopy(ImageAspectFlagBits plane, int x, int y, uint width, uint height) => new()
+    {
+        SrcOffset = new Offset3D { X = x, Y = y },
+        DstOffset = new Offset3D { X = x, Y = y },
+        Extent = new Extent3D { Width = width, Height = height, Depth = 1 },
+        SrcSubresource = new ImageSubresourceLayers { AspectMask = plane, LayerCount = 1 },
+        DstSubresource = new ImageSubresourceLayers { AspectMask = plane, LayerCount = 1 }
+    };
 
     private void CopyFromImported(IGraphicsDevice device, SharedSurface source, uint sourceFamily, ImageLayout sourceLayout,
         ImageCopy[] copies, int count, ulong frame, Semaphore drawn = null, bool giveBack = false)
@@ -492,7 +526,7 @@ public sealed unsafe class SharedSurface : Texture
     }
 
     private static SharedSurface ImportTexture(IGraphicsDevice device, IntPtr handle, SharedHandleType handleType,
-        uint width, uint height, SurfaceFormat format)
+        uint width, uint height, SurfaceFormat format, YCbCrConversion conversion)
     {
         var memHandleType = ToMemoryHandleType(handleType);
         var result = device.MainDevice.LogicalDevice.GetMemoryWin32HandlePropertiesKHR(memHandleType, (nuint)handle,
@@ -502,7 +536,7 @@ public sealed unsafe class SharedSurface : Texture
             throw new NotSupportedException($"The device does not take the {handleType} handle: {result}.");
         }
 
-        var description = BuildDescription(width, height, format);
+        var description = BuildDescription(width, height, format, conversion);
         description.Usage = ImportedTextureUsage;
         Func<VulkanImage, object> allocFactory = image => new ImportMemoryWin32HandleInfoKHR
         {
@@ -517,7 +551,7 @@ public sealed unsafe class SharedSurface : Texture
     }
 
     private static SharedSurface ImportDmaBuf(IGraphicsDevice device, ReadOnlySpan<DmaBufPlane> planes, ulong modifier,
-        uint width, uint height, SurfaceFormat format)
+        uint width, uint height, SurfaceFormat format, YCbCrConversion conversion)
     {
         if (planes.Length is 0 or > 4)
         {
@@ -550,7 +584,7 @@ public sealed unsafe class SharedSurface : Texture
             throw new NotSupportedException($"The device does not take the DMA-BUF: {result}.");
         }
 
-        var description = BuildDescription(width, height, format);
+        var description = BuildDescription(width, height, format, conversion);
         description.Usage = ImportedTextureUsage;
         description.ImageTiling = ImageTiling.DrmFormatModifierExt;
         var imageInfo = new ExternalMemoryImageCreateInfo
@@ -694,16 +728,15 @@ public sealed unsafe class SharedSurface : Texture
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferDstOptimal,
             PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit);
 
-        var region = new ImageCopy
-        {
-            Extent = new Extent3D { Width = Width, Height = Height, Depth = 1 },
-            SrcOffset = new Offset3D(),
-            DstOffset = new Offset3D(),
-            SrcSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.ColorBit, LayerCount = 1 },
-            DstSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.ColorBit, LayerCount = 1 }
-        };
+        ImageCopy[] regions = SurfaceFormat.PlaneCount > 1
+            ?
+            [
+                PlaneCopy(ImageAspectFlagBits.Plane0Bit, 0, 0, Width, Height),
+                PlaneCopy(ImageAspectFlagBits.Plane1Bit, 0, 0, Width / 2, Height / 2)
+            ]
+            : [PlaneCopy(ImageAspectFlagBits.ColorBit, 0, 0, Width, Height)];
         commandBuffer.CopyImage(this.GetImage(), ImageLayout.TransferSrcOptimal,
-            copy.GetImage(), ImageLayout.TransferDstOptimal, 1, region);
+            copy.GetImage(), ImageLayout.TransferDstOptimal, (uint)regions.Length, regions);
 
         device.InsertImageMemoryBarrier(commandBuffer, this,
             AccessFlagBits2.TransferReadBit, AccessFlagBits2.None,
@@ -732,7 +765,8 @@ public sealed unsafe class SharedSurface : Texture
     // The consumer's side of a surface of its own logical device: the producer's image and timelines, owned by it, held
     // for it already (Take). Named as the producer's: a debug name set here would rename the producer's image.
     private SharedSurface(IGraphicsDevice device, SharedSurface producer)
-        : base(device, producer.VulkanImage, BuildDescription(producer.Width, producer.Height, producer.Description.Format),
+        : base(device, producer.VulkanImage,
+            BuildDescription(producer.Width, producer.Height, producer.Description.Format, producer.YCbCrConversion),
             ImageUsageFlagBits.SampledBit, producer.Name)
     {
         _produceSemaphore = producer._produceSemaphore;
@@ -791,15 +825,47 @@ public sealed unsafe class SharedSurface : Texture
     /// </summary>
     public static SharedSurface CreateExportable(IGraphicsDevice device, uint width, uint height, SurfaceFormat format,
         SharedHandleType? handleType = null, string name = "SharedSurface(export)", uint bufferCount = 1) =>
-        CreateRing(bufferCount, () => CreateExportableSingle(device, width, height, format, handleType, name));
+        CreateRing(bufferCount,
+            () => CreateExportableSingle(device, width, height, format, NoConversion(format), handleType, name));
+
+    /// <summary>As <see cref="CreateExportable(IGraphicsDevice, uint, uint, SurfaceFormat, SharedHandleType?, string, uint)"/>,
+    /// a surface of Y'CbCr - NV12 - in <paramref name="conversion"/>'s format, sampled as RGB through it; the descriptor
+    /// carries its matrix and range.</summary>
+    public static SharedSurface CreateExportable(IGraphicsDevice device, uint width, uint height,
+        YCbCrConversion conversion, SharedHandleType? handleType = null, string name = "SharedSurface(export)",
+        uint bufferCount = 1)
+    {
+        ArgumentNullException.ThrowIfNull(conversion);
+        return CreateRing(bufferCount,
+            () => CreateExportableSingle(device, width, height, conversion.Format, conversion, handleType, name));
+    }
 
     /// <summary>A surface for a consumer on the same logical device as <paramref name="device"/>: as
-    /// <see cref="CreateExportable"/>, but its image and timeline semaphores are plain ones, used by the consumer as
+    /// <see cref="CreateExportable(IGraphicsDevice, uint, uint, SurfaceFormat, SharedHandleType?, string, uint)"/>, but
+    /// its image and timeline semaphores are plain ones, used by the consumer as
     /// they are - no OS handle, so a device that exports none shares it as well, and nothing goes through the system.
     /// Its <see cref="Descriptor"/> carries the surface in <see cref="SharedSurfaceDescriptor.DeviceSurface"/>.</summary>
     public static SharedSurface CreateInDevice(IGraphicsDevice device, uint width, uint height, SurfaceFormat format,
         string name = "SharedSurface(device)", uint bufferCount = 1) =>
-        CreateRing(bufferCount, () => CreateInDeviceSingle(device, width, height, format, name));
+        CreateRing(bufferCount, () => CreateInDeviceSingle(device, width, height, format, NoConversion(format), name));
+
+    /// <summary>As <see cref="CreateInDevice(IGraphicsDevice, uint, uint, SurfaceFormat, string, uint)"/>, a surface of
+    /// Y'CbCr - NV12 - in <paramref name="conversion"/>'s format, sampled as RGB through it: video frames as decoders
+    /// give them. Its pixels are written Y' rows then CbCr rows (<see cref="WriteRegions"/>), its regions of even edges.
+    /// </summary>
+    public static SharedSurface CreateInDevice(IGraphicsDevice device, uint width, uint height,
+        YCbCrConversion conversion, string name = "SharedSurface(device)", uint bufferCount = 1)
+    {
+        ArgumentNullException.ThrowIfNull(conversion);
+        return CreateRing(bufferCount,
+            () => CreateInDeviceSingle(device, width, height, conversion.Format, conversion, name));
+    }
+
+    // A format of planes is sampled only through its conversion: made by the overloads that take one.
+    private static YCbCrConversion NoConversion(SurfaceFormat format) => format.PlaneCount > 1
+        ? throw new ArgumentException(
+            $"A surface of {format} is sampled through a Y'CbCr conversion; make it with one.", nameof(format))
+        : null;
 
     // The first surface of the ring made by createSingle, holding the others; its descriptor names theirs.
     private static SharedSurface CreateRing(uint bufferCount, Func<SharedSurface> createSingle)
@@ -829,9 +895,9 @@ public sealed unsafe class SharedSurface : Texture
     }
 
     private static SharedSurface CreateInDeviceSingle(IGraphicsDevice device, uint width, uint height, SurfaceFormat format,
-        string name)
+        YCbCrConversion conversion, string name)
     {
-        var description = BuildDescription(width, height, format);
+        var description = BuildDescription(width, height, format, conversion);
         var surface = new SharedSurface(device, description, null, null, name);
         try
         {
@@ -853,6 +919,7 @@ public sealed unsafe class SharedSurface : Texture
             BufferCount = 1,
             DeviceSurface = surface
         };
+        surface.Describe(conversion);
         return surface;
     }
 
@@ -871,8 +938,18 @@ public sealed unsafe class SharedSurface : Texture
         ExternalSemaphoreFeatureFlagBits feature) =>
         (device.Adapter.GetTimelineSemaphoreFeatures(ToSemaphoreHandleType(handleType)) & feature) != 0;
 
+    // The descriptor carries the surface's conversion, as a consumer imports it by.
+    private void Describe(YCbCrConversion conversion)
+    {
+        if (conversion != null)
+        {
+            Descriptor.YCbCrMatrix = conversion.Matrix;
+            Descriptor.YCbCrRange = conversion.Range;
+        }
+    }
+
     private static SharedSurface CreateExportableSingle(IGraphicsDevice device, uint width, uint height, SurfaceFormat format,
-        SharedHandleType? handleType, string name)
+        YCbCrConversion conversion, SharedHandleType? handleType, string name)
     {
         var resolvedType = handleType ?? DefaultHandleType;
         if (!CanExport(device, resolvedType))
@@ -883,7 +960,7 @@ public sealed unsafe class SharedSurface : Texture
         }
 
         var memHandleType = ToMemoryHandleType(resolvedType);
-        var description = BuildDescription(width, height, format);
+        var description = BuildDescription(width, height, format, conversion);
 
         var externalInfo = new ExternalMemoryImageCreateInfo { HandleTypes = memHandleType };
         Func<VulkanImage, object> allocFactory = image => new ExportMemoryAllocateInfo
@@ -925,13 +1002,15 @@ public sealed unsafe class SharedSurface : Texture
             ConsumeSemaphoreHandle = surface._consumeHandle,
             BufferCount = 1
         };
+        surface.Describe(conversion);
         return surface;
     }
 
     /// <summary>
     /// Imports an externally produced surface zero-copy: allocates a local image bound to the producer's shared
     /// memory and imports its produce/consume semaphores. The image samples the producer's frames directly. A surface of
-    /// <paramref name="device"/>'s own logical device (<see cref="CreateInDevice"/>) is taken as it is - its image and
+    /// <paramref name="device"/>'s own logical device
+    /// (<see cref="CreateInDevice(IGraphicsDevice, uint, uint, SurfaceFormat, string, uint)"/>) is taken as it is - its image and
     /// timelines, still the producer's; one of another device cannot be. A ring in memory of the process
     /// (<see cref="SharedHandleType.HostMemory"/>) has each newest frame copied into this surface by <see cref="LatchCopy"/>.
     /// </summary>
@@ -1003,7 +1082,12 @@ public sealed unsafe class SharedSurface : Texture
     // not sampled before the first copy, which takes it out of its first layout.
     private static SharedSurface ImportHostMemory(IGraphicsDevice device, SharedSurfaceDescriptor descriptor, string name)
     {
-        var description = BuildDescription(descriptor.Width, descriptor.Height, descriptor.Format);
+        if (descriptor.Format.PlaneCount > 1)
+        {
+            throw new NotSupportedException($"Frames of {descriptor.Format} are not shared through memory of the process.");
+        }
+
+        var description = BuildDescription(descriptor.Width, descriptor.Height, descriptor.Format, null);
         var surface = new SharedSurface(device, description, null, null, name);
         try
         {
@@ -1030,7 +1114,8 @@ public sealed unsafe class SharedSurface : Texture
 
         var memHandleType = ToMemoryHandleType(descriptor.HandleType);
         var useFd = IsFdHandle(descriptor.HandleType);
-        var description = BuildDescription(descriptor.Width, descriptor.Height, descriptor.Format);
+        var description = BuildDescription(descriptor.Width, descriptor.Height, descriptor.Format,
+            descriptor.YCbCrConversion);
 
         var externalInfo = new ExternalMemoryImageCreateInfo { HandleTypes = memHandleType };
         var duplicate = -1;
@@ -1215,8 +1300,10 @@ public sealed unsafe class SharedSurface : Texture
         _ => ExternalMemoryHandleTypeFlagBits.OpaqueWin32Bit
     };
 
-    private static TextureDescription BuildDescription(uint width, uint height, SurfaceFormat format) => new()
+    private static TextureDescription BuildDescription(uint width, uint height, SurfaceFormat format,
+        YCbCrConversion conversion) => new()
     {
+        YCbCrConversion = conversion,
         Dimension = TextureDimension.Texture2D,
         ImageType = ImageType._2d,
         Width = width,
