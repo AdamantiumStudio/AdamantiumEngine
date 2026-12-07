@@ -1,4 +1,4 @@
-namespace Adamantium.UI.Controls.Panels;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>Which way a panel or a control lays out: side by side, or one above another. In the UI's base, for the 2D
 /// controls and the scene's alike.</summary>

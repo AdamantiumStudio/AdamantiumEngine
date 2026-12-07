@@ -1,10 +1,10 @@
 using System.Collections.Generic;
 using Adamantium.Mathematics;
-using Adamantium.UI.Controls.Base;
 using Adamantium.UI.Core;
 using Adamantium.UI.Core.Automation;
+using Adamantium.UI.Core.Controls;
 
-namespace Adamantium.UI.Controls.Automation;
+namespace Adamantium.UI.Core.Automation;
 
 /// <summary>The peer of an element of the visual tree. It reads its state off the element, and its children are the peers
 /// of the nearest elements below that have one, looking through panels, borders and presenters.</summary>

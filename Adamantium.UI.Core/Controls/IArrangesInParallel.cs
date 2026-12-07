@@ -1,4 +1,4 @@
-namespace Adamantium.UI.Controls.Base;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>An element that may arrange its children on several threads at once: while it does, the size changes they
 /// raise wait for it to finish, then come in the children's order.</summary>

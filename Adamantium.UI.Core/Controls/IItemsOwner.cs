@@ -1,6 +1,6 @@
 using Adamantium.UI.Core;
 
-namespace Adamantium.UI.Controls.Base;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>A control that owns items and shows them in containers, as the presenter in a container sees it: what is
 /// its own goes back to it, not away.</summary>

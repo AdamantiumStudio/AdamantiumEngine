@@ -1,7 +1,7 @@
 using Adamantium.Graphics.Fonts;
 using Adamantium.UI.Core;
 
-namespace Adamantium.UI.Controls.Text;
+namespace Adamantium.UI.Core.Text;
 
 /// <summary>A block of text, as a presenter that shows its content as text sees it: what it says, how it is aligned and
 /// how its lines run.</summary>

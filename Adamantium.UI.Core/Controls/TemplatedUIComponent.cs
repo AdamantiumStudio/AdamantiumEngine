@@ -6,7 +6,7 @@ using Adamantium.UI.Core.Controls;
 using Adamantium.UI.Core.RoutedEvents;
 using Adamantium.UI.Core.Templates;
 
-namespace Adamantium.UI.Controls.Base;
+namespace Adamantium.UI.Core.Controls;
 
 public class TemplatedUIComponent : InputUIComponent, ITemplatedUIComponent, ITemplateHost
 {

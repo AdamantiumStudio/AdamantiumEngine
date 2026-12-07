@@ -1,4 +1,4 @@
-namespace Adamantium.UI.Controls;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>
 /// Where a popup positions its child relative to its placement target. The popup

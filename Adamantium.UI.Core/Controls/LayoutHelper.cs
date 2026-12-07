@@ -1,7 +1,6 @@
 using Adamantium.Mathematics;
-using Adamantium.UI.Controls.Base;
 
-namespace Adamantium.UI.Controls;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>
 /// Provides helper methods needed for layout.
