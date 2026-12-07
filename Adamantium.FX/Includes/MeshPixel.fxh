@@ -40,6 +40,15 @@ struct MeshInstance
     // x: how far from the eye its vertices start morphing into its coarser level, y: how far they have all the way; no
     // morph when y is not past x. z, w: unused.
     float4 morph;
+    // Its surface layers' tiles in meshTextures, NoMap past the last (PBR only).
+    uint4 layerTiles;
+    // xyz: where the mesh's origin falls in a tile of its layers; w: the tile's size.
+    float4 layerPlace;
+    // The map of its layers' shares in meshTextures, NoMap when it lays none.
+    uint layerWeights;
+    // How far from the eye its layers are gone.
+    float layerFade;
+    uint2 padding;
 
     float4 Placed(float4 position)
     {
@@ -78,6 +87,9 @@ struct LIT_PIXEL
     nointerpolation float alphaCutoff : TEXCOORD3;
     // The copy's place in Instances, for what only some pixels read: its emission and its maps.
     nointerpolation uint instance : TEXCOORD4;
+    // Where the pixel is in its surface layers' tiles: its place in the mesh's own space, moved by where the mesh's
+    // origin falls in a tile.
+    float3 layerPosition : TEXCOORD5;
 };
 
 // A see-through pixel's share of the two targets it is summed into.
@@ -169,6 +181,7 @@ LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, 
     output.texture = instance.slots.z;
     output.alphaCutoff = instance.alphaCutoff;
     output.instance = at;
+    output.layerPosition = position.xyz + instance.layerPlace.xyz;
     return output;
 }
 

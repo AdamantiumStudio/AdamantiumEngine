@@ -236,17 +236,106 @@ float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
     return normalize(-t * scale * bent.x + b * scale * bent.y + n * bent.z);
 }
 
+// What a copy's surface layers make of a pixel: how much they brighten its color and roughen it, and its normal bent.
+struct LayeredSurface
+{
+    float brightness;
+    float roughness;
+    float3 n;
+};
+
+// One layer's tile read from the side a plane faces, at a place in tiles: its bend - x and y of the plane - then its
+// roughness and its brightness, 1 where they leave the surface as it is.
+float4 TileOf(uint tile, float2 at, float2 alongX, float2 alongY)
+{
+    float4 read = meshTextures[NonUniformResourceIndex(tile)].SampleGrad(sampleType, at, alongX, alongY);
+    return float4(read.rg * 2.0f - 1.0f, read.b * 2.0f, read.a * 2.0f);
+}
+
+// The copy's surface layers laid over the pixel (SurfaceLayers): each tile read from the sides of the mesh's own space
+// the normal faces, by how squarely, and taken by the layer's share where the pixel is; its bends added to the normal
+// (the "UDN" blend). All of it gives way to the surface's own look from half the fade distance to all of it. The normal
+// comes in and goes out in view space; the copy is taken as turned, not stretched.
+LayeredSurface LayeredAt(LIT_PIXEL input, MeshInstance copy, float3 n)
+{
+    LayeredSurface layered;
+    layered.brightness = 1.0f;
+    layered.roughness = 1.0f;
+    layered.n = n;
+
+    // The tiles are read by the place's change across the pixel, taken before any pixel goes its own way below.
+    float3 place = input.layerPosition / max(copy.layerPlace.w, 1e-6f);
+    float3 placeX = ddx(place);
+    float3 placeY = ddy(place);
+    float fade = 1.0f - smoothstep(0.5f * copy.layerFade, copy.layerFade, length(input.viewPosition));
+    if (copy.layerWeights == NoMap || fade <= 0.0f)
+    {
+        return layered;
+    }
+
+    float4 shares = MapOf(copy.layerWeights, input.uv, float4(0.0f, 0.0f, 0.0f, 0.0f)) * fade;
+    float3 own = normalize(mul((float3x3)copy.world, mul((float3x3)view, n)));
+    // The sides seen at a slant left out, so a pixel reads one or two tiles a layer, seldom three.
+    float3 sides = pow(abs(own), 4.0f);
+    sides /= sides.x + sides.y + sides.z;
+    sides *= step(0.02f, sides);
+    sides /= sides.x + sides.y + sides.z;
+
+    float3 bend = 0.0f;
+    [unroll]
+    for (uint layer = 0; layer < 4; layer++)
+    {
+        uint tile = copy.layerTiles[layer];
+        float share = shares[layer];
+        if (tile == NoMap || share < 1.0f / 255.0f)
+        {
+            continue;
+        }
+
+        float4 laid = 0.0f;
+        float3 bent = 0.0f;
+        if (sides.x > 0.0f)
+        {
+            float4 read = TileOf(tile, place.zy, placeX.zy, placeY.zy) * sides.x;
+            bent += float3(0.0f, read.y, read.x);
+            laid += read;
+        }
+
+        if (sides.y > 0.0f)
+        {
+            float4 read = TileOf(tile, place.xz, placeX.xz, placeY.xz) * sides.y;
+            bent += float3(read.x, 0.0f, read.y);
+            laid += read;
+        }
+
+        if (sides.z > 0.0f)
+        {
+            float4 read = TileOf(tile, place.xy, placeX.xy, placeY.xy) * sides.z;
+            bent += float3(read.x, read.y, 0.0f);
+            laid += read;
+        }
+
+        layered.roughness += share * (laid.z - 1.0f);
+        layered.brightness += share * (laid.w - 1.0f);
+        bend += bent * share;
+    }
+
+    layered.n = normalize(mul(copy.Turned(normalize(own + bend)), (float3x3)view));
+    return layered;
+}
+
 // A PBR pixel lit, in linear light, its alpha with it.
 float4 LitPBR(LIT_PIXEL input, float4 base)
 {
     MeshInstance copy = Instances[input.instance];
     float4 metalRough = MapOf(copy.maps.x, input.uv, float4(1.0f, 1.0f, 1.0f, 1.0f));
     float occlusion = lerp(1.0f, MapOf(copy.maps.z, input.uv, float4(1.0f, 1.0f, 1.0f, 1.0f)).r, copy.surface.w);
+    LayeredSurface layered = LayeredAt(input, copy, NormalAt(input, copy));
     CookTorrance surface;
-    surface.base = base.rgb;
+    surface.base = base.rgb * layered.brightness;
     surface.metal = saturate(copy.surface.x * metalRough.b);
-    surface.rough = saturate(copy.surface.y * metalRough.g);
-    surface.n = NormalAt(input, copy);
+    surface.rough = saturate(copy.surface.y * metalRough.g * layered.roughness);
+    surface.n = layered.n;
     surface.toEye = normalize(-input.viewPosition);
     float3 lit = EnvironmentLight(surface, input.viewPosition, occlusion)
                  + DirectLight(surface, input.viewPosition, input.position.xy);

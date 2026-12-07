@@ -41,12 +41,40 @@ public readonly struct MeshInstance
     /// way (<see cref="Adamantium.ECS.Components.MeshData.Morphs"/>); none when y is not past x. z, w: unused.</summary>
     public readonly Vector4F Morph;
 
+    /// <summary>Its surface layers' tiles (<see cref="Adamantium.ECS.Components.SurfaceLayers"/>), <see cref="NoMap"/>
+    /// past the last.</summary>
+    public readonly Vector4<uint> LayerTiles;
+
+    /// <summary>xyz: where the mesh's origin falls in a tile of its layers, from 0 to the tile's size, worked out in
+    /// double from its place in its parent; w: the tile's size.</summary>
+    public readonly Vector4F LayerPlace;
+
+    /// <summary>The map of its layers' shares, <see cref="NoMap"/> when it lays none.</summary>
+    public readonly uint LayerWeights;
+
+    /// <summary>How far from the eye its layers are gone.</summary>
+    public readonly float LayerFade;
+
+    // To the next 16 bytes, as the shaders lay the copies out.
+    private readonly uint padding0;
+    private readonly uint padding1;
+
     /// <summary>An index that names no texture.</summary>
     public const uint NoMap = uint.MaxValue;
 
+    /// <summary>No surface layers' tiles at all.</summary>
+    public static readonly Vector4<uint> NoLayerTiles = new(NoMap, NoMap, NoMap, NoMap);
+
     public MeshInstance(Matrix4x4F world, Vector4F albedo, uint paletteFirst, uint paletteCount, uint texture,
-        float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps, Vector4F morph)
+        float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps, Vector4F morph,
+        Vector4<uint> layerTiles, Vector4F layerPlace, uint layerWeights, float layerFade)
     {
+        LayerTiles = layerTiles;
+        LayerPlace = layerPlace;
+        LayerWeights = layerWeights;
+        LayerFade = layerFade;
+        padding0 = 0;
+        padding1 = 0;
         Morph = morph;
         World = world;
         Albedo = albedo;

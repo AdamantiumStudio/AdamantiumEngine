@@ -838,8 +838,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             ? default
             : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
         var morph = meshData.Morphs ? new Vector4F(meshData.MorphStart, meshData.MorphEnd, 0, 0) : default;
+        var layers = physical ? material.Layers : null;
+        var weights = layers != null ? IndexOf(LiveTexture(material.LayerWeights)) : MeshInstance.NoMap;
+        var layerTiles = weights != MeshInstance.NoMap ? TilesOf(layers) : MeshInstance.NoLayerTiles;
+        var layerPlace = weights != MeshInstance.NoMap ? PlaceInTile(entity, layers.TileSize) : default;
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps,
-            morph);
+            morph, layerTiles, layerPlace, weights, layers?.FadeDistance ?? 0);
 
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);
@@ -858,6 +862,23 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         texture == null ? MeshInstance.NoMap : GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(texture);
 
     private static Texture LiveTexture(Texture texture) => texture is { IsDisposed: false } ? texture : null;
+
+    // A set's tiles by index, none past its last - or for one let go of.
+    private Vector4<uint> TilesOf(SurfaceLayers layers)
+    {
+        var tiles = layers.Tiles;
+        uint TileAt(int at) => at < tiles.Count ? IndexOf(LiveTexture(tiles[at])) : MeshInstance.NoMap;
+        return new Vector4<uint>(TileAt(0), TileAt(1), TileAt(2), TileAt(3));
+    }
+
+    // Where the mesh's origin falls in a tile, from its place in its parent, in double: a piece far out has its tiles
+    // run on from its neighbour's all the same; the tile's size in w.
+    private static Vector4F PlaceInTile(Entity entity, float tileSize)
+    {
+        var at = entity.Transform.Position;
+        double InTile(double along) => along - Math.Floor(along / tileSize) * tileSize;
+        return new Vector4F((float)InTile(at.X), (float)InTile(at.Y), (float)InTile(at.Z), tileSize);
+    }
 
     // A PBR pass reads a texture when it has one, so one pass serves a surface with or without.
     private IEffectPass PBRPassOf(bool skinned, bool masked, bool seeThrough)
