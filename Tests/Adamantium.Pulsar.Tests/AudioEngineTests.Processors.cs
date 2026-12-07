@@ -181,6 +181,86 @@ public partial class AudioEngineTests
         Assert.That(kept.IsAlive, Is.False);
     }
 
+    // What was last set on it; nothing once taken off, or once the bus is gone - its place taken by another too.
+    [Test]
+    public void ProcessorOf_IsWhatWasLastSetOnTheBus()
+    {
+        var bus = _engine.AddBus(BusId.Master);
+        var processor = new Adding(0);
+        var masters = new Adding(0);
+        _engine.SetProcessor(bus, processor);
+        _engine.SetProcessor(BusId.Master, masters);
+        var set = _engine.ProcessorOf(bus);
+        var master = _engine.ProcessorOf(BusId.Master);
+        _engine.SetProcessor(BusId.Master, null);
+
+        _engine.RemoveBus(bus);
+        Render(512);
+        var again = _engine.AddBus(BusId.Master);
+
+        Assert.That(set, Is.SameAs(processor));
+        Assert.That(master, Is.SameAs(masters));
+        Assert.That(_engine.ProcessorOf(BusId.Master), Is.Null);
+        Assert.That(_engine.ProcessorOf(bus), Is.Null);
+        Assert.That(_engine.ProcessorOf(again), Is.Null, "its slot taken again");
+    }
+
+    // Taken off for throwing, it is not there - but one set since is.
+    [Test]
+    public void ProcessorOf_ABusWhoseProcessorThrew_IsNone_UntilAnotherIsSet()
+    {
+        var bus = _engine.AddBus(BusId.Master);
+        var other = _engine.AddBus(BusId.Master);
+        _engine.SetProcessor(bus, new Throwing());
+        _engine.SetProcessor(other, new Throwing());
+        Render(256);
+        // Before the engine heard of the throw.
+        var replaced = new Adding(0);
+        _engine.SetProcessor(other, replaced);
+
+        Assert.That(_engine.ProcessorOf(bus), Is.Null);
+        Assert.That(_engine.ProcessorOf(other), Is.SameAs(replaced));
+    }
+
+    // On one bus at a time: set on another, it leaves the one it was on - one fading out as it is removed too.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AProcessorSetOnAnotherBus_LeavesTheOneItWasOn(bool removed)
+    {
+        var bus = _engine.AddBus(BusId.Master);
+        var other = _engine.AddBus(BusId.Master);
+        var processor = new Adding(0);
+        _engine.SetProcessor(bus, processor);
+        Render(256);
+
+        if (removed)
+        {
+            _engine.RemoveBus(bus);
+        }
+
+        _engine.SetProcessor(other, processor);
+        Render(256);
+
+        Assert.That(processor.Frames, Is.EqualTo(new long[] { 0, 256 }), "once a block");
+        Assert.That(_engine.ProcessorOf(bus), Is.Null);
+        Assert.That(_engine.ProcessorOf(other), Is.SameAs(processor));
+    }
+
+    // Set again before the engine heard it threw, it is there.
+    [Test]
+    public void ProcessorOf_AProcessorSetAgainAfterItThrew_IsThere()
+    {
+        var bus = _engine.AddBus(BusId.Master);
+        var once = new ThrowingOnce();
+        _engine.SetProcessor(bus, once);
+        Render(256);
+
+        _engine.SetProcessor(bus, once);
+        Render(256);
+
+        Assert.That(_engine.ProcessorOf(bus), Is.SameAs(once));
+    }
+
     [Test]
     public void ABusWithAProcessor_AllocatesNothingAsItPlays()
     {
@@ -211,40 +291,5 @@ public partial class AudioEngineTests
         var processor = new Adding(0);
         _engine.SetProcessor(bus, processor);
         return new WeakReference(processor);
-    }
-
-    private sealed class Throwing : IBusProcessor
-    {
-        public const string Message = "out of the processor";
-
-        public int Calls { get; private set; }
-
-        public void Process(AudioBlock block)
-        {
-            Calls++;
-            throw new InvalidOperationException(Message);
-        }
-    }
-
-    // Adds a value to every sample, and notes each block it is given.
-    private sealed class Adding(float value, bool keeps = true) : IBusProcessor
-    {
-        public List<long> Frames { get; } = [];
-
-        public List<(int Channels, int Frames)> Shapes { get; } = [];
-
-        public void Process(AudioBlock block)
-        {
-            if (keeps)
-            {
-                Frames.Add(block.Frame);
-                Shapes.Add((block.Channels, block.Frames));
-            }
-
-            foreach (ref var sample in block.Samples)
-            {
-                sample += value;
-            }
-        }
     }
 }

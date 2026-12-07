@@ -38,6 +38,9 @@ internal struct Command
     /// <summary>What works on a bus's sound, or null for nothing.</summary>
     public IBusProcessor Processor;
 
+    /// <summary>Which setting of a processor on its bus it is: told back with one taken off for throwing.</summary>
+    public int ProcessorSet;
+
     /// <summary>What plays the voice at its speed: its slot's, made off the output's thread.</summary>
     public TimeStretch Stretch;
 }
