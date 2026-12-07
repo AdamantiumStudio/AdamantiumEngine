@@ -90,14 +90,6 @@ public readonly struct SurfaceFormat : IEquatable<SurfaceFormat>
         public static readonly SurfaceFormat UNorm = new(Format.R16G16B16A16_UNORM);
     }
 
-    /// <summary>Y'CbCr of 8 bits a channel in two planes - Y' in one, CbCr of each 2 by 2 pixels in the other: NV12,
-    /// what video decoders give.</summary>
-    public static class G8B8R8TwoPlane420
-    {
-        /// <summary><see cref="Format.G8_B8R8_2PLANE_420_UNORM"/>.</summary>
-        public static readonly SurfaceFormat UNorm = new(Format.G8_B8R8_2PLANE_420_UNORM);
-    }
-
     public static implicit operator Format(SurfaceFormat format) => format.Value;
 
     public static implicit operator SurfaceFormat(Format format) => new(format);

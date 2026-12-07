@@ -6,6 +6,6 @@
   (`TextureDescription.YCbCrConversion`, `ITexture.YCbCrConversion`) - its format, `YCbCrMatrix` and `YCbCrRange` - is
   read through a texture-with-sampler parameter as RGB. The shaders of a pass are made once for each conversion the
   textures bound to it have.
-- `SurfaceFormat.G8B8R8TwoPlane420.UNorm` (NV12) and `SurfaceFormat.PlaneCount`; a texture of NV12 is made from its
+- `SurfaceFormat.PlaneCount`; a texture of NV12 (`Format.G8_B8R8_2PLANE_420_UNORM`) is made from its
   pixels as they lie in memory, Y' rows then CbCr rows.
 - `GraphicsAdapter.SupportsYCbCrConversion`; the device turns the samplerYcbcrConversion feature on where it has it.

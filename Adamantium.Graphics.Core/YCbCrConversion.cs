@@ -18,8 +18,8 @@ public sealed class YCbCrConversion : IEquatable<YCbCrConversion>
         Range = range;
     }
 
-    /// <summary>The format of the textures: Y'CbCr in planes, <see cref="SurfaceFormat.G8B8R8TwoPlane420"/> and the
-    /// like.</summary>
+    /// <summary>The format of the textures: Y'CbCr in planes, such as
+    /// NV12, <c>G8_B8R8_2PLANE_420_UNORM</c>.</summary>
     public SurfaceFormat Format { get; }
 
     /// <summary>The matrix the values were made from R'G'B' by.</summary>

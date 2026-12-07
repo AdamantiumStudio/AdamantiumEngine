@@ -23,26 +23,17 @@ public class TextureWithSamplerTests
     private const string Shader = """
         Sampler2D Picture;
 
-        struct PSInput
-        {
-            float4 Position : SV_Position;
-            float2 UV : TEXCOORD0;
-        };
-
         [shader("vertex")]
-        PSInput FullVS(uint id : SV_VertexID)
+        void FullVS(uint id : SV_VertexID, out float4 position : SV_Position, out float2 uv : TEXCOORD0)
         {
-            PSInput o;
-            float2 uv = float2((id << 1) & 2, id & 2);
-            o.Position = float4(uv * 2 - 1, 0, 1);
-            o.UV = uv;
-            return o;
+            uv = float2((id << 1) & 2, id & 2);
+            position = float4(uv * 2 - 1, 0, 1);
         }
 
         [shader("fragment")]
-        float4 PicturePS(PSInput input) : SV_Target
+        float4 PicturePS(float2 uv : TEXCOORD0) : SV_Target
         {
-            return Picture.Sample(input.UV);
+            return Picture.Sample(uv);
         }
 
         technique Pictures
@@ -70,9 +61,9 @@ public class TextureWithSamplerTests
         var device = GpuFixture.CreateRenderDevice();
         var compiled = EffectCompiler.Compile(Shader, "Pictures.fx");
         using var effect = new Effect(device, compiled.EffectData);
-        using var red = Nv12(device, 63, 102, 240, new YCbCrConversion(SurfaceFormat.G8B8R8TwoPlane420.UNorm,
+        using var red = Nv12(device, 63, 102, 240, new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM,
             YCbCrMatrix.Bt709, YCbCrRange.Limited));
-        using var green = Nv12(device, 150, 43, 21, new YCbCrConversion(SurfaceFormat.G8B8R8TwoPlane420.UNorm,
+        using var green = Nv12(device, 150, 43, 21, new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM,
             YCbCrMatrix.Bt601, YCbCrRange.Full));
         using var blue = Texture.CreateFrom(device, Description(2, 2, Format.R8G8B8A8_UNORM, null),
             [0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255]);
@@ -128,12 +119,12 @@ public class TextureWithSamplerTests
 
         var plain = Shader
             .Replace("Sampler2D Picture;", "Texture2D Picture;\nSamplerState Linear;")
-            .Replace("Picture.Sample(input.UV)", "Picture.Sample(Linear, input.UV)");
+            .Replace("Picture.Sample(uv)", "Picture.Sample(Linear, uv)");
         var device = GpuFixture.CreateRenderDevice();
         var compiled = EffectCompiler.Compile(plain, "Plain.fx");
         Assert.That(compiled.EffectData, Is.Not.Null, string.Join("\n", compiled.Logger.Messages));
         using var effect = new Effect(device, compiled.EffectData);
-        using var frame = Nv12(device, 63, 102, 240, new YCbCrConversion(SurfaceFormat.G8B8R8TwoPlane420.UNorm,
+        using var frame = Nv12(device, 63, 102, 240, new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM,
             YCbCrMatrix.Bt709, YCbCrRange.Limited));
 
         Assert.That(() => effect.Parameters["Picture"].SetResource(frame),
