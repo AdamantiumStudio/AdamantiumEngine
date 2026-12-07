@@ -34,6 +34,7 @@ public class InputService : EntityService
     private readonly InputAction look;
     private readonly InputAction orbit;
     private readonly InputAction orbitPan;
+    private readonly InputAction slide;
     private readonly InputAction zoom;
     private readonly InputAction twist;
     private readonly InputAction slowerTurn;
@@ -55,6 +56,9 @@ public class InputService : EntityService
     private Vector2F panFrom;
     private Camera panCamera;
     private double panDepth;
+    private bool sliding;
+    private Camera slideCamera;
+    private double slideDepth;
     private bool orbiting;
     private Camera orbitCamera;
     private WorldPosition orbitPivot;
@@ -97,6 +101,11 @@ public class InputService : EntityService
         orbitPan = CameraActions.Add("OrbitPan", InputActionType.Vector,
             InputBinding.Stick(InputControl.Gesture(GestureAxis.PanX), InputControl.Gesture(GestureAxis.PanY),
                 modifiers: Key(Keys.Alt)));
+        // And with Shift held, the camera slides in the screen's plane, as the middle button drags it: a trackpad has no
+        // middle button.
+        slide = CameraActions.Add("Slide", InputActionType.Vector,
+            InputBinding.Stick(InputControl.Gesture(GestureAxis.PanX), InputControl.Gesture(GestureAxis.PanY),
+                modifiers: Key(Keys.Shift)));
         zoom = CameraActions.Add("Zoom", InputActionType.Axis,
             InputBinding.Control(InputControl.Mouse(MouseAxis.Wheel)),
             InputBinding.Control(InputControl.Gesture(GestureAxis.Pinch), PinchNotchesPerDoubling));
@@ -168,6 +177,7 @@ public class InputService : EntityService
         else
         {
             panning = false;
+            sliding = false;
             orbiting = false;
         }
 
@@ -253,7 +263,7 @@ public class InputService : EntityService
     {
         if (observatory.PointerOutput is { Camera: { } pointerCamera } && observatory.Controls(pointerCamera)
             && IsSceneCamera(pointerCamera)
-            && (look.IsDown || orbit.IsDown || orbitPan.IsDown || zoom.Value != 0 || twist.Value != 0
+            && (look.IsDown || orbit.IsDown || orbitPan.IsDown || slide.IsDown || zoom.Value != 0 || twist.Value != 0
                 || observatory.PointerInput is { CanLocatePointer: true } input && input.IsMouseButtonDown(MouseButton.Middle)))
         {
             return pointerCamera;
@@ -364,8 +374,41 @@ public class InputService : EntityService
         Pan(currentCamera);
     }
 
+    // Shift with two fingers slides the camera as the middle button drags it: what was under the pointer when a stroke of
+    // the fingers began stays under them - each stroke takes its own, the pointer may have moved between them. Whether it
+    // slid.
+    private bool Slide(Camera camera)
+    {
+        if (!slide.IsDown)
+        {
+            sliding = false;
+            return false;
+        }
+
+        panning = false;
+        if (!sliding || camera != slideCamera)
+        {
+            var at = observatory.PointerInput is { CanLocatePointer: true } input
+                ? input.RelativePosition
+                : new Vector2F(camera.Width / 2, camera.Height / 2);
+            slideDepth = DepthUnder(camera, at);
+            slideCamera = camera;
+            sliding = true;
+        }
+
+        var unitsPerPixel = ScreenSpace.UnitsPerPixel(camera, camera.WorldPosition + camera.Forward * slideDepth);
+        camera.TranslateRight(-slide.Vector.X * unitsPerPixel);
+        camera.TranslateUp(-slide.Vector.Y * unitsPerPixel);
+        return true;
+    }
+
     private void Pan(Camera camera)
     {
+        if (Slide(camera))
+        {
+            return;
+        }
+
         if (observatory.PointerInput is not { CanLocatePointer: true } input || !input.IsMouseButtonDown(MouseButton.Middle))
         {
             panning = false;

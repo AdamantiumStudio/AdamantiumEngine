@@ -78,6 +78,32 @@ public class CameraSteeringTests
         });
     }
 
+    // A trackpad has no middle button: Shift with two fingers slides the camera as it would, along the screen and without
+    // turning it - not the look the fingers give alone.
+    [Test]
+    public void ShiftAndTwoFingers_SlideTheCamera_AlongTheScreen()
+    {
+        var start = camera.Owner.Transform.Position;
+        var turned = camera.Rotation;
+        var right = camera.Right;
+        output.Pointer = new Vector2F(400, 300);
+        output.Key(Keys.LeftShift, InputType.Down);
+        Frame();
+        output.Gesture(new Vector2F(40, 0), 1, 0);
+        Frame();
+        output.Key(Keys.LeftShift, InputType.Up);
+        Frame();
+
+        var moved = camera.Owner.Transform.Position - start;
+        Assert.Multiple(() =>
+        {
+            Assert.That(moved.Length(), Is.GreaterThan(1e-6), "the camera slides");
+            Assert.That(Vector3<double>.Dot(moved, right) / moved.Length(), Is.EqualTo(-1).Within(1e-6),
+                "to the left, as the fingers pull what is under them to the right");
+            Assert.That(camera.Rotation, Is.EqualTo(turned), "without turning");
+        });
+    }
+
     // An isometric view switched on and taken back flows back as it flowed: only the switch is set back, not the turn the
     // camera is making on its own.
     [Test]
@@ -105,6 +131,8 @@ public class CameraSteeringTests
         universe.EntityWorld.ForceUpdate();
         universe.Settle();
         output.Frame();
+        // As a universe does each frame: the actions read off the output, which takes both the keyboard and the pointer.
+        universe.Satellites.Get<InputActions>().Update(output.Input, output.Input);
         input.Update(new AppTime { FrameTime = 1.0 / 60 });
         camera.Update(new AppTime { FrameTime = 1.0 / 60 });
         transforms.Update(new AppTime());
