@@ -42,7 +42,7 @@ public sealed class SceneRenderingProcessorAttribute : Attribute
         while (waiting.Count > 0)
         {
             var assembly = waiting.Dequeue();
-            foreach (var named in assembly.GetCustomAttributes<SceneRenderingProcessorAttribute>())
+            foreach (var named in NamedBy(assembly))
             {
                 if (IsMadeProcessor(named.ProcessorType, assembly) && !found.Contains(named.ProcessorType))
                     found.Add(named.ProcessorType);
@@ -59,6 +59,21 @@ public sealed class SceneRenderingProcessorAttribute : Attribute
         }
 
         return found;
+    }
+
+    // Reading an assembly's attributes resolves the types they name: one in an assembly not shipped leaves it out, logged.
+    private static IEnumerable<SceneRenderingProcessorAttribute> NamedBy(Assembly assembly)
+    {
+        try
+        {
+            return assembly.GetCustomAttributes<SceneRenderingProcessorAttribute>();
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or FileLoadException or TypeLoadException)
+        {
+            Log.Logger.Error(exception, "The scene's rendering processors {Assembly} names could not be read",
+                assembly.GetName().Name);
+            return [];
+        }
     }
 
     private static bool IsMadeProcessor(Type type, Assembly by)
