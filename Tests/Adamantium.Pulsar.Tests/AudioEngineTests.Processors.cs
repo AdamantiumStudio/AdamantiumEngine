@@ -181,6 +181,47 @@ public partial class AudioEngineTests
         Assert.That(kept.IsAlive, Is.False);
     }
 
+    // What was last set on it; nothing once taken off, or once the bus is gone - its place taken by another too.
+    [Test]
+    public void ProcessorOf_IsWhatWasLastSetOnTheBus()
+    {
+        var bus = _engine.AddBus(BusId.Master);
+        var processor = new Adding(0);
+        var masters = new Adding(0);
+        _engine.SetProcessor(bus, processor);
+        _engine.SetProcessor(BusId.Master, masters);
+        var set = _engine.ProcessorOf(bus);
+        var master = _engine.ProcessorOf(BusId.Master);
+        _engine.SetProcessor(BusId.Master, null);
+
+        _engine.RemoveBus(bus);
+        Render(512);
+        var again = _engine.AddBus(BusId.Master);
+
+        Assert.That(set, Is.SameAs(processor));
+        Assert.That(master, Is.SameAs(masters));
+        Assert.That(_engine.ProcessorOf(BusId.Master), Is.Null);
+        Assert.That(_engine.ProcessorOf(bus), Is.Null);
+        Assert.That(_engine.ProcessorOf(again), Is.Null, "its slot taken again");
+    }
+
+    // Taken off for throwing, it is not there - but one set since is.
+    [Test]
+    public void ProcessorOf_ABusWhoseProcessorThrew_IsNone_UntilAnotherIsSet()
+    {
+        var bus = _engine.AddBus(BusId.Master);
+        var other = _engine.AddBus(BusId.Master);
+        _engine.SetProcessor(bus, new Throwing());
+        _engine.SetProcessor(other, new Throwing());
+        Render(256);
+        // Before the engine heard of the throw.
+        var replaced = new Adding(0);
+        _engine.SetProcessor(other, replaced);
+
+        Assert.That(_engine.ProcessorOf(bus), Is.Null);
+        Assert.That(_engine.ProcessorOf(other), Is.SameAs(replaced));
+    }
+
     [Test]
     public void ABusWithAProcessor_AllocatesNothingAsItPlays()
     {

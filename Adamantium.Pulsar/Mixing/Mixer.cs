@@ -37,6 +37,9 @@ internal sealed class Mixer
     private int _mixedTaken = BlockFrames * Channels;
     private readonly SlotReturns _endedVoices;
     private readonly SlotReturns _removedBuses;
+    // Of each bus slot, the processor last taken off for throwing, until the game takes it.
+    private readonly IBusProcessor[] _droppedProcessors;
+    private readonly SlotReturns _droppedSlots;
     private int _activeCount;
     private int _busCount;
     private int _heard;
@@ -57,6 +60,8 @@ internal sealed class Mixer
         _busOrder = new int[settings.Buses];
         _endedVoices = endedVoices;
         _removedBuses = removedBuses;
+        _droppedProcessors = new IBusProcessor[settings.Buses];
+        _droppedSlots = new SlotReturns(settings.Buses);
         foreach (ref var bus in _buses.AsSpan())
         {
             bus.Samples = new float[BlockFrames * Channels];
@@ -531,7 +536,7 @@ internal sealed class Mixer
             if (bus.Processor != null && (!bus.IsPaused || bus.Gain != 0))
             {
                 PrepareBus(ref bus);
-                Process(ref bus);
+                Process(ref bus, _busOrder[index]);
             }
 
             // What went into it before its gain.
@@ -562,7 +567,7 @@ internal sealed class Mixer
     }
 
     // The game's code: one that throws is taken off, and the bus and the output go on without it.
-    private void Process(ref Bus bus)
+    private void Process(ref Bus bus, int slot)
     {
         try
         {
@@ -570,10 +575,29 @@ internal sealed class Mixer
         }
         catch (Exception e)
         {
+            // Told to the game, once for the slot until it is taken.
+            if (Interlocked.Exchange(ref _droppedProcessors[slot], bus.Processor) == null)
+            {
+                _droppedSlots.Add(slot);
+            }
+
             bus.Processor = null;
             bus.Samples.AsSpan().Clear();
             Volatile.Write(ref _processorProblem, e.Message);
         }
+    }
+
+    /// <summary>A processor taken off for throwing, and the bus slot it was on.</summary>
+    public bool TryTakeDropped(out int slot, out IBusProcessor processor)
+    {
+        if (!_droppedSlots.TryTake(out slot))
+        {
+            processor = null;
+            return false;
+        }
+
+        processor = Interlocked.Exchange(ref _droppedProcessors[slot], null);
+        return true;
     }
 
     private static void AddBlock(ReadOnlySpan<float> source, Span<float> target, float from, float to)
