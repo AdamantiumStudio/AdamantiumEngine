@@ -42,6 +42,7 @@ internal sealed class Mixer
     private int _heard;
     private long _frame;
     private int _streamGaps;
+    private string _processorProblem;
 
     public Mixer(AudioEngineSettings settings, SoundStreamer streamer, SlotReturns endedVoices, SlotReturns removedBuses)
     {
@@ -69,6 +70,8 @@ internal sealed class Mixer
     public int Heard => Volatile.Read(ref _heard);
 
     public int StreamGaps => Volatile.Read(ref _streamGaps);
+
+    public string ProcessorProblem => Volatile.Read(ref _processorProblem);
 
     /// <summary>The frame of its sound a voice got to.</summary>
     public int PositionOf(int voice) => Volatile.Read(ref _positions[voice]);
@@ -127,6 +130,9 @@ internal sealed class Mixer
                 break;
             case CommandKind.KeepBusPlayed:
                 _buses[command.Slot].Played = command.Played;
+                break;
+            case CommandKind.SetBusProcessor:
+                _buses[command.Slot].Processor = command.Processor;
                 break;
         }
     }
@@ -294,7 +300,18 @@ internal sealed class Mixer
                 bus.Loudness = 0;
             }
 
+            bus.IsHeard = bus.IsSolo;
             bus.Volume.Advance(BlockFrames);
+        }
+
+        // Children after their parents: from the last up.
+        for (var index = _busCount - 1; index >= 0; index--)
+        {
+            ref var bus = ref _buses[_busOrder[index]];
+            if (bus.IsHeard && bus.Parent >= 0)
+            {
+                _buses[bus.Parent].IsHeard = true;
+            }
         }
     }
 
@@ -507,9 +524,18 @@ internal sealed class Mixer
         for (var index = _busCount - 1; index >= 0; index--)
         {
             ref var bus = ref _buses[_busOrder[index]];
-            // What went into it before its gain: its children were added into it before it.
+            // Waiting or under another's solo, it goes quiet with its voices: what a processor makes of its own too.
+            var gain = bus.Muted || bus.Removing || bus.IsPaused || !bus.IsHeard ? 0 : bus.Volume.Value;
+            // Its children were added into it before it. Its processor works on that, silence too, until it is turned
+            // down for a wait: then it is held where it was.
+            if (bus.Processor != null && (!bus.IsPaused || bus.Gain != 0))
+            {
+                PrepareBus(ref bus);
+                Process(ref bus);
+            }
+
+            // What went into it before its gain.
             bus.Played?.Keep(bus.HasSamples ? bus.Samples : default, BlockFrames);
-            var gain = bus.Muted || bus.Removing ? 0 : bus.Volume.Value;
             if (!bus.HadSamples)
             {
                 bus.Gain = gain;
@@ -528,9 +554,25 @@ internal sealed class Mixer
                 AddBlock(bus.Samples, target, bus.Gain, gain);
             }
 
-            bus.HadSamples = bus.HasSamples;
+            // A processor held for a wait is turned up evenly again.
+            bus.HadSamples = bus.HasSamples || bus.Processor != null && bus.IsPaused;
             bus.HasSamples = false;
             bus.Gain = gain;
+        }
+    }
+
+    // The game's code: one that throws is taken off, and the bus and the output go on without it.
+    private void Process(ref Bus bus)
+    {
+        try
+        {
+            bus.Processor.Process(new AudioBlock(bus.Samples, Channels, _frame));
+        }
+        catch (Exception e)
+        {
+            bus.Processor = null;
+            bus.Samples.AsSpan().Clear();
+            Volatile.Write(ref _processorProblem, e.Message);
         }
     }
 
@@ -585,6 +627,9 @@ internal sealed class Mixer
             var slot = _busOrder[index];
             if (_buses[slot].Removing)
             {
+                // What the game gave it is let go of with it, not when its slot is taken again.
+                _buses[slot].Processor = null;
+                _buses[slot].Played = null;
                 _removedBuses.Add(slot);
             }
             else

@@ -83,6 +83,9 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     /// <summary>Why a streamed sound was last cut off; null for none yet.</summary>
     public string StreamProblem => _streamer.Problem;
 
+    /// <summary>Why a bus processor last threw, and was taken off its bus; null for none yet.</summary>
+    public string ProcessorProblem => _mixer.ProcessorProblem;
+
     public SoundId AddSound(Sound sound)
     {
         ArgumentNullException.ThrowIfNull(sound);
@@ -345,6 +348,13 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     /// <summary>What plays through it waits, and goes on from there.</summary>
     public void SetPaused(BusId bus, bool paused) =>
         PostTo(bus, new Command { Kind = CommandKind.SetBusPaused, Flag = paused });
+
+    /// <summary>From the next block, <paramref name="processor"/> works on the bus's sound before its volume, in place of
+    /// the one set before; null for none. It goes with the bus when the bus is removed. The change is not faded: what
+    /// the one replaced still had to make stops there. The output may still be inside it when this returns, or call it
+    /// once more.</summary>
+    public void SetProcessor(BusId bus, IBusProcessor processor) =>
+        PostTo(bus, new Command { Kind = CommandKind.SetBusProcessor, Processor = processor });
 
     /// <summary>For the output. <paramref name="format"/> is <see cref="AudioFormat.Default"/>.</summary>
     public void Render(Span<float> samples, AudioFormat format)
