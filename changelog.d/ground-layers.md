@@ -9,4 +9,5 @@
   own look between half the set's `FadeDistance` and all of it.
 - `IGraphicsDevice.CopyIntoTexture(source, target)`: a buffer's texels - a shader's work among them - copied into a
   texture's first level, every level below made from it, outside rendering and aside of any frame
-  (`SubmitCompute`) as well: what a generation makes on the card becomes a texture without coming back to the host.
+  (`SubmitCompute`) as well: what a generation makes on the card becomes a texture without coming back to the host. A
+  buffer not made to be copied from, or smaller than the level, is refused with `ArgumentException`.
