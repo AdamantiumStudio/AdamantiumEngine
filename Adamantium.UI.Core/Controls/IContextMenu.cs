@@ -1,10 +1,9 @@
 using System;
 using System.Collections.Generic;
 using Adamantium.Mathematics;
-using Adamantium.UI.Controls.Base;
 using Adamantium.UI.Core;
 
-namespace Adamantium.UI.Controls;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>A right-click flyout, as an element's <see cref="InputUIComponent.ContextMenu"/> sees it: opened at a point
 /// or from the keyboard, its rows and the moment it is about to open.</summary>

@@ -2,15 +2,14 @@ using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using Adamantium.Graphics.Fonts;
-using Adamantium.UI.Controls.Base;
-using Adamantium.UI.Controls.Text;
 using Adamantium.UI.Core;
 using Adamantium.UI.Core.Media;
 using Adamantium.UI.Core.Media.Animation;
 using Adamantium.UI.Core.RoutedEvents;
 using Adamantium.UI.Core.Templates;
+using Adamantium.UI.Core.Text;
 
-namespace Adamantium.UI.Controls;
+namespace Adamantium.UI.Core.Controls;
 
 public class ContentPresenter : InputUIComponent
 {

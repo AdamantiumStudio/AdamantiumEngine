@@ -1,13 +1,11 @@
-﻿using Adamantium.UI.Controls.Base;
-using Adamantium.UI.Controls.Automation;
-using Adamantium.UI.Controls.Text;
-using Adamantium.UI.Core;
+﻿using Adamantium.UI.Core;
 using Adamantium.UI.Core.Automation;
 using Adamantium.UI.Core.Graphics;
 using Adamantium.UI.Core.RoutedEvents;
 using Adamantium.UI.Core.Templates;
+using Adamantium.UI.Core.Text;
 
-namespace Adamantium.UI.Controls;
+namespace Adamantium.UI.Core.Controls;
 
 public class ContentControl : Control, IContentControl
 {

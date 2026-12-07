@@ -12,7 +12,7 @@ using Adamantium.UI.Core.Media;
 using Adamantium.UI.Core.Resources;
 using Adamantium.UI.Core.RoutedEvents;
 
-namespace Adamantium.UI.Controls.Base;
+namespace Adamantium.UI.Core.Controls;
 
 public class UIComponent : FundamentalUIComponent, IUIComponent
 {

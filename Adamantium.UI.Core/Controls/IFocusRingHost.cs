@@ -1,4 +1,4 @@
-namespace Adamantium.UI.Controls.Base;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>A window that draws the ring round the element the keyboard is on, above any clipping.</summary>
 public interface IFocusRingHost

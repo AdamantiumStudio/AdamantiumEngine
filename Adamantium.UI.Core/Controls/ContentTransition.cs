@@ -1,4 +1,4 @@
-namespace Adamantium.UI.Controls;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>How a <see cref="ContentControl"/> animates the swap from the old content to the new one.</summary>
 public enum ContentTransition

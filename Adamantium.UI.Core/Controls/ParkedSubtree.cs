@@ -1,9 +1,8 @@
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Adamantium.UI.Controls.Base;
 using Adamantium.UI.Core;
 
-namespace Adamantium.UI.Controls;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>
 /// Parks a subtree and brings it back: it leaves the tree but waits by reference, keeping what was built for it. Marked

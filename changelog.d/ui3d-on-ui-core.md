@@ -13,5 +13,5 @@
   place of the `Style` class of UI3D; the UI's styles and themes reach these trees with a theme for the scene, later. A
   value set on a control is a change of its entity, and copying the entity copies its tree. `ControlProcessor` places
   each root over its entity's point by the middle of its bottom edge and asks it to draw its tree.
-- `Orientation` (`Adamantium.UI.Controls.Panels`) moved here from the UI's controls, under the same name: the 2D panels
+- `Orientation` (`Adamantium.UI.Core.Controls`) moved here from the UI's controls: the 2D panels
   and `StackPanel3D` share it.

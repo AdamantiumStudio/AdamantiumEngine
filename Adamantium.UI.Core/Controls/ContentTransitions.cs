@@ -1,9 +1,8 @@
-using Adamantium.UI.Controls.Base;
 using Adamantium.UI.Core;
 using Adamantium.UI.Core.Media;
 using Adamantium.UI.Core.Media.Animation;
 
-namespace Adamantium.UI.Controls;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>
 /// Shared slide-transition logic for content hosts (<see cref="ContentControl"/> direct path and

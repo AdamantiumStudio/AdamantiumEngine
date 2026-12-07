@@ -1,6 +1,6 @@
 using Adamantium.UI.Core;
 
-namespace Adamantium.UI.Controls;
+namespace Adamantium.UI.Core.Controls;
 
 /// <summary>An element that scrolls what it holds, as an element inside it sees it: it can be asked to scroll it into
 /// view.</summary>

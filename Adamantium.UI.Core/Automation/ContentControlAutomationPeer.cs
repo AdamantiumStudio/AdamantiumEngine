@@ -1,4 +1,6 @@
-namespace Adamantium.UI.Controls.Automation;
+using Adamantium.UI.Core.Controls;
+
+namespace Adamantium.UI.Core.Automation;
 
 /// <summary>The peer of a <see cref="ContentControl"/>: called by its content when that is text - by the text its
 /// template shows, where one shows it (a key said in words), else by the text itself.</summary>
