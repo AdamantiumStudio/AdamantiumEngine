@@ -37,8 +37,8 @@ internal sealed class Mixer
     private int _mixedTaken = BlockFrames * Channels;
     private readonly SlotReturns _endedVoices;
     private readonly SlotReturns _removedBuses;
-    // Of each bus slot, the processor last taken off for throwing, until the game takes it.
-    private readonly IBusProcessor[] _droppedProcessors;
+    // Of each bus slot, the setting of the processor last taken off for throwing, until the game takes it; 0 for none.
+    private readonly int[] _droppedSets;
     private readonly SlotReturns _droppedSlots;
     private int _activeCount;
     private int _busCount;
@@ -60,7 +60,7 @@ internal sealed class Mixer
         _busOrder = new int[settings.Buses];
         _endedVoices = endedVoices;
         _removedBuses = removedBuses;
-        _droppedProcessors = new IBusProcessor[settings.Buses];
+        _droppedSets = new int[settings.Buses];
         _droppedSlots = new SlotReturns(settings.Buses);
         foreach (ref var bus in _buses.AsSpan())
         {
@@ -138,6 +138,7 @@ internal sealed class Mixer
                 break;
             case CommandKind.SetBusProcessor:
                 _buses[command.Slot].Processor = command.Processor;
+                _buses[command.Slot].ProcessorSet = command.ProcessorSet;
                 break;
         }
     }
@@ -576,7 +577,7 @@ internal sealed class Mixer
         catch (Exception e)
         {
             // Told to the game, once for the slot until it is taken.
-            if (Interlocked.Exchange(ref _droppedProcessors[slot], bus.Processor) == null)
+            if (Interlocked.Exchange(ref _droppedSets[slot], bus.ProcessorSet) == 0)
             {
                 _droppedSlots.Add(slot);
             }
@@ -587,16 +588,16 @@ internal sealed class Mixer
         }
     }
 
-    /// <summary>A processor taken off for throwing, and the bus slot it was on.</summary>
-    public bool TryTakeDropped(out int slot, out IBusProcessor processor)
+    /// <summary>A processor taken off for throwing: the bus slot it was on, and the setting it came with.</summary>
+    public bool TryTakeDropped(out int slot, out int set)
     {
         if (!_droppedSlots.TryTake(out slot))
         {
-            processor = null;
+            set = 0;
             return false;
         }
 
-        processor = Interlocked.Exchange(ref _droppedProcessors[slot], null);
+        set = Interlocked.Exchange(ref _droppedSets[slot], 0);
         return true;
     }
 

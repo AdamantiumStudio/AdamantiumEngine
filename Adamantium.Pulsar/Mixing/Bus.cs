@@ -41,4 +41,7 @@ internal struct Bus
 
     /// <summary>What works on its sound before its volume, or null.</summary>
     public IBusProcessor Processor;
+
+    /// <summary>Which setting on the bus <see cref="Processor"/> came with.</summary>
+    public int ProcessorSet;
 }

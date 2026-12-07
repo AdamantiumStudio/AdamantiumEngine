@@ -222,6 +222,21 @@ public partial class AudioEngineTests
         Assert.That(_engine.ProcessorOf(other), Is.SameAs(replaced));
     }
 
+    // Set again before the engine heard it threw, it is there.
+    [Test]
+    public void ProcessorOf_AProcessorSetAgainAfterItThrew_IsThere()
+    {
+        var bus = _engine.AddBus(BusId.Master);
+        var once = new ThrowingOnce();
+        _engine.SetProcessor(bus, once);
+        Render(256);
+
+        _engine.SetProcessor(bus, once);
+        Render(256);
+
+        Assert.That(_engine.ProcessorOf(bus), Is.SameAs(once));
+    }
+
     [Test]
     public void ABusWithAProcessor_AllocatesNothingAsItPlays()
     {
@@ -252,40 +267,5 @@ public partial class AudioEngineTests
         var processor = new Adding(0);
         _engine.SetProcessor(bus, processor);
         return new WeakReference(processor);
-    }
-
-    private sealed class Throwing : IBusProcessor
-    {
-        public const string Message = "out of the processor";
-
-        public int Calls { get; private set; }
-
-        public void Process(AudioBlock block)
-        {
-            Calls++;
-            throw new InvalidOperationException(Message);
-        }
-    }
-
-    // Adds a value to every sample, and notes each block it is given.
-    private sealed class Adding(float value, bool keeps = true) : IBusProcessor
-    {
-        public List<long> Frames { get; } = [];
-
-        public List<(int Channels, int Frames)> Shapes { get; } = [];
-
-        public void Process(AudioBlock block)
-        {
-            if (keeps)
-            {
-                Frames.Add(block.Frame);
-                Shapes.Add((block.Channels, block.Frames));
-            }
-
-            foreach (ref var sample in block.Samples)
-            {
-                sample += value;
-            }
-        }
     }
 }

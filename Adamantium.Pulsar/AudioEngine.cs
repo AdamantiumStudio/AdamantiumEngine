@@ -24,6 +24,8 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     private readonly PlayedFrames[] _busPlayed;
     // Of each bus, the processor last set on it.
     private readonly IBusProcessor[] _busProcessors;
+    // Of each bus slot, how many times a processor was set on it: which setting the mixer took off is told by its number.
+    private readonly int[] _processorSets;
     // Of each voice slot played at a speed, what stretches its voices: made here, as the mixer allocates none - again
     // only for a sound of more channels. And the channels of each slot's sound.
     private readonly TimeStretch[] _stretches;
@@ -52,6 +54,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         Array.Fill(_busParents, -1);
         _busPlayed = new PlayedFrames[settings.Buses];
         _busProcessors = new IBusProcessor[settings.Buses];
+        _processorSets = new int[settings.Buses];
         _stretches = new TimeStretch[settings.Voices];
         _voiceChannels = new int[settings.Voices];
         _endedVoices = new SlotReturns(settings.Voices);
@@ -363,7 +366,13 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         {
             var slot = SlotOf(bus);
             _busProcessors[slot] = processor;
-            Post(new Command { Kind = CommandKind.SetBusProcessor, Slot = slot, Processor = processor });
+            Post(new Command
+            {
+                Kind = CommandKind.SetBusProcessor,
+                Slot = slot,
+                Processor = processor,
+                ProcessorSet = ++_processorSets[slot],
+            });
         }
     }
 
@@ -562,10 +571,10 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
             _buses.Free(bus);
         }
 
-        // Unless another was set on the bus since.
-        while (_mixer.TryTakeDropped(out var bus, out var processor))
+        // Unless one was set on the bus since - the same one again too.
+        while (_mixer.TryTakeDropped(out var bus, out var set))
         {
-            if (_busProcessors[bus] == processor)
+            if (_processorSets[bus] == set)
             {
                 _busProcessors[bus] = null;
             }
