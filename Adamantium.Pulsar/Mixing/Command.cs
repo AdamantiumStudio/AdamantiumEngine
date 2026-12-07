@@ -35,6 +35,9 @@ internal struct Command
     /// <summary>Where a bus's frames are kept.</summary>
     public PlayedFrames Played;
 
+    /// <summary>What works on a bus's sound, or null for nothing.</summary>
+    public IBusProcessor Processor;
+
     /// <summary>What plays the voice at its speed: its slot's, made off the output's thread.</summary>
     public TimeStretch Stretch;
 }

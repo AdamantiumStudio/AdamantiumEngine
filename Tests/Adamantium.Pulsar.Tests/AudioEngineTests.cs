@@ -4,7 +4,7 @@ namespace Adamantium.Pulsar.Tests;
 
 /// <summary>What the engine renders, sample by sample, with no device.</summary>
 [TestFixture]
-public class AudioEngineTests
+public partial class AudioEngineTests
 {
     private const int Rate = 48000;
     // The gain a sound of one channel has in each side at the middle.
