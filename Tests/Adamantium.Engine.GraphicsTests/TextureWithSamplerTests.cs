@@ -18,7 +18,7 @@ namespace Adamantium.Engine.GraphicsTests;
 [TestFixture]
 public class TextureWithSamplerTests
 {
-    private const int Cell = 16;
+    internal const int Cell = 16;
 
     private const string Shader = """
         Sampler2D Picture;
@@ -59,16 +59,33 @@ public class TextureWithSamplerTests
         }
 
         var device = GpuFixture.CreateRenderDevice();
-        var compiled = EffectCompiler.Compile(Shader, "Pictures.fx");
-        using var effect = new Effect(device, compiled.EffectData);
         using var red = Nv12(device, 63, 102, 240, new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM,
             YCbCrMatrix.Bt709, YCbCrRange.Limited));
         using var green = Nv12(device, 150, 43, 21, new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM,
             YCbCrMatrix.Bt601, YCbCrRange.Full));
         using var blue = Texture.CreateFrom(device, Description(2, 2, Format.R8G8B8A8_UNORM, null),
             [0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255]);
+
+        using var image = DrawCells(device, red, green, blue);
+        Assert.Multiple(() =>
+        {
+            Assert.That(EffectCompiler.Compile(Shader, "Pictures.fx").EffectData.Shaders.Exists(shader =>
+                    shader.ResourceParameters.Exists(parameter => parameter.Type == EffectParameterType.TextureWithSampler)),
+                "Sampler2D is a texture with a sampler");
+            AssertColor(PixelOf(image, 3, 0), 255, 0, 0, "BT.709, television's range");
+            AssertColor(PixelOf(image, 3, 1), 0, 255, 0, "BT.601, all the values");
+            AssertColor(PixelOf(image, 3, 2), 0, 0, 255, "a plain picture, sampled linearly");
+        });
+    }
+
+    /// <summary>Draws each of <paramref name="pictures"/> over a cell of <see cref="Cell"/> pixels, in a row, through a
+    /// <c>Sampler2D</c>; the row as it came out, BGRA.</summary>
+    internal static Adamantium.Imaging.Image DrawCells(IGraphicsDevice device, params ITexture[] pictures)
+    {
+        var width = (uint)(Cell * pictures.Length);
+        using var effect = new Effect(device, EffectCompiler.Compile(Shader, "Pictures.fx").EffectData);
         using var presenter = GraphicsPresenter.Create(device,
-            new PresentationParameters(PresenterType.RenderTarget, Cell * 3, Cell, IntPtr.Zero), "texture_with_sampler");
+            new PresentationParameters(PresenterType.RenderTarget, width, Cell, IntPtr.Zero), "texture_with_sampler");
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
@@ -78,10 +95,9 @@ public class TextureWithSamplerTests
         ((GraphicsDevice)device).ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
-        device.SetScissors(new Rect2D { Extent = new Extent2D { Width = Cell * 3, Height = Cell } });
+        device.SetScissors(new Rect2D { Extent = new Extent2D { Width = width, Height = Cell } });
         device.VertexType = null;
         device.PrimitiveTopology = PrimitiveTopology.TriangleList;
-        Texture[] pictures = [red, green, blue];
         for (var i = 0; i < pictures.Length; i++)
         {
             device.SetViewports(new Viewport { X = i * Cell, Width = Cell, Height = Cell, MinDepth = 0, MaxDepth = 1 });
@@ -95,17 +111,7 @@ public class TextureWithSamplerTests
         presenter.Present();
         device.FrameEnded();
         device.DeviceWaitIdle();
-
-        using var image = ((Texture)presenter.RenderTarget.ResolveTexture).ToImage();
-        Assert.Multiple(() =>
-        {
-            Assert.That(compiled.EffectData.Shaders.Exists(shader =>
-                    shader.ResourceParameters.Exists(parameter => parameter.Type == EffectParameterType.TextureWithSampler)),
-                "Sampler2D is a texture with a sampler");
-            AssertColor(PixelOf(image, 0), 255, 0, 0, "BT.709, television's range");
-            AssertColor(PixelOf(image, 1), 0, 255, 0, "BT.601, all the values");
-            AssertColor(PixelOf(image, 2), 0, 0, 255, "a plain picture, sampled linearly");
-        });
+        return ((Texture)presenter.RenderTarget.ResolveTexture).ToImage();
     }
 
     // A plain Texture2D reads no Y'CbCr texture: Vulkan samples one only through a sampler of its conversion.
@@ -131,18 +137,23 @@ public class TextureWithSamplerTests
             Throws.TypeOf<NotSupportedException>().With.Message.Contains("Sampler2D"));
     }
 
-    // Y' of every pixel, then CbCr of each 2 by 2 - one color all over.
-    private static Texture Nv12(IGraphicsDevice device, byte y, byte cb, byte cr, YCbCrConversion conversion)
+    private static Texture Nv12(IGraphicsDevice device, byte y, byte cb, byte cr, YCbCrConversion conversion) =>
+        Texture.CreateFrom(device, Description(Cell, Cell, Format.G8_B8R8_2PLANE_420_UNORM, conversion),
+            Nv12Pixels(Cell, Cell, y, cb, cr));
+
+    /// <summary>NV12 pixels of one color all over: Y' of every pixel, then CbCr of each 2 by 2.</summary>
+    internal static byte[] Nv12Pixels(uint width, uint height, byte y, byte cb, byte cr)
     {
-        var pixels = new byte[Cell * Cell * 3 / 2];
-        pixels.AsSpan(0, Cell * Cell).Fill(y);
-        for (var i = Cell * Cell; i < pixels.Length; i += 2)
+        var lumaBytes = (int)(width * height);
+        var pixels = new byte[lumaBytes * 3 / 2];
+        pixels.AsSpan(0, lumaBytes).Fill(y);
+        for (var i = lumaBytes; i < pixels.Length; i += 2)
         {
             pixels[i] = cb;
             pixels[i + 1] = cr;
         }
 
-        return Texture.CreateFrom(device, Description(Cell, Cell, Format.G8_B8R8_2PLANE_420_UNORM, conversion), pixels);
+        return pixels;
     }
 
     private static TextureDescription Description(uint width, uint height, Format format, YCbCrConversion conversion) => new()
@@ -164,14 +175,18 @@ public class TextureWithSamplerTests
         YCbCrConversion = conversion
     };
 
-    // BGRA, the cell's middle.
-    private static byte[] PixelOf(Adamantium.Imaging.Image image, int cell)
+    /// <summary>BGRA of the middle of a cell of a row of <paramref name="cells"/>, drawn by <see cref="DrawCells"/>; or
+    /// <paramref name="across"/> of the way across it and <paramref name="down"/> of the way down.</summary>
+    internal static byte[] PixelOf(Adamantium.Imaging.Image image, int cells, int cell, double across = 0.5,
+        double down = 0.5)
     {
         var pixel = new byte[4];
-        Marshal.Copy(image.DataPointer + (Cell / 2 * Cell * 3 + cell * Cell + Cell / 2) * 4, pixel, 0, 4);
+        var x = cell * Cell + (int)(Cell * across);
+        var y = (int)(Cell * down);
+        Marshal.Copy(image.DataPointer + (y * Cell * cells + x) * 4, pixel, 0, 4);
         return pixel;
     }
 
-    private static void AssertColor(byte[] bgra, int r, int g, int b, string what) =>
+    internal static void AssertColor(byte[] bgra, int r, int g, int b, string what) =>
         Assert.That(new int[] { bgra[2], bgra[1], bgra[0] }, Is.EqualTo(new[] { r, g, b }).Within(6), what);
 }

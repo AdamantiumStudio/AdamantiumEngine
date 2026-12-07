@@ -29,6 +29,11 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
     public SharedSurfaceProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format, uint bufferCount = 3)
     {
         _consumer = consumer ?? throw new ArgumentNullException(nameof(consumer));
+        if (format.PlaneCount > 1)
+        {
+            throw new NotSupportedException($"Frames of {format} are not drawn; they are written plane by plane.");
+        }
+
         _format = format;
         _bufferCount = bufferCount;
     }

@@ -408,14 +408,28 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     /// <summary>Throws unless <paramref name="region"/> fits <paramref name="texture"/> with pixels of
     /// <paramref name="pixelSize"/> bytes.</summary>
-    internal static void CheckRegion(ITexture texture, TextureRegionUpdate region, int pixelSize)
+    // inPlanes: the caller copies each of an NV12 region's planes - its pixels Y' rows then CbCr rows, its edges even.
+    internal static void CheckRegion(ITexture texture, TextureRegionUpdate region, int pixelSize, bool inPlanes = false)
     {
+        var planar = texture.SurfaceFormat.PlaneCount > 1;
+        if (planar && (!inPlanes || texture.SurfaceFormat.Value != Format.G8_B8R8_2PLANE_420_UNORM))
+        {
+            throw new NotSupportedException($"A texture of {texture.SurfaceFormat} takes no regions here: its planes do not.");
+        }
+
+        if (planar && (region.X % 2 != 0 || region.Y % 2 != 0 || region.Width % 2 != 0 || region.Height % 2 != 0))
+        {
+            throw new ArgumentException(
+                $"{region.Width}x{region.Height} at ({region.X}, {region.Y}) of NV12: its colour is one to 2 by 2 pixels, " +
+                "so a region's edges are even.", nameof(region));
+        }
+
         if (texture.ImageAspect != ImageAspectFlagBits.ColorBit)
         {
             throw new NotSupportedException($"Only color textures take regions; this one is {texture.ImageAspect}.");
         }
 
-        if (texture.SurfaceFormat.IsCompressed)
+        if (!planar && texture.SurfaceFormat.IsCompressed)
         {
             throw new NotSupportedException($"A compressed texture ({texture.SurfaceFormat}) takes no regions of texels.");
         }
@@ -444,7 +458,14 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
                 $"{region.Width}x{region.Height} at ({region.X}, {region.Y}) does not fit level {region.Level} ({levelWidth}x{levelHeight}).");
         }
 
-        if (region.Pixels.Length != (long)region.Width * region.Height * pixelSize)
+        if (planar && region.Pixels.Length != (long)region.Width * region.Height * 3 / 2)
+        {
+            throw new ArgumentException(
+                $"{region.Pixels.Length} bytes given for {region.Width}x{region.Height} pixels of NV12, which take " +
+                $"{(long)region.Width * region.Height * 3 / 2}: Y' rows, then CbCr rows.", nameof(region));
+        }
+
+        if (!planar && region.Pixels.Length != (long)region.Width * region.Height * pixelSize)
         {
             throw new ArgumentException(
                 $"{region.Pixels.Length} bytes given for {region.Width}x{region.Height} pixels of {pixelSize} bytes.",

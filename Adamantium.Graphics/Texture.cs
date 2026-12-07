@@ -439,7 +439,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         if (((SurfaceFormat)description.Format).PlaneCount > 1)
         {
             commandBuffer.CopyBufferToImage(buffer, image, ImageLayout.TransferDstOptimal, 2,
-                PlaneRegions(description));
+                CopiesToPlanes(0, 0, 0, description.Width, description.Height));
             GraphicsDevice.EndSingleTimeCommand(commandBuffer);
             return;
         }
@@ -460,20 +460,18 @@ public unsafe class Texture : GraphicsResource, ITexture
         GraphicsDevice.EndSingleTimeCommand(commandBuffer);
     }
 
-    // NV12's pixels as they lie in memory, Y' rows then CbCr rows, each plane copied to its own: the CbCr plane a half of
-    // the picture each way.
-    private static BufferImageCopy[] PlaneRegions(TextureDescription description)
-    {
-        var (width, height) = (description.Width, description.Height);
-        return
-        [
-            PlaneRegion(ImageAspectFlagBits.Plane0Bit, 0, width, height),
-            PlaneRegion(ImageAspectFlagBits.Plane1Bit, (ulong)width * height, width / 2, height / 2)
-        ];
-    }
+    // The copies of an NV12 rectangle - x, y, width and height even - whose pixels lie at offset as in memory, Y' rows
+    // then CbCr rows: each plane's to its own, the CbCr plane a half of the rectangle each way.
+    private protected static BufferImageCopy[] CopiesToPlanes(ulong offset, int x, int y, uint width, uint height) =>
+    [
+        CopyToPlane(ImageAspectFlagBits.Plane0Bit, offset, x, y, width, height),
+        CopyToPlane(ImageAspectFlagBits.Plane1Bit, offset + (ulong)width * height, x / 2, y / 2, width / 2, height / 2)
+    ];
 
     // The bytes NV12 pixels take: the Y' plane, then the CbCr plane of half as many rows.
-    private static ulong Nv12Size(TextureDescription description) => (ulong)description.Width * description.Height * 3 / 2;
+    private protected static ulong Nv12Size(uint width, uint height) => (ulong)width * height * 3 / 2;
+
+    private static ulong Nv12Size(TextureDescription description) => Nv12Size(description.Width, description.Height);
 
     // Of planes, NV12's pixels are uploaded alone, all of both planes; nothing of planes is read back or made of layers.
     private static void CheckPlanes(TextureDescription description, ulong given)
@@ -506,11 +504,14 @@ public unsafe class Texture : GraphicsResource, ITexture
         }
     }
 
-    private static BufferImageCopy PlaneRegion(ImageAspectFlagBits plane, ulong offset, uint width, uint height) => new()
+    private static BufferImageCopy CopyToPlane(ImageAspectFlagBits plane, ulong offset, int x, int y, uint width,
+        uint height) => new()
     {
         BufferOffset = offset,
+        BufferRowLength = width,
+        BufferImageHeight = height,
         ImageSubresource = new ImageSubresourceLayers { AspectMask = plane, MipLevel = 0, BaseArrayLayer = 0, LayerCount = 1 },
-        ImageOffset = new Offset3D(),
+        ImageOffset = new Offset3D { X = x, Y = y },
         ImageExtent = new Extent3D { Width = width, Height = height, Depth = 1 }
     };
 

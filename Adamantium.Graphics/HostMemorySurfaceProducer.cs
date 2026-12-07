@@ -49,6 +49,11 @@ public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
         uint largestHeight, uint slotCount, bool importSlots)
     {
         _consumer = consumer ?? throw new ArgumentNullException(nameof(consumer));
+        if (format.PlaneCount > 1)
+        {
+            throw new NotSupportedException($"Frames of {format} are not shared through memory of the process.");
+        }
+
         _format = format;
         _slotCount = slotCount;
         _importSlots = importSlots;
