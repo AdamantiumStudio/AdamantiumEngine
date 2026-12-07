@@ -1,3 +1,6 @@
+global using Adamantium.Mathematics;
+global using Vector2 = Adamantium.Mathematics.Vector2;
+global using ICommand = Adamantium.Core.Commands.ICommand;
 global using Vector2F = Adamantium.Mathematics.Vector2<float>;
 global using Vector3F = Adamantium.Mathematics.Vector3<float>;
 global using Vector4F = Adamantium.Mathematics.Vector4<float>;
