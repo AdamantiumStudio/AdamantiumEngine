@@ -198,6 +198,17 @@ internal abstract class EffectResourceLinker : IEffectResourceLinker
             case EffectParameterType.SampledImage2D:
             case EffectParameterType.SampledImage3D:
             case EffectParameterType.SampledImageCube:
+                if (value is Texture { YCbCrConversion: not null } converted)
+                {
+                    // Vulkan reads a Y'CbCr texture only through a sampler of its conversion.
+                    throw new NotSupportedException(
+                        $"'{parameter.Name}' is a {parameter.Type}, and texture {converted.Name} of {converted.YCbCrConversion.Format} " +
+                        "is read through a sampler of its own; declare the parameter as a Sampler2D.");
+                }
+
+                Bind(parameter, SampledImages, leftUnbound ? null : value as Texture, index, Bound, leftUnbound);
+                break;
+            case EffectParameterType.TextureWithSampler:
                 Bind(parameter, SampledImages, leftUnbound ? null : value as Texture, index, Bound, leftUnbound);
                 break;
             case EffectParameterType.StorageBuffer:

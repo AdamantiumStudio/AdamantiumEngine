@@ -25,16 +25,26 @@ internal abstract class EffectPassShaders : IDisposable
     private protected readonly ShaderEXT[] shaders;
     private readonly string cacheName;
     private readonly object creating = new();
+    // The Vulkan conversions of the samplers of the textures with samplers, made as the shaders are; null for one of no
+    // conversion.
+    private readonly SamplerYcbcrConversion[] madeConversions;
     private bool isCreated;
 
     private protected EffectPassShaders(GraphicsDevice device, EffectData data, EffectData.Pass pass, string effectName,
-        string techniqueName, string passName)
+        string techniqueName, string passName, YCbCrConversion[] conversions)
     {
         graphicsDevice = device;
         effectData = data;
         Pass = pass;
+        Conversions = conversions;
+        madeConversions = new SamplerYcbcrConversion[conversions.Length];
         this.passName = $"{effectName}.{passName}";
         cacheName = $"{effectName}.{techniqueName}.{passName}";
+        foreach (var conversion in conversions)
+        {
+            cacheName += conversion == null ? ".Linear" : $".{conversion.Format.Value}.{conversion.Matrix}.{conversion.Range}";
+        }
+
         stages = new ShaderStageFlagBits[pass.Stages.Count];
         shaders = new ShaderEXT[pass.Stages.Count];
         UnsupportedReason = FindUnsupportedReason();
@@ -42,6 +52,27 @@ internal abstract class EffectPassShaders : IDisposable
 
     /// <summary>The data the shaders are made of.</summary>
     public EffectData.Pass Pass { get; }
+
+    /// <summary>The conversions the samplers of the pass's textures with samplers turn Y'CbCr to RGB by, in the order of
+    /// the pass's resources; null for one that samples linearly, clamped at the edges. Each set of them is shaders of its
+    /// own: the samplers are fixed in them.</summary>
+    public YCbCrConversion[] Conversions { get; }
+
+    /// <summary>How many textures with samplers <paramref name="pass"/> reads: what <see cref="Conversions"/> holds.
+    /// </summary>
+    public static int TexturesWithSamplersOf(EffectData.Pass pass)
+    {
+        var count = 0;
+        foreach (var resource in pass.Resources)
+        {
+            if (resource.Type == EffectParameterType.TextureWithSampler)
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
 
     /// <summary>Why the device cannot run the pass; null when it can.</summary>
     public string UnsupportedReason { get; }
@@ -78,8 +109,9 @@ internal abstract class EffectPassShaders : IDisposable
         }
     }
 
-    /// <summary>Destroys the shaders; the cache retires them once no submitted work can still use them.</summary>
-    public virtual void Dispose()
+    /// <summary>Destroys the shaders, then what they were bound with; the cache retires them once no submitted work can
+    /// still use them.</summary>
+    public void Dispose()
     {
         for (var i = 0; i < shaders.Length; i++)
         {
@@ -89,9 +121,64 @@ internal abstract class EffectPassShaders : IDisposable
                 shaders[i] = null;
             }
         }
+
+        DisposeBindings();
+        for (var i = 0; i < madeConversions.Length; i++)
+        {
+            if (madeConversions[i] != null)
+            {
+                graphicsDevice.LogicalDevice.DestroySamplerYcbcrConversion(madeConversions[i]);
+                madeConversions[i] = null;
+            }
+        }
+    }
+
+    /// <summary>Destroys what the shaders were bound with - layouts, the samplers fixed in them -, after the shaders and
+    /// before the conversions of those samplers.</summary>
+    private protected virtual void DisposeBindings()
+    {
     }
 
     private protected abstract void CreateShaders();
+
+    /// <summary>The sampler the <paramref name="index"/>th texture with a sampler is read with: of a conversion, one turning
+    /// it to RGB, its conversion made now; else a linear one clamped at the edges.</summary>
+    private protected SamplerCreateInfo SamplerInfoOf(int index)
+    {
+        var conversion = Conversions[index];
+        if (conversion == null)
+        {
+            return SamplerStates.LinearClampToEdge.Info;
+        }
+
+        madeConversions[index] ??= Texture.CreateConversion(graphicsDevice, conversion);
+        return Texture.YCbCrSamplerInfoOf(graphicsDevice, conversion, madeConversions[index]);
+    }
+
+    /// <summary>Where <paramref name="resource"/>, a texture with a sampler, is in <see cref="Conversions"/>.</summary>
+    private protected int TextureWithSamplerIndexOf(EffectData.PassResource resource)
+    {
+        var index = 0;
+        foreach (var other in Pass.Resources)
+        {
+            if (other == resource)
+            {
+                return index;
+            }
+
+            if (other.Type == EffectParameterType.TextureWithSampler)
+            {
+                index++;
+            }
+        }
+
+        throw new ArgumentException($"{resource.Name} is not a resource of {passName}.", nameof(resource));
+    }
+
+    /// <summary>What a layout's key takes of a sampler's conversion: the same of equal ones, across runs.</summary>
+    private protected static ulong KeyOf(YCbCrConversion conversion) => conversion == null
+        ? 0
+        : (1UL << 63) | ((ulong)(uint)conversion.Format.Value << 16) | ((ulong)conversion.Matrix << 8) | (ulong)conversion.Range;
 
     private protected ShaderCreateInfoEXT NewCreateInfo(int stage)
     {
@@ -249,7 +336,12 @@ internal abstract class EffectPassShaders : IDisposable
             if (!IsBoundByEffects(resource.Type))
             {
                 return $"{passName}: '{resource.Name}' is a {resource.Type}; " +
-                       "effects bind uniform and storage buffers, sampled images and samplers.";
+                       "effects bind uniform and storage buffers, sampled images, samplers and textures with samplers.";
+            }
+
+            if (resource.Type == EffectParameterType.TextureWithSampler && resource.Count != 1)
+            {
+                return $"{passName}: '{resource.Name}' is an array of textures with samplers; effects bind them one by one.";
             }
         }
 
@@ -258,7 +350,8 @@ internal abstract class EffectPassShaders : IDisposable
 
     private static bool IsBoundByEffects(EffectParameterType type) => type is EffectParameterType.UniformBuffer
         or EffectParameterType.StorageBuffer or EffectParameterType.Sampler or EffectParameterType.SampledImage1D
-        or EffectParameterType.SampledImage2D or EffectParameterType.SampledImage3D or EffectParameterType.SampledImageCube;
+        or EffectParameterType.SampledImage2D or EffectParameterType.SampledImage3D or EffectParameterType.SampledImageCube
+        or EffectParameterType.TextureWithSampler;
 
     private string GetMissingFeatureReason(string what, string feature) =>
         $"{passName}: {what} need {feature}, which {graphicsDevice.Adapter.AdapterProperties.DeviceName} does not have.";

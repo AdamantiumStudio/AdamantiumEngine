@@ -20,6 +20,10 @@ public interface ITexture : INamedObject
     
     ImageAspectFlagBits ImageAspect { get; }
 
+    /// <summary>The conversion a texture of Y'CbCr is turned to RGB by as it is sampled - through a texture-with-sampler
+    /// parameter only; null for any other.</summary>
+    YCbCrConversion YCbCrConversion { get; }
+
     /// <summary>
     /// Gets a value indicating whether this instance is disposed.
     /// </summary>

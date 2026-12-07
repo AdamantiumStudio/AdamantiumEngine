@@ -1,17 +1,19 @@
 using System;
 using System.Collections.Generic;
 using Adamantium.EffectsCompiler;
+using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Effects;
 
 /// <summary>The shaders of a pass on the descriptor heap (VK_EXT_descriptor_heap): each reads a constant buffer's address,
-/// and the heap index of a texture, sampler or buffer, where the pass's data placed it in the push data.</summary>
+/// and the heap index of a texture, sampler or buffer, where the pass's data placed it in the push data. A texture with a
+/// sampler reads its sampler embedded in the shaders - the only way the heap takes one of a Y'CbCr conversion.</summary>
 internal sealed class HeapEffectPassShaders : EffectPassShaders
 {
     internal HeapEffectPassShaders(GraphicsDevice device, EffectData data, EffectData.Pass pass, string effectName,
-        string techniqueName, string passName)
-        : base(device, data, pass, effectName, techniqueName, passName)
+        string techniqueName, string passName, YCbCrConversion[] conversions)
+        : base(device, data, pass, effectName, techniqueName, passName, conversions)
     {
     }
 
@@ -40,6 +42,19 @@ internal sealed class HeapEffectPassShaders : EffectPassShaders
             var resource = Pass.Resources.Find(placed => placed.Name == declared.Name);
             if (resource == null)
             {
+                continue;
+            }
+
+            if (declared.Type == EffectParameterType.TextureWithSampler)
+            {
+                var index = TextureWithSamplerIndexOf(resource);
+                var mapping = PushIndexed(resource, SpirvResourceTypeFlagBitsEXT.CombinedSampledImageBitExt,
+                    (uint)heapProperties.ImageDescriptorSize);
+                var source = mapping.SourceData.PushIndex;
+                source.PEmbeddedSampler = SamplerInfoOf(index);
+                mapping.SourceData.PushIndex = source;
+                mappings.Add(mapping);
+                layout = Mix(layout, KeyOf(Conversions[index]));
                 continue;
             }
 

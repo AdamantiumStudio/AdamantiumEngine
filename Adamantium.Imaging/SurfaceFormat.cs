@@ -27,6 +27,16 @@ public readonly struct SurfaceFormat : IEquatable<SurfaceFormat>
     /// <summary>Bytes a pixel takes - a block's for a compressed format.</summary>
     public int SizeInBytes => FormatHelper.SizeOfInBytes(Value);
 
+    /// <summary>The planes the format keeps its channels in: 2 for Y' in one and CbCr in the other (NV12), else 1.
+    /// </summary>
+    public int PlaneCount => Value switch
+    {
+        Format.G8_B8R8_2PLANE_420_UNORM or Format.G8_B8R8_2PLANE_422_UNORM or Format.G8_B8R8_2PLANE_444_UNORM
+            or Format.G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16 or Format.G16_B16R16_2PLANE_420_UNORM => 2,
+        Format.G8_B8_R8_3PLANE_420_UNORM or Format.G8_B8_R8_3PLANE_422_UNORM or Format.G8_B8_R8_3PLANE_444_UNORM => 3,
+        _ => 1
+    };
+
     /// <summary>Whether the format is compressed: its texels kept in blocks of several, not each alone.</summary>
     public bool IsCompressed => TexelBlocks.Of(Value).Width > 1;
 
@@ -78,6 +88,14 @@ public readonly struct SurfaceFormat : IEquatable<SurfaceFormat>
     {
         /// <summary><see cref="Format.R16G16B16A16_UNORM"/>.</summary>
         public static readonly SurfaceFormat UNorm = new(Format.R16G16B16A16_UNORM);
+    }
+
+    /// <summary>Y'CbCr of 8 bits a channel in two planes - Y' in one, CbCr of each 2 by 2 pixels in the other: NV12,
+    /// what video decoders give.</summary>
+    public static class G8B8R8TwoPlane420
+    {
+        /// <summary><see cref="Format.G8_B8R8_2PLANE_420_UNORM"/>.</summary>
+        public static readonly SurfaceFormat UNorm = new(Format.G8_B8R8_2PLANE_420_UNORM);
     }
 
     public static implicit operator Format(SurfaceFormat format) => format.Value;

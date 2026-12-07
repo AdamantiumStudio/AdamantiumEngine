@@ -68,5 +68,9 @@ public enum EffectParameterType : byte
     Sampler,
 
     /// <summary>A ray-tracing acceleration structure.</summary>
-    AccelerationStructure
+    AccelerationStructure,
+
+    /// <summary>A texture of two dimensions read with a sampler of its own (Slang <c>Sampler2D</c>), fixed in the
+    /// shaders: the one a Y'CbCr texture is turned to RGB by, else a linear one clamped at the edges.</summary>
+    TextureWithSampler
 }

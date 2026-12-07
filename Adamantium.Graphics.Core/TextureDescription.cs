@@ -55,6 +55,10 @@ public struct TextureDescription
 
     public ImageAspectFlagBits ImageAspect;
 
+    /// <summary>Of a texture of Y'CbCr, how it is turned to RGB as it is sampled - through a texture-with-sampler
+    /// parameter only; null for any other.</summary>
+    public YCbCrConversion YCbCrConversion;
+
     /// <summary>
     /// Gets the staging description for this instance.
     /// </summary>
@@ -83,7 +87,8 @@ public struct TextureDescription
                ImageTiling == other.ImageTiling &&
                ImageType == other.ImageType &&
                DesiredImageLayout == other.DesiredImageLayout &&
-               Flags == other.Flags;
+               Flags == other.Flags &&
+               Equals(YCbCrConversion, other.YCbCrConversion);
     }
 
     public override bool Equals(object obj)
@@ -113,6 +118,7 @@ public struct TextureDescription
             hashCode = (hashCode * 397) ^ ImageType.GetHashCode();
             hashCode = (hashCode * 397) ^ DesiredImageLayout.GetHashCode();
             hashCode = (hashCode * 397) ^ Flags.GetHashCode();
+            hashCode = (hashCode * 397) ^ (YCbCrConversion?.GetHashCode() ?? 0);
 
             return hashCode;
         }
