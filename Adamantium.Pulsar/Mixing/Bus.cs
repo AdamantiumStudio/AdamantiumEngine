@@ -30,9 +30,15 @@ internal struct Bus
     /// <summary>It or a parent is, or none at all.</summary>
     public bool IsSolo;
 
+    /// <summary>It is <see cref="IsSolo"/> or a child is: what its processor makes of its own is heard.</summary>
+    public bool IsHeard;
+
     /// <summary>Where its frames are kept before its volume; null where they are not.</summary>
     public PlayedFrames Played;
 
     /// <summary>It or a parent keeps its frames: what plays through it is mixed however quiet it is heard.</summary>
     public bool IsKept;
+
+    /// <summary>What works on its sound before its volume, or null.</summary>
+    public IBusProcessor Processor;
 }
