@@ -67,6 +67,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private readonly IRenderTarget[] sceneLightTarget = new IRenderTarget[1];
     private RenderingService attachedTo;
     private SceneBackgroundProcessor background;
+    private FrameOverlayProcessor overlay;
     private bool highDynamicRange;
     private bool capturing;
     private float exposure;
@@ -184,12 +185,16 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         attachedTo = AssociatedService;
         background = new SceneBackgroundProcessor(this);
         attachedTo.AttachProcessor(background);
+        overlay = new FrameOverlayProcessor(this);
+        attachedTo.AttachProcessor(overlay);
     }
 
     protected override void OnDetached()
     {
         attachedTo?.DetachProcessor(background);
+        attachedTo?.DetachProcessor(overlay);
         background = null;
+        overlay = null;
         attachedTo = null;
         ReleaseDeviceResources();
         base.OnDetached();
@@ -282,8 +287,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             // Entered by the skybox before the grid, left after the scene: whatever the scene drew.
             LeaveSceneLight();
         }
-
-        DrawOverFrame();
     }
 
     private void DrawScene()
@@ -425,6 +428,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         return true;
     }
+
+    /// <summary>The camera the scene was drawn with this frame, for its <see cref="FrameOverlayProcessor"/>; null for a
+    /// scene not drawn this frame.</summary>
+    internal Camera FrameCamera => IsEnabled && prepared ? ActiveCamera : null;
 
     // Leaves the output's frame for the scene's light, cleared to nothing: its alpha is how much the scene covers, which
     // the tone curve lays it over the output's frame by.
@@ -1200,7 +1207,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     public override void UnloadContent()
     {
         ReleaseSceneLightDrawings();
-        ReleaseOverFrameDrawings();
         ReleaseSceneDepth();
         base.UnloadContent();
     }
@@ -1237,7 +1243,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         // The device drawn on so far: the output may have moved to another, GraphicsDevice already the new one.
         ReleaseSceneLightDrawings();
-        ReleaseOverFrameDrawings();
         ReleaseWeightedLayers();
         ReleaseSceneDepth();
         ReleaseSceneLight();

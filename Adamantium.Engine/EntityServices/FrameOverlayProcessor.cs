@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Adamantium.Core;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
@@ -8,45 +9,58 @@ using Texture = Adamantium.Graphics.Texture;
 
 namespace Adamantium.Engine.EntityServices;
 
-// What the world's services draw over the frame drawn (IOverFrameDrawing): a copy of the frame taken, and each drawn
-// over it reading the copy - only while one of them draws, nothing copied otherwise.
-public partial class ForwardPlusRenderingProcessor
+/// <summary>
+/// What the world's services draw over the frame a <see cref="ForwardPlusRenderingProcessor"/> has drawn
+/// (<see cref="IOverFrameDrawing"/>), as the screen shows it - after the tone mapping, before an editor's tools: a copy of
+/// the frame taken, and each drawn over it reading the copy, only while one of them draws - nothing copied otherwise. The
+/// scene's processor attaches it beside itself.
+/// </summary>
+public sealed class FrameOverlayProcessor : RenderingProcessor
 {
+    private readonly ForwardPlusRenderingProcessor scene;
     // The world's drawings over this frame, gathered each frame.
-    private readonly List<IOverFrameDrawing> overFrameDrawings = [];
+    private readonly List<IOverFrameDrawing> drawings = [];
     // The frame as it was before what draws over it: the size and format of the output's; null until something first
     // draws over a frame.
-    private Texture overFrameCopy;
-    // The device the drawings over frames were drawn on, told when it is done with.
-    private IGraphicsDevice overFrameDrawnOn;
+    private Texture frameCopy;
+    // The device the drawings were drawn on, told when it is done with.
+    private IGraphicsDevice drawnOn;
 
-    // Each of the world's drawings over the frame that draws now, over a copy of the frame as the screen shows it;
-    // nothing while capturing. One that fails is said in the log, and the frame stays as the rest leave it.
-    private void DrawOverFrame()
+    internal FrameOverlayProcessor(ForwardPlusRenderingProcessor scene)
     {
-        if (ActiveCamera is not { } camera || capturing || !prepared || EntityWorld == null)
+        this.scene = scene;
+    }
+
+    /// <summary>After the scene, before the tools an editor draws over it.</summary>
+    public override int Order => 50;
+
+    /// <summary>Each of the world's drawings over the frame that draws now, over a copy of the frame as the screen shows
+    /// it; nothing for a scene not drawn this frame. One that fails is said in the log, and the frame stays as the rest
+    /// leave it.</summary>
+    public override void Draw(AppTime appTime)
+    {
+        if (scene.FrameCamera is not { } camera || EntityWorld == null)
         {
             return;
         }
 
-        overFrameDrawings.Clear();
+        drawings.Clear();
         foreach (var drawing in EntityWorld.GetServices<IOverFrameDrawing>())
         {
             try
             {
                 if (drawing.DrawsOver(camera))
                 {
-                    overFrameDrawings.Add(drawing);
+                    drawings.Add(drawing);
                 }
             }
             catch (Exception exception)
             {
-                Log.Logger.Error(exception, "{Drawing} failed to say whether it draws over the frame",
-                    drawing.GetType().Name);
+                Log.Logger.Error(exception, "{Drawing} failed to say whether it draws over the frame", drawing.GetType().Name);
             }
         }
 
-        if (overFrameDrawings.Count == 0)
+        if (drawings.Count == 0)
         {
             return;
         }
@@ -62,12 +76,12 @@ public partial class ForwardPlusRenderingProcessor
             return;
         }
 
-        overFrameDrawnOn = device;
-        foreach (var drawing in overFrameDrawings)
+        drawnOn = device;
+        foreach (var drawing in drawings)
         {
             try
             {
-                drawing.DrawOverFrame(device, camera, overFrameCopy);
+                drawing.DrawOverFrame(device, camera, frameCopy);
             }
             catch (Exception exception)
             {
@@ -75,19 +89,44 @@ public partial class ForwardPlusRenderingProcessor
             }
         }
 
-        overFrameDrawings.Clear();
+        drawings.Clear();
+    }
+
+    // The scene's processor hands the frame on; drawn over it, nothing is copied out here.
+    public override void EndDraw()
+    {
+    }
+
+    // Another device: what was held on the one before let go.
+    protected override void CreateDeviceResources()
+    {
+        ReleaseDrawings();
+        base.CreateDeviceResources();
+    }
+
+    // The window closed.
+    public override void UnloadContent()
+    {
+        ReleaseDrawings();
+        base.UnloadContent();
+    }
+
+    protected override void OnDetached()
+    {
+        ReleaseDrawings();
+        base.OnDetached();
     }
 
     // The frame drawn so far into the copy, the frame's rendering going on after with what it drew kept.
     private void CopyFrame(IGraphicsDevice device)
     {
         var target = device.CurrentRenderTarget;
-        EnsureOverFrameCopy(target);
+        EnsureFrameCopy(target);
         device.SuspendRendering();
         try
         {
             // A target of many samples is read through what it is resolved into, as its rendering ended.
-            device.CopyIntoLayer(target.ResolveTexture ?? target, overFrameCopy, 0);
+            device.CopyIntoLayer(target.ResolveTexture ?? target, frameCopy, 0);
         }
         finally
         {
@@ -98,16 +137,16 @@ public partial class ForwardPlusRenderingProcessor
 
     // The copy the size and format of target: made anew when that changes, the old one let go once the frames in flight
     // are done with it.
-    private void EnsureOverFrameCopy(ITexture target)
+    private void EnsureFrameCopy(ITexture target)
     {
-        if (overFrameCopy is { IsDisposed: false } && overFrameCopy.Width == target.Width
-            && overFrameCopy.Height == target.Height && overFrameCopy.SurfaceFormat == target.SurfaceFormat)
+        if (frameCopy is { IsDisposed: false } && frameCopy.Width == target.Width && frameCopy.Height == target.Height
+            && frameCopy.SurfaceFormat == target.SurfaceFormat)
         {
             return;
         }
 
-        ReleaseOverFrameCopy();
-        overFrameCopy = Texture.New(GraphicsDevice, new TextureDescription
+        ReleaseFrameCopy();
+        frameCopy = Texture.New(GraphicsDevice, new TextureDescription
         {
             Width = target.Width,
             Height = target.Height,
@@ -128,27 +167,27 @@ public partial class ForwardPlusRenderingProcessor
 
     // Let go through the device that made it: when the output moves to another device, GraphicsDevice is already the
     // new one by the time the old device's resources are released.
-    private void ReleaseOverFrameCopy()
+    private void ReleaseFrameCopy()
     {
-        if (overFrameCopy is { IsDisposed: false })
+        if (frameCopy is { IsDisposed: false })
         {
-            overFrameCopy.GraphicsDevice.AddToDeferDisposeQueue(overFrameCopy);
+            frameCopy.GraphicsDevice.AddToDeferDisposeQueue(frameCopy);
         }
 
-        overFrameCopy = null;
+        frameCopy = null;
     }
 
-    // The copy let go, and the world's drawings over frames told the device they were drawn on is done with; one that
-    // fails is said in the log and the rest still let go.
-    private void ReleaseOverFrameDrawings()
+    // The copy let go, and the world's drawings told the device they were drawn on is done with; one that fails is said
+    // in the log and the rest still let go.
+    private void ReleaseDrawings()
     {
-        ReleaseOverFrameCopy();
-        if (overFrameDrawnOn is not { } device)
+        ReleaseFrameCopy();
+        if (drawnOn is not { } device)
         {
             return;
         }
 
-        overFrameDrawnOn = null;
+        drawnOn = null;
         if (EntityWorld == null)
         {
             return;

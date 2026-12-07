@@ -5,6 +5,8 @@
   `LaunchSections.Of(world)` holds them, and each part takes its own with `TryGet`.
 - `IOverFrameDrawing`: an entity service draws over the frame `ForwardPlusRenderingProcessor` has drawn, after the tone
   mapping, reading a copy of the frame. The frame is copied only while one of them draws over it.
+- `FrameOverlayProcessor`: the rendering processor that draws them, attached and detached with
+  `ForwardPlusRenderingProcessor` and run right after it, before the editor's tools.
 - `OverTargetDrawing.DrawOverTarget`: one triangle over the whole target, as the rendering processors draw it, for
   anything drawing with a device.
 

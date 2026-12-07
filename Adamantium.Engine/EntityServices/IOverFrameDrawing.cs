@@ -5,8 +5,8 @@ namespace Adamantium.Engine.EntityServices;
 
 /// <summary>Something drawn over a frame a <see cref="ForwardPlusRenderingProcessor"/> has drawn, as the screen shows it -
 /// after the tone mapping - reading a copy of the frame as it was: what is on the camera's lens, say. An entity service
-/// of the world is one; the frame is copied only while one of them draws over it, and frames drawn for environment
-/// captures are left as they are.</summary>
+/// of the world is one, drawn by the <see cref="FrameOverlayProcessor"/> that comes with the scene's processor; the frame
+/// is copied only while one of them draws over it, and frames drawn for environment captures are left as they are.</summary>
 public interface IOverFrameDrawing
 {
     /// <summary>Whether it draws over the frame seen through <paramref name="camera"/> now.</summary>
