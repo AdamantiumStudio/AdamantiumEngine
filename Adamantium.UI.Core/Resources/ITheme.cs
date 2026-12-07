@@ -76,7 +76,15 @@ public interface ITheme: IInitializable, IAdamantiumComponent
     StyleSet MergedStyles { get; }
 
     Style[] FindStylesForComponent(IFundamentalUIComponent component);
-    
+
+    /// <summary>Whether something a style names as an ancestor stands at <paramref name="node"/> or above it: what is put
+    /// under it may now be matched by that style.</summary>
+    bool NamesAnAncestorAtOrAbove(IFundamentalUIComponent node);
+
+    /// <summary>Whether a style names an ancestor by its classes or id: changing those on an element changes the styles
+    /// of what is under it.</summary>
+    bool NamesAncestorsByClassOrId { get; }
+
     object GetResource(string key);
 
     bool TryGetResource(string key, out object value);

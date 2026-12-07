@@ -16,7 +16,14 @@ public class StyleSelector
         Classes = new Classes();
         ClassGroups = new TrackingCollection<ClassGroup>();
         Conditions = [];
+        Ancestors = [];
     }
+
+    /// <summary>What must stand above the element, outermost first: <c>"PrintDialog Button.Link"</c> is a
+    /// <c>Button.Link</c> with a <c>PrintDialog</c> somewhere above it. Empty for a selector of the element alone.</summary>
+    public List<StyleSelector> Ancestors { get; }
+
+    public bool HasAncestors => Ancestors.Count > 0;
 
     public TypesCollection Types { get; }
 
@@ -44,12 +51,45 @@ public class StyleSelector
 
         // AND of every specified facet. Type match is is-a and decides only candidacy; Theme.FindStylesForComponent keeps
         // just the nearest styled ancestor's type styles.
-        if (Types.Count > 0 && !Types.Any(t => t.IsAssignableFrom(control.GetType()))) return false;
+        if (Types.Count > 0 && !IsOfAType(control.GetType())) return false;
         if (Id != null && control.Id != Id) return false;
         if (Classes.Count > 0 && !HasAllClasses(control)) return false;
         if (ClassGroups.Count > 0 && !ContainsClassGroup(control)) return false;
-        return true;
+        return Ancestors.Count == 0 || HasAncestorsAbove(control);
     }
+
+    // By index, not Any or foreach: asked of every element of every style, and of each one above it for a style with
+    // ancestors - the collection's enumerator is an object and takes a lock.
+    private bool IsOfAType(Type type)
+    {
+        for (var i = 0; i < Types.Count; i++)
+        {
+            if (Types[i].IsAssignableFrom(type))
+                return true;
+        }
+
+        return false;
+    }
+
+    // Up from the element, the innermost ancestor part first: each found lets the search go on above it for the next.
+    private bool HasAncestorsAbove(IFundamentalUIComponent control)
+    {
+        var next = Ancestors.Count - 1;
+        for (var node = ParentOf(control); node != null && next >= 0; node = ParentOf(node))
+        {
+            if (Ancestors[next].Match(node))
+            {
+                next--;
+            }
+        }
+
+        return next < 0;
+    }
+
+    /// <summary>The element above <paramref name="node"/>, as resources are looked up: its logical parent, else its visual
+    /// one - a part of a template has only that.</summary>
+    internal static IFundamentalUIComponent ParentOf(IFundamentalUIComponent node) =>
+        node.LogicalParent ?? (node as IUIComponent)?.VisualParent;
 
     // How closely this selector's type facet matches a control's runtime type: 0 = the selector targets the EXACT type,
     // N = it targets a type N inheritance steps up (a base). A selector with no type facet (class/id/condition only) is
@@ -105,7 +145,7 @@ public class StyleSelector
 
     public override int GetHashCode()
     {
-        return HashCode.Combine(Types, Classes, ClassGroups, Id, Conditions.Count);
+        return HashCode.Combine(Types, Classes, ClassGroups, Id, Conditions.Count, Ancestors.Count);
     }
 
     public override string ToString()
@@ -113,6 +153,7 @@ public class StyleSelector
         var conditions = Conditions.Count == 0
             ? string.Empty
             : " [" + string.Join("][", Conditions.Select(c => $"{c.Property}={c.Value}")) + "]";
-        return $"{Types} {Classes} {Id}{conditions}";
+        var ancestors = Ancestors.Count == 0 ? string.Empty : string.Join("  ", Ancestors) + "  ";
+        return $"{ancestors}{Types} {Classes} {Id}{conditions}";
     }
 }
