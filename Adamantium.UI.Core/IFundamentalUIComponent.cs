@@ -26,6 +26,12 @@ public interface IFundamentalUIComponent : IAdamantiumComponent, IDispatcherComp
     public IFundamentalUIComponent LogicalParent { get; }
     public IAdamantiumComponent TemplatedParent { get; }
 
+    /// <summary>Which template built this element, by that result's id; empty when none did.</summary>
+    public Guid OwningTemplateId { get; }
+
+    /// <summary>The element a style's <c>x:Shared="False"</c> setter built this one for, as its own.</summary>
+    public IAdamantiumComponent MadeFor { get; }
+
     public event AdamantiumPropertyChangedEventHandler DataContextChanged;
 
     public IReadOnlyCollection<IFundamentalUIComponent> LogicalChildren { get; }
