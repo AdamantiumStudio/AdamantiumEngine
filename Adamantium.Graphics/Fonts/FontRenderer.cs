@@ -159,9 +159,10 @@ public class FontRenderer : GraphicsResource
     }
 
     // Aggregated text batch: glyphs of many blocks sharing one atlas in one instanced draw, node-local rects moved to world
-    // on the GPU by the transform table. instancesAddress is pre-offset to this segment's slice.
+    // on the GPU by the transform table. instancesAddress is pre-offset to this segment's slice. Tested against the depth
+    // already drawn by depthCompare - always passing by default - writing theirs where writesDepth, as DrawLayoutDirect.
     public void DrawBatch(SamplerState samplerState, FontAtlas atlas, ulong instancesAddress, ulong transformsAddress,
-        uint glyphCount, Matrix4x4F projection)
+        uint glyphCount, Matrix4x4F projection, CompareOp depthCompare = CompareOp.Always, bool writesDepth = true)
     {
         if (glyphCount == 0) return;
 
@@ -169,8 +170,8 @@ public class FontRenderer : GraphicsResource
         GraphicsDevice.ColorBlendEquation = ColorBlendEquations.Premultiplied;
         GraphicsDevice.PrimitiveRestartEnable = true;
         GraphicsDevice.DepthTestEnabled = true;
-        GraphicsDevice.DepthWriteEnable = true;
-        GraphicsDevice.DepthCompareFunction = CompareOp.Always;
+        GraphicsDevice.DepthWriteEnable = writesDepth;
+        GraphicsDevice.DepthCompareFunction = depthCompare;
 
         effectSampler.SetResource(samplerState);
         effectTexture.SetResource(atlas.Atlas);
