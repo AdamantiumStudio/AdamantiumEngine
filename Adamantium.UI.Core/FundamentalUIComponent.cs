@@ -232,6 +232,12 @@ public abstract class FundamentalUIComponent : AnimatableUIComponent, IFundament
 
     private void RestyleForClasses()
     {
+        // What is under it may match a style that names an ancestor by its classes or id: it gains or loses that style.
+        if (HasChildren && ThemeContext.For(this) is { NamesAncestorsByClassOrId: true })
+        {
+            InvalidateChildrenStyles([this]);
+        }
+
         // Not styled yet: the theme's and the scopes' styles are not known, so those attached stay for the styling to sort.
         var applied = IsStyleApplied;
         var theme = applied ? ThemeContext.For(this) : null;
@@ -994,6 +1000,8 @@ public abstract class FundamentalUIComponent : AnimatableUIComponent, IFundament
 
         if (logicalParent != old)
         {
+            // Leaving from under what a style names as an ancestor: what is under this element no longer stands there.
+            var leavesAnAncestor = old != null && HasChildren && ThemeContext.For(this)?.NamesAnAncestorAtOrAbove(old) == true;
             if (old != null && logicalParent != null)
             {
                 // A moved element (a re-theme re-homing content): detach from the old parent instead of throwing, and null
@@ -1016,12 +1024,20 @@ public abstract class FundamentalUIComponent : AnimatableUIComponent, IFundament
                 RaiseDetachedFromLogicalTree(new LogicalTreeAttachmentEventArgs(LogicalParent));
             }
 
+            if (parent == null && leavesAnAncestor)
+            {
+                InvalidateChildrenStyles([this]);
+            }
+
             if (parent != null)
             {
                 var wasUnderScope = _underScope;
                 var missedASwap = _styledInThemeVersion != ThemeManager.Version;
                 ApplyCurrentTheme();
-                if (missedASwap)
+                // Built before it was put here, what is under it took its styles without the ancestors it now has - or
+                // keeps ones of the ancestors it left: a style that names one may hold for it now, or no longer.
+                if (missedASwap || leavesAnAncestor
+                    || HasChildren && ThemeContext.For(this)?.NamesAnAncestorAtOrAbove(parent) == true)
                 {
                     InvalidateChildrenStyles([this]);
                 }
@@ -1220,6 +1236,8 @@ public abstract class FundamentalUIComponent : AnimatableUIComponent, IFundament
     {
     }
 
+    private bool HasChildren => LogicalChildrenCollection.Count > 0 || this is IUIComponent { VisualChildren.Count: > 0 };
+
     private void InvalidateChildrenStyles(HashSet<IFundamentalUIComponent> visited)
     {
         foreach (var child in LogicalChildrenCollection)
@@ -1267,6 +1285,13 @@ public abstract class FundamentalUIComponent : AnimatableUIComponent, IFundament
         var args = new LogicalTreeAttachmentEventArgs(this);
         if (joined) part.RaiseAttachedToLogicalTree(args);
         else part.RaiseDetachedFromLogicalTree(args);
+
+        // Its parts took their styles while the template was built, with nothing above them: a style that names what
+        // stands above this element may hold for them now, or no longer.
+        if (ThemeContext.For(part)?.NamesAnAncestorAtOrAbove(this) == true)
+        {
+            part.InvalidateStylesCore([]);
+        }
     }
 
     protected virtual void OnAttachedToLogicalTree(LogicalTreeAttachmentEventArgs e)

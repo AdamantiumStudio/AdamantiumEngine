@@ -14,51 +14,79 @@ public class SelectorParser : ITypeParser<StyleSelector>
     private static readonly List<(Assembly Assembly, string[] References)> WaitingAssemblies = [];
     private static int _seenAssemblyCount;
 
+    // "A, B" is A or B; "A B" is a B with an A above it - the last part is the element, the ones before it its ancestors.
     public StyleSelector Parse(string value)
     {
-        var splitResult = value.Split([',', ' '],
-            StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
-
+        var alternatives = value.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         var selector = new StyleSelector();
-
-        foreach (var rawItem in splitResult)
+        foreach (var alternative in alternatives)
         {
-            // Peel off any "[Prop=Value]" condition fragments first (Avalonia-style), leaving the structural part to the
-            // existing type/class/id parsing. Each fragment becomes a runtime property gate on the style's setters.
-            var splitItem = ExtractConditions(rawItem, selector);
-            if (splitItem.Length == 0) continue;
+            var parts = alternative.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0) continue;
 
-            if (splitItem.StartsWith('#'))
+            if (parts.Length > 1 && alternatives.Length > 1)
             {
-                selector.Id = splitItem.Substring(1);
+                throw new FormatException(
+                    $"'{value}': a selector with ancestors stands alone, not as one of several split by a comma.");
             }
-            else if (splitItem.StartsWith('.'))
+
+            for (var i = 0; i < parts.Length - 1; i++)
             {
-                if (splitItem.Contains('.')) // several chained classes  
+                var ancestor = new StyleSelector();
+                ParsePart(parts[i], ancestor);
+                // A condition gates a style's setters on its own element; on an ancestor nothing would watch it.
+                if (ancestor.HasConditions)
                 {
-                    var group = ClassGroup.Parse(splitItem);
-                    selector.ClassGroups.Add(group);
+                    throw new FormatException(
+                        $"'{value}': '{parts[i]}' is an ancestor - its conditions would not be followed; put them on the element.");
                 }
-                else  // single class
-                {
-                    selector.Classes.Add(splitItem.Substring(1));
-                }
+
+                selector.Ancestors.Add(ancestor);
             }
-            else // Control type, optionally with chained .classes: "Button" or "Button.Accent" or "Button.Accent.Big"
+
+            ParsePart(parts[^1], selector);
+        }
+
+        return selector;
+    }
+
+    // One part: a type, classes, an id and conditions, all of one element.
+    private static void ParsePart(string rawItem, StyleSelector selector)
+    {
+        // Peel off any "[Prop=Value]" condition fragments first (Avalonia-style), leaving the structural part to the
+        // existing type/class/id parsing. Each fragment becomes a runtime property gate on the style's setters.
+        var splitItem = ExtractConditions(rawItem, selector);
+        if (splitItem.Length == 0) return;
+
+        if (splitItem.StartsWith('#'))
+        {
+            selector.Id = splitItem.Substring(1);
+        }
+        else if (splitItem.StartsWith('.'))
+        {
+            if (splitItem.Contains('.')) // several chained classes
             {
-                var parts = splitItem.Split('.', StringSplitOptions.RemoveEmptyEntries);
-                var type = Resolve(parts[0]);
-                if (type != null)
-                {
-                    selector.Types.Add(type);
-                }
-                for (var i = 1; i < parts.Length; i++)
-                {
-                    selector.Classes.Add(parts[i]);
-                }
+                var group = ClassGroup.Parse(splitItem);
+                selector.ClassGroups.Add(group);
+            }
+            else  // single class
+            {
+                selector.Classes.Add(splitItem.Substring(1));
             }
         }
-        return selector;
+        else // Control type, optionally with chained .classes: "Button" or "Button.Accent" or "Button.Accent.Big"
+        {
+            var parts = splitItem.Split('.', StringSplitOptions.RemoveEmptyEntries);
+            var type = Resolve(parts[0]);
+            if (type != null)
+            {
+                selector.Types.Add(type);
+            }
+            for (var i = 1; i < parts.Length; i++)
+            {
+                selector.Classes.Add(parts[i]);
+            }
+        }
     }
 
     private static Type Resolve(string name)

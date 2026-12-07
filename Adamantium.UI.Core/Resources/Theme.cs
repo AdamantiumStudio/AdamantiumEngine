@@ -33,7 +33,7 @@ public class Theme : AdamantiumComponent, ITheme
         };
         ResourceManager = UIAppContext.Current.ResourceManager;
         MergedStyles = new StyleSet();
-        MergedStyles.Styles.CollectionChanged += (_, _) => _typeStyleCache.Clear();
+        MergedStyles.Styles.CollectionChanged += (_, _) => ForgetMatchedStyles();
         // Seed the theme's font so it's a real (non-null) property value from the start: a {ThemeResource FontFamily}
         // binding reads the raw GetValue, and a theme can override it (live) to restyle all text.
         FontFamily = SystemDefaultFontFamily;
@@ -374,30 +374,83 @@ public class Theme : AdamantiumComponent, ITheme
         // Without id or classes the matched set depends only on the type, so cache it per type. An unset Id reads as "",
         // hence IsNullOrEmpty.
         var cacheable = string.IsNullOrEmpty(component.Id) && !component.HasClassNames;
-        if (cacheable && _typeStyleCache.TryGetValue(type, out var cached)) return cached;
+        if (!cacheable || !_typeStyleCache.TryGetValue(type, out var styles))
+        {
+            // A style that names ancestors holds by where the element stands, not by its type: never in the cache.
+            styles = Ordered(MergedStyles.Styles.Where(x => !x.Selector.HasAncestors && x.Selector.Match(component)), type);
+            if (cacheable)
+                _typeStyleCache[type] = styles;
+        }
 
-        // Keep type styles only from the nearest styled ancestor type (a subclass without its own style falls back to its
-        // base); typeless selectors always apply. Order is base-first and stable.
-        var matched = MergedStyles.Styles.Where(x => x.Selector.Match(component)).ToArray();
-        var nearestDistance = matched
+        List<Style> placed = null;
+        foreach (var style in AncestorStyles)
+        {
+            if (style.Selector.Match(component))
+                (placed ??= []).Add(style);
+        }
+
+        // On top of the element's own, which it neither cuts nor reorders: as specific by type, the one that also names
+        // where it stands wins.
+        return placed == null
+            ? styles
+            : styles.Concat(placed.OrderByDescending(x => x.Selector.SpecificityDistance(type))).ToArray();
+    }
+
+    // Keep type styles only from the nearest styled ancestor type (a subclass without its own style falls back to its
+    // base); typeless selectors always apply. Order is base-first and stable.
+    private static Style[] Ordered(IEnumerable<Style> matched, Type type)
+    {
+        var all = matched.ToArray();
+        var nearestDistance = all
             .Where(x => x.Selector.Types.Count > 0)
             .Select(x => x.Selector.SpecificityDistance(type))
             .DefaultIfEmpty(int.MaxValue)
             .Min();
-        var styles = matched
+        return all
             .Where(x => x.Selector.Types.Count == 0 || x.Selector.SpecificityDistance(type) == nearestDistance)
             .OrderByDescending(x => x.Selector.SpecificityDistance(type))
             .ToArray();
+    }
 
-        if (cacheable)
-            _typeStyleCache[type] = styles;
-        return styles;
+    private Style[] _ancestorStyles;
+    private StyleSelector[] _ancestorParts;
+
+    // The styles that name ancestors, few if any: asked of every element, as the cache cannot hold them.
+    private Style[] AncestorStyles => _ancestorStyles ??= MergedStyles.Styles.Where(x => x.Selector.HasAncestors).ToArray();
+
+    // What those styles name as ancestors, each once: many styles name the same one (the print dialog's all do).
+    private StyleSelector[] AncestorParts => _ancestorParts ??= AncestorStyles.SelectMany(x => x.Selector.Ancestors)
+        .DistinctBy(x => x.ToString()).ToArray();
+
+    public bool NamesAncestorsByClassOrId => Array.Exists(AncestorParts,
+        x => x.Classes.Count > 0 || x.ClassGroups.Count > 0 || !string.IsNullOrEmpty(x.Id));
+
+    public bool NamesAnAncestorAtOrAbove(IFundamentalUIComponent node)
+    {
+        var parts = AncestorParts;
+        if (parts.Length == 0)
+            return false;
+
+        for (var at = node; at != null; at = StyleSelector.ParentOf(at))
+        {
+            foreach (var part in parts)
+            {
+                if (part.Match(at))
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     // Expand a BasedOn selector into the base styles a deriving style pulls in - base-first, deduped, and recursive (a
     // base may itself be BasedOn another). `seen` starts with the deriving style so a base can't re-pull it (cycle guard).
     internal void CollectBasedOn(StyleSelector basedOn, List<Style> result, HashSet<Style> seen)
     {
+        // BasedOn names the type a style takes its base from; where an element stands is no base.
+        if (basedOn.HasAncestors)
+            throw new InvalidOperationException($"BasedOn '{basedOn}' names ancestors: it takes a type alone.");
+
         foreach (var type in basedOn.Types)
             foreach (var s in StylesForType(type))
                 AddWithBases(s, result, seen);
@@ -412,10 +465,11 @@ public class Theme : AdamantiumComponent, ITheme
 
     // The PURE-TYPE styles for a type (no id/class/group facet) - the set an instance of exactly that type would match.
     // BasedOn pulls these in for a derived control that opts into the base look.
+    // A style that names ancestors is no style of the type: it holds only under them.
     private IEnumerable<Style> StylesForType(Type type) =>
         MergedStyles.Styles.Where(s =>
             s.Selector.Id == null && s.Selector.Classes.Count == 0 && s.Selector.ClassGroups.Count == 0
-            && s.Selector.Types.Any(t => t == type));
+            && !s.Selector.HasAncestors && s.Selector.Types.Any(t => t == type));
 
     // ── Variants ──────────────────────────────────────────────────────────────────────────────────────────────────
     // The theme owns one brush per palette key; a variant supplies colors, so switching writes O(palette keys) and no
@@ -820,7 +874,14 @@ public class Theme : AdamantiumComponent, ITheme
 
         MergedStyles.Styles.Clear();
         Merge(styles);
+        ForgetMatchedStyles();
+    }
+
+    private void ForgetMatchedStyles()
+    {
         _typeStyleCache.Clear();
+        _ancestorStyles = null;
+        _ancestorParts = null;
     }
 
     private void OnStyleSetRepositoriesChanged(object sender, NotifyCollectionChangedEventArgs e)
