@@ -137,6 +137,15 @@ internal sealed class Mixer
                 _buses[command.Slot].Played = command.Played;
                 break;
             case CommandKind.SetBusProcessor:
+                // On one bus at a time: it leaves the one it was on, one still fading out as it is removed too.
+                for (var index = 0; index < _busCount && command.Processor != null; index++)
+                {
+                    if (_buses[_busOrder[index]].Processor == command.Processor)
+                    {
+                        _buses[_busOrder[index]].Processor = null;
+                    }
+                }
+
                 _buses[command.Slot].Processor = command.Processor;
                 _buses[command.Slot].ProcessorSet = command.ProcessorSet;
                 break;

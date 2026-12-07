@@ -222,6 +222,30 @@ public partial class AudioEngineTests
         Assert.That(_engine.ProcessorOf(other), Is.SameAs(replaced));
     }
 
+    // On one bus at a time: set on another, it leaves the one it was on - one fading out as it is removed too.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AProcessorSetOnAnotherBus_LeavesTheOneItWasOn(bool removed)
+    {
+        var bus = _engine.AddBus(BusId.Master);
+        var other = _engine.AddBus(BusId.Master);
+        var processor = new Adding(0);
+        _engine.SetProcessor(bus, processor);
+        Render(256);
+
+        if (removed)
+        {
+            _engine.RemoveBus(bus);
+        }
+
+        _engine.SetProcessor(other, processor);
+        Render(256);
+
+        Assert.That(processor.Frames, Is.EqualTo(new long[] { 0, 256 }), "once a block");
+        Assert.That(_engine.ProcessorOf(bus), Is.Null);
+        Assert.That(_engine.ProcessorOf(other), Is.SameAs(processor));
+    }
+
     // Set again before the engine heard it threw, it is there.
     [Test]
     public void ProcessorOf_AProcessorSetAgainAfterItThrew_IsThere()

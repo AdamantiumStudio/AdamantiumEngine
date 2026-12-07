@@ -357,14 +357,27 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         PostTo(bus, new Command { Kind = CommandKind.SetBusPaused, Flag = paused });
 
     /// <summary>From the next block, <paramref name="processor"/> works on the bus's sound before its volume, in place of
-    /// the one set before; null for none. It goes with the bus when the bus is removed. The change is not faded: what
-    /// the one replaced still had to make stops there. The output may still be inside it when this returns, or call it
-    /// once more.</summary>
+    /// the one set before; null for none. It goes with the bus when the bus is removed. A processor is on one bus at a
+    /// time: set on another, it leaves the one it was on - one still fading out as it is removed too. The change is not
+    /// faded: what the one replaced still had to make stops there. The output may still be inside it when this returns,
+    /// or call it once more.</summary>
     public void SetProcessor(BusId bus, IBusProcessor processor)
     {
         lock (_lock)
         {
             var slot = SlotOf(bus);
+            if (processor != null)
+            {
+                // The mixer takes it off there - off a bus being removed too.
+                for (var other = 0; other < _busProcessors.Length; other++)
+                {
+                    if (_busProcessors[other] == processor)
+                    {
+                        _busProcessors[other] = null;
+                    }
+                }
+            }
+
             _busProcessors[slot] = processor;
             Post(new Command
             {
