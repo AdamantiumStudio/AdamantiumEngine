@@ -164,7 +164,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         basicEffect.Transparency.SetValue(1f);
         effect = new ForwardPlusEffect(GraphicsDevice);
         toneMapEffect = new ToneMapEffect(GraphicsDevice);
-        lensDropsEffect = new LensDropsEffect(GraphicsDevice);
         geometryCache = new MeshGeometryCache(GraphicsDevice);
 
         var frames = (int)Math.Max(1u, GraphicsDevice.MaxFramesInFlight);
@@ -284,15 +283,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             LeaveSceneLight();
         }
 
-        // Over the frame as the screen shows it; a failure is said in the log, and the frame stays as it is.
-        try
-        {
-            DrawLensDrops(appTime);
-        }
-        catch (Exception exception)
-        {
-            Log.Logger.Error(exception, "Drawing the drops on the camera's lens failed");
-        }
+        DrawOverFrame();
     }
 
     private void DrawScene()
@@ -1209,8 +1200,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     public override void UnloadContent()
     {
         ReleaseSceneLightDrawings();
+        ReleaseOverFrameDrawings();
         ReleaseSceneDepth();
-        ReleaseLensDropsFrame();
         base.UnloadContent();
     }
 
@@ -1246,12 +1237,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         // The device drawn on so far: the output may have moved to another, GraphicsDevice already the new one.
         ReleaseSceneLightDrawings();
+        ReleaseOverFrameDrawings();
         ReleaseWeightedLayers();
         ReleaseSceneDepth();
         ReleaseSceneLight();
         ReleaseCaptures();
-        ReleaseLensDropsFrame();
-        lensDropsEffect?.Dispose();
         toneMapEffect?.Dispose();
         geometryCache?.Dispose();
         effect?.Dispose();
@@ -1271,7 +1261,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         geometryCache = null;
         effect = null;
         toneMapEffect = null;
-        lensDropsEffect = null;
         basicEffect = null;
     }
 }

@@ -11,11 +11,16 @@ namespace Adamantium.ECS.Physics;
 
 /// <summary>A game project's physics (<c>.aphysics</c>): its layers after the default one, the pairs of layers that pass
 /// through each other - the rest collide - the gravity and how the solver steps. The project names its file; the game's
-/// <see cref="PhysicsService"/> takes it as the game starts (<see cref="PhysicsService.Project"/>).</summary>
+/// <see cref="PhysicsService"/> takes it as the game starts (<see cref="PhysicsService.Project"/>) - or, when the game was
+/// started with a section of this name (<see cref="SectionName"/>, <see cref="LaunchSections"/>), that section, written
+/// as <see cref="Write(Stream)"/> writes.</summary>
 [XmlRoot("ProjectPhysics")]
 public sealed class ProjectPhysics
 {
     public const string Extension = ".aphysics";
+
+    /// <summary>The name of the physics' section of the settings a game is started with.</summary>
+    public const string SectionName = "Physics";
 
     /// <summary>The version this engine writes; a file of a later one is refused.</summary>
     public const int CurrentVersion = 1;

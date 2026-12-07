@@ -6,9 +6,9 @@ public sealed class UniverseLaunch
 {
     public string ScenePath { get; set; }
 
-    /// <summary>The game project's settings file (<c>.asettings</c>, or a project's <c>.aphysics</c> of before): its
-    /// physics and graphics; null for the defaults.</summary>
-    public string ProjectSettingsPath { get; set; }
+    /// <summary>The sections of the game project's settings - each part of the game's, under the name it reads it by -
+    /// the game is started with (<see cref="Adamantium.ECS.LaunchSections"/>); none for the defaults.</summary>
+    public Adamantium.ECS.LaunchSection[] Sections { get; set; } = [];
 
     public string[] ContentFolders { get; set; } = [];
 

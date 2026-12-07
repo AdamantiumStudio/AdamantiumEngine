@@ -1,18 +1,17 @@
 ### Added
 
-- `ProjectSettings` (`.asettings`): a game project's settings, a section for each part of the game - `Physics`
-  (`ProjectPhysics`) and `Graphics` (`ProjectGraphics`). A project's `.aphysics` file of before is read as the settings
-  with that physics (`ReadFromPhysicsAlone`), so a tool can write it again as `.asettings`.
-- `ProjectGraphics`: `LensDropsAfterSurfacing` and `LensDropsInRain` - whether water drops show on the camera's lens as
-  it comes up out of water and in rain. `ProjectGraphics.Of(world)` is the world's own, the game's settings copied in as
-  it starts.
-- Water on the camera's lens: `Camera.WetLens()` wets it as it comes up out of water, and `ForwardPlusRenderingProcessor`
-  draws over the frame a sheet of water that runs off the lens and breaks into drops, which bend what is behind them,
-  run down and dry in `LensDropsDrySeconds`. Each wetting is laid out its own way. Nothing is drawn or copied while the
-  lens is dry.
+- `LaunchSection` and `LaunchSections`: the sections of a game project's settings a game is started with, each under
+  the name its part reads it by and laid out as that part writes it. The engine carries them unread;
+  `LaunchSections.Of(world)` holds them, and each part takes its own with `TryGet`.
+- `IOverFrameDrawing`: an entity service draws over the frame `ForwardPlusRenderingProcessor` has drawn, after the tone
+  mapping, reading a copy of the frame. The frame is copied only while one of them draws over it.
+- `OverTargetDrawing.DrawOverTarget`: one triangle over the whole target, as the rendering processors draw it, for
+  anything drawing with a device.
 
 ### Changed
 
-- `UniverseLaunch.ProjectPhysicsPath` is `ProjectSettingsPath`: the game reads the project's settings, physics and
-  graphics, from it.
+- `UniverseLaunch.ProjectPhysicsPath` is gone; `UniverseLaunch.Sections` carries the project's settings to the game,
+  and the host sets them into the world before the game starts.
+- `PhysicsService` takes the project's physics from the section named `ProjectPhysics.SectionName` as the game starts,
+  when there is one; a section it cannot read is said in the log and the physics stays as it was.
 - `IGraphicsDevice.CopyIntoLayer` copies from any texture, not only a render target.

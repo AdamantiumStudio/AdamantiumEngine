@@ -1,8 +1,6 @@
 extern alias engine;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
-using System.Threading;
 using Adamantium.Core;
 using Adamantium.Core.DependencyInjection;
 using Adamantium.ECS;
@@ -19,16 +17,18 @@ using engine::Adamantium.Engine.Templates;
 
 namespace Adamantium.Engine.GraphicsTests;
 
-/// <summary>A camera's lens wet (<see cref="Camera.WetLens"/>) shows drops over the frame the scene is seen in, with
-/// no validation error; a dry lens leaves the frame as it is.</summary>
+/// <summary>A service drawing over the frame (<see cref="IOverFrameDrawing"/>) is handed a copy of the frame, one sample
+/// a pixel and the output's size, while it says it draws, with the frame going on as it was and no validation error; it
+/// is not asked to draw while it says it does not, and is told when the device it drew on is done with.</summary>
 [TestFixture]
-public class LensDropsTests
+public class OverFrameDrawingTests
 {
     private const uint Size = 96;
     private const int Frames = 3;
 
     private Universe _universe;
     private OffscreenOutput _output;
+    private OverFrameService _service;
 
     [TearDown]
     public void ShutDown()
@@ -41,71 +41,47 @@ public class LensDropsTests
     [TestCase(MSAALevel.None, false)]
     [TestCase(MSAALevel.X4, true)]
     [TestCase(MSAALevel.None, true)]
-    public void AWetLens_ShowsDropsOverTheFrame(MSAALevel samples, bool highDynamicRange)
+    public void ADrawingOverTheFrame_IsHandedItsCopy_AndTheFrameGoesOnAsItWas(MSAALevel samples, bool highDynamicRange)
     {
         MakeUniverse(samples);
         _universe.EntityWorld.MainScene.Environment.HighDynamicRange = highDynamicRange;
-        var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
-        cube.AddComponent(new Material { DiffuseColor = new Vector4F(0.9f, 0.3f, 0.1f, 1) });
-        _universe.EntityWorld.EntityManager.AddEntity(cube, _universe.EntityWorld.MainScene);
-        for (var frame = 0; frame < Frames; frame++)
-        {
-            RunFrame();
-        }
-
-        var dry = Pixels($"lens-dry-{samples}-{highDynamicRange}.png");
-        RunFrame();
-        var dryAgain = Pixels($"lens-dry-again-{samples}-{highDynamicRange}.png");
+        RunFrames();
+        var untouched = Pixels($"over-frame-none-{samples}-{highDynamicRange}.png");
         var before = VulkanInstance.RecentValidationMessages.ToArray();
 
-        _output.Camera.WetLens();
-        for (var frame = 0; frame < Frames; frame++)
-        {
-            RunFrame();
-        }
-
-        var wet = Pixels($"lens-wet-{samples}-{highDynamicRange}.png");
+        _service.Draws = true;
+        RunFrames();
+        var copied = Pixels($"over-frame-copied-{samples}-{highDynamicRange}.png");
         var said = VulkanInstance.RecentValidationMessages.Except(before).ToArray();
-        var changed = Enumerable.Range(0, wet.Length).Count(i => wet[i] != dry[i]);
         Assert.Multiple(() =>
         {
-            Assert.That(dryAgain, Is.EqualTo(dry), "a dry lens leaves the frame as it is");
-            Assert.That(changed, Is.GreaterThan(wet.Length / 100), "drops over the frame");
+            Assert.That(_service.Frames, Has.Count.EqualTo(Frames), "handed a frame each frame");
+            Assert.That(_service.Frames.Last().Width, Is.EqualTo(Size), "the output's width");
+            Assert.That(_service.Frames.Last().Height, Is.EqualTo(Size), "the output's height");
+            Assert.That(_service.Frames.Last().MSAALevel, Is.EqualTo(MSAALevel.None), "one sample a pixel");
+            Assert.That(_service.Cameras, Has.All.SameAs(_output.Camera), "seen through the output's camera");
+            Assert.That(copied, Is.EqualTo(untouched), "the frame goes on as it was, copied or not");
             Assert.That(said, Is.Empty, "no validation error");
         });
     }
 
-    // The universe measures its frames' time itself, so the drops dry in seconds as they pass.
     [Test]
-    public void AWetLens_DriesInItsSeconds()
+    public void ADrawingThatDoesNotDraw_IsNotAsked()
     {
         MakeUniverse(MSAALevel.X4);
-        var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
-        cube.AddComponent(new Material { DiffuseColor = new Vector4F(0.9f, 0.3f, 0.1f, 1) });
-        _universe.EntityWorld.EntityManager.AddEntity(cube, _universe.EntityWorld.MainScene);
-        for (var frame = 0; frame < Frames; frame++)
-        {
-            RunFrame();
-        }
+        RunFrames();
+        Assert.That(_service.Frames, Is.Empty);
+    }
 
-        var dry = Pixels("lens-before-wet.png");
-        _output.Camera.WetLens();
-        RunFrame();
-        var wet = Pixels("lens-just-wet.png");
-        var clock = Stopwatch.StartNew();
-        while (clock.Elapsed.TotalSeconds < ForwardPlusRenderingProcessor.LensDropsDrySeconds + 0.5)
-        {
-            RunFrame();
-            Thread.Sleep(50);
-        }
-
-        RunFrame();
-        var dried = Pixels("lens-dried.png");
-        Assert.Multiple(() =>
-        {
-            Assert.That(wet, Is.Not.EqualTo(dry), "drops while wet");
-            Assert.That(dried, Is.EqualTo(dry), "none once dry");
-        });
+    [Test]
+    public void ADrawingThatDrew_IsToldItsDeviceIsDoneWith()
+    {
+        MakeUniverse(MSAALevel.None);
+        _service.Draws = true;
+        RunFrames();
+        _universe.ShutDown();
+        _universe = null;
+        Assert.That(_service.Released, Has.Count.EqualTo(1));
     }
 
     private void MakeUniverse(MSAALevel samples)
@@ -118,15 +94,28 @@ public class LensDropsTests
         _universe = new Universe(UniverseMode.Slave, false, container, new SharedDeviceService());
         _universe.InitializeUniverse();
         _universe.FrameMode = FrameMode.Continuous;
-        _universe.EntityWorld.CreateService<TransformService>(_universe.EntityWorld);
+        var world = _universe.EntityWorld;
+        world.CreateService<TransformService>(world);
+        _service = world.CreateService<OverFrameService>(world);
         _output = new OffscreenOutput(Size, Size, samples);
         _universe.AddOutput(_output);
         RunFrame();
         var rendering = _universe.CreateRenderService<RenderingService>(_output);
         rendering.AttachProcessor(new ForwardPlusRenderingProcessor { Ambient = Vector3F.One });
+        var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
+        cube.AddComponent(new Material { DiffuseColor = new Vector4F(0.9f, 0.3f, 0.1f, 1) });
+        world.EntityManager.AddEntity(cube, world.MainScene);
         var eye = _output.Camera;
         eye.Owner.Transform.Position = new WorldPosition(0, 0, -4);
         eye.SetFreeLookAt(WorldPosition.Zero);
+    }
+
+    private void RunFrames()
+    {
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            RunFrame();
+        }
     }
 
     // The input service updates the editor's cameras; this universe has none.
