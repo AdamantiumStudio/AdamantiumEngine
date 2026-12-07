@@ -346,10 +346,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <c>SuspendRendering</c>.</summary>
     void BeginRendering(ITexture target, uint level);
 
-    /// <summary>Copies <paramref name="source"/>, drawn into and left as an attachment, into the first level of one
-    /// <paramref name="layer"/> of <paramref name="target"/> - a face of a cube - which is read by shaders before and
+    /// <summary>Copies <paramref name="source"/>, of one sample, drawn into and left as an attachment - a target, or the
+    /// texture a target of many samples is resolved into - into the first level of one <paramref name="layer"/> of
+    /// <paramref name="target"/> - a face of a cube, or a plain texture's only one - which is read by shaders before and
     /// after; the source is left an attachment again. Outside rendering.</summary>
-    void CopyIntoLayer(IRenderTarget source, ITexture target, uint layer);
+    void CopyIntoLayer(ITexture source, ITexture target, uint layer);
 
     /// <summary>Transitions <paramref name="target"/> to be drawn into anew: what it held is let go.</summary>
     void TransitionToRenderTarget(IRenderTarget target);

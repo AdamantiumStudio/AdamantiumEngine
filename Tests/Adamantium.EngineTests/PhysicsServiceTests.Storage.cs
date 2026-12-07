@@ -280,6 +280,44 @@ public partial class PhysicsServiceTests
         });
     }
 
+    // The game started with the project's physics as a section: no gravity, and a box stays where it is.
+    [Test]
+    public void TheProjectsPhysicsSection_IsTakenAsTheGameStarts()
+    {
+        UseSteppedPhysics();
+        using var written = new System.IO.MemoryStream();
+        new ProjectPhysics { Gravity = Vector3F.Zero }.Write(written);
+        LaunchSections.Of(_world).Set([new LaunchSection { Name = ProjectPhysics.SectionName, Data = written.ToArray() }]);
+        var box = AddBox("Box", new WorldPosition(0, -3, 0), 0.5);
+        Play();
+
+        Frames(1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_physics.Project?.Gravity, Is.EqualTo(Vector3F.Zero));
+            Assert.That(box.Transform.Position.Y, Is.EqualTo(-3).Within(1e-6));
+        });
+    }
+
+    // A section that is not the physics leaves the physics as it was: the box falls.
+    [Test]
+    public void APhysicsSectionNotRead_LeavesThePhysicsAsItWas()
+    {
+        UseSteppedPhysics();
+        LaunchSections.Of(_world).Set([new LaunchSection { Name = ProjectPhysics.SectionName, Data = [1, 2, 3] }]);
+        var box = AddBox("Box", new WorldPosition(0, -3, 0), 0.5);
+        Play();
+
+        Frames(10);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_physics.Project, Is.Null);
+            Assert.That(box.Transform.Position.Y, Is.GreaterThan(-3));
+        });
+    }
+
     // A ray down through a ghost and a box beneath: on the ghosts' layer alone it meets the ghost.
     [Test]
     public void AQueryOnALayer_MeetsOnlyItsBodies()

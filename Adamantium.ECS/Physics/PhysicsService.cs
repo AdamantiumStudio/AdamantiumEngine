@@ -209,6 +209,7 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
 
     protected override void OnStart()
     {
+        TakeProjectSection();
         var settings = _project?.ToSettings() ?? _settings;
         var gravity = _project?.Gravity ?? _gravity;
         _simulation = new PhysicsSimulation(settings) { Gravity = gravity };
@@ -229,6 +230,24 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
 
         if (_stepsOnOwnThread)
             _simulation.Start();
+    }
+
+    // The project's physics from the section the game was started with, when there is one; one that cannot be read is
+    // said in the log and the physics stays as it was.
+    private void TakeProjectSection()
+    {
+        if (!LaunchSections.Of(EntityWorld).TryGet(ProjectPhysics.SectionName, out var data))
+            return;
+
+        try
+        {
+            using var stream = new System.IO.MemoryStream(data, false);
+            _project = ProjectPhysics.Read(stream);
+        }
+        catch (PhysicsFileException exception)
+        {
+            Log.Logger.Warning(exception, "The project's physics the game was started with is not read");
+        }
     }
 
     protected override void OnStop()

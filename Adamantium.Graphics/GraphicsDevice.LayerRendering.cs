@@ -7,7 +7,7 @@ namespace Adamantium.Graphics;
 // Rendering into the layers of a texture's level - every face of a cube at once - and copying into one of them.
 public partial class GraphicsDevice
 {
-    public void CopyIntoLayer(IRenderTarget source, ITexture target, uint layer)
+    public void CopyIntoLayer(ITexture source, ITexture target, uint layer)
     {
         RefuseWhileIssuingAside(nameof(CopyIntoLayer));
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(layer, Math.Max(1u, target.Info.SubresourceRange.LayerCount));
@@ -30,7 +30,9 @@ public partial class GraphicsDevice
         };
         commands.CopyImage(source.GetImage(), ImageLayout.TransferSrcOptimal, target.GetImage(),
             ImageLayout.TransferDstOptimal, 1, copy);
-        RecordImageMemoryBarrier(commands, source, AccessFlagBits2.TransferReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
+        // Drawn on again as it was - loaded, blended over - so read as well as written.
+        RecordImageMemoryBarrier(commands, source, AccessFlagBits2.TransferReadBit,
+            AccessFlagBits2.ColorAttachmentReadBit | AccessFlagBits2.ColorAttachmentWriteBit,
             ImageLayout.TransferSrcOptimal, ImageLayout.ColorAttachmentOptimal,
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.ColorAttachmentOutputBit, 0, ~0U);
         RecordImageMemoryBarrier(commands, target, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
