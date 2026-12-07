@@ -160,9 +160,11 @@ namespace Adamantium.ECS
         /// an entity hung under it or taken from it. Only grows; compare it with a count read earlier.</summary>
         public long ChangeCount => changeCount;
 
-        // A value of the entity or of a component changed, a component came or went, or its place did: its scene's changes
-        // and its world are told. The scene found once: this runs on every value set.
-        internal void NoteChanged()
+        /// <summary>Tells the entity that a value of it or of one of its components changed, a component came or went, or
+        /// its place did: its scene's changes and its world are told. A <see cref="Components.Component"/> tells it by
+        /// itself; a component with values of its own kind - a control of the scene - calls this. Runs on every value set.
+        /// </summary>
+        public void NoteChanged()
         {
             // Not atomic: two changes at once may count as one, still a change.
             changeCount++;

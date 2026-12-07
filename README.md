@@ -25,11 +25,6 @@ drawn by one renderer in one process.
 | `Adamantium.Pulsar` | The audio engine, begun: voices mixed through buses and placed in space, WAV and FLAC files of up to eight channels, whole or streamed, output to the default device of Windows, Linux and macOS, or by the clock without one; stands on its own, without entities |
 | `Adamantium.Multiverse` | Universes, the outputs they render to, windowing platforms, input |
 | `Adamantium.Engine` | Forward+ rendering, scene managers, cameras, selection, editing tools |
-| `Adamantium.UI.Core` | The base of the UI: the element tree, properties, layout, input, styles, bindings, resources and the AUML runtime loader |
-| `Adamantium.UI.Markup` | The AUML parser and document model |
-| `Adamantium.Navigation` | Navigation, regions and dialogs driven from view-models |
-| `Adamantium.UI.EventGenerators` | Source generator for `Adamantium.UI.Core`: the routed-event plumbing |
-| `Adamantium.UI3D` | Controls shown in the scene over its entities, on the UI's base - text, progress bars, icons, badges, borders and stack panels - turned to the camera, as big on the screen near and far, hidden behind walls |
 | `Adamantium.ProceduralGeometry` | Rectangles, ellipses, arcs, polygons, lines, cubes, spheres, cylinders, cones, capsules, grids |
 | `Adamantium.MVVM` | View models with validation, sync and async commands |
 | `Adamantium.Localization` | String tables from `.alang` language files, the application's language, plural rules |

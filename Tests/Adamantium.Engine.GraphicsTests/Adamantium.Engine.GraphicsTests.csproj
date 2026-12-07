@@ -102,7 +102,6 @@
     <!-- Under its own alias: these tests live in Adamantium.Engine.*, where the engine's own types (its TextLayout) would
          hide the graphics' ones the font tests mean. -->
     <ProjectReference Include="..\..\Adamantium.Engine\Adamantium.Engine.csproj" Aliases="engine" />
-    <ProjectReference Include="..\..\Adamantium.UI3D\Adamantium.UI3D.csproj" Aliases="ui3d" />
   </ItemGroup>
 
 </Project>
