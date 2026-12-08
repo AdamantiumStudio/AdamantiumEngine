@@ -22,6 +22,10 @@ namespace Adamantium.ECS.Components
         [Bindable] private float morphEnd;
         // Whether the scene's drawing draws the mesh: off, it is still picked by, for what draws it its own way.
         [Bindable] private bool isDrawn = true;
+        /// <summary>Which of the mesh's edges meet a coarser neighbour, as bits: a vertex marked as on one of them (the
+        /// second half of its third texture coordinate) morphs all the way into the coarser level, however near the eye -
+        /// so a morphing piece's edge lies on its coarser neighbour's wherever that neighbour is drawn.</summary>
+        [Bindable] private int coarserEdges;
 
         /// <summary>Whether the mesh morphs with the distance: each vertex carries, in its second and third texture
         /// coordinates (x and y, then x), how far it moves to where the mesh's coarser level of detail puts it, and moves
@@ -46,6 +50,7 @@ namespace Adamantium.ECS.Components
                 TopologyOverride = TopologyOverride,
                 MorphStart = MorphStart,
                 MorphEnd = MorphEnd,
+                CoarserEdges = CoarserEdges,
                 IsDrawn = IsDrawn
             };
             return meshComponent;

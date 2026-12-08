@@ -6,7 +6,8 @@ namespace Adamantium.Engine.Streaming;
 /// <summary>Keeps a <see cref="ICellSource"/>'s cells made around observers, a frame at a time
 /// (<see cref="Update"/>): the cells a <see cref="ISpacePartition"/> chooses for them are made, and the cells over them -
 /// the roots first, then those that look coarsest - a few a frame; each shows once made, a parent standing in for
-/// children still being made and children made before for a parent; the rest are let go once even a partition a little
+/// children still being made and children made before for a parent - and no cell beside one more than a level coarser,
+/// whose edges could not meet; the rest are let go once even a partition a little
 /// finer or coarser (<see cref="Hysteresis"/>) would not want them, so nothing flickers on a border. Only what is wanted
 /// is held.</summary>
 public sealed class CellStreamer
@@ -23,6 +24,11 @@ public sealed class CellStreamer
     private readonly HashSet<CellKey> kept = new();
     private readonly HashSet<CellKey> showing = new();
     private readonly List<CellKey> drawn = [];
+    // The drawn cells while each gives way to an ancestor that meets its neighbours, those given way, and a cell's
+    // neighbours.
+    private readonly HashSet<CellKey> drawnCells = new();
+    private readonly List<CellKey> givenWay = [];
+    private readonly List<CellKey> neighbours = [];
     private readonly List<CellKey> roots = [];
     private readonly List<CellKey> candidates = [];
     private readonly List<CellKey> released = [];
@@ -105,6 +111,7 @@ public sealed class CellStreamer
 
         AskForNext(observers);
         ChooseShown();
+        MeetNeighbours();
         Show();
         LetGoUnwanted(observers);
     }
@@ -292,6 +299,95 @@ public sealed class CellStreamer
 
         GiveBack(children);
         return filled;
+    }
+
+    // A finer cell's edge can lie on its coarser neighbour's only a level apart - moved all the way into the next level
+    // there (MeshData.CoarserEdges). Beside one more than a level coarser - cells made before standing in, or a parent
+    // for children still being made - the finer gives way to its ancestor a level finer than that, once it is made;
+    // again until no two side by side are more than a level apart.
+    private void MeetNeighbours()
+    {
+        drawnCells.Clear();
+        drawnCells.UnionWith(drawn);
+        var gaveWay = false;
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var cell in drawnCells)
+            {
+                if (MeetingAncestorOf(cell) is not { } ancestor)
+                    continue;
+
+                givenWay.Clear();
+                foreach (var under in drawnCells)
+                {
+                    if (IsUnder(under, ancestor))
+                        givenWay.Add(under);
+                }
+
+                drawnCells.ExceptWith(givenWay);
+                drawnCells.Add(ancestor);
+                changed = true;
+                gaveWay = true;
+                break;
+            }
+        }
+
+        if (!gaveWay)
+            return;
+
+        drawn.Clear();
+        drawn.AddRange(drawnCells);
+    }
+
+    // The made ancestor a drawn cell gives way to, beside a drawn neighbour more than a level coarser: the one a level
+    // finer than the neighbour. None where every neighbour is a level apart at the most, or that ancestor is not made.
+    private CellKey? MeetingAncestorOf(CellKey cell)
+    {
+        neighbours.Clear();
+        partition.GetNeighbours(cell, neighbours);
+        foreach (var neighbour in neighbours)
+        {
+            if (DrawnOver(neighbour) is not { } coarser || coarser.Level >= cell.Level)
+                continue;
+
+            var meetsAt = coarser.Level + 1;
+            if (cell.Level <= meetsAt)
+                continue;
+
+            var ancestor = cell;
+            while (ancestor.Level > meetsAt && partition.TryGetParent(ancestor, out ancestor))
+            {
+            }
+
+            if (ancestor.Level == meetsAt && IsReady(ancestor))
+                return ancestor;
+        }
+
+        return null;
+    }
+
+    // The drawn cell that is the cell or holds it; none where it is drawn finer.
+    private CellKey? DrawnOver(CellKey cell)
+    {
+        while (true)
+        {
+            if (drawnCells.Contains(cell))
+                return cell;
+
+            if (!partition.TryGetParent(cell, out cell))
+                return null;
+        }
+    }
+
+    private bool IsUnder(CellKey cell, CellKey over)
+    {
+        while (cell.Level > over.Level && partition.TryGetParent(cell, out cell))
+        {
+        }
+
+        return cell == over;
     }
 
     private List<CellKey> LendChildren(CellKey cell)

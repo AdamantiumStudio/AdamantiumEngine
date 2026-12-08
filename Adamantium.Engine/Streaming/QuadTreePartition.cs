@@ -95,6 +95,19 @@ public sealed class QuadTreePartition : ISpacePartition
         children.Add(new CellKey(level, x + 1, y + 1));
     }
 
+    public void GetNeighbours(CellKey cell, ICollection<CellKey> neighbours)
+    {
+        var last = (1L << cell.Level) - 1;
+        if (cell.X > 0)
+            neighbours.Add(cell with { X = cell.X - 1 });
+        if (cell.X < last)
+            neighbours.Add(cell with { X = cell.X + 1 });
+        if (cell.Y > 0)
+            neighbours.Add(cell with { Y = cell.Y - 1 });
+        if (cell.Y < last)
+            neighbours.Add(cell with { Y = cell.Y + 1 });
+    }
+
     public void Select(IReadOnlyList<StreamingObserver> observers, double detail, ICollection<CellKey> selected)
     {
         var cells = pending;

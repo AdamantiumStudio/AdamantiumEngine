@@ -150,4 +150,24 @@ public class QuadTreePartitionTests
         tree.GetChildren(new CellKey(3, 0, 0), none);
         Assert.That(none, Is.Empty);
     }
+
+    [Test]
+    public void ACellsNeighbours_AreOfItsLevel_BesideItsSides_WithinTheSquare()
+    {
+        var tree = new QuadTreePartition(1024, 3);
+        var inside = new List<CellKey>();
+        var corner = new List<CellKey>();
+        var root = new List<CellKey>();
+
+        tree.GetNeighbours(new CellKey(2, 1, 2), inside);
+        tree.GetNeighbours(new CellKey(2, 3, 0), corner);
+        tree.GetNeighbours(QuadTreePartition.Root, root);
+
+        Assert.That(inside, Is.EquivalentTo(new[]
+        {
+            new CellKey(2, 0, 2), new CellKey(2, 2, 2), new CellKey(2, 1, 1), new CellKey(2, 1, 3)
+        }));
+        Assert.That(corner, Is.EquivalentTo(new[] { new CellKey(2, 2, 0), new CellKey(2, 3, 1) }));
+        Assert.That(root, Is.Empty);
+    }
 }

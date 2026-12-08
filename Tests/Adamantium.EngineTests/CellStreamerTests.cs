@@ -98,6 +98,56 @@ public class CellStreamerTests
         Assert.That(source.Shown.Select(cell => cell.Level), Is.All.EqualTo(1));
     }
 
+    // While the observer moves and cells are made a few at a time, a finer cell is never drawn beside one more than a level
+    // coarser - their edges could not meet.
+    [Test]
+    public void CellsDrawnSideBySide_AlwaysMeet()
+    {
+        var tree = new QuadTreePartition(1024, 6);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 6, MostLoading = 12 };
+        var checkedEdges = 0;
+        for (var frame = 0; frame < 400; frame++)
+        {
+            var observer = At(-450 + frame * 2.25, 120 * System.Math.Sin(frame * 0.05));
+            streamer.Update(observer);
+            checkedEdges += AssertDrawnCellsMeet(tree, source);
+            // Half of what is being made is made each frame, the first asked first.
+            foreach (var cell in source.Asked.Where(cell => source.Loading.Contains(cell) && !source.Made.Contains(cell))
+                         .Take(3).ToList())
+                source.Made.Add(cell);
+        }
+
+        Assert.That(checkedEdges, Is.GreaterThan(0), "coarser cells were drawn beside finer ones");
+    }
+
+    // Every drawn cell beside a coarser drawn one is a level finer; answers how many such edges there were.
+    private static int AssertDrawnCellsMeet(QuadTreePartition tree, RecordingCellSource source)
+    {
+        var neighbours = new System.Collections.Generic.List<CellKey>();
+        var edges = 0;
+        foreach (var cell in source.Shown)
+        {
+            neighbours.Clear();
+            tree.GetNeighbours(cell, neighbours);
+            foreach (var neighbour in neighbours)
+            {
+                var over = neighbour;
+                while (!source.Shown.Contains(over) && tree.TryGetParent(over, out over))
+                {
+                }
+
+                if (!source.Shown.Contains(over) || over.Level >= cell.Level)
+                    continue;
+
+                edges++;
+                Assert.That(cell.Level - over.Level, Is.EqualTo(1), $"{cell} beside {over}");
+            }
+        }
+
+        return edges;
+    }
+
     [Test]
     public void NothingMade_CoversNothing()
     {
@@ -141,6 +191,7 @@ public class CellStreamerTests
         var unmade = selected.Where(cell => !source.Made.Contains(cell)).ToList();
         Assert.That(unmade, Is.Not.Empty);
         Assert.That(source.Shown.Overlaps(near), Is.True, "what was made before fills in");
+        AssertDrawnCellsMeet(tree, source);
 
         Settle(streamer, source, away);
         Assert.That(source.Shown, Is.EquivalentTo(selected));

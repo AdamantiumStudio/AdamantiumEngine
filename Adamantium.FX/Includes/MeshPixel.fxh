@@ -38,7 +38,8 @@ struct MeshInstance
     // Its maps in meshTextures, NoMap where it has none: x metalness and roughness, y normals, z occlusion, w emission.
     uint4 maps;
     // x: how far from the eye its vertices start morphing into its coarser level, y: how far they have all the way; no
-    // morph when y is not past x. z, w: unused.
+    // morph when y is not past x. z: the edges meeting a coarser neighbour, as bits - a vertex marked as on one morphs all
+    // the way. w: unused.
     float4 morph;
     // Its surface layers' tiles in meshTextures, NoMap past the last (PBR only).
     uint4 layerTiles;
@@ -156,12 +157,18 @@ MeshInstance InstanceOf(uint instanceId)
 }
 
 // How far a vertex has moved to where the mesh's coarser level puts it, 0 to 1: by its distance from the eye, where it
-// stands before it moves - the same for every piece sharing it.
-float MorphAt(MeshInstance instance, float4 position)
+// stands before it moves - the same for every piece sharing it; all the way on an edge - edges, its bits - meeting a
+// coarser neighbour.
+float MorphAt(MeshInstance instance, float4 position, uint edges)
 {
     if (instance.morph.y <= instance.morph.x)
     {
         return 0.0f;
+    }
+
+    if ((edges & uint(instance.morph.z)) != 0u)
+    {
+        return 1.0f;
     }
 
     float distance = length(mul(instance.Placed(position), view).xyz);
@@ -169,11 +176,13 @@ float MorphAt(MeshInstance instance, float4 position)
 }
 
 // A vertex of a copy, at a position and with a normal and a tangent already in the mesh's own space; a morphing mesh's
-// moved by how far toward its coarser level its distance takes it.
-LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float4 tangent, float2 uv, float3 morph)
+// moved by how far toward its coarser level its distance takes it - all the way on an edge of edges meeting a coarser
+// neighbour.
+LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float4 tangent, float2 uv, float3 morph,
+    uint edges)
 {
     LIT_PIXEL output;
-    float morphed = MorphAt(instance, position);
+    float morphed = MorphAt(instance, position, edges);
     position.xyz += morph * morphed;
     output.coarsening = morphed;
     float4 placed = instance.Placed(position);
@@ -195,9 +204,10 @@ LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, 
 [shader("vertex")]
 LIT_PIXEL Lit_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
 {
-    // A morphing mesh carries how far each vertex moves in its second and third texture coordinates.
+    // A morphing mesh carries how far each vertex moves in its second and third texture coordinates, and the edges it is
+    // on, as bits, last.
     return LitOf(InstanceOf(instanceId), InstanceBase + instanceId, float4(input.position.xyz, 1.0f), input.normal,
-        input.tan, input.uv0, float3(input.uv1, input.uv2.x));
+        input.tan, input.uv0, float3(input.uv1, input.uv2.x), uint(input.uv2.y));
 }
 
 // The vertex goes where its joints carry it first, then the copy places it.
@@ -209,7 +219,7 @@ LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
         input.jointWeights);
     return LitOf(instance, InstanceBase + instanceId, mul(float4(input.position.xyz, 1.0f), skin),
         mul(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0,
-        float3(0.0f, 0.0f, 0.0f));
+        float3(0.0f, 0.0f, 0.0f), 0u);
 }
 
 // A see-through pixel, in any order with the others over it (weighted blended order-independent transparency, McGuire
