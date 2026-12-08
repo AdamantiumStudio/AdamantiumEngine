@@ -100,8 +100,9 @@ public sealed class GameRun
 
         foreach (var service in _services)
         {
-            // Asleep for throwing: put among the failed on pause, or before it found asleep while playing.
-            if (_failed.Contains(service) || !_paused && !service.IsActive)
+            // Asleep for throwing: put among the failed on pause, or before it found asleep while playing - or while
+            // paused, of one kept awake then.
+            if (_failed.Contains(service) || !service.IsActive && (!_paused || service.UpdatesWhilePaused))
                 continue;
 
             try
@@ -139,7 +140,7 @@ public sealed class GameRun
             else
                 TellPaused(service, true);
 
-            service.IsActive = false;
+            service.IsActive = service.UpdatesWhilePaused && !_failed.Contains(service);
         }
     }
 
@@ -149,6 +150,13 @@ public sealed class GameRun
         {
             if (_failed.Contains(service))
                 continue;
+
+            // Kept awake while paused, it was put to sleep by a frame that threw.
+            if (service.UpdatesWhilePaused && !service.IsActive)
+            {
+                _failed.Add(service);
+                continue;
+            }
 
             TellPaused(service, false);
             if (!_failed.Contains(service))

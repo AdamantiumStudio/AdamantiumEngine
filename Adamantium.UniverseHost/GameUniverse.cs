@@ -1,4 +1,5 @@
 using Adamantium.Core.DependencyInjection;
+using Adamantium.ECS.Audio;
 using Adamantium.ECS.Components;
 using Adamantium.ECS.Physics;
 using Adamantium.Engine;
@@ -74,6 +75,7 @@ public class GameUniverse : Universe
         EntityWorld.CreateService<InputService>(EntityWorld);
         EntityWorld.CreateService<PhysicsService>(EntityWorld);
         EntityWorld.CreateService<TransformService>(EntityWorld);
+        EntityWorld.CreateService<AudioService>(EntityWorld);
     }
 
     private void OnOutputCreated(UniverseOutput output)
