@@ -83,8 +83,7 @@ internal sealed class Mixer
     /// <summary>The frame of its sound a voice got to.</summary>
     public int PositionOf(int voice) => Volatile.Read(ref _positions[voice]);
 
-    /// <summary>A streamed voice waits in silence for its sound to be read: for its first part, or since it ran dry.
-    /// </summary>
+    /// <summary>A streamed voice ran dry, and waits in silence for its sound to be read.</summary>
     public bool IsWaiting(int voice) => Volatile.Read(ref _waiting[voice]);
 
     /// <summary>For one about to be played: the mixer is done with its slot.</summary>
@@ -227,9 +226,8 @@ internal sealed class Mixer
         return Math.Max(0, heard);
     }
 
-    // Ran dry, or yet to begin for its first part.
-    private static bool IsWaiting(in Voice voice) =>
-        voice.Stream != null && !voice.Ended && (voice.Starved || !voice.Started && !voice.IsReady);
+    // Ran dry. Not one yet to begin: every play and seek waits a moment for its first part.
+    private static bool IsWaiting(in Voice voice) => voice.Starved && !voice.Ended;
 
     private void SetStarved(ref Voice voice, bool starved)
     {

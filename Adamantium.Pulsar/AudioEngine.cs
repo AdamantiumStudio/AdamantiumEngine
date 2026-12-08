@@ -272,8 +272,8 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         }
     }
 
-    /// <summary>Whether a voice of a streamed sound waits in silence where it got to for its sound to be read: for its
-    /// first part, or since it ran dry - its storage was slow -. As of the last block mixed; false for one that ended.
+    /// <summary>Whether a voice of a streamed sound ran dry - its storage was slow - and waits in silence where it got to
+    /// for its sound to be read. As of the last block mixed; false for one that ended, and for one yet to begin.
     /// </summary>
     public bool IsBuffering(VoiceId voice)
     {

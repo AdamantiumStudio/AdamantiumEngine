@@ -44,14 +44,15 @@ public class SlowStorageTests
         var other = _engine.Play(_engine.AddSound(StreamedSound.Open(new SoundMemoryStorage(FlacFiles.Read("long16")))));
 
         RenderUntil(() => _engine.PositionOf(other) > 48000);
+        // Yet to begin: not said as buffering, or every play and seek would say it for a moment.
         Assert.That(_engine.PositionOf(slow), Is.Zero);
-        Assert.That(_engine.IsBuffering(slow), Is.True);
+        Assert.That(_engine.IsBuffering(slow), Is.False);
         Assert.That(_engine.IsBuffering(other), Is.False);
         Assert.That(_engine.StreamGaps, Is.Zero);
 
         _storage.Gate.Set();
         RenderUntil(() => _engine.PositionOf(slow) > 0);
-        Assert.That(_engine.IsBuffering(slow), Is.False);
+        Assert.That(_engine.StreamGaps, Is.Zero);
     }
 
     [Test]
