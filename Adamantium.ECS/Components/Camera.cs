@@ -84,6 +84,7 @@ namespace Adamantium.ECS.Components
         private QuaternionF knownEntityTurn;
         private QuaternionF lastView = QuaternionF.Identity;
         private bool initialized;
+        private Vector3F zenith = -Vector3F.UnitY;
 
         public Camera()
         {
@@ -156,6 +157,50 @@ namespace Adamantium.ECS.Components
 
             IsLookingBackwards = false;
             Initialize();
+        }
+
+        /// <summary>Which way is up for the camera's horizon, a unit vector in the world: the world's up - minus Y - unless
+        /// something says otherwise, as a planet under the camera does. Turning keeps the horizon level by it; a free
+        /// camera standing on its own that was level stays level by a new one, looking the same way - one rolled by hand
+        /// keeps its roll. A vector of no length, or not a number, is refused with <see cref="ArgumentException"/>.
+        /// </summary>
+        public Vector3F Zenith
+        {
+            get => zenith;
+            set
+            {
+                var length = value.Length();
+                if (!float.IsFinite(length) || length < 1e-6f)
+                    throw new ArgumentException("A zenith is a direction.", nameof(value));
+
+                var next = value / length;
+                if (next == zenith)
+                    return;
+
+                var level = MathF.Abs(MeasureLean(Rotation)) < LevelLean;
+                zenith = next;
+                if (level && CanOrbit && !HoldsIsometric() && FindUpright(Rotation) is { } upright)
+                    Rotation = upright;
+            }
+        }
+
+        /// <summary>The lowest the camera may stand, a point in the world under it - the ground there and a little over -
+        /// below which, along its <see cref="Zenith"/>, a camera standing on its own never goes: lifted onto it each
+        /// frame. None, and nothing holds it up.</summary>
+        public WorldPosition? Ground { get; set; }
+
+        // Down for the horizon: what the view's axes are leveled against.
+        private Vector3F Down => -zenith;
+
+        private void KeepOverGround()
+        {
+            if (Ground is not { } ground || Owner is not { Owner: null } entity)
+                return;
+
+            var up = zenith.As<double>();
+            var over = Vector3<double>.Dot(entity.Transform.Position - ground, up);
+            if (over < 0)
+                entity.Transform.Position -= up * over;
         }
 
         /// <summary>
@@ -574,6 +619,7 @@ namespace Adamantium.ECS.Components
             }
 
             MoveToPoint(appTime);
+            KeepOverGround();
 
             // Whatever the camera type is. It used to tick only inside the Special branch, so the orientation gizmo
             // armed a turn the free camera never performed - the click registered and nothing moved.
@@ -930,7 +976,7 @@ namespace Adamantium.ECS.Components
 
         private void TurnLevel(float pitchDegrees, float yawDegrees)
         {
-            var yaw = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(yawDegrees));
+            var yaw = Quaternion.CreateFromAxisAngle<float>(Down, float.DegreesToRadians(yawDegrees));
             if (HoldsIsometric())
             {
                 if (yawDegrees == 0)
@@ -954,14 +1000,15 @@ namespace Adamantium.ECS.Components
             }
 
             var before = Matrix4x4.CreateFromQuaternion<float>(turned);
-            var upright = before.M22 >= -UprightTolerance;
+            var upright = DownAlong(before, 2) >= -UprightTolerance;
             var share = 1f;
             for (var i = 0; i < 12; i++)
             {
                 var pitched = Pitched(turned, pitchDegrees * share);
                 var view = Matrix4x4.CreateFromQuaternion<float>(pitched);
-                var steepEnough = Math.Abs(view.M23) < MaxLevelPitchSine || Math.Abs(view.M23) < Math.Abs(before.M23);
-                if (steepEnough && (!upright || view.M22 >= 0))
+                var steepEnough = Math.Abs(DownAlong(view, 3)) < MaxLevelPitchSine
+                                  || Math.Abs(DownAlong(view, 3)) < Math.Abs(DownAlong(before, 3));
+                if (steepEnough && (!upright || DownAlong(view, 2) >= 0))
                 {
                     Rotation = pitched;
                     return;
@@ -1000,20 +1047,33 @@ namespace Adamantium.ECS.Components
             Owner.NotifyUpdated(TimeSpan.FromMilliseconds(ProjectionTransitionTime));
         }
 
-        private static QuaternionF? FindUpright(QuaternionF rotation)
+        private QuaternionF? FindUpright(QuaternionF rotation)
         {
             var view = Matrix4x4.CreateFromQuaternion<float>(rotation);
             var forward = new Vector3F(view.M13, view.M23, view.M33);
-            if (MathF.Abs(forward.Y) >= MaxLevelPitchSine)
+            if (MathF.Abs(Vector3F.Dot(forward, Down)) >= MaxLevelPitchSine)
                 return null;
 
-            var upright = Quaternion.CreateLookToLH<float>(forward, Vector3F.UnitY);
+            var upright = Quaternion.CreateLookToLH<float>(forward, Down);
             return Math.Abs(QuaternionF.Dot(rotation, upright)) > 1 - 1e-6f ? null : upright;
         }
 
-        private static float MeasureLean(QuaternionF rotation) => Matrix4x4.CreateFromQuaternion<float>(rotation).M21;
+        private float MeasureLean(QuaternionF rotation) => DownAlong(Matrix4x4.CreateFromQuaternion<float>(rotation), 1);
 
-        private static QuaternionF StraightenUp(QuaternionF rotation) => FindUpright(rotation) ?? rotation;
+        private QuaternionF StraightenUp(QuaternionF rotation) => FindUpright(rotation) ?? rotation;
+
+        // How far down for the horizon a view's axis points: its first column the right, its second the view's down, its
+        // third the way it looks.
+        private float DownAlong(Matrix4x4F view, int axis)
+        {
+            var down = Down;
+            return axis switch
+            {
+                1 => view.M11 * down.X + view.M21 * down.Y + view.M31 * down.Z,
+                2 => view.M12 * down.X + view.M22 * down.Y + view.M32 * down.Z,
+                _ => view.M13 * down.X + view.M23 * down.Y + view.M33 * down.Z
+            };
+        }
 
         private bool IsTurningOnItsOwn() => turning || !rotationDone;
 
@@ -1119,6 +1179,9 @@ namespace Adamantium.ECS.Components
 
         private static readonly float MaxLevelPitchSine = MathF.Sin(float.DegreesToRadians(89f));
         private const float UprightTolerance = 1e-6f;
+
+        // How little a camera may lean and still count as level, a sine: a new zenith keeps it so.
+        private const float LevelLean = 1e-3f;
 
         /// <inheritdoc />
         public override void RotateRight(float angle)
