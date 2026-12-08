@@ -141,5 +141,64 @@ namespace Adamantium.CoreTests
 
             Assert.That(failures, Is.Zero);
         }
+
+        // Registered again after it was made: still the same registration, reported as one already there.
+        [Test]
+        public void ASingletonRegisteredAgainAfterItWasMade_IsReportedAsAlreadyRegistered()
+        {
+            var registry = (IContainerRegistry)new AdamantiumDependencyContainer();
+            registry.RegisterInstance<MadeCount>(new MadeCount());
+            registry.RegisterSingleton<SlowlyMade>();
+            ((IDependencyResolver)registry).Resolve<SlowlyMade>();
+
+            Assert.That(() => registry.RegisterSingleton<SlowlyMade>(),
+                Throws.ArgumentException.With.Message.Contains("already registered"));
+        }
+
+        // A singleton asked for on many threads at once, before anyone made it: made once, and all get that one.
+        [Test]
+        public void ASingletonAskedForOnManyThreadsAtOnce_IsMadeOnce()
+        {
+            const int threads = 8;
+            var made = new MadeCount();
+            var registry = (IContainerRegistry)new AdamantiumDependencyContainer();
+            registry.RegisterInstance<MadeCount>(made);
+            registry.RegisterSingleton<SlowlyMade>();
+            var resolver = (IDependencyResolver)registry;
+
+            var got = new SlowlyMade[threads];
+            var failures = new Exception[threads];
+            using var start = new Barrier(threads);
+            var askers = new Thread[threads];
+            for (var i = 0; i < threads; i++)
+            {
+                var index = i;
+                askers[i] = new Thread(() =>
+                {
+                    try
+                    {
+                        start.SignalAndWait();
+                        got[index] = resolver.Resolve<SlowlyMade>();
+                    }
+                    catch (Exception failure)
+                    {
+                        failures[index] = failure;
+                    }
+                }) { IsBackground = true };
+                askers[i].Start();
+            }
+
+            foreach (var asker in askers)
+            {
+                Assert.That(asker.Join(TimeSpan.FromSeconds(10)), Is.True, "a thread asking for it hung");
+            }
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(failures, Has.All.Null, "none failed");
+                Assert.That(made.Count, Is.EqualTo(1), "made once");
+                Assert.That(got, Has.All.SameAs(got[0]), "all got that one");
+            });
+        }
     }
 }

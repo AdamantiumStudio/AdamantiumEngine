@@ -20,7 +20,7 @@ namespace Adamantium.Core.DependencyInjection
         public bool AlreadyExists(Type implementation, object instance, string name = "")
         {
             var contains = DependencyItems
-                .FirstOrDefault(x => x.ImplementationType == implementation && x.Instance == instance && x.RegistryName == name);
+                .FirstOrDefault(x => x.ImplementationType == implementation && x.Given == instance && x.RegistryName == name);
 
             return contains != null;
         }
@@ -58,58 +58,57 @@ namespace Adamantium.Core.DependencyInjection
         public object GetDependency(AdamantiumDependencyContainer container, Type type, string name,
             HashSet<Type> resolving)
         {
-            var service = type;
             DependencyItem item = DependencyItems.FirstOrDefault(x => x.RegistryName == name);
-            
-            if (item == null) throw new ArgumentException($"Cannot resolve {service.Name} because its not registered");
 
-            if (LifeTimeVariant is LifeTimeVariant.Transient or LifeTimeVariant.Singleton)
+            if (item == null) throw new ArgumentException($"Cannot resolve {type.Name} because its not registered");
+
+            switch (LifeTimeVariant)
             {
-                var parameters = new List<object>();
-                ConstructionResolver given = null;
-                if (item.Ctor != null)
-                {
-                    foreach (var parameter in item.Ctor.GetParameters())
-                    {
-                        // The container resolves the dependency, handling an alias redirect, the auto-register
-                        // fallback, or a strict-mode throw - see AdamantiumDependencyContainer.Resolve.
-                        var resolved = container.Resolve(parameter.ParameterType, "", resolving);
-                        if (ReferenceEquals(resolved, container) && parameter.ParameterType.IsInterface)
-                        {
-                            resolved = given ??= new ConstructionResolver(container, resolving);
-                        }
+                case LifeTimeVariant.Transient:
+                    return Create(container, item, resolving);
+                case LifeTimeVariant.Singleton:
+                    if (item.Instance is { } made) return made;
 
-                        parameters.Add(resolved);
-                    }
-                }
-
-                object instance = null;
-                if (LifeTimeVariant == LifeTimeVariant.Transient || (LifeTimeVariant == LifeTimeVariant.Singleton && item.Instance == null))
-                {
-                    try
+                    // Made once, however many threads ask at once: the rest wait for it. Holding this lock a
+                    // chain waits only for what the singleton depends on, so only a circular dependency could
+                    // make two wait on each other.
+                    lock (item)
                     {
-                        instance = Activator.CreateInstance(item.ImplementationType, parameters.ToArray());
+                        return item.Instance ??= Create(container, item, resolving);
                     }
-                    finally
-                    {
-                        given?.Close();
-                    }
-
-                    if (LifeTimeVariant == LifeTimeVariant.Singleton)
-                    {
-                        item.Instance = instance;
-                    }
-                }
-                else if (LifeTimeVariant == LifeTimeVariant.Singleton && item.Instance != null)
-                {
-                    instance = item.Instance;
-                }
-
-                return instance;
+                default:
+                    throw new NotSupportedException();
             }
-            else
+        }
+
+        private static object Create(AdamantiumDependencyContainer container, DependencyItem item,
+            HashSet<Type> resolving)
+        {
+            var parameters = new List<object>();
+            ConstructionResolver given = null;
+            if (item.Ctor != null)
             {
-                throw new NotSupportedException();
+                foreach (var parameter in item.Ctor.GetParameters())
+                {
+                    // The container resolves the dependency, handling an alias redirect, the auto-register
+                    // fallback, or a strict-mode throw - see AdamantiumDependencyContainer.Resolve.
+                    var resolved = container.Resolve(parameter.ParameterType, "", resolving);
+                    if (ReferenceEquals(resolved, container) && parameter.ParameterType.IsInterface)
+                    {
+                        resolved = given ??= new ConstructionResolver(container, resolving);
+                    }
+
+                    parameters.Add(resolved);
+                }
+            }
+
+            try
+            {
+                return Activator.CreateInstance(item.ImplementationType, parameters.ToArray());
+            }
+            finally
+            {
+                given?.Close();
             }
         }
         

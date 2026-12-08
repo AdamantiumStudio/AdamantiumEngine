@@ -8,6 +8,7 @@ namespace Adamantium.Core.DependencyInjection
         public DependencyItem(Type implementation, object instance, string name = "")
         {
             ImplementationType = implementation;
+            Given = instance;
             Instance = instance;
             RegistryName = name;
         }
@@ -16,7 +17,18 @@ namespace Adamantium.Core.DependencyInjection
         
         public ConstructorInfo Ctor { get; set; }
 
-        public object Instance { get; set; }
+        /// <summary>The instance it was registered with; null for one registered by type, made when first asked for.
+        /// </summary>
+        public object Given { get; }
+
+        private volatile object _instance;
+
+        // Read without a lock once made: see DependencyInjectionDetails.GetDependency.
+        public object Instance
+        {
+            get => _instance;
+            set => _instance = value;
+        }
         
         public string RegistryName { get; set; }
     }
