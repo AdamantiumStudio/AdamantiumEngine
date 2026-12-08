@@ -13,7 +13,7 @@ public enum AudioPlaybackState
     /// </summary>
     Connecting,
 
-    /// <summary>Playing, and its sound is not read yet - its storage is slow -: silent where it got to, it plays on as the
-    /// sound comes.</summary>
+    /// <summary>Playing, and its sound ran dry - its storage is slow -: silent where it got to, it plays on as the sound
+    /// comes. Not said while a play or a seek waits for its first part.</summary>
     Buffering,
 }
