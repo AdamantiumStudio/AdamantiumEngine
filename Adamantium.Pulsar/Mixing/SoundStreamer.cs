@@ -2,33 +2,45 @@ using System.Diagnostics;
 
 namespace Adamantium.Pulsar.Mixing;
 
-/// <summary>Reads the streamed sounds that play, on a thread of its own, begun with the first of them.</summary>
-internal sealed class SoundStreamer : IDisposable
+/// <summary>Reads the streamed sounds that play, on threads of its own, started as sounds are added: a part of one
+/// sound at a time on each, so a storage slow to answer holds up only the thread reading it.</summary>
+internal sealed class SoundStreamer(int mostThreads) : IDisposable
 {
     private readonly Lock _lock = new();
     private readonly AutoResetEvent _wanted = new(false);
-    private readonly List<SoundStream> _added = [];
+    private readonly List<Thread> _threads = [];
     private readonly List<SoundStream> _streams = [];
     // By their channels, at their number's place.
     private readonly Stack<float[]>[] _spare = [.. Enumerable.Range(0, AudioFormat.MostChannels + 1).Select(_ => new Stack<float[]>())];
-    private Thread _thread;
+    // Where the next look for a stream to fill begins: each in turn.
+    private int _next;
+    // Threads filling or finishing a stream now.
+    private int _busy;
     private bool _stopping;
     private string _problem;
-    private int _wakes;
-    private int _wakesDone;
+    private long _wakes;
+    private long _wakesDone;
 
     /// <summary>Why a sound was last cut off.</summary>
     public string Problem => Volatile.Read(ref _problem);
+
+    /// <summary>All that was wanted is read.</summary>
+    public bool IsIdle => Volatile.Read(ref _wakesDone) == Volatile.Read(ref _wakes);
 
     public void Add(SoundStream stream)
     {
         lock (_lock)
         {
-            _added.Add(stream);
-            if (_thread == null)
+            _streams.Add(stream);
+            // As many threads as sounds, up to the most.
+            if (_threads.Count < mostThreads && _threads.Count < _streams.Count)
             {
-                _thread = new Thread(Run) { Name = "Pulsar streams", IsBackground = true, Priority = ThreadPriority.AboveNormal };
-                _thread.Start();
+                var thread = new Thread(Run)
+                {
+                    Name = "Pulsar streams", IsBackground = true, Priority = ThreadPriority.AboveNormal,
+                };
+                _threads.Add(thread);
+                thread.Start();
             }
         }
 
@@ -42,11 +54,9 @@ internal sealed class SoundStreamer : IDisposable
         _wanted.Set();
     }
 
-    /// <summary>All that was wanted is read.</summary>
-    public bool IsIdle => Volatile.Read(ref _wakesDone) == Volatile.Read(ref _wakes);
-
     public void Dispose()
     {
+        Thread[] threads;
         lock (_lock)
         {
             if (_stopping)
@@ -55,44 +65,13 @@ internal sealed class SoundStreamer : IDisposable
             }
 
             _stopping = true;
+            threads = [.. _threads];
         }
 
         _wanted.Set();
-        _thread?.Join();
-    }
-
-    private void Run()
-    {
-        while (true)
+        foreach (var thread in threads)
         {
-            var wakes = Volatile.Read(ref _wakes);
-            if (!TakeAdded())
-            {
-                break;
-            }
-
-            // A part of each in turn: none waits for another to be filled.
-            var filled = false;
-            for (var index = _streams.Count - 1; index >= 0; index--)
-            {
-                var stream = _streams[index];
-                if (stream.IsReleased)
-                {
-                    _streams.RemoveAt(index);
-                    Finish(stream);
-                    KeepSpare(stream);
-                }
-                else
-                {
-                    filled |= Fill(stream);
-                }
-            }
-
-            if (!filled)
-            {
-                Volatile.Write(ref _wakesDone, wakes);
-                _wanted.WaitOne();
-            }
+            thread.Join();
         }
 
         foreach (var stream in _streams)
@@ -101,17 +80,95 @@ internal sealed class SoundStreamer : IDisposable
         }
     }
 
-    // False where the engine is disposed.
-    private bool TakeAdded()
+    private void Run()
     {
-        lock (_lock)
+        while (true)
         {
-            _streams.AddRange(_added);
-            _added.Clear();
-            return !_stopping;
+            SoundStream stream;
+            bool more;
+            long wakes;
+            lock (_lock)
+            {
+                if (_stopping)
+                {
+                    break;
+                }
+
+                wakes = Volatile.Read(ref _wakes);
+                stream = TakeNext(wakes, out more);
+                if (stream != null)
+                {
+                    _busy++;
+                }
+                else if (_busy == 0)
+                {
+                    // None filling, and none left to fill: what was wanted by this wake is read.
+                    Volatile.Write(ref _wakesDone, wakes);
+                }
+            }
+
+            if (stream == null)
+            {
+                _wanted.WaitOne();
+                continue;
+            }
+
+            // Another stream wants filling too: another thread takes it.
+            if (more)
+            {
+                _wanted.Set();
+            }
+
+            var released = stream.IsReleased;
+            var filled = released ? Release(stream) : Fill(stream);
+            lock (_lock)
+            {
+                stream.IsInHand = false;
+                stream.DryAtWake = filled || released ? -1 : wakes;
+                if (released)
+                {
+                    _streams.Remove(stream);
+                    KeepSpare(stream);
+                }
+
+                _busy--;
+            }
         }
+
+        // The next thread sees it is stopping too.
+        _wanted.Set();
     }
 
+    // Under the lock: the next stream to fill or finish, taken; whether another is there too.
+    private SoundStream TakeNext(long wakes, out bool more)
+    {
+        SoundStream taken = null;
+        more = false;
+        var count = _streams.Count;
+        for (var step = 0; step < count; step++)
+        {
+            var index = (_next + step) % count;
+            var stream = _streams[index];
+            if (stream.IsInHand || !(stream.IsReleased || stream.CanFill && stream.DryAtWake != wakes))
+            {
+                continue;
+            }
+
+            if (taken != null)
+            {
+                more = true;
+                break;
+            }
+
+            taken = stream;
+            stream.IsInHand = true;
+            _next = index + 1;
+        }
+
+        return taken;
+    }
+
+    // Whether frames came.
     private bool Fill(SoundStream stream)
     {
         if (stream.HasAll)
@@ -132,6 +189,12 @@ internal sealed class SoundStreamer : IDisposable
         }
     }
 
+    private bool Release(SoundStream stream)
+    {
+        Finish(stream);
+        return false;
+    }
+
     private void Finish(SoundStream stream)
     {
         try
@@ -150,9 +213,20 @@ internal sealed class SoundStreamer : IDisposable
         Volatile.Write(ref _problem, e.Message);
     }
 
-    private float[] TakeSpare(int channels) =>
-        _spare[channels].TryPop(out var samples) ? samples : new float[SoundStream.Capacity * channels];
+    private float[] TakeSpare(int channels)
+    {
+        lock (_lock)
+        {
+            if (_spare[channels].TryPop(out var samples))
+            {
+                return samples;
+            }
+        }
 
+        return new float[SoundStream.Capacity * channels];
+    }
+
+    // Under the lock.
     private void KeepSpare(SoundStream stream)
     {
         if (stream.Samples != null)

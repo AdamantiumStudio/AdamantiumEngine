@@ -7,12 +7,13 @@ internal static class StreamReader
     private const int Mask = SoundStream.Capacity - 1;
 
     /// <summary>Goes on by <paramref name="frames"/> unread, or to where the stream was read to; false where the sound
-    /// ended.</summary>
-    public static bool Skip(ref Voice voice, long step, int frames)
+    /// ended. Stopped short of them, with more to come, it is <paramref name="starved"/>.</summary>
+    public static bool Skip(ref Voice voice, long step, int frames, out bool starved)
     {
         var hasAll = voice.Stream.HasAll;
         var left = voice.Stream.Written - voice.Stream.Read;
         voice.Position += step * frames;
+        starved = !hasAll && voice.Position >> 32 > left;
         if (voice.Position >> 32 >= left)
         {
             voice.Position = left << 32;

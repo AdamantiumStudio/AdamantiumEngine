@@ -12,4 +12,8 @@ public enum AudioPlaybackState
     /// <summary>Told to play a station, it connects, and gathers enough to play without a gap: it plays once it has.
     /// </summary>
     Connecting,
+
+    /// <summary>Playing, and its sound is not read yet - its storage is slow -: silent where it got to, it plays on as the
+    /// sound comes.</summary>
+    Buffering,
 }
