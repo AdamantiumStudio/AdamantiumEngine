@@ -16,8 +16,8 @@ public interface IAudioService
 
     /// <summary>Plays the audio source of <paramref name="entity"/> from its beginning: again, where it plays already.
     /// </summary>
-    /// <exception cref="System.InvalidOperationException">No game plays, the entity has no audio source, or the engine
-    /// has no voice to spare.</exception>
+    /// <exception cref="System.InvalidOperationException">No game plays, the entity has no audio source, no audio
+    /// processor plays the scene's sources, or the engine has no voice to spare.</exception>
     void Play(Entity entity);
 
     /// <summary>Stops the audio source of <paramref name="entity"/>, where it plays.</summary>

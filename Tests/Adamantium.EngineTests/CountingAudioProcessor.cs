@@ -1,28 +1,57 @@
+using System;
+using System.Collections.Generic;
+using Adamantium.ECS;
 using Adamantium.ECS.Audio;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>A main processor of a game's sound derived from the engine's: it counts its hooks, and whether the engine was
-/// there for each.</summary>
-internal sealed class CountingAudioProcessor : AudioProcessor
+/// <summary>An audio processor derived from the engine's: it says what it was told of the game, in order, and whether the
+/// engine was there each time; told to, it fails to start - before taking the game, or once it took it - or to pause.
+/// </summary>
+internal sealed class CountingAudioProcessor : AudioProcessor, IGameProcessor
 {
-    public int Starts { get; private set; }
-
-    public int Frames { get; private set; }
-
-    public int Stops { get; private set; }
+    public List<string> Told { get; } = [];
 
     public bool HadTheEngineEachTime { get; private set; } = true;
 
-    protected override void OnStarted() => Count(() => Starts++);
+    public bool FailsToStart { get; set; }
 
-    protected override void OnFrame() => Count(() => Frames++);
+    public bool FailsOnStarted { get; set; }
 
-    protected override void OnStopped() => Count(() => Stops++);
+    public bool FailsToPause { get; set; }
 
-    private void Count(System.Action count)
+    void IGameProcessor.Start(Scene scene)
     {
-        count();
+        if (FailsToStart)
+            throw new InvalidOperationException("An audio processor's own mistake at the start");
+
+        Start(scene);
+    }
+
+    void IGameProcessor.Pause()
+    {
+        Tell("pause");
+        if (FailsToPause)
+            throw new InvalidOperationException("An audio processor's own mistake on pause");
+    }
+
+    void IGameProcessor.Resume() => Tell("resume");
+
+    protected override void OnStarted()
+    {
+        if (FailsOnStarted)
+            throw new InvalidOperationException("An audio processor's own mistake once started");
+
+        Tell("start");
+    }
+
+    protected override void OnFrame() => Tell("frame");
+
+    protected override void OnStopped() => Tell("stop");
+
+    private void Tell(string what)
+    {
+        Told.Add(what);
         HadTheEngineEachTime &= Engine != null && Scene != null;
     }
 }

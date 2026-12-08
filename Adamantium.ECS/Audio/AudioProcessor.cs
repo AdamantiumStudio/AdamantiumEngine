@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Adamantium.Core;
 using Adamantium.ECS.Components;
 using Adamantium.Graphics.Core.Assets;
 using Adamantium.Mathematics;
@@ -9,12 +10,11 @@ using Serilog;
 
 namespace Adamantium.ECS.Audio;
 
-/// <summary>The work of a game's sound, done for its <see cref="AudioService"/> - the service's main processor: the
-/// scene's <see cref="AudioSource"/>s played as voices of the service's engine and followed as the scene changes, heard
-/// from the active <see cref="AudioListener"/>, or the active camera where no listener is on. Another may take its place -
-/// one derived from it, doing more in <see cref="OnStarted"/>, <see cref="OnFrame"/> and <see cref="OnStopped"/>.
-/// </summary>
-public class AudioProcessor
+/// <summary>The scene's sound while a game plays, attached to its <see cref="AudioService"/>: the scene's
+/// <see cref="AudioSource"/>s played as voices of the service's engine and followed as the scene changes, heard from the
+/// active <see cref="AudioListener"/>, or the active camera where no listener is on. One derived from it may do more in
+/// <see cref="OnStarted"/>, <see cref="OnFrame"/> and <see cref="OnStopped"/>.</summary>
+public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
 {
     private readonly Dictionary<AudioSource, PlayedSource> _sources = [];
     private readonly Dictionary<string, SoundId> _sounds = new(StringComparer.Ordinal);
@@ -43,38 +43,61 @@ public class AudioProcessor
     /// <summary>The bus of what plays while the game is paused.</summary>
     protected BusId PausedBus => _pausedBus;
 
-    /// <summary>Whether it plays a game: a service's, from its start to its stop.</summary>
+    /// <summary>Whether it plays a game: from its start to its stop.</summary>
     internal bool PlaysAGame => _engine != null;
 
     /// <summary>Where the game is heard from this frame: what voices placed in space are placed from.</summary>
     protected WorldPosition ListenerPosition => _listenerPosition;
 
-    /// <summary>Plays the sources of <paramref name="scene"/> in <paramref name="engine"/> as a game starts, on
-    /// <paramref name="gameBus"/> or, those that play while the game is paused, on <paramref name="pausedBus"/>; sounds
-    /// read through <paramref name="assets"/>.</summary>
-    internal void Start(Scene scene, AudioEngine engine, BusId gameBus, BusId pausedBus, IAssetService assets)
+    /// <summary>Plays the sources of <paramref name="scene"/> in its service's engine as a game starts, on the game's bus
+    /// or, those that play while the game is paused, on the pause's; sounds read through the world's assets.</summary>
+    /// <exception cref="InvalidOperationException">It is attached to no audio service, that one plays no game, or another
+    /// audio processor plays the scene's sources already - detach that one to put this one in its place.</exception>
+    public void Start(Scene scene)
     {
-        _scene = scene;
-        _engine = engine;
-        _gameBus = gameBus;
-        _pausedBus = pausedBus;
-        _assets = assets;
-        Follow(0);
-        OnStarted();
-        _started = true;
+        var service = AssociatedService ?? throw new InvalidOperationException("The audio processor is attached to "
+                                                                               + "no audio service.");
+        for (var i = 0; i < service.Processors.Count; i++)
+        {
+            if (service.Processors[i] is AudioProcessor { PlaysAGame: true } other && other != this)
+            {
+                throw new InvalidOperationException($"{other.GetType().Name} plays the scene's sources already; detach "
+                                                    + $"it to put {GetType().Name} in its place.");
+            }
+        }
+
+        _engine = service.Engine ?? throw new InvalidOperationException("Its audio service plays no game.");
+        try
+        {
+            _scene = scene;
+            _gameBus = service.GameBus;
+            _pausedBus = service.PausedBus;
+            service.EntityWorld.Satellites.TryGet(out _assets);
+            Follow(0);
+            OnStarted();
+            _started = true;
+        }
+        catch
+        {
+            // Not told it stops: it forgets the game now, the voices it began going with its engine.
+            Forget();
+            throw;
+        }
     }
 
-    /// <summary>The frame of the game playing: the listener placed where it hears from, the sources that came in begun,
-    /// those that left stopped, and the others brought up to their components.</summary>
-    internal void Frame(double seconds)
+    /// <summary>The frame of the game playing - paused too: the listener placed where it hears from, the sources that came
+    /// in begun, those that left stopped, and the others brought up to their components.</summary>
+    public override void Update(AppTime appTime)
     {
-        Follow(seconds);
+        if (!_started)
+            return;
+
+        Follow(appTime.FrameTime);
         OnFrame();
     }
 
-    /// <summary>Forgets the game's sources as it stops, before its engine ends and silences them; one whose start failed
-    /// is not told it stops.</summary>
-    internal void Stop()
+    /// <summary>Forgets the game's sources as it stops, before its engine ends and silences them.</summary>
+    public void Stop()
     {
         if (_engine == null)
             return;
@@ -86,23 +109,43 @@ public class AudioProcessor
         }
         finally
         {
-            _started = false;
-            _engine = null;
-            _scene = null;
-            _assets = null;
-            _sources.Clear();
-            _sounds.Clear();
-            _listenerPlaced = false;
-            _listenerPosition = WorldPosition.Zero;
-            _hearer = null;
-            _frame = 0;
+            Forget();
         }
+    }
+
+    private void Forget()
+    {
+        _started = false;
+        _engine = null;
+        _scene = null;
+        _assets = null;
+        _sources.Clear();
+        _sounds.Clear();
+        _listenerPlaced = false;
+        _listenerPosition = WorldPosition.Zero;
+        _hearer = null;
+        _frame = 0;
+    }
+
+    /// <summary>Detached while a game plays, it stops the voices it played: its service's engine plays on without them.
+    /// </summary>
+    protected override void OnDetached()
+    {
+        if (_engine != null)
+        {
+            foreach (var played in _sources.Values)
+                StopVoice(played);
+
+            Stop();
+        }
+
+        base.OnDetached();
     }
 
     /// <summary>Plays <paramref name="source"/> from its beginning: again, where it plays already. One with no sound, or
     /// none that can be read, stays silent.</summary>
     /// <exception cref="InvalidOperationException">The engine has no voice to spare.</exception>
-    protected internal void Play(AudioSource source)
+    internal void Play(AudioSource source)
     {
         ArgumentNullException.ThrowIfNull(source);
         var played = Find(source);
@@ -117,7 +160,7 @@ public class AudioProcessor
     }
 
     /// <summary>Stops <paramref name="source"/>, where it plays.</summary>
-    protected internal void Stop(AudioSource source)
+    internal void Stop(AudioSource source)
     {
         ArgumentNullException.ThrowIfNull(source);
         if (!_sources.TryGetValue(source, out var played))
@@ -129,7 +172,7 @@ public class AudioProcessor
 
     /// <summary>Whether <paramref name="source"/> plays: paused with the game, or waiting for its sound to be read, too.
     /// </summary>
-    protected internal bool IsPlaying(AudioSource source) =>
+    internal bool IsPlaying(AudioSource source) =>
         _engine != null && source != null && _sources.TryGetValue(source, out var played) && played.Voice != default
         && _engine.IsPlaying(played.Voice);
 

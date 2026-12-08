@@ -122,7 +122,7 @@ public sealed partial class PhysicsService
 
     private QueryFilter ToQueryFilter(in EntityQueryFilter filter) => new()
     {
-        Except = _mainProcessor.FindMadeBody(filter.Except),
+        Except = FindProcessor()?.FindMadeBody(filter.Except) ?? BodyId.None,
         Layers = filter.Layers,
         MeetsTriggers = filter.MeetsTriggers
     };

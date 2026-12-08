@@ -22,6 +22,7 @@ public class AudioServiceTests
     private TestUniverse _universe;
     private EntityWorld _world;
     private AudioService _audio;
+    private AudioProcessor _processor;
     private CountingAssets _assets;
     private GameRun _run;
 
@@ -35,6 +36,8 @@ public class AudioServiceTests
         _assets.Assets[Hum] = new SoundData(new AudioFormat(48000, 1), Enumerable.Repeat(0.5f, 48000).ToArray());
         _universe.Satellites.Add<IAssetService>(_assets);
         _audio = new AudioService(_world, opensDevice: false);
+        _processor = new AudioProcessor();
+        _audio.AttachProcessor(_processor);
         _world.AddService(_audio);
         Settle();
     }
@@ -301,22 +304,22 @@ public class AudioServiceTests
         });
     }
 
-    // A processor derived from the engine's in its place plays the scene as the engine's does, its hooks called with the
-    // game's engine there; it is changed only while no game plays.
+    // A processor derived from the engine's, attached in its place, plays the scene as the engine's does, and is told of
+    // the game - started, paused, going on, stopped - with the game's engine there, run in the frames paused too.
     [Test]
-    public void AMainProcessorOfTheGamesOwn_PlaysTheSceneAndIsTold()
+    public void AProcessorOfTheGamesOwn_PlaysTheSceneAndIsToldOfTheGame()
     {
         var processor = new CountingAudioProcessor();
-        _audio.MainProcessor = processor;
+        _audio.DetachProcessor(_processor);
+        _audio.AttachProcessor(processor);
         var hum = AddSource("Hum", WorldPosition.Zero, isSpatial: false);
 
         Play();
         Frame();
+        _run.IsPaused = true;
         Frame();
+        _run.IsPaused = false;
         var heard = Loudness();
-        var refused = Assert.Throws<InvalidOperationException>(() => _audio.MainProcessor = new AudioProcessor());
-        var other = new AudioService(_world, opensDevice: false) { MainProcessor = processor };
-        var shared = Assert.Throws<InvalidOperationException>(() => ((IGameService)other).Start(_world.MainScene));
         var playing = _audio.IsPlaying(hum);
         _run.Stop();
         _run = null;
@@ -325,14 +328,136 @@ public class AudioServiceTests
         {
             Assert.That(playing, Is.True);
             Assert.That(heard, Is.GreaterThan(0.1f));
-            Assert.That(refused, Is.Not.Null);
-            Assert.That(shared, Is.Not.Null, "it plays this service's game");
-            Assert.That(other.Engine, Is.Null);
-            Assert.That(processor.Starts, Is.EqualTo(1));
-            Assert.That(processor.Frames, Is.EqualTo(2));
-            Assert.That(processor.Stops, Is.EqualTo(1));
+            Assert.That(processor.Told, Is.EqualTo(new[] { "start", "frame", "pause", "frame", "resume", "stop" }));
             Assert.That(processor.HadTheEngineEachTime, Is.True);
-            Assert.That(_audio.MainProcessor, Is.SameAs(processor));
+        });
+    }
+
+    // With no audio processor attached the game is silent, and asking it to play a source says why.
+    [Test]
+    public void WithNoProcessor_TheGameIsSilent()
+    {
+        _audio.DetachProcessor(_processor);
+        var hum = AddSource("Hum", WorldPosition.Zero, isSpatial: false);
+
+        Play();
+        Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Loudness(), Is.Zero);
+            Assert.That(_audio.IsPlaying(hum), Is.False);
+            Assert.That(() => _audio.Play(hum), Throws.InvalidOperationException);
+        });
+    }
+
+    // Detached while the game plays, the processor stops what it played; the game's engine plays on.
+    [Test]
+    public void AProcessorDetachedDuringTheGame_StopsWhatItPlayed()
+    {
+        var hum = AddSource("Hum", WorldPosition.Zero, isSpatial: false);
+        Play();
+        Frame();
+
+        _audio.DetachProcessor(_processor);
+        Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Loudness(), Is.Zero);
+            Assert.That(_audio.Engine, Is.Not.Null);
+            Assert.That(_audio.IsPlaying(hum), Is.False);
+        });
+    }
+
+    // A processor failing to start leaves its service asleep for the game; the processors that started before it are
+    // stopped with the game, it is not.
+    [Test]
+    public void AProcessorFailingToStart_IsNotStopped_TheOthersAre()
+    {
+        var counting = new CountingAudioProcessor();
+        var failing = new CountingAudioProcessor { FailsToStart = true };
+        _audio.DetachProcessor(_processor);
+        _audio.AttachProcessor(counting);
+        _audio.AttachProcessor(failing);
+
+        Play();
+        var asleep = !_audio.IsActive;
+        _run.Stop();
+        _run = null;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(asleep, Is.True);
+            Assert.That(counting.Told, Is.EqualTo(new[] { "start", "stop" }));
+            Assert.That(failing.Told, Is.Empty);
+            Assert.That(_audio.Engine, Is.Null);
+        });
+    }
+
+    // A second audio processor beside the first would play every source twice: it refuses to start, and the game's
+    // sound is not started - the first stopped again, the engine let go.
+    [Test]
+    public void ASecondAudioProcessor_IsRefused_NotPlayedTwice()
+    {
+        var second = new CountingAudioProcessor();
+        _audio.AttachProcessor(second);
+        AddSource("Hum", WorldPosition.Zero, isSpatial: false);
+
+        Play();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_audio.IsActive, Is.False);
+            Assert.That(_audio.Engine, Is.Null);
+            Assert.That(second.Told, Is.Empty);
+        });
+    }
+
+    // One failing once it took the game - its sources begun - forgets that game: the next plays its sources anew.
+    [Test]
+    public void AProcessorFailingOnceStarted_PlaysTheNextGameAnew()
+    {
+        var processor = new CountingAudioProcessor { FailsOnStarted = true };
+        _audio.DetachProcessor(_processor);
+        _audio.AttachProcessor(processor);
+        var hum = AddSource("Hum", WorldPosition.Zero, isSpatial: false);
+        Play();
+        var failed = !_audio.IsActive;
+        var playingInTheFailedGame = _audio.IsPlaying(hum);
+        _run.Stop();
+
+        processor.FailsOnStarted = false;
+        Play();
+        Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(failed, Is.True);
+            Assert.That(playingInTheFailedGame, Is.False, "the half-started one plays nothing");
+            Assert.That(_audio.IsPlaying(hum), Is.True);
+            Assert.That(Loudness(), Is.GreaterThan(0.1f));
+        });
+    }
+
+    // A processor failing to pause does not keep the game's sound going: the service pauses all the same.
+    [Test]
+    public void AProcessorFailingToPause_StillPausesTheGamesSound()
+    {
+        var failing = new CountingAudioProcessor { FailsToPause = true };
+        _audio.DetachProcessor(_processor);
+        _audio.AttachProcessor(failing);
+        AddSource("Hum", WorldPosition.Zero, isSpatial: false);
+        Play();
+        Frame();
+        var before = Loudness();
+
+        _run.IsPaused = true;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.GreaterThan(0.1f));
+            Assert.That(Loudness(), Is.Zero);
         });
     }
 

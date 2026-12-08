@@ -10,12 +10,12 @@ using Serilog;
 
 namespace Adamantium.ECS.Physics;
 
-/// <summary>The work of a game's physics, done for its <see cref="PhysicsService"/> - the service's main processor: the
-/// scene's rigid bodies, colliders and joints laid out as bodies and joints of the service's simulation and followed as
-/// the scene changes, and the entities stood where it draws them each frame. Another may take its place - one derived
-/// from it, doing more in <see cref="OnStarted"/>, <see cref="BeforeSteps"/>, <see cref="AfterSteps"/> and
-/// <see cref="OnStopped"/>.</summary>
-public partial class PhysicsProcessor
+/// <summary>The work of a game's physics, attached to its <see cref="PhysicsService"/>: the scene's rigid bodies,
+/// colliders and joints laid out as bodies and joints of the service's simulation and followed as the scene changes, and
+/// the entities stood where it draws them each frame - the service runs it around its steps. One derived from it may do
+/// more in <see cref="OnStarted"/>, <see cref="BeforeSteps"/>, <see cref="AfterSteps"/> and <see cref="OnStopped"/>.
+/// </summary>
+public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGameProcessor
 {
     private readonly List<PhysicsBodyLink> _links = [];
     private readonly Dictionary<Entity, int> _keys = new();
@@ -83,15 +83,40 @@ public partial class PhysicsProcessor
     internal BodyId FindMadeBody(Entity entity) =>
         entity != null && _keys.TryGetValue(entity, out var key) ? _links[key].Id : BodyId.None;
 
-    /// <summary>Lays <paramref name="scene"/> out in <paramref name="simulation"/> as a game starts, physics materials
-    /// read through <paramref name="assets"/>.</summary>
-    internal void Start(Scene scene, PhysicsSimulation simulation, IAssetService assets)
+    /// <summary>Whether it lays a game out: from its start to its stop.</summary>
+    internal bool PlaysAGame => _simulation != null;
+
+    /// <summary>Lays <paramref name="scene"/> out in its service's simulation as a game starts, physics materials read
+    /// through the world's assets.</summary>
+    /// <exception cref="InvalidOperationException">It is attached to no physics service, that one plays no game, or
+    /// another physics processor lays the game out already - detach that one to put this one in its place.</exception>
+    public void Start(Scene scene)
     {
-        _scene = scene;
-        _simulation = simulation;
-        _assets = assets;
-        FollowBodies();
-        OnStarted();
+        var service = AssociatedService ?? throw new InvalidOperationException("The physics processor is attached to "
+                                                                               + "no physics service.");
+        for (var i = 0; i < service.Processors.Count; i++)
+        {
+            if (service.Processors[i] is PhysicsProcessor { PlaysAGame: true } other && other != this)
+            {
+                throw new InvalidOperationException($"{other.GetType().Name} lays the game out already; detach it "
+                                                    + $"to put {GetType().Name} in its place.");
+            }
+        }
+
+        _simulation = service.Simulation ?? throw new InvalidOperationException("Its physics service plays no game.");
+        try
+        {
+            _scene = scene;
+            service.EntityWorld.Satellites.TryGet(out _assets);
+            FollowBodies();
+            OnStarted();
+        }
+        catch
+        {
+            // Not told it stops: it forgets the game now, the bodies it made going with the simulation.
+            ForgetGame();
+            throw;
+        }
     }
 
     /// <summary>Brings the bodies up to the scene before the frame's steps.</summary>
@@ -109,7 +134,7 @@ public partial class PhysicsProcessor
     }
 
     /// <summary>Lets the game's bodies go as it stops, before its simulation ends.</summary>
-    internal void Stop()
+    public void Stop()
     {
         if (_simulation == null)
             return;
@@ -120,23 +145,46 @@ public partial class PhysicsProcessor
         }
         finally
         {
-            _simulation = null;
-            _scene = null;
-            _assets = null;
-            _materials.Clear();
-            _toldOfLayers.Clear();
-            _links.Clear();
-            _keys.Clear();
-            _movers.Clear();
-            _placing.Clear();
-            _toldOfRefusal.Clear();
-            _toldOfDynamicMesh.Clear();
-            _toldOfSkewedRound.Clear();
-            _carriedShapes.Clear();
-            _freeKeys.Clear();
-            _refused.Clear();
-            ForgetJoints();
+            ForgetGame();
         }
+    }
+
+    /// <summary>Detached while a game plays, it takes its bodies out of its service's simulation, which steps on without
+    /// them.</summary>
+    protected override void OnDetached()
+    {
+        if (_simulation != null)
+        {
+            for (var key = 0; key < _links.Count; key++)
+            {
+                if (_links[key] is { IsGone: false } link)
+                    Forget(link);
+            }
+
+            Stop();
+        }
+
+        base.OnDetached();
+    }
+
+    private void ForgetGame()
+    {
+        _simulation = null;
+        _scene = null;
+        _assets = null;
+        _materials.Clear();
+        _toldOfLayers.Clear();
+        _links.Clear();
+        _keys.Clear();
+        _movers.Clear();
+        _placing.Clear();
+        _toldOfRefusal.Clear();
+        _toldOfDynamicMesh.Clear();
+        _toldOfSkewedRound.Clear();
+        _carriedShapes.Clear();
+        _freeKeys.Clear();
+        _refused.Clear();
+        ForgetJoints();
     }
 
     /// <summary>The scene laid out as the game starts: what a processor derived from this one adds to it - step hooks,
