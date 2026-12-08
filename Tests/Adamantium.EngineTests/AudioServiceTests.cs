@@ -301,6 +301,41 @@ public class AudioServiceTests
         });
     }
 
+    // A processor derived from the engine's in its place plays the scene as the engine's does, its hooks called with the
+    // game's engine there; it is changed only while no game plays.
+    [Test]
+    public void AMainProcessorOfTheGamesOwn_PlaysTheSceneAndIsTold()
+    {
+        var processor = new CountingAudioProcessor();
+        _audio.MainProcessor = processor;
+        var hum = AddSource("Hum", WorldPosition.Zero, isSpatial: false);
+
+        Play();
+        Frame();
+        Frame();
+        var heard = Loudness();
+        var refused = Assert.Throws<InvalidOperationException>(() => _audio.MainProcessor = new AudioProcessor());
+        var other = new AudioService(_world, opensDevice: false) { MainProcessor = processor };
+        var shared = Assert.Throws<InvalidOperationException>(() => ((IGameService)other).Start(_world.MainScene));
+        var playing = _audio.IsPlaying(hum);
+        _run.Stop();
+        _run = null;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(playing, Is.True);
+            Assert.That(heard, Is.GreaterThan(0.1f));
+            Assert.That(refused, Is.Not.Null);
+            Assert.That(shared, Is.Not.Null, "it plays this service's game");
+            Assert.That(other.Engine, Is.Null);
+            Assert.That(processor.Starts, Is.EqualTo(1));
+            Assert.That(processor.Frames, Is.EqualTo(2));
+            Assert.That(processor.Stops, Is.EqualTo(1));
+            Assert.That(processor.HadTheEngineEachTime, Is.True);
+            Assert.That(_audio.MainProcessor, Is.SameAs(processor));
+        });
+    }
+
     private Entity AddSource(string name, WorldPosition position, bool isSpatial = true)
     {
         var entity = new Entity(null, name);
