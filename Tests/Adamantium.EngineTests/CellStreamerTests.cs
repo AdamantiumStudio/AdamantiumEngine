@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>A streamer keeps a source's cells made around its observers: the coarsest first, a few a frame, a made
+/// <summary>A streamer keeps a source's cells made around its observers: the roots first, then those that look coarsest, a few a frame, a made
 /// parent standing in for children still being made, cells made before for a parent, and nothing held that no one wants.
 /// </summary>
 [TestFixture]
@@ -27,6 +27,30 @@ public class CellStreamerTests
         Assert.That(source.Asked.Skip(1).Select(cell => cell.Level), Is.Ordered);
         Assert.That(source.Shown, Is.Empty, "nothing is made yet");
         Assert.That(streamer.IsComplete, Is.False);
+    }
+
+    // After the root, the cells that look coarsest come first: the fine ones under the observer before the coarse ones far
+    // off, a parent still before its children.
+    [Test]
+    public void TheCellsUnderTheObserver_AreAskedForBeforeCoarseOnesFarOff()
+    {
+        var tree = new QuadTreePartition(1024, 5);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 1000, MostLoading = 1000 };
+        var observer = At(-500, -500);
+
+        streamer.Update(observer);
+
+        var asked = source.Asked.ToList();
+        Assert.That(asked[0], Is.EqualTo(QuadTreePartition.Root));
+        var finestUnder = asked.First(cell => cell.Level == tree.Depth);
+        var coarseFarOff = asked.Last(cell => cell.Level == 2);
+        Assert.That(asked.IndexOf(finestUnder), Is.LessThan(asked.IndexOf(coarseFarOff)));
+        foreach (var cell in asked.Skip(1))
+        {
+            Assert.That(tree.TryGetParent(cell, out var parent), Is.True);
+            Assert.That(asked.IndexOf(parent), Is.LessThan(asked.IndexOf(cell)), $"{cell}'s parent first");
+        }
     }
 
     [Test]

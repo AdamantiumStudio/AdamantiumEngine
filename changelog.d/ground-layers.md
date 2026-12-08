@@ -13,9 +13,11 @@
 
 - A mesh morphing into its coarser level reads its own maps as much coarser as it has morphed, so a terrain piece meets
   its coarser neighbour - whose maps hold half the texels a metre - at the same sharpness instead of along a line.
-- `CellStreamer` asks for the cells that look coarsest first, whatever their level, instead of every coarser level
-  first: a parent still comes before its children, but the ground under an observer no longer waits for coarse cells
-  far off.
+- `CellStreamer` asks for the roots first, then the cells that look coarsest, whatever their level, instead of every
+  coarser level first: a parent still comes before its children, but the ground under an observer no longer waits for
+  coarse cells far off.
+- A texture made from pixels with more than one level has the levels below the first made from it, as one loaded from a
+  picture does, instead of leaving them empty.
 - `IGraphicsDevice.CopyIntoTexture(source, target)`: a buffer's texels - a shader's work among them - copied into a
   texture's first level, every level below made from it, outside rendering and aside of any frame
   (`SubmitCompute`) as well: what a generation makes on the card becomes a texture without coming back to the host. A

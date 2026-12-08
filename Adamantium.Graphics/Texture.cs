@@ -120,10 +120,10 @@ public unsafe class Texture : GraphicsResource, ITexture
         CopyDataToImage(img.TotalSizeInBytes, img.DataPointer, Regions(img));
     }
 
-    // A flat picture of one level, read in its final layout, whose format the device can halve with a linear blit.
+    // A flat picture of one layer, read in its final layout, whose format the device can halve with a linear blit.
     private bool CanFillMipmaps(TextureDescription picture)
     {
-        if (picture.MipLevels != 1 || picture.Dimension != TextureDimension.Texture2D || picture.ArrayLayers != 1
+        if (picture.Dimension != TextureDimension.Texture2D || picture.ArrayLayers != 1
             || picture.Depth != 1 || Description.DesiredImageLayout != ImageLayout.ShaderReadOnlyOptimal)
         {
             return false;
@@ -278,7 +278,18 @@ public unsafe class Texture : GraphicsResource, ITexture
         Description.DesiredImageLayout = desiredLayout;
         Description.YCbCrConversion = conversion;
 
+        // Levels below the first the data does not hold: made from it, as a picture's are.
+        var fillsMipmaps = Description.MipLevels > 1 && CanFillMipmaps(Description);
+        if (fillsMipmaps)
+        {
+            Description.Usage |= ImageUsageFlagBits.TransferSrcBit;
+        }
+
         CopyDataToImage((ulong)data.Length, data);
+        if (fillsMipmaps)
+        {
+            Build(FillMipmaps);
+        }
     }
 
     /// <summary>One texture whose layers are <paramref name="layers"/>, all uploaded in one copy.</summary>
