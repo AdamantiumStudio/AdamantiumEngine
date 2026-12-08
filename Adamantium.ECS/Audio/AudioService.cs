@@ -232,7 +232,7 @@ public sealed class AudioService : GameService, IAudioService
             played.Wanted = false;
         }
 
-        if (played.Voice != default && played.Taken != Taking.Of(source))
+        if (played.Voice != default && played.Taken != SourceTaking.Of(source))
         {
             StopVoice(played);
             played.Wanted = true;
@@ -275,7 +275,7 @@ public sealed class AudioService : GameService, IAudioService
     // Plays a source's sound from its beginning; one with no sound, or none that can be read, stays silent: false.
     private bool Begin(AudioSource source, PlayedSource played)
     {
-        played.Taken = Taking.Of(source);
+        played.Taken = SourceTaking.Of(source);
         played.Volume = VolumeOf(source);
         played.Pitch = PitchOf(source);
         if (!TryFindSound(source, out var sound))
@@ -471,26 +471,5 @@ public sealed class AudioService : GameService, IAudioService
             _hearer = null;
             _frame = 0;
         }
-    }
-
-    /// <summary>What of a source is taken as its voice begins: a change of any of it plays it again.</summary>
-    private readonly record struct Taking(string SoundPath, bool Loops, bool IsSpatial, float Near, float Far,
-        bool PlaysWhilePaused)
-    {
-        public static Taking Of(AudioSource source) => new(source.SoundPath, source.Loops, source.IsSpatial,
-            source.NearDistance, source.FarDistance, source.PlaysWhilePaused);
-    }
-
-    /// <summary>A source of the scene as the service plays it.</summary>
-    private sealed class PlayedSource
-    {
-        /// <summary>Whether it is to play: on start, or as the game's code asked.</summary>
-        public bool Wanted;
-        public VoiceId Voice;
-        public Taking Taken;
-        public float Volume;
-        public float Pitch;
-        public WorldPosition Position;
-        public long SeenFrame;
     }
 }
