@@ -530,7 +530,7 @@ public sealed partial class AudioPlayer : IDisposable
     }
 
     private bool IsPlaybackPlaying() =>
-        _playback is { State: AudioPlaybackState.Playing or AudioPlaybackState.Connecting };
+        _playback is { State: AudioPlaybackState.Playing or AudioPlaybackState.Buffering or AudioPlaybackState.Connecting };
 
     private bool IsCurrentOpen() => _open != null && _open == CurrentTrack;
 
@@ -599,7 +599,7 @@ public sealed partial class AudioPlayer : IDisposable
     {
         var state = _playback?.State ?? AudioPlaybackState.Stopped;
         State = state;
-        IsPlaying = state == AudioPlaybackState.Playing;
+        IsPlaying = state is AudioPlaybackState.Playing or AudioPlaybackState.Buffering;
         Duration = _playback?.Duration ?? TimeSpan.Zero;
         ReconnectAttempt = _playback?.ReconnectAttempt ?? 0;
         ReconnectAttempts = _playback?.ReconnectAttempts ?? 0;

@@ -91,9 +91,11 @@ internal sealed class TimeStretch
     }
 
     /// <summary>Goes on by <paramref name="frames"/> unread, as fast as it plays, from what is heard: what was read ahead
-    /// first, then the voice itself. False where the sound ended.</summary>
-    public bool Skip(ref Voice voice, long step, int frames)
+    /// first, then the voice itself. False where the sound ended. A stream stopped short of them, with more to come, is
+    /// <paramref name="starved"/>.</summary>
+    public bool Skip(ref Voice voice, long step, int frames, out bool starved)
     {
+        starved = false;
         var to = HeardAt + frames * (double)Speed;
         _readyFrames = _readyAt = 0;
         _hasPiece = false;
@@ -115,7 +117,9 @@ internal sealed class TimeStretch
         var whole = (int)past;
         LetGo(_held);
         _next = past - whole;
-        return voice.Stream == null ? SoundReader.Skip(ref voice, step, whole) : StreamReader.Skip(ref voice, step, whole);
+        return voice.Stream == null
+            ? SoundReader.Skip(ref voice, step, whole)
+            : StreamReader.Skip(ref voice, step, whole, out starved);
     }
 
     /// <summary>Fills <paramref name="samples"/> and returns how many frames there were, fewer where the sound ended.

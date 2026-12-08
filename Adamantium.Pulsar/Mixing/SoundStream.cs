@@ -1,6 +1,6 @@
 namespace Adamantium.Pulsar.Mixing;
 
-/// <summary>The sound one voice plays, read ahead of it: filled on the streamer's thread, read on the output's. Of a
+/// <summary>The sound one voice plays, read ahead of it: filled on a thread of the streamer's, one at a time, read on the output's. Of a
 /// sound that comes on (<see cref="Sound.ComesOn"/>), as much as there is each time: the voice waits in silence for the
 /// rest.</summary>
 internal sealed class SoundStream(Sound sound, int from, bool loops)
@@ -49,6 +49,16 @@ internal sealed class SoundStream(Sound sound, int from, bool loops)
     public bool HasAll => Volatile.Read(ref _hasAll);
 
     public bool IsReady => HasAll || Written >= EnoughToBegin;
+
+    /// <summary>There is room for a part more, and more may come.</summary>
+    public bool CanFill => !HasAll && Room >= FillFrames;
+
+    /// <summary>Of the streamer, under its lock: a thread of it is filling or finishing this.</summary>
+    public bool IsInHand { get; set; }
+
+    /// <summary>Of the streamer, under its lock: its last fill found nothing yet, at this wake; it is tried again at the
+    /// next. -1 where it found some.</summary>
+    public long DryAtWake { get; set; } = -1;
 
     /// <summary>The voice is done with it.</summary>
     public bool IsReleased => Volatile.Read(ref _isReleased);

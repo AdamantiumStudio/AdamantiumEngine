@@ -121,7 +121,8 @@ public sealed class AudioPlayback : IDisposable
             lock (_lock)
             {
                 // A station not told to play that drops is connected again unseen: it is said only of one that plays.
-                return _state is AudioPlaybackState.Playing or AudioPlaybackState.Paused or AudioPlaybackState.Connecting
+                return _state is AudioPlaybackState.Playing or AudioPlaybackState.Buffering or AudioPlaybackState.Paused
+                    or AudioPlaybackState.Connecting
                     ? _feed?.Reconnecting ?? 0
                     : 0;
             }
@@ -374,6 +375,8 @@ public sealed class AudioPlayback : IDisposable
             {
                 _engine.SetPaused(_voice, false);
                 _state = AudioPlaybackState.Playing;
+                // Paused while it waited for its sound, it may wait still.
+                StepBuffering();
             }
             else if (_state == AudioPlaybackState.Stopped && _address != null)
             {
@@ -398,7 +401,7 @@ public sealed class AudioPlayback : IDisposable
 
             // A station that could not be played at once is said as a change, though it stays stopped.
             changed = _state != before || Problem != problem;
-            if (_state is AudioPlaybackState.Playing or AudioPlaybackState.Connecting)
+            if (_state is AudioPlaybackState.Playing or AudioPlaybackState.Buffering or AudioPlaybackState.Connecting)
             {
                 _endCheck.Change(EndCheck, EndCheck);
             }
@@ -415,8 +418,8 @@ public sealed class AudioPlayback : IDisposable
         lock (_lock)
         {
             ended = EndIfDone();
-            changed = _state is AudioPlaybackState.Playing or AudioPlaybackState.Connecting;
-            if (_state == AudioPlaybackState.Playing)
+            changed = _state is AudioPlaybackState.Playing or AudioPlaybackState.Buffering or AudioPlaybackState.Connecting;
+            if (_state is AudioPlaybackState.Playing or AudioPlaybackState.Buffering)
             {
                 _engine.SetPaused(_voice, true);
                 _state = AudioPlaybackState.Paused;
@@ -733,7 +736,7 @@ public sealed class AudioPlayback : IDisposable
             return false;
         }
 
-        if (_state != AudioPlaybackState.Playing || _engine.IsPlaying(_voice))
+        if (_state is not (AudioPlaybackState.Playing or AudioPlaybackState.Buffering) || _engine.IsPlaying(_voice))
         {
             return false;
         }
@@ -800,17 +803,42 @@ public sealed class AudioPlayback : IDisposable
         lock (_lock)
         {
             ended = EndIfDone();
-            changed = !_disposed && StepLive();
+            changed = false;
+            if (!_disposed)
+            {
+                // Both: a station's voice begun anew may wait for its sound.
+                changed = StepLive();
+                changed |= StepBuffering();
+            }
         }
 
         RaiseChanged(ended || changed, ended);
+    }
+
+    // Under the lock: playing, whether its voice began or stopped waiting for its sound to be read.
+    private bool StepBuffering()
+    {
+        if (_state is not (AudioPlaybackState.Playing or AudioPlaybackState.Buffering) || _voice == default)
+        {
+            return false;
+        }
+
+        var state = _engine.IsBuffering(_voice) ? AudioPlaybackState.Buffering : AudioPlaybackState.Playing;
+        if (state == _state)
+        {
+            return false;
+        }
+
+        _state = state;
+        return true;
     }
 
     // Under the lock: whether the voice ended by itself, at the end of the sound; stopped then, back at the beginning.
     // A station's does not end so.
     private bool EndIfDone()
     {
-        if (_disposed || _state != AudioPlaybackState.Playing || _address != null || _engine.IsPlaying(_voice))
+        if (_disposed || _state is not (AudioPlaybackState.Playing or AudioPlaybackState.Buffering) || _address != null ||
+            _engine.IsPlaying(_voice))
         {
             return false;
         }

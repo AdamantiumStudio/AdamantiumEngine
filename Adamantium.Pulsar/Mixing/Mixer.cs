@@ -30,6 +30,7 @@ internal sealed class Mixer
     private readonly HighestRanked _loudest;
     private readonly SoundStreamer _streamer;
     private readonly int[] _positions;
+    private readonly bool[] _waiting;
     // Parents before their children.
     private readonly int[] _busOrder;
     private readonly float[] _read = new float[BlockFrames * AudioFormat.MostChannels];
@@ -56,6 +57,7 @@ internal sealed class Mixer
         _active = new int[settings.Voices];
         _loudest = new HighestRanked(Math.Min(settings.AudibleVoices, settings.Voices));
         _positions = new int[settings.Voices];
+        _waiting = new bool[settings.Voices];
         _buses = new Bus[settings.Buses];
         _busOrder = new int[settings.Buses];
         _endedVoices = endedVoices;
@@ -81,8 +83,16 @@ internal sealed class Mixer
     /// <summary>The frame of its sound a voice got to.</summary>
     public int PositionOf(int voice) => Volatile.Read(ref _positions[voice]);
 
+    /// <summary>A streamed voice waits in silence for its sound to be read: for its first part, or since it ran dry.
+    /// </summary>
+    public bool IsWaiting(int voice) => Volatile.Read(ref _waiting[voice]);
+
     /// <summary>For one about to be played: the mixer is done with its slot.</summary>
-    public void SetPosition(int voice, int frame) => Volatile.Write(ref _positions[voice], frame);
+    public void SetPosition(int voice, int frame)
+    {
+        Volatile.Write(ref _positions[voice], frame);
+        Volatile.Write(ref _waiting[voice], false);
+    }
 
     public void Apply(in Command command)
     {
@@ -181,6 +191,7 @@ internal sealed class Mixer
             ref var voice = ref _voices[slot];
             MixVoice(ref voice);
             Volatile.Write(ref _positions[slot], PositionOf(voice));
+            Volatile.Write(ref _waiting[slot], IsWaiting(voice));
             streamsWantMore |= voice.Stream is { WantsMore: true };
         }
 
@@ -214,6 +225,16 @@ internal sealed class Mixer
         }
 
         return Math.Max(0, heard);
+    }
+
+    // Ran dry, or yet to begin for its first part.
+    private static bool IsWaiting(in Voice voice) =>
+        voice.Stream != null && !voice.Ended && (voice.Starved || !voice.Started && !voice.IsReady);
+
+    private void SetStarved(ref Voice voice, bool starved)
+    {
+        _streamGaps += starved && !voice.Starved ? 1 : 0;
+        voice.Starved = starved;
     }
 
     // Played at a speed for the first time, its stretch begins where it is; one told of 1 plays on as it does.
@@ -416,9 +437,11 @@ internal sealed class Mixer
         var step = SoundReader.StepOf(voice, _sampleRate);
         if (left == 0 && right == 0 && voice.Left == 0 && voice.Right == 0)
         {
-            voice.Ended = !(voice.Stretch != null ? voice.Stretch.Skip(ref voice, step, frames)
+            var starved = false;
+            voice.Ended = !(voice.Stretch != null ? voice.Stretch.Skip(ref voice, step, frames, out starved)
                 : voice.Stream == null ? SoundReader.Skip(ref voice, step, frames)
-                : StreamReader.Skip(ref voice, step, frames));
+                : StreamReader.Skip(ref voice, step, frames, out starved));
+            SetStarved(ref voice, starved);
         }
         else
         {
@@ -435,8 +458,7 @@ internal sealed class Mixer
                 got = voice.Stretch != null
                     ? voice.Stretch.Read(ref voice, step, read, out starved)
                     : StreamReader.Read(ref voice, step, read, out starved);
-                _streamGaps += starved && !voice.Starved ? 1 : 0;
-                voice.Starved = starved;
+                SetStarved(ref voice, starved);
             }
 
             if (voice.IsSpatial && channels > 1)

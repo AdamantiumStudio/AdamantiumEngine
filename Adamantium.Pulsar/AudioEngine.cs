@@ -14,7 +14,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     private readonly SlotReturns _endedVoices;
     private readonly SlotReturns _removedBuses;
     private readonly int[] _busParents;
-    private readonly SoundStreamer _streamer = new();
+    private readonly SoundStreamer _streamer;
     private readonly List<Sound> _sounds = [];
     private readonly List<int> _soundGenerations = [];
     private readonly Stack<int> _freeSounds = [];
@@ -43,6 +43,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.Voices, 1, nameof(settings));
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.AudibleVoices, 1, nameof(settings));
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.Buses, 1, nameof(settings));
+        ArgumentOutOfRangeException.ThrowIfLessThan(settings.StreamThreads, 1, nameof(settings));
         if (!(settings.SpeedOfSound > 0 && float.IsFinite(settings.SpeedOfSound)))
         {
             throw new ArgumentOutOfRangeException(nameof(settings), settings.SpeedOfSound, "A speed of sound is more than 0.");
@@ -59,6 +60,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         _voiceChannels = new int[settings.Voices];
         _endedVoices = new SlotReturns(settings.Voices);
         _removedBuses = new SlotReturns(settings.Buses);
+        _streamer = new SoundStreamer(settings.StreamThreads);
         _mixer = new Mixer(settings, _streamer, _endedVoices, _removedBuses);
         // The master, slot 0.
         _buses.TryTake(out _);
@@ -267,6 +269,18 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         {
             TakeReturns();
             return _voices.Holds(voice.Slot, voice.Generation);
+        }
+    }
+
+    /// <summary>Whether a voice of a streamed sound waits in silence where it got to for its sound to be read: for its
+    /// first part, or since it ran dry - its storage was slow -. As of the last block mixed; false for one that ended.
+    /// </summary>
+    public bool IsBuffering(VoiceId voice)
+    {
+        lock (_lock)
+        {
+            TakeReturns();
+            return _voices.Holds(voice.Slot, voice.Generation) && _mixer.IsWaiting(voice.Slot);
         }
     }
 
