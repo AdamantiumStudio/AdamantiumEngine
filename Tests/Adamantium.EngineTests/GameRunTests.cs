@@ -34,7 +34,10 @@ public class GameRunTests
         Assert.Multiple(() =>
         {
             Assert.That(_world.GetServices<IGameService>().Select(service => service.GetType()),
-                Is.EquivalentTo(new[] { typeof(PushingService), typeof(ThrowingService), typeof(OwnGameService) }));
+                Is.EquivalentTo(new[]
+                {
+                    typeof(PushingService), typeof(ThrowingService), typeof(OwnGameService), typeof(PauseMenuService),
+                }));
             Assert.That(_world.GetServices<IGameService>().Any(service => service.IsActive), Is.False);
             Assert.That(entity.Transform.Position.X, Is.Zero);
         });
@@ -174,6 +177,53 @@ public class GameRunTests
         });
     }
 
+    // One that updates while paused is told of the pause and runs on through it; the others sleep.
+    [Test]
+    public void APausedGame_KeepsAwakeWhatUpdatesWhilePaused()
+    {
+        var entity = Placed(_world.MainScene, 1);
+        var run = GameRun.Start(_world.MainScene);
+        var menu = _world.GetService<PauseMenuService>();
+        Frame(1);
+
+        run.IsPaused = true;
+        var x = entity.Transform.Position.X;
+        Frame(1);
+        Frame(1);
+        var frames = menu.PausedFrames;
+        run.IsPaused = false;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(menu.Pauses, Is.EqualTo(1));
+            Assert.That(frames, Is.EqualTo(2));
+            Assert.That(entity.Transform.Position.X, Is.EqualTo(x), "the pushing one slept");
+            Assert.That(menu.IsActive, Is.True);
+        });
+    }
+
+    // One that fails on a frame while paused sleeps for the rest of the game, not woken when it goes on.
+    [Test]
+    public void AServiceFailingWhilePaused_StaysAsleepWhenTheGameGoesOn()
+    {
+        var run = GameRun.Start(_world.MainScene);
+        var menu = _world.GetService<PauseMenuService>();
+        menu.FailsWhilePaused = true;
+        Frame(1);
+
+        run.IsPaused = true;
+        Frame(1);
+        Frame(1);
+        run.IsPaused = false;
+        Frame(1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(menu.PausedFrames, Is.EqualTo(1));
+            Assert.That(menu.IsActive, Is.False);
+        });
+    }
+
     [Test]
     public void AStoppedGame_TellsItsServices_PutsThemToSleep_AndTakesItsScene()
     {
@@ -191,7 +241,7 @@ public class GameRunTests
             Assert.That(pushing.Scene, Is.Null);
             Assert.That(run.Services, Is.Empty);
             Assert.That(entity.Transform.Position.X, Is.Zero);
-            Assert.That(_world.GetServices<IGameService>(), Has.Length.EqualTo(3));
+            Assert.That(_world.GetServices<IGameService>(), Has.Length.EqualTo(4));
         });
     }
 
@@ -211,7 +261,10 @@ public class GameRunTests
         Assert.Multiple(() =>
         {
             Assert.That(services.Select(service => service.GetType()),
-                Is.EquivalentTo(new[] { typeof(PushingService), typeof(ThrowingService), typeof(OwnGameService) }));
+                Is.EquivalentTo(new[]
+                {
+                    typeof(PushingService), typeof(ThrowingService), typeof(OwnGameService), typeof(PauseMenuService),
+                }));
             Assert.That(services, Does.Not.Contain(first));
             Assert.That(services, Does.Not.Contain(second));
         });

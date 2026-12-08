@@ -36,7 +36,7 @@ public class SceneBuilderTests
         universe = new TestUniverse();
         universe.Satellites.Add<IUniverse>(universe);
         assets = new CountingAssets();
-        assets.Models[RobotAsset] = Robot();
+        assets.Assets[RobotAsset] = Robot();
     }
 
     private static SceneData Robot()

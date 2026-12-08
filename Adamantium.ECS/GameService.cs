@@ -4,7 +4,8 @@ namespace Adamantium.ECS;
 
 /// <summary>A ready base for an <see cref="IGameService"/>: a service of the world that acts on the game's components
 /// while the game plays a scene. It sleeps (<see cref="EntityService.IsActive"/> false) until a game plays
-/// (<see cref="GameRun"/>), and sleeps again on pause and when the game stops. A kind needs a public constructor taking
+/// (<see cref="GameRun"/>), and sleeps again on pause - unless it <see cref="UpdatesWhilePaused"/> - and when the game
+/// stops. A kind needs a public constructor taking
 /// the world.</summary>
 public abstract class GameService : EntityService, IGameService
 {
@@ -23,6 +24,9 @@ public abstract class GameService : EntityService, IGameService
 
     /// <summary>The game's code failing does not stop the frame: the service sleeps for the rest of the game.</summary>
     public sealed override bool SleepsWhenUpdateFails => true;
+
+    /// <inheritdoc/>
+    public virtual bool UpdatesWhilePaused => false;
 
     public void Start(Scene scene)
     {

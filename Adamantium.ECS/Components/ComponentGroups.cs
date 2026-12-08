@@ -15,4 +15,7 @@ public static class ComponentGroups
 
     /// <summary>What lies round the scene and lights it: the skybox and the environment captures.</summary>
     public const string Environment = "Environment";
+
+    /// <summary>What sounds, and who hears it: the audio sources and the listener.</summary>
+    public const string Audio = "Audio";
 }

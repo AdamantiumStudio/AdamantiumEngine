@@ -5,14 +5,13 @@ using System.Threading.Tasks;
 using Adamantium.Core;
 using Adamantium.Core.DependencyInjection;
 using Adamantium.Graphics.Core.Assets;
-using Adamantium.Graphics.Core.Models;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>Assets for scene tests: the models it is given, each load counted.</summary>
+/// <summary>Assets for tests: those it is given - models, sounds -, each load counted.</summary>
 internal sealed class CountingAssets : IAssetService
 {
-    public Dictionary<string, SceneData> Models { get; } = new();
+    public Dictionary<string, object> Assets { get; } = new();
 
     public Dictionary<string, int> Loads { get; } = new();
 
@@ -20,7 +19,7 @@ internal sealed class CountingAssets : IAssetService
 
     public Satellites Satellites { get; } = new();
 
-    public bool Exists(string assetName) => Models.ContainsKey(assetName);
+    public bool Exists(string assetName) => Assets.ContainsKey(assetName);
 
     public string Resolve(string assetName) => null;
 
@@ -30,13 +29,14 @@ internal sealed class CountingAssets : IAssetService
     {
     }
 
-    public T Load<T>(string assetName, object options = null) => LoadAsync<T>(assetName, options).Result;
+    public T Load<T>(string assetName, object options = null) =>
+        LoadAsync<T>(assetName, options).GetAwaiter().GetResult();
 
     public Task<T> LoadAsync<T>(string assetName, object options = null)
     {
         Loads[assetName] = Loads.GetValueOrDefault(assetName) + 1;
-        return Models.TryGetValue(assetName, out var model)
-            ? Task.FromResult((T)(object)model)
+        return Assets.TryGetValue(assetName, out var asset)
+            ? Task.FromResult((T)asset)
             : Task.FromException<T>(new FileNotFoundException(assetName));
     }
 
