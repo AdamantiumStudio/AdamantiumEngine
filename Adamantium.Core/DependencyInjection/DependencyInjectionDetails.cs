@@ -69,12 +69,16 @@ namespace Adamantium.Core.DependencyInjection
                 case LifeTimeVariant.Singleton:
                     if (item.Instance is { } made) return made;
 
-                    // Made once, however many threads ask at once: the rest wait for it. Holding this lock a
-                    // chain waits only for what the singleton depends on, so only a circular dependency could
-                    // make two wait on each other.
-                    lock (item)
+                    // Made once, however many threads ask at once: the rest wait for it. Chains waiting on each
+                    // other's singletons in a ring are a circular dependency, reported rather than waited on.
+                    container.EnterToMake(item);
+                    try
                     {
                         return item.Instance ??= Create(container, item, resolving);
+                    }
+                    finally
+                    {
+                        container.LeaveMade(item);
                     }
                 default:
                     throw new NotSupportedException();

@@ -17,6 +17,11 @@ namespace Adamantium.Core.DependencyInjection
         // single registration of its implementation (keeps a singleton shared across interface and concrete resolves).
         private readonly System.Collections.Concurrent.ConcurrentDictionary<Type, Type> _aliases = new();
 
+        // Who waits for whom while singletons are made: the singleton each thread waits to make, and (on the item) the
+        // thread making it. Threads, not chains: a thread holds what it makes whichever chain it resolves on.
+        private readonly System.Threading.Lock _waits = new();
+        private readonly Dictionary<int, DependencyItem> _waitingFor = new();
+
         /// <summary>
         /// When true, resolving an unregistered type throws instead of auto-registering it as Transient. Turn this on
         /// to surface a forgotten registration (e.g. a type meant to be a singleton) rather than silently getting a
@@ -148,6 +153,50 @@ namespace Adamantium.Core.DependencyInjection
                 resolving.Remove(type);
             }
         }
+
+        /// <summary>Takes <paramref name="item"/> for the calling thread to make, waiting while another thread makes it -
+        /// unless that thread, or one it waits for, waits for this one, or this thread is making it already: a circular
+        /// dependency, which would wait or recurse forever.</summary>
+        internal void EnterToMake(DependencyItem item)
+        {
+            var self = Environment.CurrentManagedThreadId;
+            if (System.Threading.Monitor.IsEntered(item)) throw Circular(item);
+
+            if (!System.Threading.Monitor.TryEnter(item))
+            {
+                lock (_waits)
+                {
+                    for (var maker = item.MadeBy; maker != 0;
+                         maker = _waitingFor.TryGetValue(maker, out var awaited) ? awaited.MadeBy : 0)
+                    {
+                        if (maker == self) throw Circular(item);
+                    }
+
+                    _waitingFor[self] = item;
+                }
+
+                try
+                {
+                    System.Threading.Monitor.Enter(item);
+                }
+                finally
+                {
+                    lock (_waits) _waitingFor.Remove(self);
+                }
+            }
+
+            lock (_waits) item.MadeBy = self;
+        }
+
+        /// <summary>Lets go of <paramref name="item"/> taken by <see cref="EnterToMake"/>.</summary>
+        internal void LeaveMade(DependencyItem item)
+        {
+            lock (_waits) item.MadeBy = 0;
+            System.Threading.Monitor.Exit(item);
+        }
+
+        private static ArgumentException Circular(DependencyItem item) =>
+            new($"Circular dependency detected while resolving '{item.ImplementationType.FullName}'.");
 
         public IContainerRegistry AutoRegister(IEnumerable<Assembly> assemblies, params Type[] conventionBaseTypes)
         {

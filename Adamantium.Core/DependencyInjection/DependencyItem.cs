@@ -31,5 +31,9 @@ namespace Adamantium.Core.DependencyInjection
         }
         
         public string RegistryName { get; set; }
+
+        /// <summary>The managed id of the thread making this singleton now, 0 when none is (see
+        /// AdamantiumDependencyContainer.EnterToMake).</summary>
+        public int MadeBy { get; set; }
     }
 }

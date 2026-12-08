@@ -155,6 +155,62 @@ namespace Adamantium.CoreTests
                 Throws.ArgumentException.With.Message.Contains("already registered"));
         }
 
+        // A circular dependency of singletons entered from both ends on two threads at once, each holding its own when
+        // it asks for the other's: reported on both, as on one thread, not waited on forever.
+        [Test]
+        public void SingletonsDependingOnEachOther_AskedForFromBothEndsAtOnce_AreReportedNotWaitedOn()
+        {
+            var registry = (IContainerRegistry)new AdamantiumDependencyContainer();
+            registry.RegisterInstance<RingMeeting>(new RingMeeting());
+            registry.Register<RingGate, RingGate>();
+            registry.RegisterSingleton<RingFirst>();
+            registry.RegisterSingleton<RingSecond>();
+            var resolver = (IDependencyResolver)registry;
+
+            var failures = new Exception[2];
+            var askers = new[]
+            {
+                new Thread(() => failures[0] = Failure(() => resolver.Resolve<RingFirst>())) { IsBackground = true },
+                new Thread(() => failures[1] = Failure(() => resolver.Resolve<RingSecond>())) { IsBackground = true },
+            };
+            foreach (var asker in askers) asker.Start();
+            foreach (var asker in askers)
+            {
+                Assert.That(asker.Join(TimeSpan.FromSeconds(10)), Is.True, "a thread waited forever");
+            }
+
+            Assert.That(failures, Has.All.TypeOf<ArgumentException>().And.Message.Contains("Circular dependency"));
+        }
+
+        // Its constructor asks the container itself - not the resolver it is given - for the singleton being made: a
+        // chain of its own, on the thread already making it. Reported, not made again and again until the stack ran out.
+        [Test]
+        public void ASingletonAskingTheContainerForItselfWhileMade_IsACircularDependency()
+        {
+            var container = new AdamantiumDependencyContainer();
+            var registry = (IContainerRegistry)container;
+            registry.RegisterInstance<KeptContainer>(new KeptContainer { Resolver = container });
+            registry.RegisterSingleton<SelfAsking>();
+
+            var failure = Failure(() => container.Resolve<SelfAsking>());
+
+            Assert.That(failure?.InnerException ?? failure,
+                Is.TypeOf<ArgumentException>().And.Message.Contains("Circular dependency"));
+        }
+
+        private static Exception Failure(Action resolve)
+        {
+            try
+            {
+                resolve();
+                return null;
+            }
+            catch (Exception failure)
+            {
+                return failure;
+            }
+        }
+
         // A singleton asked for on many threads at once, before anyone made it: made once, and all get that one.
         [Test]
         public void ASingletonAskedForOnManyThreadsAtOnce_IsMadeOnce()
