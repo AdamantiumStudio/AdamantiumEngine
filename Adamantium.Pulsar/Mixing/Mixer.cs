@@ -37,6 +37,9 @@ internal sealed class Mixer
     private int _mixedTaken = BlockFrames * Channels;
     private readonly SlotReturns _endedVoices;
     private readonly SlotReturns _removedBuses;
+    // Of each bus slot, the setting of the processor last taken off for throwing, until the game takes it; 0 for none.
+    private readonly int[] _droppedSets;
+    private readonly SlotReturns _droppedSlots;
     private int _activeCount;
     private int _busCount;
     private int _heard;
@@ -57,6 +60,8 @@ internal sealed class Mixer
         _busOrder = new int[settings.Buses];
         _endedVoices = endedVoices;
         _removedBuses = removedBuses;
+        _droppedSets = new int[settings.Buses];
+        _droppedSlots = new SlotReturns(settings.Buses);
         foreach (ref var bus in _buses.AsSpan())
         {
             bus.Samples = new float[BlockFrames * Channels];
@@ -132,7 +137,17 @@ internal sealed class Mixer
                 _buses[command.Slot].Played = command.Played;
                 break;
             case CommandKind.SetBusProcessor:
+                // On one bus at a time: it leaves the one it was on, one still fading out as it is removed too.
+                for (var index = 0; index < _busCount && command.Processor != null; index++)
+                {
+                    if (_buses[_busOrder[index]].Processor == command.Processor)
+                    {
+                        _buses[_busOrder[index]].Processor = null;
+                    }
+                }
+
                 _buses[command.Slot].Processor = command.Processor;
+                _buses[command.Slot].ProcessorSet = command.ProcessorSet;
                 break;
         }
     }
@@ -531,7 +546,7 @@ internal sealed class Mixer
             if (bus.Processor != null && (!bus.IsPaused || bus.Gain != 0))
             {
                 PrepareBus(ref bus);
-                Process(ref bus);
+                Process(ref bus, _busOrder[index]);
             }
 
             // What went into it before its gain.
@@ -562,7 +577,7 @@ internal sealed class Mixer
     }
 
     // The game's code: one that throws is taken off, and the bus and the output go on without it.
-    private void Process(ref Bus bus)
+    private void Process(ref Bus bus, int slot)
     {
         try
         {
@@ -570,10 +585,29 @@ internal sealed class Mixer
         }
         catch (Exception e)
         {
+            // Told to the game, once for the slot until it is taken.
+            if (Interlocked.Exchange(ref _droppedSets[slot], bus.ProcessorSet) == 0)
+            {
+                _droppedSlots.Add(slot);
+            }
+
             bus.Processor = null;
             bus.Samples.AsSpan().Clear();
             Volatile.Write(ref _processorProblem, e.Message);
         }
+    }
+
+    /// <summary>A processor taken off for throwing: the bus slot it was on, and the setting it came with.</summary>
+    public bool TryTakeDropped(out int slot, out int set)
+    {
+        if (!_droppedSlots.TryTake(out slot))
+        {
+            set = 0;
+            return false;
+        }
+
+        set = Interlocked.Exchange(ref _droppedSets[slot], 0);
+        return true;
     }
 
     private static void AddBlock(ReadOnlySpan<float> source, Span<float> target, float from, float to)

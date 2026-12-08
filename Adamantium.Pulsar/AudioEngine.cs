@@ -22,6 +22,10 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     private int _mixing;
     // Of each bus whose frames are kept, the last before its volume.
     private readonly PlayedFrames[] _busPlayed;
+    // Of each bus, the processor last set on it.
+    private readonly IBusProcessor[] _busProcessors;
+    // Of each bus slot, how many times a processor was set on it: which setting the mixer took off is told by its number.
+    private readonly int[] _processorSets;
     // Of each voice slot played at a speed, what stretches its voices: made here, as the mixer allocates none - again
     // only for a sound of more channels. And the channels of each slot's sound.
     private readonly TimeStretch[] _stretches;
@@ -49,6 +53,8 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         _busParents = new int[settings.Buses];
         Array.Fill(_busParents, -1);
         _busPlayed = new PlayedFrames[settings.Buses];
+        _busProcessors = new IBusProcessor[settings.Buses];
+        _processorSets = new int[settings.Buses];
         _stretches = new TimeStretch[settings.Voices];
         _voiceChannels = new int[settings.Voices];
         _endedVoices = new SlotReturns(settings.Voices);
@@ -324,6 +330,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
                 {
                     _buses.Retire(other);
                     _busPlayed[other] = null;
+                    _busProcessors[other] = null;
                 }
             }
 
@@ -350,11 +357,48 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         PostTo(bus, new Command { Kind = CommandKind.SetBusPaused, Flag = paused });
 
     /// <summary>From the next block, <paramref name="processor"/> works on the bus's sound before its volume, in place of
-    /// the one set before; null for none. It goes with the bus when the bus is removed. The change is not faded: what
-    /// the one replaced still had to make stops there. The output may still be inside it when this returns, or call it
-    /// once more.</summary>
-    public void SetProcessor(BusId bus, IBusProcessor processor) =>
-        PostTo(bus, new Command { Kind = CommandKind.SetBusProcessor, Processor = processor });
+    /// the one set before; null for none. It goes with the bus when the bus is removed. A processor is on one bus at a
+    /// time: set on another, it leaves the one it was on - one still fading out as it is removed too. The change is not
+    /// faded: what the one replaced still had to make stops there. The output may still be inside it when this returns,
+    /// or call it once more.</summary>
+    public void SetProcessor(BusId bus, IBusProcessor processor)
+    {
+        lock (_lock)
+        {
+            var slot = SlotOf(bus);
+            if (processor != null)
+            {
+                // The mixer takes it off there - off a bus being removed too.
+                for (var other = 0; other < _busProcessors.Length; other++)
+                {
+                    if (_busProcessors[other] == processor)
+                    {
+                        _busProcessors[other] = null;
+                    }
+                }
+            }
+
+            _busProcessors[slot] = processor;
+            Post(new Command
+            {
+                Kind = CommandKind.SetBusProcessor,
+                Slot = slot,
+                Processor = processor,
+                ProcessorSet = ++_processorSets[slot],
+            });
+        }
+    }
+
+    /// <summary>The processor on the bus, as last set; null for none, for one taken off for throwing, or for a bus that
+    /// is gone.</summary>
+    public IBusProcessor ProcessorOf(BusId bus)
+    {
+        lock (_lock)
+        {
+            TakeReturns();
+            return bus == BusId.Master || _buses.Holds(bus.Slot, bus.Generation) ? _busProcessors[bus.Slot] : null;
+        }
+    }
 
     /// <summary>For the output. <paramref name="format"/> is <see cref="AudioFormat.Default"/>.</summary>
     public void Render(Span<float> samples, AudioFormat format)
@@ -538,6 +582,15 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         {
             _busParents[bus] = -1;
             _buses.Free(bus);
+        }
+
+        // Unless one was set on the bus since - the same one again too.
+        while (_mixer.TryTakeDropped(out var bus, out var set))
+        {
+            if (_processorSets[bus] == set)
+            {
+                _busProcessors[bus] = null;
+            }
         }
     }
 
