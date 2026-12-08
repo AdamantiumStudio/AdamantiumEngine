@@ -275,12 +275,62 @@ struct TileScale
     float leastLevel;
 };
 
+// How many hexes a tile's width holds, and how sharply a hex's read gives way to its neighbours' (a power of the
+// weights): wider hexes or softer edges show the tile more, narrower ones blur its detail.
+static const float HexesPerTile = 2.0f;
+static const float HexContrast = 4.0f;
+
+// A hex corner's hash: its turn and shift.
+uint HexHash(int2 corner)
+{
+    uint hash = uint(corner.x) * 0x8DA6B343u ^ uint(corner.y) * 0xD8163841u;
+    hash ^= hash >> 13;
+    hash *= 0x5BD1E995u;
+    hash ^= hash >> 15;
+    return hash;
+}
+
+// A tile read so it never repeats (hex tiling, Mikkelsen 2022): the plane cut into hexes, each reading the tile turned
+// and shifted its own way, the three nearest blended by how near; each read's bend turned back into the plane.
+float4 HexTileOf(uint tile, float2 at, float2 alongX, float2 alongY, float leastLevel)
+{
+    // The plane skewed onto a grid of triangles: the three corners round the place, and how near each.
+    float2 skewed = mul(float2x2(1.0f, 0.0f, -0.57735027f, 1.15470054f), at * HexesPerTile);
+    int2 base = int2(floor(skewed));
+    float2 inCell = frac(skewed);
+    float rest = 1.0f - inCell.x - inCell.y;
+    float upper = step(0.0f, -rest);
+    float sign = 2.0f * upper - 1.0f;
+    float3 near = float3(-rest * sign, upper - inCell.y * sign, upper - inCell.x * sign);
+    int flip = int(upper);
+    int2 corners[3] = { base + int2(flip, flip), base + int2(flip, 1 - flip), base + int2(1 - flip, flip) };
+    near = pow(max(near, 0.0f), HexContrast);
+    near /= max(near.x + near.y + near.z, 1e-6f);
+
+    float4 sum = 0.0f;
+    [unroll]
+    for (int corner = 0; corner < 3; corner++)
+    {
+        uint hash = HexHash(corners[corner]);
+        float angle = (hash & 0xFFFFu) * (6.28318530718f / 65536.0f);
+        float2 shift = float2((hash >> 16) & 0xFFu, hash >> 24) * (1.0f / 256.0f);
+        float c = cos(angle);
+        float s = sin(angle);
+        float2x2 turn = float2x2(c, -s, s, c);
+        float4 read = TileOf(tile, mul(turn, at) + shift, mul(turn, alongX), mul(turn, alongY), leastLevel);
+        read.xy = mul(read.xy, turn);
+        sum += read * near[corner];
+    }
+
+    return sum;
+}
+
 // One plane's read of a tile at a scale: the plane's place and its change across the pixel turned into the scale, its
 // bend turned back into the plane.
 float4 PlaneTileOf(uint tile, TileScale scale, float2 at, float2 alongX, float2 alongY)
 {
-    float4 read = TileOf(tile, mul(scale.turn, at * scale.size) + scale.shift, mul(scale.turn, alongX * scale.size),
-                         mul(scale.turn, alongY * scale.size), scale.leastLevel);
+    float4 read = HexTileOf(tile, mul(scale.turn, at * scale.size) + scale.shift, mul(scale.turn, alongX * scale.size),
+                            mul(scale.turn, alongY * scale.size), scale.leastLevel);
     read.xy = mul(read.xy, scale.turn);
     return read;
 }

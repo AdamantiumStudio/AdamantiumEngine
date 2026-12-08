@@ -17,3 +17,15 @@
   `QuadTreePartition` leaves many levels coarser than the mountain's cells by the observer - is cut to meet them, so
   the detail under the observer is no longer given up to a coarse ancestor. The cells a partition a little finer or
   coarser would choose (`Hysteresis`) are cut the same way, so those cut to meet are kept across a border too.
+- `Camera.Zenith` never turns the camera itself: a new zenith only says which way is up for turning by hand and for
+  `Level`. Near a planet a camera looks on as it looked, from whichever side it came.
+- A camera moved into its `Camera.Ground` stays where it stood, as against a wall: it no longer slides along the ground
+  or climbs it - a wheel's push with inertia into the ground took it sideways. Where it stood under ground risen since,
+  it is lifted straight up from there.
+- Surface layers read their tiles in hexes (hex tiling, Mikkelsen 2022), each hex turned and shifted its own way and
+  the nearest three blended: the tiles' grid no longer repeats across the ground as a pattern.
+
+### Fixed
+
+- `Camera.Level` stands the camera exactly upright: it stopped about a tenth of a degree short, and did nothing to a
+  camera leaning less than that.
