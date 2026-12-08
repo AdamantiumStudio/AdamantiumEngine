@@ -9,8 +9,10 @@
   own look between half the set's `FadeDistance` and all of it. Each tile is also read seven times larger, blurred and
   turned, to shade it, so its repeats do not show from afar.
 - `Camera.Zenith`: which way is up for a camera's horizon - the world's up unless something, such as a planet under the
-  camera, says otherwise. Turning, a turntable orbit and `Level` keep the horizon level by it; a level free camera stays
-  level by a new zenith, looking the same way, while one rolled by hand keeps its roll.
+  camera, says otherwise. Turning, a turntable orbit and `Level` keep the horizon level by it. A free camera keeps
+  looking the same way under a new zenith, only rolled with the zenith's turn about the way it looks - it never spins
+  looking straight down, and is never turned over - and one level and right side up, looking no steeper than 60
+  degrees, is stood level by it exactly.
 - `Camera.Ground`: the lowest point a free camera may stand at; each frame it is lifted onto it along its zenith, so it
   never goes below the ground it is given.
 

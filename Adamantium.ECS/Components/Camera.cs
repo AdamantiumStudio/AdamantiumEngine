@@ -160,10 +160,11 @@ namespace Adamantium.ECS.Components
         }
 
         /// <summary>Which way is up for the camera's horizon, a unit vector in the world: the world's up - minus Y - unless
-        /// something says otherwise, as a planet under the camera does. Turning keeps the horizon level by it; a free
-        /// camera standing on its own that was level stays level by a new one, looking the same way - one rolled by hand
-        /// keeps its roll. A vector of no length, or not a number, is refused with <see cref="ArgumentException"/>.
-        /// </summary>
+        /// something says otherwise, as a planet under the camera does. Turning keeps the horizon level by it. A free
+        /// camera standing on its own keeps looking the same way under a new one, only rolled with the zenith's turn about
+        /// the way it looks - so it leans on as it leaned, and nothing spins when it looks straight down; one that was
+        /// level and right side up, looking no steeper than 60 degrees, is stood level by it exactly.
+        /// A vector of no length, or not a number, is refused with <see cref="ArgumentException"/>.</summary>
         public Vector3F Zenith
         {
             get => zenith;
@@ -177,9 +178,17 @@ namespace Adamantium.ECS.Components
                 if (next == zenith)
                     return;
 
-                var level = MathF.Abs(MeasureLean(Rotation)) < LevelLean;
+                var previous = zenith;
+                var view = Matrix4x4.CreateFromQuaternion<float>(Rotation);
+                var wasLevel = MathF.Abs(DownAlong(view, 1)) < LevelLean && DownAlong(view, 2) > 0;
                 zenith = next;
-                if (level && CanOrbit && !HoldsIsometric() && FindUpright(Rotation) is { } upright)
+                if (!CanOrbit || HoldsIsometric())
+                    return;
+
+                var forward = new Vector3F(view.M13, view.M23, view.M33);
+                Rotation = QuaternionF.Normalize(QuaternionF.Multiply(Rotation,
+                    QuaternionF.Conjugate(RollOf(TurnOf(previous, next), forward))));
+                if (wasLevel && MathF.Abs(Vector3F.Dot(forward, Down)) < SteadyLevelSine && FindUpright(Rotation) is { } upright)
                     Rotation = upright;
             }
         }
@@ -191,6 +200,30 @@ namespace Adamantium.ECS.Components
 
         // Down for the horizon: what the view's axes are leveled against.
         private Vector3F Down => -zenith;
+
+        // The shortest turn taking one unit vector onto another; about any axis across them for opposite ones.
+        private static QuaternionF TurnOf(Vector3F from, Vector3F to)
+        {
+            var cos = Math.Clamp(Vector3F.Dot(from, to), -1f, 1f);
+            var axis = Vector3F.Cross(from, to);
+            if (axis.Length() < 1e-6f)
+            {
+                if (cos > 0)
+                    return QuaternionF.Identity;
+
+                axis = Vector3F.Cross(from, MathF.Abs(from.X) < 0.9f ? Vector3F.UnitX : Vector3F.UnitY);
+            }
+
+            return Quaternion.CreateFromAxisAngle<float>(Vector3F.Normalize(axis), MathF.Acos(cos));
+        }
+
+        // The part of a turn about an axis, a unit vector: its twist about it, the rest - its swing - left out.
+        private static QuaternionF RollOf(QuaternionF turn, Vector3F axis)
+        {
+            var along = turn.X * axis.X + turn.Y * axis.Y + turn.Z * axis.Z;
+            var roll = new QuaternionF(axis.X * along, axis.Y * along, axis.Z * along, turn.W);
+            return roll.X == 0 && roll.Y == 0 && roll.Z == 0 && roll.W == 0 ? QuaternionF.Identity : QuaternionF.Normalize(roll);
+        }
 
         private void KeepOverGround()
         {
@@ -1182,6 +1215,10 @@ namespace Adamantium.ECS.Components
 
         // How little a camera may lean and still count as level, a sine: a new zenith keeps it so.
         private const float LevelLean = 1e-3f;
+
+        // How steeply up or down, a sine, a camera may look and still be stood level exactly by a new zenith: steeper,
+        // which way is level turns fast with the zenith, and the camera only rolls with it.
+        private static readonly float SteadyLevelSine = MathF.Sin(float.DegreesToRadians(60f));
 
         /// <inheritdoc />
         public override void RotateRight(float angle)

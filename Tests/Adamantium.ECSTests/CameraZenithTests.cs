@@ -50,15 +50,55 @@ public class CameraZenithTests
     }
 
     [Test]
-    public void ACameraRolledByHand_KeepsItsRoll_UnderANewZenith()
+    public void ACameraRolledByHand_KeepsLeaning_UnderANewZenith()
     {
         var camera = NewCamera();
         camera.RotateForward(30);
-        var rolled = camera.Rotation;
+        var forward = ForwardOf(camera);
 
         camera.Zenith = Tilted;
 
-        Assert.That(camera.Rotation, Is.EqualTo(rolled));
+        Assert.Multiple(() =>
+        {
+            Assert.That(Vector3F.Dot(ForwardOf(camera), forward), Is.EqualTo(1).Within(1e-5), "looking the same way");
+            Assert.That(MathF.Abs(Vector3F.Dot(RightOf(camera), Tilted)), Is.GreaterThan(0.3f), "still leaning");
+        });
+    }
+
+    // Looking straight down, which way is level turns as fast as the zenith wobbles: the camera only rolls with the
+    // zenith's turn about the way it looks, next to nothing - never spins.
+    [Test]
+    public void ACameraLookingStraightDown_DoesNotSpin_AsTheZenithWobbles()
+    {
+        var camera = NewCamera();
+        camera.Orbit(Pivot, 80, 0, CameraOrbitStyle.Turntable);
+        var down = ViewDownOf(camera);
+        var most = 0f;
+
+        // The zenith goes round a cone five degrees wide, a degree of the way round a step.
+        var cone = float.DegreesToRadians(5f);
+        for (var step = 0; step <= 360; step++)
+        {
+            var round = float.DegreesToRadians(step);
+            camera.Zenith = new Vector3F(MathF.Sin(cone) * MathF.Cos(round), -MathF.Cos(cone), MathF.Sin(cone) * MathF.Sin(round));
+            var turned = MathF.Acos(Math.Clamp(Vector3F.Dot(ViewDownOf(camera), down), -1f, 1f));
+            most = MathF.Max(most, float.RadiansToDegrees(turned));
+        }
+
+        Assert.That(most, Is.LessThan(10f));
+    }
+
+    // A camera upside down by its new zenith - a trackball took it over - is left so, not turned over at once.
+    [Test]
+    public void ACameraUpsideDown_IsNotTurnedOver_ByANewZenith()
+    {
+        var camera = NewCamera();
+        camera.Orbit(Pivot, 180, 0, CameraOrbitStyle.Trackball);
+        var down = ViewDownOf(camera);
+
+        camera.Zenith = Vector3F.Normalize(new Vector3F(0.05f, -1, 0));
+
+        Assert.That(Vector3F.Dot(ViewDownOf(camera), down), Is.GreaterThan(0.99f));
     }
 
     [Test]
