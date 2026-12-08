@@ -85,6 +85,8 @@ namespace Adamantium.ECS.Components
         private QuaternionF lastView = QuaternionF.Identity;
         private bool initialized;
         private Vector3F zenith = -Vector3F.UnitY;
+        // Where the camera last stood over its ground, after it was held over it: none with no ground.
+        private WorldPosition? stoodOverGround;
 
         public Camera()
         {
@@ -194,8 +196,9 @@ namespace Adamantium.ECS.Components
         }
 
         /// <summary>The lowest the camera may stand, a point in the world under it - the ground there and a little over -
-        /// below which, along its <see cref="Zenith"/>, a camera standing on its own never goes: lifted onto it each
-        /// frame. None, and nothing holds it up.</summary>
+        /// below which, along its <see cref="Zenith"/>, a camera standing on its own never goes: moved into it, it stops
+        /// where its way met it, as against a wall; found in it, it is lifted straight up. None, and nothing holds it up.
+        /// </summary>
         public WorldPosition? Ground { get; set; }
 
         // Down for the horizon: what the view's axes are leveled against.
@@ -228,12 +231,25 @@ namespace Adamantium.ECS.Components
         private void KeepOverGround()
         {
             if (Ground is not { } ground || Owner is not { Owner: null } entity)
+            {
+                stoodOverGround = null;
                 return;
+            }
 
             var up = zenith.As<double>();
-            var over = Vector3<double>.Dot(entity.Transform.Position - ground, up);
+            var position = entity.Transform.Position;
+            var over = Vector3<double>.Dot(position - ground, up);
             if (over < 0)
-                entity.Transform.Position -= up * over;
+            {
+                // Moved into the ground from over it: back along the way it came to where that met the ground - it does
+                // not slide along it. Already under it, straight up.
+                var cameFrom = stoodOverGround is { } from ? Vector3<double>.Dot(from - ground, up) : -1;
+                entity.Transform.Position = cameFrom >= 0
+                    ? stoodOverGround.Value + (position - stoodOverGround.Value) * (cameFrom / (cameFrom - over))
+                    : position - up * over;
+            }
+
+            stoodOverGround = entity.Transform.Position;
         }
 
         /// <summary>

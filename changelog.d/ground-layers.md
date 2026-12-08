@@ -13,8 +13,8 @@
   looking the same way under a new zenith, only rolled with the zenith's turn about the way it looks - it never spins
   looking straight down, and is never turned over - and one level and right side up, looking no steeper than 60
   degrees, is stood level by it exactly.
-- `Camera.Ground`: the lowest point a free camera may stand at; each frame it is lifted onto it along its zenith, so it
-  never goes below the ground it is given.
+- `Camera.Ground`: the lowest point a free camera may stand at, along its zenith. Moved into it, the camera stops where
+  its way met it, as against a wall, instead of sliding along; found under it, it is lifted straight up.
 
 ### Changed
 

@@ -145,6 +145,23 @@ public class CameraZenithTests
         Assert.That(camera.Owner.Transform.Position, Is.EqualTo(new WorldPosition(0, -12, -10)));
     }
 
+    // Flown slantwise into the ground, the camera stops where its way met it, as against a wall - it does not slide on.
+    [Test]
+    public void ACameraMovedIntoItsGround_StopsWhereItsWayMetIt()
+    {
+        var camera = NewCamera();
+        // Up is minus Y: the ground ten metres over the camera's start, which stands five over it.
+        camera.Ground = new WorldPosition(0, -10, 0);
+        camera.Owner.Transform.Position = new WorldPosition(0, -15, -10);
+        Frames(camera, 20);
+
+        camera.Owner.Transform.Position = new WorldPosition(0, -5, 0);
+        Frames(camera, 20);
+
+        Assert.That(Vector3<double>.Distance(camera.Owner.Transform.Position.ToVector(), new Vector3<double>(0, -10, -5)),
+            Is.LessThan(1e-9));
+    }
+
     [Test]
     public void ACameraOverItsGround_OrWithNone_StaysWhereItIs()
     {
