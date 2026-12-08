@@ -4,9 +4,64 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
-// Rendering into the layers of a texture's level - every face of a cube at once - and copying into one of them.
+// Rendering into the layers of a texture's level - every face of a cube at once - and copying into one of them, or into
+// a texture from a buffer.
 public partial class GraphicsDevice
 {
+    public void CopyIntoTexture(IBuffer source, ITexture target)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        if ((source.Usage & BufferUsageFlags.TransferSrc) == 0)
+            throw new ArgumentException("The buffer is not made to be copied from (TransferSrc)", nameof(source));
+
+        var needed = (ulong)target.Width * target.Height * (ulong)target.SurfaceFormat.SizeInBytes;
+        if (source.TotalSize < needed)
+            throw new ArgumentException($"The buffer holds {source.TotalSize} bytes; the texture's level takes {needed}",
+                nameof(source));
+
+        RefuseWhileIssuingAside(nameof(CopyIntoTexture));
+        var commands = CurrentCommandBuffer;
+        var levels = Math.Max(1u, target.Info.SubresourceRange.LevelCount);
+        // Whatever wrote the buffer - a shader, a copy, the host - done before it is read.
+        commands.PipelineBarrier2(new DependencyInfo
+        {
+            BufferMemoryBarrierCount = 1,
+            PBufferMemoryBarriers = new[]
+            {
+                new BufferMemoryBarrier2
+                {
+                    SrcStageMask = (ulong)PipelineStageFlagBits2.AllCommandsBit,
+                    SrcAccessMask = (ulong)AccessFlagBits2.MemoryWriteBit,
+                    DstStageMask = (ulong)PipelineStageFlagBits2.AllTransferBit,
+                    DstAccessMask = (ulong)AccessFlagBits2.TransferReadBit,
+                    SrcQueueFamilyIndex = ~0U,
+                    DstQueueFamilyIndex = ~0U,
+                    Buffer = source.GetBuffer(),
+                    Offset = 0,
+                    Size = ~0UL
+                }
+            }
+        });
+        RecordImageMemoryBarrier(commands, target, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.TransferWriteBit,
+            ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
+            PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit, 0, levels, 0, 1);
+        var copy = new BufferImageCopy
+        {
+            ImageSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.ColorBit, LayerCount = 1 },
+            ImageOffset = new Offset3D(),
+            ImageExtent = new Extent3D { Width = target.Width, Height = target.Height, Depth = 1 }
+        };
+        commands.CopyBufferToImage(source.GetBuffer(), target.GetImage(), ImageLayout.TransferDstOptimal, 1, copy);
+        RecordImageMemoryBarrier(commands, target, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
+            ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
+            PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit, 0, levels, 0, 1);
+        if (levels > 1)
+            Texture.FillMipmaps(this, commands, target, levels, 1);
+
+        target.ImageLayout = ImageLayout.ShaderReadOnlyOptimal;
+    }
+
     public void CopyIntoLayer(ITexture source, ITexture target, uint layer)
     {
         RefuseWhileIssuingAside(nameof(CopyIntoLayer));

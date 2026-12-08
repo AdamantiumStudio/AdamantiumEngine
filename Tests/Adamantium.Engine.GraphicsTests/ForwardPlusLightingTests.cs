@@ -996,7 +996,7 @@ public partial class ForwardPlusLightingTests
     }
 
     // A PNG of one color.
-    private static MemoryStream SolidPng(int side, byte red, byte green, byte blue)
+    private static MemoryStream SolidPng(int side, byte red, byte green, byte blue, byte alpha = 255)
     {
         using var image = Image.New2D((uint)side, (uint)side, SurfaceFormat.R8G8B8A8.UNorm);
         var texels = new byte[side * side * 4];
@@ -1005,7 +1005,7 @@ public partial class ForwardPlusLightingTests
             texels[at] = red;
             texels[at + 1] = green;
             texels[at + 2] = blue;
-            texels[at + 3] = 255;
+            texels[at + 3] = alpha;
         }
 
         System.Runtime.InteropServices.Marshal.Copy(texels, 0, image.GetPixelBuffer(0, 0).DataPointer, texels.Length);

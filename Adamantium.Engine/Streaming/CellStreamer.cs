@@ -5,7 +5,7 @@ namespace Adamantium.Engine.Streaming;
 
 /// <summary>Keeps a <see cref="ICellSource"/>'s cells made around observers, a frame at a time
 /// (<see cref="Update"/>): the cells a <see cref="ISpacePartition"/> chooses for them are made, and the cells over them -
-/// the coarsest first, then those that look coarsest - a few a frame; each shows once made, a parent standing in for
+/// the roots first, then those that look coarsest - a few a frame; each shows once made, a parent standing in for
 /// children still being made and children made before for a parent; the rest are let go once even a partition a little
 /// finer or coarser (<see cref="Hysteresis"/>) would not want them, so nothing flickers on a border. Only what is wanted
 /// is held.</summary>
@@ -155,7 +155,10 @@ public sealed class CellStreamer
         }
     }
 
-    // The wanted cells not asked for yet - the coarsest first, then those that look coarsest - while room is.
+    // The wanted cells not asked for yet - the roots, which cover the whole space, then those that look coarsest, the
+    // coarser of two that look alike - while room is. A cell looks coarser than the finer ones under it, so a parent still
+    // comes before its children; but the cells under an observer come before the coarse ones far off, which would hold
+    // them up level by level.
     private void AskForNext(IReadOnlyList<StreamingObserver> observers)
     {
         var loading = 0;
@@ -181,9 +184,17 @@ public sealed class CellStreamer
         foreach (var cell in candidates)
             errors[cell] = partition.ErrorOf(cell, observers);
 
-        candidates.Sort((first, second) => first.Level != second.Level
-            ? first.Level.CompareTo(second.Level)
-            : errors[second].CompareTo(errors[first]));
+        candidates.Sort((first, second) =>
+        {
+            var firstIsRoot = !partition.TryGetParent(first, out _);
+            var secondIsRoot = !partition.TryGetParent(second, out _);
+            if (firstIsRoot != secondIsRoot)
+                return firstIsRoot ? -1 : 1;
+
+            return errors[first] != errors[second]
+                ? errors[second].CompareTo(errors[first])
+                : first.Level.CompareTo(second.Level);
+        });
 
         for (var index = 0; index < candidates.Count && index < room; index++)
         {

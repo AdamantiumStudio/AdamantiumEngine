@@ -40,6 +40,15 @@ struct MeshInstance
     // x: how far from the eye its vertices start morphing into its coarser level, y: how far they have all the way; no
     // morph when y is not past x. z, w: unused.
     float4 morph;
+    // Its surface layers' tiles in meshTextures, NoMap past the last (PBR only).
+    uint4 layerTiles;
+    // xyz: where the mesh's origin falls in a tile of its layers; w: the tile's size.
+    float4 layerPlace;
+    // The map of its layers' shares in meshTextures, NoMap when it lays none.
+    uint layerWeights;
+    // How far from the eye its layers are gone.
+    float layerFade;
+    uint2 padding;
 
     float4 Placed(float4 position)
     {
@@ -78,6 +87,12 @@ struct LIT_PIXEL
     nointerpolation float alphaCutoff : TEXCOORD3;
     // The copy's place in Instances, for what only some pixels read: its emission and its maps.
     nointerpolation uint instance : TEXCOORD4;
+    // Where the pixel is in its surface layers' tiles: its place in the mesh's own space, moved by where the mesh's
+    // origin falls in a tile.
+    float3 layerPosition : TEXCOORD5;
+    // How far a morphing mesh has gone into its coarser level, 0 to 1: its maps are read that many levels coarser, so a
+    // piece meets its coarser neighbour - whose maps hold half the texels a metre - at the same sharpness.
+    float coarsening : TEXCOORD6;
 };
 
 // A see-through pixel's share of the two targets it is summed into.
@@ -89,12 +104,14 @@ struct WEIGHTED_PIXEL
 
 float4 SurfaceOf(LIT_PIXEL input)
 {
-    return meshTextures[NonUniformResourceIndex(input.texture)].Sample(sampleType, input.uv);
+    return meshTextures[NonUniformResourceIndex(input.texture)].SampleBias(sampleType, input.uv, input.coarsening);
 }
 
-float4 MapOf(uint map, float2 uv, float4 none)
+float4 MapOf(uint map, LIT_PIXEL input, float4 none)
 {
-    return map == NoMap ? none : meshTextures[NonUniformResourceIndex(map)].Sample(sampleType, uv);
+    return map == NoMap
+        ? none
+        : meshTextures[NonUniformResourceIndex(map)].SampleBias(sampleType, input.uv, input.coarsening);
 }
 
 // The light the surface gives off at the pixel, in linear light: its map - read through an sRGB format, decoded as it is
@@ -102,7 +119,7 @@ float4 MapOf(uint map, float2 uv, float4 none)
 float3 EmissionOf(LIT_PIXEL input)
 {
     MeshInstance copy = Instances[input.instance];
-    return copy.emission.rgb * MapOf(copy.maps.w, input.uv, float4(1.0f, 1.0f, 1.0f, 1.0f)).rgb;
+    return copy.emission.rgb * MapOf(copy.maps.w, input, float4(1.0f, 1.0f, 1.0f, 1.0f)).rgb;
 }
 
 // The surface's own color in linear light: its texture - read through an sRGB format, decoded as it is read - or its
@@ -156,7 +173,9 @@ float MorphAt(MeshInstance instance, float4 position)
 LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float4 tangent, float2 uv, float3 morph)
 {
     LIT_PIXEL output;
-    position.xyz += morph * MorphAt(instance, position);
+    float morphed = MorphAt(instance, position);
+    position.xyz += morph * morphed;
+    output.coarsening = morphed;
     float4 placed = instance.Placed(position);
     output.position = mul(placed, viewProjection);
     output.viewPosition = mul(placed, view).xyz;
@@ -169,6 +188,7 @@ LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, 
     output.texture = instance.slots.z;
     output.alphaCutoff = instance.alphaCutoff;
     output.instance = at;
+    output.layerPosition = position.xyz + instance.layerPlace.xyz;
     return output;
 }
 

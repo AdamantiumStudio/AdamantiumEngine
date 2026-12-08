@@ -120,10 +120,10 @@ public unsafe class Texture : GraphicsResource, ITexture
         CopyDataToImage(img.TotalSizeInBytes, img.DataPointer, Regions(img));
     }
 
-    // A flat picture of one level, read in its final layout, whose format the device can halve with a linear blit.
+    // A flat picture of one layer, read in its final layout, whose format the device can halve with a linear blit.
     private bool CanFillMipmaps(TextureDescription picture)
     {
-        if (picture.MipLevels != 1 || picture.Dimension != TextureDimension.Texture2D || picture.ArrayLayers != 1
+        if (picture.Dimension != TextureDimension.Texture2D || picture.ArrayLayers != 1
             || picture.Depth != 1 || Description.DesiredImageLayout != ImageLayout.ShaderReadOnlyOptimal)
         {
             return false;
@@ -145,18 +145,23 @@ public unsafe class Texture : GraphicsResource, ITexture
     /// <summary>Records each level below the first as a linear blit of the one above, half its size - every texel the
     /// average of the four it covers - so a surface seen small or at a slant reads the level its pixels span instead of
     /// shimmering. Every layer at once; the texture is read by shaders before and after. Outside rendering.</summary>
-    public void FillMipmaps(CommandBuffer commands)
+    public void FillMipmaps(CommandBuffer commands) =>
+        FillMipmaps(GraphicsDevice, commands, this, Description.MipLevels, Math.Max(1u, Description.ArrayLayers));
+
+    /// <summary>The same for any texture of <paramref name="device"/>, of <paramref name="levels"/> levels and
+    /// <paramref name="layers"/> layers.</summary>
+    internal static void FillMipmaps(IGraphicsDevice device, CommandBuffer commands, ITexture texture, uint levels,
+        uint layers)
     {
-        var levels = Description.MipLevels;
-        var layers = Math.Max(1u, Description.ArrayLayers);
-        GraphicsDevice.InsertImageMemoryBarrier(commands, this, AccessFlagBits2.ShaderReadBit,
+        var image = texture.GetImage();
+        device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.ShaderReadBit,
             AccessFlagBits2.TransferWriteBit, ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferDstOptimal,
             PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit, 1, levels - 1);
-        GraphicsDevice.InsertImageMemoryBarrier(commands, this, AccessFlagBits2.ShaderReadBit,
+        device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.ShaderReadBit,
             AccessFlagBits2.TransferReadBit, ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferSrcOptimal,
             PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit, 0, 1);
-        var width = (int)Description.Width;
-        var height = (int)Description.Height;
+        var width = (int)texture.Width;
+        var height = (int)texture.Height;
         for (var level = 1u; level < levels; level++)
         {
             var halfWidth = Math.Max(1, width / 2);
@@ -170,20 +175,20 @@ public unsafe class Texture : GraphicsResource, ITexture
                     { AspectMask = ImageAspectFlagBits.ColorBit, MipLevel = level, BaseArrayLayer = 0, LayerCount = layers },
                 DstOffsets = new[] { new Offset3D(), new Offset3D { X = halfWidth, Y = halfHeight, Z = 1 } }
             };
-            commands.BlitImage(VulkanImage, ImageLayout.TransferSrcOptimal, VulkanImage, ImageLayout.TransferDstOptimal, 1,
+            commands.BlitImage(image, ImageLayout.TransferSrcOptimal, image, ImageLayout.TransferDstOptimal, 1,
                 blit, Filter.Linear);
             // The level above is done; the one just made is read for the next.
-            GraphicsDevice.InsertImageMemoryBarrier(commands, this, AccessFlagBits2.TransferReadBit,
+            device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.TransferReadBit,
                 AccessFlagBits2.ShaderReadBit, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal,
                 PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit, level - 1, 1);
-            GraphicsDevice.InsertImageMemoryBarrier(commands, this, AccessFlagBits2.TransferWriteBit,
+            device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.TransferWriteBit,
                 AccessFlagBits2.TransferReadBit, ImageLayout.TransferDstOptimal, ImageLayout.TransferSrcOptimal,
                 PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.AllTransferBit, level, 1);
             width = halfWidth;
             height = halfHeight;
         }
 
-        GraphicsDevice.InsertImageMemoryBarrier(commands, this, AccessFlagBits2.TransferReadBit,
+        device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.TransferReadBit,
             AccessFlagBits2.ShaderReadBit, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal,
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit, levels - 1, 1);
     }
@@ -273,7 +278,18 @@ public unsafe class Texture : GraphicsResource, ITexture
         Description.DesiredImageLayout = desiredLayout;
         Description.YCbCrConversion = conversion;
 
+        // Levels below the first the data does not hold: made from it, as a picture's are.
+        var fillsMipmaps = Description.MipLevels > 1 && CanFillMipmaps(Description);
+        if (fillsMipmaps)
+        {
+            Description.Usage |= ImageUsageFlagBits.TransferSrcBit;
+        }
+
         CopyDataToImage((ulong)data.Length, data);
+        if (fillsMipmaps)
+        {
+            Build(FillMipmaps);
+        }
     }
 
     /// <summary>One texture whose layers are <paramref name="layers"/>, all uploaded in one copy.</summary>
