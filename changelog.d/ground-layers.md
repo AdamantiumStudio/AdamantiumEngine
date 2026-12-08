@@ -6,7 +6,16 @@
   color: a generated ground's grass, earth, rock and snow sharp at your feet however coarse its own maps. Tiles are
   read from the three sides of the mesh's space, by how squarely its normal faces each, laid by the mesh's place in its
   parent - worked out in double, so neighbouring pieces far out run on into each other - and give way to the surface's
-  own look between half the set's `FadeDistance` and all of it.
+  own look between half the set's `FadeDistance` and all of it. Each tile is also read seven times larger, blurred and
+  turned, to shade it, so its repeats do not show from afar.
+
+### Changed
+
+- A mesh morphing into its coarser level reads its own maps as much coarser as it has morphed, so a terrain piece meets
+  its coarser neighbour - whose maps hold half the texels a metre - at the same sharpness instead of along a line.
+- `CellStreamer` asks for the cells that look coarsest first, whatever their level, instead of every coarser level
+  first: a parent still comes before its children, but the ground under an observer no longer waits for coarse cells
+  far off.
 - `IGraphicsDevice.CopyIntoTexture(source, target)`: a buffer's texels - a shader's work among them - copied into a
   texture's first level, every level below made from it, outside rendering and aside of any frame
   (`SubmitCompute`) as well: what a generation makes on the card becomes a texture without coming back to the host. A
