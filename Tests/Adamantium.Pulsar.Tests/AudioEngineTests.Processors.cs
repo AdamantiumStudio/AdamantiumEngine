@@ -49,6 +49,36 @@ public partial class AudioEngineTests
         Assert.That(rendered, Is.All.EqualTo(0.75f).Within(Exact));
     }
 
+    // Told the bus's gain on each block, it hears the bus as it is played: through a change of volume, a mute, a wait
+    // and going on - the frames it is not given, the bus is silent.
+    [Test]
+    public void AProcessor_IsToldTheBussGain_AsTheBusIsPlayed()
+    {
+        var bus = _engine.AddBus(BusId.Master);
+        var listening = new Listening();
+        _engine.SetProcessor(bus, listening);
+        _engine.Play(Add(Noise(Rate)), new VoiceSettings { Bus = bus, Pan = -1 });
+        var played = new List<float>(Render(512));
+        _engine.SetVolume(bus, 0.5f);
+        played.AddRange(Render(512));
+        _engine.SetMuted(bus, true);
+        played.AddRange(Render(512));
+        _engine.SetMuted(bus, false);
+        played.AddRange(Render(512));
+        _engine.SetPaused(bus, true);
+        played.AddRange(Render(768));
+        _engine.SetPaused(bus, false);
+        played.AddRange(Render(512));
+
+        for (var frame = 0; frame < played.Count / 2; frame++)
+        {
+            var heard = listening.Heard.GetValueOrDefault(frame);
+            Assert.That(heard, Is.EqualTo(played[frame * 2]).Within(Exact), $"frame {frame}");
+        }
+
+        Assert.That(listening.Heard, Has.Count.LessThan(played.Count / 2), "not given while it waits");
+    }
+
     // Block after block, each told where it begins; not while the bus waits; let go of, it is called no more.
     [Test]
     public void AProcessor_IsGivenEachBlock_ButNotWhileTheBusWaits_NorOnceLetGoOf()

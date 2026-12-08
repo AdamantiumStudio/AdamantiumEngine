@@ -546,7 +546,7 @@ internal sealed class Mixer
             if (bus.Processor != null && (!bus.IsPaused || bus.Gain != 0))
             {
                 PrepareBus(ref bus);
-                Process(ref bus, _busOrder[index]);
+                Process(ref bus, _busOrder[index], gain);
             }
 
             // What went into it before its gain.
@@ -577,11 +577,13 @@ internal sealed class Mixer
     }
 
     // The game's code: one that throws is taken off, and the bus and the output go on without it.
-    private void Process(ref Bus bus, int slot)
+    private void Process(ref Bus bus, int slot, float gain)
     {
         try
         {
-            bus.Processor.Process(new AudioBlock(bus.Samples, Channels, _frame));
+            // From where it was, as the block is added at; at once where nothing was added.
+            var start = bus.HadSamples ? bus.Gain : gain;
+            bus.Processor.Process(new AudioBlock(bus.Samples, Channels, _frame, start, gain));
         }
         catch (Exception e)
         {
