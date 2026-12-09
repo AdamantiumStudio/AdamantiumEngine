@@ -108,22 +108,95 @@ namespace Adamantium.ECS
         {
         }
 
+        /// <summary>Attaches <paramref name="processor"/>, in its <see cref="IEntityProcessor.Order"/>, and tells the
+        /// service (<see cref="OnProcessorAttached"/>); one the service fails to take is detached again before the throw
+        /// goes on.</summary>
+        /// <exception cref="InvalidOperationException">It does not allow multiple processors of its kind
+        /// (<see cref="IEntityProcessor.AllowsMultiple"/>), and one of its kind is attached.</exception>
         public void AttachProcessor(IEntityProcessor processor)
         {
             if (processor == null || processors.Contains(processor)) return;
+            if (!processor.AllowsMultiple && FindOfKind(processor) is { } attached)
+            {
+                throw new InvalidOperationException($"{GetType().Name} has {attached.GetType().Name} attached, and "
+                                                    + $"may have one of its kind only: detach it to attach "
+                                                    + $"{processor.GetType().Name}.");
+            }
+
             processor.Attach(this);
             // Insert keeping the collection ordered by Order (stable: equal Order keeps attach order),
             // so draw/update order is deterministic (content < adorner < debug overlays ...).
             var index = processors.Count;
             while (index > 0 && processors[index - 1].Order > processor.Order) index--;
             processors.Insert(index, processor);
+            try
+            {
+                OnProcessorAttached(processor);
+            }
+            catch
+            {
+                processors.Remove(processor);
+                try
+                {
+                    Release(processor);
+                }
+                catch (Exception exception)
+                {
+                    Log.Logger.Error(exception, "Processor {Processor} failed to detach", processor.GetType().Name);
+                }
+
+                throw;
+            }
         }
 
+        /// <summary>Detaches <paramref name="processor"/>, telling the service (<see cref="OnProcessorDetached"/>) before
+        /// the processor itself.</summary>
         public void DetachProcessor(IEntityProcessor processor)
         {
             if (processor == null || !processors.Remove(processor)) return;
-            processor.Detach();
+            Release(processor);
         }
+
+        /// <summary>Called when a processor was attached, in its place among the others: the place to set it going with
+        /// what the service does now.</summary>
+        protected virtual void OnProcessorAttached(IEntityProcessor processor)
+        {
+        }
+
+        /// <summary>Called when a processor was taken from the others, before it is detached: the place to end its part in
+        /// what the service does now.</summary>
+        protected virtual void OnProcessorDetached(IEntityProcessor processor)
+        {
+        }
+
+        private void Release(IEntityProcessor processor)
+        {
+            try
+            {
+                OnProcessorDetached(processor);
+            }
+            finally
+            {
+                processor.Detach();
+            }
+        }
+
+        private IEntityProcessor FindOfKind(IEntityProcessor processor)
+        {
+            var kind = KindOf(processor);
+            for (var i = 0; i < processors.Count; i++)
+            {
+                if (KindOf(processors[i]) == kind)
+                    return processors[i];
+            }
+
+            return null;
+        }
+
+        // The class that says whether it allows multiple: those derived from it, not saying so again, are of its kind.
+        private static Type KindOf(IEntityProcessor processor) =>
+            processor.GetType().GetProperty(nameof(IEntityProcessor.AllowsMultiple))?.GetMethod?.DeclaringType
+            ?? processor.GetType();
 
         public virtual void Update(AppTime appTime)
         {

@@ -315,26 +315,51 @@ public partial class PhysicsServiceTests
         });
     }
 
-    // A game's processor attached beside the engine's, which would lay every body out twice, is refused: the physics is
-    // not started for the game, and the box does not move.
+    // A game's processor attached beside the engine's, which would lay every body out twice, is refused as it is
+    // attached: the engine's lays the game out alone, the box falls.
     [Test]
-    public void AProcessorBesideTheEngines_IsRefused_NotLaidOutTwice()
+    public void AProcessorBesideTheEngines_IsRefusedOnAttach()
     {
         UseSteppedPhysics();
+        var service = (PhysicsService)_physics;
         var box = MakeBox("Box", new WorldPosition(0, -3, 0), 0.5);
         var hovering = new HoveringProcessor(box);
-        ((PhysicsService)_physics).AttachProcessor(hovering);
+
+        Assert.That(() => service.AttachProcessor(hovering), Throws.InvalidOperationException);
         _world.EntityManager.AddEntity(box, _world.MainScene);
         Settle();
-
         Play();
         Frames(0.2);
 
         Assert.Multiple(() =>
         {
-            Assert.That(((PhysicsService)_physics).IsActive, Is.False);
+            Assert.That(service.Processors, Does.Not.Contain(hovering));
             Assert.That(hovering.Starts, Is.Zero);
-            Assert.That(box.Transform.Position.Y, Is.EqualTo(-3).Within(1e-9));
+            Assert.That(box.Transform.Position.Y, Is.GreaterThan(-3 + 0.05), "fallen");
+        });
+    }
+
+    // Attached while the game plays, the processor lays the scene out at once: the box falls from then on.
+    [Test]
+    public void AProcessorAttachedDuringTheGame_LaysTheSceneOutAtOnce()
+    {
+        var service = new PhysicsService(_world, stepsOnOwnThread: false);
+        _physics = service;
+        _world.AddService(service);
+        var box = AddBox("Box", new WorldPosition(0, -3, 0), 0.5);
+        Play();
+        Frames(0.2);
+        var movedBefore = _physics.Moves(box);
+
+        service.AttachProcessor(new PhysicsProcessor());
+        var moves = _physics.Moves(box);
+        Frames(0.2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(movedBefore, Is.False);
+            Assert.That(moves, Is.True);
+            Assert.That(box.Transform.Position.Y, Is.GreaterThan(-3 + 0.05), "fallen");
         });
     }
 

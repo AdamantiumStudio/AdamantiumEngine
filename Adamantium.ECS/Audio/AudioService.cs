@@ -150,7 +150,7 @@ public sealed class AudioService : GameService, IAudioService
                ?? throw new InvalidOperationException($"{entity.Name} has no audio source.");
     }
 
-    // The processor that plays the scene's sources in the game playing: the first attached that does.
+    // The processor that plays the scene's sources in the game playing: one of its kind is attached at most.
     private AudioProcessor FindProcessor()
     {
         for (var i = 0; i < Processors.Count; i++)

@@ -51,21 +51,12 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
 
     /// <summary>Plays the sources of <paramref name="scene"/> in its service's engine as a game starts, on the game's bus
     /// or, those that play while the game is paused, on the pause's; sounds read through the world's assets.</summary>
-    /// <exception cref="InvalidOperationException">It is attached to no audio service, that one plays no game, or another
-    /// audio processor plays the scene's sources already - detach that one to put this one in its place.</exception>
+    /// <exception cref="InvalidOperationException">It is attached to no audio service, or that one plays no game.
+    /// </exception>
     public void Start(Scene scene)
     {
         var service = AssociatedService ?? throw new InvalidOperationException("The audio processor is attached to "
                                                                                + "no audio service.");
-        for (var i = 0; i < service.Processors.Count; i++)
-        {
-            if (service.Processors[i] is AudioProcessor { PlaysAGame: true } other && other != this)
-            {
-                throw new InvalidOperationException($"{other.GetType().Name} plays the scene's sources already; detach "
-                                                    + $"it to put {GetType().Name} in its place.");
-            }
-        }
-
         _engine = service.Engine ?? throw new InvalidOperationException("Its audio service plays no game.");
         try
         {
@@ -79,8 +70,8 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         }
         catch
         {
-            // Not told it stops: it forgets the game now, the voices it began going with its engine.
-            Forget();
+            // Not told it stops: it lets the game go now.
+            LetGo();
             throw;
         }
     }
@@ -96,7 +87,11 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         OnFrame();
     }
 
-    /// <summary>Forgets the game's sources as it stops, before its engine ends and silences them.</summary>
+    /// <summary>One processor plays the scene's sources: a second would play each twice.</summary>
+    public sealed override bool AllowsMultiple => false;
+
+    /// <summary>Stops the voices it played and forgets the game's sources: the game stopping, before its engine ends, or
+    /// the processor detached, its engine playing on without them.</summary>
     public void Stop()
     {
         if (_engine == null)
@@ -106,6 +101,24 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         {
             if (_started)
                 OnStopped();
+        }
+        finally
+        {
+            LetGo();
+        }
+    }
+
+    // The voices it played stopped where the engine plays on - not where the game ends, its engine silencing them all -,
+    // and the game forgotten.
+    private void LetGo()
+    {
+        try
+        {
+            if (AssociatedService?.State != GameServiceState.Stopping)
+            {
+                foreach (var played in _sources.Values)
+                    StopVoice(played);
+            }
         }
         finally
         {
@@ -125,21 +138,6 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         _listenerPosition = WorldPosition.Zero;
         _hearer = null;
         _frame = 0;
-    }
-
-    /// <summary>Detached while a game plays, it stops the voices it played: its service's engine plays on without them.
-    /// </summary>
-    protected override void OnDetached()
-    {
-        if (_engine != null)
-        {
-            foreach (var played in _sources.Values)
-                StopVoice(played);
-
-            Stop();
-        }
-
-        base.OnDetached();
     }
 
     /// <summary>Plays <paramref name="source"/> from its beginning: again, where it plays already. One with no sound, or

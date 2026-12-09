@@ -88,21 +88,12 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
     /// <summary>Lays <paramref name="scene"/> out in its service's simulation as a game starts, physics materials read
     /// through the world's assets.</summary>
-    /// <exception cref="InvalidOperationException">It is attached to no physics service, that one plays no game, or
-    /// another physics processor lays the game out already - detach that one to put this one in its place.</exception>
+    /// <exception cref="InvalidOperationException">It is attached to no physics service, or that one plays no game.
+    /// </exception>
     public void Start(Scene scene)
     {
         var service = AssociatedService ?? throw new InvalidOperationException("The physics processor is attached to "
                                                                                + "no physics service.");
-        for (var i = 0; i < service.Processors.Count; i++)
-        {
-            if (service.Processors[i] is PhysicsProcessor { PlaysAGame: true } other && other != this)
-            {
-                throw new InvalidOperationException($"{other.GetType().Name} lays the game out already; detach it "
-                                                    + $"to put {GetType().Name} in its place.");
-            }
-        }
-
         _simulation = service.Simulation ?? throw new InvalidOperationException("Its physics service plays no game.");
         try
         {
@@ -113,8 +104,8 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         }
         catch
         {
-            // Not told it stops: it forgets the game now, the bodies it made going with the simulation.
-            ForgetGame();
+            // Not told it stops: it lets the game go now.
+            LetGo();
             throw;
         }
     }
@@ -133,7 +124,11 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         AfterSteps();
     }
 
-    /// <summary>Lets the game's bodies go as it stops, before its simulation ends.</summary>
+    /// <summary>One processor lays the game out: a second would lay each body out twice.</summary>
+    public sealed override bool AllowsMultiple => false;
+
+    /// <summary>Takes the game's bodies out of its simulation and lets them go: the game stopping, before its simulation
+    /// ends, or the processor detached, its simulation stepping on without them.</summary>
     public void Stop()
     {
         if (_simulation == null)
@@ -145,26 +140,29 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         }
         finally
         {
-            ForgetGame();
+            LetGo();
         }
     }
 
-    /// <summary>Detached while a game plays, it takes its bodies out of its service's simulation, which steps on without
-    /// them.</summary>
-    protected override void OnDetached()
+    // Its bodies taken out where the simulation steps on - not where the game ends, its simulation going with them all -,
+    // and the game forgotten.
+    private void LetGo()
     {
-        if (_simulation != null)
+        try
         {
-            for (var key = 0; key < _links.Count; key++)
+            if (AssociatedService?.State != GameServiceState.Stopping)
             {
-                if (_links[key] is { IsGone: false } link)
-                    Forget(link);
+                for (var key = 0; key < _links.Count; key++)
+                {
+                    if (_links[key] is { IsGone: false } link)
+                        Forget(link);
+                }
             }
-
-            Stop();
         }
-
-        base.OnDetached();
+        finally
+        {
+            ForgetGame();
+        }
     }
 
     private void ForgetGame()

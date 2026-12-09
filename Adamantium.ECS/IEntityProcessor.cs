@@ -33,4 +33,9 @@ public interface IEntityProcessor
 
     // When false the owning service skips this processor in Update/Draw/EndDraw.
     bool IsEnabled { get; set; }
+
+    /// <summary>Whether a service may have more than one processor of its kind attached. One that may not is refused by
+    /// <see cref="EntityService.AttachProcessor"/> while one of its kind is attached: its kind is the class that says it
+    /// may not, those derived from that class with it.</summary>
+    bool AllowsMultiple => true;
 }

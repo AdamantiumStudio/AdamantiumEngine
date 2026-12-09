@@ -167,30 +167,22 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
     public void ApplyRadialImpulse(WorldPosition center, float radius, float strength) =>
         RequireGame().ApplyRadialImpulse(center, radius, strength);
 
-    /// <summary>The frame of the game playing: the physics processors bring the bodies up to the scene, the simulation
-    /// steps, the contacts are told, the physics processors stand the entities - then every processor's own frame.
+    /// <summary>The frame of the game playing: the physics processor brings the bodies up to the scene, the simulation
+    /// steps, the contacts are told, the physics processor stands the entities - then every processor's own frame.
     /// </summary>
     public override void Update(AppTime appTime)
     {
         if (_simulation != null)
         {
-            for (var i = 0; i < Processors.Count; i++)
-            {
-                if (Processors[i] is PhysicsProcessor { PlaysAGame: true } physics)
-                    physics.BeginFrame();
-            }
-
+            FindProcessor()?.BeginFrame();
             if (_stepsOnOwnThread)
                 _simulation.Update();
             else
                 _simulation.Advance(appTime.FrameTime);
 
             TellContacts();
-            for (var i = 0; i < Processors.Count; i++)
-            {
-                if (Processors[i] is PhysicsProcessor { PlaysAGame: true } physics)
-                    physics.EndFrame();
-            }
+            // Found again: a step hook or a contact's handler may have detached it, or attached another.
+            FindProcessor()?.EndFrame();
         }
 
         base.Update(appTime);
@@ -277,7 +269,7 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
         _contacts.Clear();
     }
 
-    // The physics processor that lays the game playing out: the first attached that does.
+    // The physics processor that lays the game playing out: one of its kind is attached at most.
     private PhysicsProcessor FindProcessor()
     {
         for (var i = 0; i < Processors.Count; i++)
