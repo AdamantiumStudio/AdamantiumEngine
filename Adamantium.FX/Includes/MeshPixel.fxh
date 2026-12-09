@@ -14,6 +14,8 @@ uint InstanceBase;
 float4x4 view;
 float4x4 viewProjection;
 SamplerState sampleType;
+// The same, but holding to a texture's edge texels: for copies whose maps end where they end.
+SamplerState clampedSampleType;
 // Every texture of the resource heap - or of the shared texture set - by its slot there: the copies of one draw each name
 // their own. A set of its own, which descriptor sets bind apart from the pass's other resources.
 [[vk::binding(0, 1)]]
@@ -49,7 +51,9 @@ struct MeshInstance
     uint layerWeights;
     // How far from the eye its layers are gone.
     float layerFade;
-    uint2 padding;
+    // 1 when its texture and maps are read with their edge texels going on, 0 when they repeat.
+    uint clampsTextures;
+    uint padding;
 
     float4 Placed(float4 position)
     {
@@ -103,16 +107,30 @@ struct WEIGHTED_PIXEL
     float4 coverage : SV_TARGET1;
 };
 
+// A texture of the copy's read at the pixel, as many levels coarser as it has morphed: repeating, or its edge texels
+// going on where the copy's maps end at its edges. The uv's change across the pixel is taken before the copies' ways
+// part, which the change across a quad straddling two of them would not survive.
+float4 ReadOf(uint texture, LIT_PIXEL input)
+{
+    float coarser = exp2(input.coarsening);
+    float2 alongX = ddx(input.uv) * coarser;
+    float2 alongY = ddy(input.uv) * coarser;
+    if (Instances[input.instance].clampsTextures != 0u)
+    {
+        return meshTextures[NonUniformResourceIndex(texture)].SampleGrad(clampedSampleType, input.uv, alongX, alongY);
+    }
+
+    return meshTextures[NonUniformResourceIndex(texture)].SampleGrad(sampleType, input.uv, alongX, alongY);
+}
+
 float4 SurfaceOf(LIT_PIXEL input)
 {
-    return meshTextures[NonUniformResourceIndex(input.texture)].SampleBias(sampleType, input.uv, input.coarsening);
+    return ReadOf(input.texture, input);
 }
 
 float4 MapOf(uint map, LIT_PIXEL input, float4 none)
 {
-    return map == NoMap
-        ? none
-        : meshTextures[NonUniformResourceIndex(map)].SampleBias(sampleType, input.uv, input.coarsening);
+    return map == NoMap ? none : ReadOf(map, input);
 }
 
 // The light the surface gives off at the pixel, in linear light: its map - read through an sRGB format, decoded as it is

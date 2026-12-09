@@ -57,9 +57,12 @@ public readonly struct MeshInstance
     /// <summary>How far from the eye its layers are gone.</summary>
     public readonly float LayerFade;
 
+    /// <summary>1 when its texture and maps are read with their edge texels going on
+    /// (<see cref="Adamantium.ECS.Components.TextureEdge.Clamp"/>), 0 when they repeat.</summary>
+    public readonly uint ClampsTextures;
+
     // To the next 16 bytes, as the shaders lay the copies out.
-    private readonly uint padding0;
-    private readonly uint padding1;
+    private readonly uint padding;
 
     /// <summary>An index that names no texture.</summary>
     public const uint NoMap = uint.MaxValue;
@@ -69,14 +72,14 @@ public readonly struct MeshInstance
 
     public MeshInstance(Matrix4x4F world, Vector4F albedo, uint paletteFirst, uint paletteCount, uint texture,
         float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps, Vector4F morph,
-        Vector4<uint> layerTiles, Vector4F layerPlace, uint layerWeights, float layerFade)
+        Vector4<uint> layerTiles, Vector4F layerPlace, uint layerWeights, float layerFade, bool clampsTextures)
     {
         LayerTiles = layerTiles;
         LayerPlace = layerPlace;
         LayerWeights = layerWeights;
         LayerFade = layerFade;
-        padding0 = 0;
-        padding1 = 0;
+        ClampsTextures = clampsTextures ? 1u : 0u;
+        padding = 0;
         Morph = morph;
         World = world;
         Albedo = albedo;

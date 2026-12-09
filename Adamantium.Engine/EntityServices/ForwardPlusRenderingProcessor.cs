@@ -396,6 +396,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.Ambient.SetValue(Ambient);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
         effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
+        effect.ClampedSampleType.SetResource(SamplerStates.AnisotropicClampToEdge);
     }
 
     // The environment PBR surfaces are lit by: the skybox's map at its strength, or a white cube in the ambient light's
@@ -845,7 +846,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var layerTiles = weights != MeshInstance.NoMap ? TilesOf(layers) : MeshInstance.NoLayerTiles;
         var layerPlace = weights != MeshInstance.NoMap ? PlaceInTile(entity, layers.TileSize) : default;
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps,
-            morph, layerTiles, layerPlace, weights, layers?.FadeDistance ?? 0);
+            morph, layerTiles, layerPlace, weights, layers?.FadeDistance ?? 0, material?.TextureEdge == TextureEdge.Clamp);
 
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);

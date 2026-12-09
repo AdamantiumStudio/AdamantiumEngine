@@ -36,7 +36,10 @@ namespace Adamantium.ECS.Components
       [Bindable]
       public partial String TexturePath { get; set; }
 
-      //public SamplerState Sampler { get; set; }
+      /// <summary>How <see cref="Texture"/> and the maps are read past their edges: repeated, or their edge texels going
+      /// on.</summary>
+      [Bindable]
+      public partial TextureEdge TextureEdge { get; set; }
 
       [Bindable]
       public partial Vector4F Emission { get; set; }
