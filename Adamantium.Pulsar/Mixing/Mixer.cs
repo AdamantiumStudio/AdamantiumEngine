@@ -238,6 +238,12 @@ internal sealed class Mixer
     // Played at a speed for the first time, its stretch begins where it is; one told of 1 plays on as it does.
     private static void SetSpeed(ref Voice voice, TimeStretch stretch, float speed)
     {
+        // A generated one sounds as its generator makes it.
+        if (voice.Generator != null)
+        {
+            return;
+        }
+
         if (voice.Stretch == null)
         {
             if (speed == 1)
@@ -270,6 +276,8 @@ internal sealed class Mixer
         {
             Sound = command.Sound,
             Stream = command.Stream,
+            Generated = command.Generated,
+            Generator = command.Generator,
             Bus = command.Bus,
             Priority = settings.Priority,
             Loops = settings.Loops,
@@ -432,6 +440,12 @@ internal sealed class Mixer
         var left = voice.Left;
         var right = voice.Right;
         SetGains(ref voice);
+        if (voice.Generator != null)
+        {
+            MixGenerated(ref voice, ref bus, offset, frames, left, right);
+            return;
+        }
+
         var step = SoundReader.StepOf(voice, _sampleRate);
         if (left == 0 && right == 0 && voice.Left == 0 && voice.Right == 0)
         {
@@ -477,6 +491,46 @@ internal sealed class Mixer
         }
 
         voice.Ended |= voice.Stopping && !voice.Fade.IsMoving;
+    }
+
+    // Made every block it plays, heard or not: what makes it goes on in time. The game's code: one that throws ends its
+    // voice, the output going on without it.
+    private void MixGenerated(ref Voice voice, ref Bus bus, int offset, int frames, float left, float right)
+    {
+        var channels = voice.Format.Channels;
+        var read = _read.AsSpan(0, frames * channels);
+        read.Clear();
+        bool goesOn;
+        try
+        {
+            goesOn = voice.Generator.Generate(new AudioBlock(read, channels, _frame + offset, 1, 1));
+        }
+        catch (Exception e)
+        {
+            Volatile.Write(ref _processorProblem, e.Message);
+            voice.Ended = true;
+            return;
+        }
+
+        if (left != 0 || right != 0 || voice.Left != 0 || voice.Right != 0)
+        {
+            if (voice.IsSpatial && channels > 1)
+            {
+                Downmix.ApplyToOne(read, frames, channels, voice.Downmix);
+                channels = 1;
+            }
+            else if (voice.Downmix is { } downmix)
+            {
+                Downmix.Apply(read, frames, channels, downmix);
+                channels = Channels;
+            }
+
+            PrepareBus(ref bus);
+            AddRamped(read, bus.Samples.AsSpan(offset * Channels, frames * Channels), channels, left, right,
+                (voice.Left - left) / frames, (voice.Right - right) / frames);
+        }
+
+        voice.Ended = !goesOn || voice.Stopping && !voice.Fade.IsMoving;
     }
 
     // Where it is from the listener: how loud, where across, and the Doppler shift.
@@ -670,6 +724,21 @@ internal sealed class Mixer
                 _voices[slot] = default;
                 _active[index] = _active[--_activeCount];
                 _endedVoices.Add(slot);
+            }
+        }
+    }
+
+    /// <summary>Drops the voices of generated sounds, the engine about to dispose their generators: an output still
+    /// playing goes on with the rest.</summary>
+    public void ForgetGenerated()
+    {
+        for (var index = _activeCount - 1; index >= 0; index--)
+        {
+            var slot = _active[index];
+            if (_voices[slot].Generator != null)
+            {
+                _voices[slot] = default;
+                _active[index] = _active[--_activeCount];
             }
         }
     }

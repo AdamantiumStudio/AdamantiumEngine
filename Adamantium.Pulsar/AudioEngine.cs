@@ -30,6 +30,8 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     // only for a sound of more channels. And the channels of each slot's sound.
     private readonly TimeStretch[] _stretches;
     private readonly int[] _voiceChannels;
+    // Of each voice slot of a generated sound, what makes its samples: disposed here once the voice is done.
+    private readonly ISoundGenerator[] _generators;
     private bool _disposed;
 
     public AudioEngine()
@@ -58,6 +60,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         _processorSets = new int[settings.Buses];
         _stretches = new TimeStretch[settings.Voices];
         _voiceChannels = new int[settings.Voices];
+        _generators = new ISoundGenerator[settings.Voices];
         _endedVoices = new SlotReturns(settings.Voices);
         _removedBuses = new SlotReturns(settings.Buses);
         _streamer = new SoundStreamer(settings.StreamThreads);
@@ -140,13 +143,35 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
             var bus = SlotOf(settings.Bus);
             ObjectDisposedException.ThrowIf(_disposed, this);
             TakeReturns();
+            var generated = data as GeneratedSound;
+            if (generated != null && settings.Speed != 1)
+            {
+                throw new ArgumentException("A generated sound is not played at another speed.", nameof(settings));
+            }
+
             if (!_voices.TryTake(out var slot))
             {
                 return default;
             }
 
-            // One that begins past its end ends at once.
-            var from = (int)Math.Min(data.Frames, data.Format.FramesIn(settings.From));
+            ISoundGenerator generator = null;
+            if (generated != null)
+            {
+                try
+                {
+                    generator = generated.Start(this) ?? throw new InvalidOperationException(
+                        $"{generated.GetType().Name} started no generator.");
+                }
+                catch
+                {
+                    _voices.Free(slot);
+                    throw;
+                }
+            }
+
+            _generators[slot] = generator;
+            // One that begins past its end ends at once; a generated one begins where its generator does.
+            var from = generated != null ? 0 : (int)Math.Min(data.Frames, data.Format.FramesIn(settings.From));
             var stream = data.IsStreamed ? new SoundStream(data, from, settings.Loops) : null;
             if (stream != null)
             {
@@ -162,6 +187,8 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
                 Bus = bus,
                 Sound = data as SoundData,
                 Stream = stream,
+                Generated = generated,
+                Generator = generator,
                 Settings = settings.Spatial is { } spatial
                     ? settings with { Spatial = spatial with { Place = Directed(spatial.Place) } }
                     : settings,
@@ -474,15 +501,57 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     /// <summary>The most frames <see cref="CopyPlayed"/> gives: 85 ms.</summary>
     internal const int PlayedCapacity = PlayedFrames.Capacity;
 
-    /// <summary>Stops reading streamed sounds. An output that still plays it plays out what there is.</summary>
+    /// <summary>Stops reading streamed sounds and ends generated ones. An output that still plays it plays out what
+    /// there is.</summary>
     public void Dispose()
     {
         lock (_lock)
         {
+            if (_disposed)
+            {
+                return;
+            }
+
             _disposed = true;
+            // Between two blocks: the voices of generated sounds go - those still waiting in the queue too - before
+            // their generators are disposed, so none is asked for a block after.
+            var wait = new SpinWait();
+            while (Interlocked.Exchange(ref _mixing, 1) != 0)
+            {
+                wait.SpinOnce(-1);
+            }
+
+            try
+            {
+                ApplyCommands();
+                _mixer.ForgetGenerated();
+            }
+            finally
+            {
+                Volatile.Write(ref _mixing, 0);
+            }
+
+            for (var slot = 0; slot < _generators.Length; slot++)
+            {
+                ReleaseGenerator(slot);
+            }
         }
 
         _streamer.Dispose();
+    }
+
+    // Under the lock, the mixer done with the slot. A generator that throws is not the engine's to answer for.
+    private void ReleaseGenerator(int slot)
+    {
+        var generator = _generators[slot];
+        _generators[slot] = null;
+        try
+        {
+            generator?.Dispose();
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private static long FramesIn(TimeSpan duration)
@@ -589,6 +658,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     {
         while (_endedVoices.TryTake(out var voice))
         {
+            ReleaseGenerator(voice);
             _voices.Free(voice);
         }
 

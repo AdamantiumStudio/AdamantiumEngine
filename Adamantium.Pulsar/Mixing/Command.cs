@@ -18,10 +18,15 @@ internal struct Command
     /// <summary>How long it takes.</summary>
     public long Frames;
 
-    /// <summary>What to play, or null for a <see cref="Stream"/>.</summary>
+    /// <summary>What to play, or null for a <see cref="Stream"/> or a <see cref="Generator"/>.</summary>
     public SoundData Sound;
 
     public SoundStream Stream;
+
+    /// <summary>Of a generated sound: the sound, and what makes its samples for the voice.</summary>
+    public GeneratedSound Generated;
+
+    public ISoundGenerator Generator;
 
     /// <summary>The frame of the sound it begins at.</summary>
     public int From;
