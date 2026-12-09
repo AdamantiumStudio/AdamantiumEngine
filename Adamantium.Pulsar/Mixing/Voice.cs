@@ -3,10 +3,15 @@ namespace Adamantium.Pulsar.Mixing;
 /// <summary>A sound being played.</summary>
 internal struct Voice
 {
-    /// <summary>What it plays, or null for a <see cref="Stream"/>.</summary>
+    /// <summary>What it plays, or null for a <see cref="Stream"/> or a <see cref="Generator"/>.</summary>
     public SoundData Sound;
 
     public SoundStream Stream;
+
+    /// <summary>Of a generated sound: the sound, and what makes its samples.</summary>
+    public GeneratedSound Generated;
+
+    public ISoundGenerator Generator;
     public int Bus;
     public int Priority;
     public bool Loops;
@@ -56,7 +61,7 @@ internal struct Voice
 
     public float Right;
 
-    public readonly AudioFormat Format => Stream?.Format ?? Sound.Format;
+    public readonly AudioFormat Format => Stream?.Format ?? Generated?.Format ?? Sound.Format;
 
-    public readonly float[] Downmix => Stream != null ? Stream.Downmix : Sound.Downmix;
+    public readonly float[] Downmix => Stream != null ? Stream.Downmix : Generated != null ? Generated.Downmix : Sound.Downmix;
 }

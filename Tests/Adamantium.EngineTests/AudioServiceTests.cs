@@ -63,6 +63,27 @@ public class AudioServiceTests
         });
     }
 
+    // A generated sound is played as any: a voice of its own, made as it plays, heard from where its entity is.
+    [Test]
+    public void ASourceOfAGeneratedSound_IsHeard_FromWhereItIs()
+    {
+        var humming = new HummingSound(0.5f);
+        _assets.Assets[Hum] = humming;
+        var hum = AddSource("Hum", new WorldPosition(5, 0, 0));
+
+        Play();
+        Frame();
+        var (left, right) = Sides();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_audio.IsPlaying(hum), Is.True);
+            Assert.That(humming.Started, Is.EqualTo(1));
+            Assert.That(right, Is.GreaterThan(0.05f));
+            Assert.That(left, Is.LessThan(right), "from its side");
+        });
+    }
+
     [Test]
     public void ASourceNotPlayingOnStart_IsSilentUntilTheGameAsks()
     {
