@@ -17,6 +17,14 @@ namespace Adamantium.Core.DependencyInjection
         // single registration of its implementation (keeps a singleton shared across interface and concrete resolves).
         private readonly System.Collections.Concurrent.ConcurrentDictionary<Type, Type> _aliases = new();
 
+        // One registration at a time: two threads registering a type at once would both find it missing.
+        private readonly System.Threading.Lock _registering = new();
+
+        // Who waits for whom while singletons are made: the singleton each thread waits to make, and (on the item) the
+        // thread making it. Threads, not chains: a thread holds what it makes whichever chain it resolves on.
+        private readonly System.Threading.Lock _waits = new();
+        private readonly Dictionary<int, DependencyItem> _waitingFor = new();
+
         /// <summary>
         /// When true, resolving an unregistered type throws instead of auto-registering it as Transient. Turn this on
         /// to surface a forgotten registration (e.g. a type meant to be a singleton) rather than silently getting a
@@ -39,9 +47,11 @@ namespace Adamantium.Core.DependencyInjection
             return IsRegistered(typeof(T));
         }
 
+        /// <summary>Whether <paramref name="type"/> was registered; the container's own registration of a type asked
+        /// for but never registered does not count, so a registration made after that check replaces it.</summary>
         public bool IsRegistered(Type type)
         {
-            return _registrations.ContainsKey(type);
+            return _registrations.TryGetValue(type, out var details) && details.IsRegisteredExplicitly();
         }
 
         IContainerRegistry IContainerRegistry.Register<TService, TImplementation>()
@@ -128,8 +138,11 @@ namespace Adamantium.Core.DependencyInjection
 
                 // Variant-1 fallback: auto-register the concrete dependency as Transient so a chain of any depth
                 // resolves without manual setup. Logged so it stays visible (a forgotten singleton surfaces here).
-                Register(LifeTimeVariant.Transient, type, type);
-                Log?.Invoke($"[DI] '{type.FullName}' was resolved but never registered - auto-registered as Transient.");
+                if (RegisterIfMissing(type))
+                {
+                    Log?.Invoke($"[DI] '{type.FullName}' was resolved but never registered - auto-registered as Transient.");
+                }
+
                 info = _registrations[type];
             }
 
@@ -148,6 +161,50 @@ namespace Adamantium.Core.DependencyInjection
                 resolving.Remove(type);
             }
         }
+
+        /// <summary>Takes <paramref name="item"/> for the calling thread to make, waiting while another thread makes it -
+        /// unless that thread, or one it waits for, waits for this one, or this thread is making it already: a circular
+        /// dependency, which would wait or recurse forever.</summary>
+        internal void EnterToMake(DependencyItem item)
+        {
+            var self = Environment.CurrentManagedThreadId;
+            if (System.Threading.Monitor.IsEntered(item)) throw Circular(item);
+
+            if (!System.Threading.Monitor.TryEnter(item))
+            {
+                lock (_waits)
+                {
+                    for (var maker = item.MadeBy; maker != 0;
+                         maker = _waitingFor.TryGetValue(maker, out var awaited) ? awaited.MadeBy : 0)
+                    {
+                        if (maker == self) throw Circular(item);
+                    }
+
+                    _waitingFor[self] = item;
+                }
+
+                try
+                {
+                    System.Threading.Monitor.Enter(item);
+                }
+                finally
+                {
+                    lock (_waits) _waitingFor.Remove(self);
+                }
+            }
+
+            lock (_waits) item.MadeBy = self;
+        }
+
+        /// <summary>Lets go of <paramref name="item"/> taken by <see cref="EnterToMake"/>.</summary>
+        internal void LeaveMade(DependencyItem item)
+        {
+            lock (_waits) item.MadeBy = 0;
+            System.Threading.Monitor.Exit(item);
+        }
+
+        private static ArgumentException Circular(DependencyItem item) =>
+            new($"Circular dependency detected while resolving '{item.ImplementationType.FullName}'.");
 
         public IContainerRegistry AutoRegister(IEnumerable<Assembly> assemblies, params Type[] conventionBaseTypes)
         {
@@ -177,9 +234,12 @@ namespace Adamantium.Core.DependencyInjection
 
                     var lifeTime = serviceAttribute != null ? Map(serviceAttribute.Lifetime) : LifeTimeVariant.Transient;
 
-                    if (!IsRegistered(type))
+                    lock (_registering)
                     {
-                        Register(lifeTime, type, type);
+                        if (!_registrations.TryGetValue(type, out var registered) || !registered.IsRegisteredExplicitly(""))
+                        {
+                            Register(lifeTime, type, type);
+                        }
                     }
 
                     // Alias each user-defined interface to this implementation so it resolves by interface too. First
@@ -187,8 +247,11 @@ namespace Adamantium.Core.DependencyInjection
                     foreach (var contract in type.GetInterfaces())
                     {
                         if (contract.Namespace != null && contract.Namespace.StartsWith("System", StringComparison.Ordinal)) continue;
-                        if (IsRegistered(contract) || _aliases.ContainsKey(contract)) continue;
-                        _aliases[contract] = type;
+                        lock (_registering)
+                        {
+                            if (IsRegistered(contract)) continue;
+                            _aliases.TryAdd(contract, type);
+                        }
                     }
                 }
             }
@@ -200,17 +263,32 @@ namespace Adamantium.Core.DependencyInjection
             lifetime == ServiceLifetime.Singleton ? LifeTimeVariant.Singleton : LifeTimeVariant.Transient;
 
         private void Register(LifeTimeVariant lifeTime, Type service, Type implementation, object instance = null,
-            string name = "")
+            string name = "", bool automatic = false)
         {
-            if (_registrations.TryGetValue(service, out var details))
+            lock (_registering)
             {
-                details.AddDependency(implementation, instance, name);
+                if (!_registrations.TryGetValue(service, out var details))
+                {
+                    details = new DependencyInjectionDetails();
+                    details.AddDependency(lifeTime, implementation, instance, name, automatic);
+                    _registrations[service] = details;
+                }
+                else
+                {
+                    details.AddDependency(lifeTime, implementation, instance, name, automatic);
+                }
             }
-            else
+        }
+
+        /// <summary>Registers <paramref name="type"/>, asked for but never registered, as Transient on its own; false
+        /// when another thread registered it meanwhile.</summary>
+        private bool RegisterIfMissing(Type type)
+        {
+            lock (_registering)
             {
-                details = new DependencyInjectionDetails(lifeTime);
-                details.AddDependency(implementation, instance, name);
-                _registrations[service] = details;
+                if (_registrations.ContainsKey(type)) return false;
+                Register(LifeTimeVariant.Transient, type, type, automatic: true);
+                return true;
             }
         }
     }
