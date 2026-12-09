@@ -13,7 +13,7 @@ public sealed class SoundImporter : IContentImporter
     /// <see cref="Never"/>.</summary>
     public const string StreamingSetting = "Streaming";
 
-    /// <summary>A sound longer than <see cref="BakedSound.LongestInMemory"/> is.</summary>
+    /// <summary>A sound longer than <see cref="SoundAsset.LongestInMemory"/> is.</summary>
     public const string WhenLong = "Long";
 
     public const string Always = "Always";
@@ -34,7 +34,7 @@ public sealed class SoundImporter : IContentImporter
         var file = File.ReadAllBytes(sourcePath);
         using var decoder = SoundFile.Open(new MemoryStream(file, writable: false));
         var duration = decoder.Format.DurationOf(CountFrames(decoder));
-        var isStreamed = streaming == Always || (streaming == WhenLong && duration > BakedSound.LongestInMemory);
+        var isStreamed = streaming == Always || (streaming == WhenLong && duration > SoundAsset.LongestInMemory);
         if (isStreamed && decoder.Frames < 0)
         {
             context.Log($"{sourcePath} : warning ACB014: the file does not say how long it is; it is kept in memory");

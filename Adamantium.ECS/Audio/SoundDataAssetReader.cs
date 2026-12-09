@@ -19,7 +19,7 @@ public sealed class SoundDataAssetReader : IAssetReader
             return SoundFile.Read(parameters.Data);
 
         if (parameters.AssetPath.EndsWith(AssetFile.FileExtension, StringComparison.OrdinalIgnoreCase))
-            return BakedSound.ReadWhole(new SoundAssetStorage(parameters.AssetPath));
+            return SoundAsset.ReadWhole(new SoundAssetStorage(parameters.AssetPath));
 
         using var stream = File.OpenRead(parameters.AssetPath);
         return SoundFile.Read(stream);

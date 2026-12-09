@@ -89,7 +89,7 @@ public class SoundImporterTests
         Assert.That(File.Exists(Path.Combine(_project, "Broken.wav.aemf")), Is.False);
     }
 
-    private Sound Read(string source) => BakedSound.Read(new Storage(Path.Combine(_project, source + ".aemf")));
+    private Sound Read(string source) => SoundAsset.Read(new Storage(Path.Combine(_project, source + ".aemf")));
 
     private BuildResult Import(params (string Name, byte[] Bytes)[] files) => Import(new ContentBuilder(), files);
 

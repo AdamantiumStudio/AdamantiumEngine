@@ -27,7 +27,7 @@ public class SoundAssetReaderTests
         var path = Path.Combine(_folder, "Boom.wav.aemf");
         using (var body = new MemoryStream())
         {
-            BakedSound.Write(body, Wav(100), streamed);
+            SoundAsset.Write(body, Wav(100), streamed);
             using var stream = File.Create(path);
             // What follows the body is not read as its samples.
             new AssetFile { Body = body.ToArray(), Edits = new byte[64] }.WriteTo(stream);
@@ -58,7 +58,7 @@ public class SoundAssetReaderTests
         var path = Path.Combine(_folder, "Boom.wav.aemf");
         using (var body = new MemoryStream())
         {
-            BakedSound.Write(body, Wav(88000), streamed);
+            SoundAsset.Write(body, Wav(88000), streamed);
             using var stream = File.Create(path);
             new AssetFile { Body = body.ToArray(), Edits = new byte[64] }.WriteTo(stream);
         }

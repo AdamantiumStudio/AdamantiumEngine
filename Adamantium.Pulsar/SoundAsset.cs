@@ -1,7 +1,8 @@
 namespace Adamantium.Pulsar;
 
-/// <summary>A sound as a content build keeps it: how it is to be played, and its file as it was.</summary>
-public static class BakedSound
+/// <summary>A sound as a content build keeps it in its asset file: how it is to be played, and its file as it was.
+/// </summary>
+public static class SoundAsset
 {
     private const int HeaderLength = 8;
     private const byte Version = 1;

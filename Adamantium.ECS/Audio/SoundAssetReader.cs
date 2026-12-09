@@ -20,7 +20,7 @@ public sealed class SoundAssetReader : IAssetReader
         }
 
         return parameters.AssetPath.EndsWith(AssetFile.FileExtension, StringComparison.OrdinalIgnoreCase)
-            ? BakedSound.Read(new SoundAssetStorage(parameters.AssetPath))
+            ? SoundAsset.Read(new SoundAssetStorage(parameters.AssetPath))
             : ReadFile(new SoundFileStorage(parameters.AssetPath));
     }
 
@@ -28,7 +28,7 @@ public sealed class SoundAssetReader : IAssetReader
     {
         using (var decoder = SoundFile.Open(storage.Open()))
         {
-            if (decoder.Frames > 0 && decoder.Format.DurationOf(decoder.Frames) > BakedSound.LongestInMemory)
+            if (decoder.Frames > 0 && decoder.Format.DurationOf(decoder.Frames) > SoundAsset.LongestInMemory)
             {
                 return StreamedSound.Open(storage);
             }
