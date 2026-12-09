@@ -1,0 +1,46 @@
+using Adamantium.Mathematics;
+
+namespace Adamantium.ECS.Components;
+
+/// <summary>How a generated ground colors itself pixel by pixel (<see cref="Material.GroundColoring"/>): grass to earth by
+/// height, sand along the sea, rock where steep, snow where it lies - and its surface layers' shares the same way, in the
+/// order grass, earth, rock, snow. The height is the alpha of the material's normal map, in metres over
+/// <see cref="SeaLevel"/>; the slope its normal's from the ground's up (<see cref="Material.GroundCenter"/>). The colors
+/// are in linear light. One serves every piece of a ground; the physical model only.</summary>
+public sealed class GroundColoring
+{
+    public Vector3F Grass { get; init; }
+
+    public Vector3F Earth { get; init; }
+
+    public Vector3F Rock { get; init; }
+
+    public Vector3F Snow { get; init; }
+
+    public Vector3F Sand { get; init; }
+
+    /// <summary>How far the ground reaches up or down, in metres: the heights below are shares of it.</summary>
+    public float Reach { get; init; }
+
+    /// <summary>The share of <see cref="Reach"/> where grass begins to turn to earth, and where it is all earth.</summary>
+    public Vector2F Earthen { get; init; }
+
+    /// <summary>The share of <see cref="Reach"/> where snow begins to lie, and where it lies wholly.</summary>
+    public Vector2F Snowy { get; init; }
+
+    /// <summary>The steepness - one less the cosine of the slope - where rock begins to show, and where it is all rock.
+    /// </summary>
+    public Vector2F Rocky { get; init; }
+
+    /// <summary>The steepness where snow begins to slide off, and where none holds.</summary>
+    public Vector2F SnowSlides { get; init; }
+
+    /// <summary>How high over the sea sand lies wholly, and where it is gone, in metres; none without a sea.</summary>
+    public Vector2F Sandy { get; init; }
+
+    /// <summary>The sea's level, in metres: what the heights in the normal map are over. Nought without a sea.</summary>
+    public float SeaLevel { get; init; }
+
+    /// <summary>Whether the ground has a sea, along which sand lies.</summary>
+    public bool HasSea { get; init; }
+}

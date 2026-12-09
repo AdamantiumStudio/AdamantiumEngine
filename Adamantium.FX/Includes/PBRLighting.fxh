@@ -375,25 +375,24 @@ static const float CoarseStrength = 0.35f;
 static const float CoarseLeastLevel = 4.0f;
 
 // The copy's surface layers laid over the pixel (SurfaceLayers): each tile read from the sides of the mesh's own space
-// the normal faces, by how squarely, at two scales, and taken by the layer's share where the pixel is; its bends added
+// the normal faces, by how squarely, at two scales, and taken by the layer's share where the pixel is - weights, none
+// unless laid; its bends added
 // to the normal (the "UDN" blend), less where many texels fall on the pixel, which would only sparkle. All of it gives
 // way to the surface's own look from half the fade distance to all of it. The normal comes in and goes out in view
 // space; the copy is taken as turned, not stretched.
-LayeredSurface LayeredAt(LIT_PIXEL input, MeshInstance copy, float3 n)
+LayeredSurface LayeredAt(LIT_PIXEL input, MeshInstance copy, float3 n, float4 weights, bool laid)
 {
     LayeredSurface layered;
     layered.brightness = 1.0f;
     layered.roughness = 1.0f;
     layered.n = n;
 
-    // The tiles are read by the place's change across the pixel, and the weights read, before any pixel goes its own way
-    // below.
+    // The tiles are read by the place's change across the pixel before any pixel goes its own way below.
     float3 place = input.layerPosition / max(copy.layerPlace.w, 1e-6f);
     float3 placeX = ddx(place);
     float3 placeY = ddy(place);
-    float4 weights = MapOf(copy.layerWeights, input, float4(0.0f, 0.0f, 0.0f, 0.0f));
     float fade = 1.0f - smoothstep(0.5f * copy.layerFade, copy.layerFade, length(input.viewPosition));
-    if (copy.layerWeights == NoMap || fade <= 0.0f)
+    if (!laid || fade <= 0.0f)
     {
         return layered;
     }
@@ -446,13 +445,77 @@ LayeredSurface LayeredAt(LIT_PIXEL input, MeshInstance copy, float3 n)
     return layered;
 }
 
+// What a ground's coloring makes of a pixel: its color in linear light and its layers' shares.
+struct GroundColored
+{
+    float3 color;
+    float4 shares;
+};
+
+// From none at from to all at to, smoothly; a step where to is not past from.
+float Eased(float from, float to, float value)
+{
+    if (!(to > from))
+    {
+        return value >= from ? 1.0f : 0.0f;
+    }
+
+    float share = saturate((value - from) / (to - from));
+    return share * share * (3.0f - 2.0f * share);
+}
+
+// A ground's color and layers' shares where it stands height metres over its sea's level - nought without a sea - its
+// slope's cosine there being upright: grass to earth by height, sand along the sea, rock where steep, snow where it lies
+// (Hyperverse's TerrainColoring, pixel by pixel).
+GroundColored GroundColoredAt(GroundColoring coloring, float height, float upright)
+{
+    float reach = coloring.reach.x;
+    float share = reach > 0.0f ? clamp((height + coloring.shore.z) / reach, -1.0f, 1.0f) : 0.0f;
+    float steepness = 1.0f - saturate(upright);
+    float sand = coloring.shore.w > 0.0f ? 1.0f - Eased(coloring.shore.x, coloring.shore.y, height) : 0.0f;
+    float snow = Eased(coloring.heights.z, coloring.heights.w, share)
+                 * (1.0f - Eased(coloring.steepnesses.z, coloring.steepnesses.w, steepness));
+    float earth = Eased(coloring.heights.x, coloring.heights.y, share);
+    float rock = Eased(coloring.steepnesses.x, coloring.steepnesses.y, steepness);
+
+    GroundColored colored;
+    colored.color = lerp(coloring.grass.rgb, coloring.earth.rgb, earth);
+    colored.color = lerp(colored.color, coloring.sand.rgb, sand);
+    colored.color = lerp(colored.color, coloring.rock.rgb, rock);
+    colored.color = lerp(colored.color, coloring.snow.rgb, snow);
+    colored.shares = lerp(float4(1.0f, 0.0f, 0.0f, 0.0f), float4(0.0f, 1.0f, 0.0f, 0.0f), earth);
+    colored.shares = lerp(colored.shares, float4(0.0f, 1.0f, 0.0f, 0.0f), sand);
+    colored.shares = lerp(colored.shares, float4(0.0f, 0.0f, 1.0f, 0.0f), rock);
+    colored.shares = lerp(colored.shares, float4(0.0f, 0.0f, 0.0f, 1.0f), snow);
+    return colored;
+}
+
 // A PBR pixel lit, in linear light, its alpha with it.
 float4 LitPBR(LIT_PIXEL input, float4 base)
 {
     MeshInstance copy = Instances[input.instance];
     float4 metalRough = MapOf(copy.maps.x, input, float4(1.0f, 1.0f, 1.0f, 1.0f));
     float occlusion = lerp(1.0f, MapOf(copy.maps.z, input, float4(1.0f, 1.0f, 1.0f, 1.0f)).r, copy.surface.w);
-    LayeredSurface layered = LayeredAt(input, copy, NormalAt(input, copy));
+    float4 weights;
+    if (copy.groundColoring != NoMap)
+    {
+        // A ground colors itself from its height - its normal map's alpha - and its own normal's slope from its up: away
+        // from its ball's centre, or the mesh's -Y.
+        float4 ground = MapOf(copy.maps.y, input, float4(0.5f, 0.5f, 1.0f, 0.0f));
+        float3 own = normalize(ground.xyz * 2.0f - 1.0f);
+        float3 at = input.layerPosition - copy.layerPlace.xyz;
+        float3 up = copy.groundCenter.w > 0.5f ? normalize(at - copy.groundCenter.xyz) : float3(0.0f, -1.0f, 0.0f);
+        GroundColored colored = GroundColoredAt(GroundColorings[copy.groundColoring], ground.w, dot(own, up));
+        base.rgb *= colored.color;
+        weights = colored.shares;
+    }
+    else
+    {
+        weights = MapOf(copy.layerWeights, input, float4(0.0f, 0.0f, 0.0f, 0.0f));
+    }
+
+    LayeredSurface layered = LayeredAt(input, copy, NormalAt(input, copy), weights,
+                                       copy.groundColoring != NoMap || copy.layerWeights != NoMap);
     CookTorrance surface;
     surface.base = base.rgb * layered.brightness;
     surface.metal = saturate(copy.surface.x * metalRough.b);

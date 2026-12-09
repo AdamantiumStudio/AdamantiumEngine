@@ -61,8 +61,13 @@ public readonly struct MeshInstance
     /// (<see cref="Adamantium.ECS.Components.TextureEdge.Clamp"/>), 0 when they repeat.</summary>
     public readonly uint ClampsTextures;
 
-    // To the next 16 bytes, as the shaders lay the copies out.
-    private readonly uint padding;
+    /// <summary>Its ground's coloring in the frame's colorings (<see cref="Adamantium.ECS.Components.GroundColoring"/>),
+    /// <see cref="NoMap"/> when it has none.</summary>
+    public readonly uint GroundColoring;
+
+    /// <summary>xyz: where the centre of its ground's ball is in the mesh's own space; w: 1 for a round ground, 0 for a
+    /// flat one, whose up is -Y.</summary>
+    public readonly Vector4F GroundCenter;
 
     /// <summary>An index that names no texture.</summary>
     public const uint NoMap = uint.MaxValue;
@@ -72,14 +77,16 @@ public readonly struct MeshInstance
 
     public MeshInstance(Matrix4x4F world, Vector4F albedo, uint paletteFirst, uint paletteCount, uint texture,
         float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps, Vector4F morph,
-        Vector4<uint> layerTiles, Vector4F layerPlace, uint layerWeights, float layerFade, bool clampsTextures)
+        Vector4<uint> layerTiles, Vector4F layerPlace, uint layerWeights, float layerFade, bool clampsTextures,
+        uint groundColoring, Vector4F groundCenter)
     {
+        GroundColoring = groundColoring;
+        GroundCenter = groundCenter;
         LayerTiles = layerTiles;
         LayerPlace = layerPlace;
         LayerWeights = layerWeights;
         LayerFade = layerFade;
         ClampsTextures = clampsTextures ? 1u : 0u;
-        padding = 0;
         Morph = morph;
         World = world;
         Albedo = albedo;

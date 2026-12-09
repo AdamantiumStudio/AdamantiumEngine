@@ -82,6 +82,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private MeshInstance[] instances = new MeshInstance[256];
     private Matrix4x4F[] palettes = [];
     private int paletteMatrices;
+    // The grounds' colorings the frame's copies read, each once.
+    private readonly Dictionary<GroundColoring, uint> frameColorings = new(ReferenceEqualityComparer.Instance);
+    private readonly List<GroundColoringData> colorings = [];
     private readonly List<MeshWire> wires = [];
     private readonly List<MeshWire> wiresOverBlended = [];
     private readonly List<(Entity Entity, Collider Collider)> colliders = [];
@@ -841,12 +844,19 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var morph = meshData.Morphs
             ? new Vector4F(meshData.MorphStart, meshData.MorphEnd, meshData.CoarserEdges, 0)
             : default;
+        // A ground colored pixel by pixel lays its layers by its own shares, not a map's.
+        var coloring = physical && maps.Normal != MeshInstance.NoMap ? ColoringOf(material.GroundColoring) : MeshInstance.NoMap;
+        var groundCenter = coloring != MeshInstance.NoMap && material.GroundCenter is { } center
+            ? new Vector4F(center, 1)
+            : default;
         var layers = physical ? material.Layers : null;
         var weights = layers != null ? IndexOf(LiveTexture(material.LayerWeights)) : MeshInstance.NoMap;
-        var layerTiles = weights != MeshInstance.NoMap ? TilesOf(layers) : MeshInstance.NoLayerTiles;
-        var layerPlace = weights != MeshInstance.NoMap ? PlaceInTile(entity, layers.TileSize) : default;
+        var laid = layers != null && (weights != MeshInstance.NoMap || coloring != MeshInstance.NoMap);
+        var layerTiles = laid ? TilesOf(layers) : MeshInstance.NoLayerTiles;
+        var layerPlace = laid ? PlaceInTile(entity, layers.TileSize) : default;
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps,
-            morph, layerTiles, layerPlace, weights, layers?.FadeDistance ?? 0, material?.TextureEdge == TextureEdge.Clamp);
+            morph, layerTiles, layerPlace, weights, layers?.FadeDistance ?? 0, material?.TextureEdge == TextureEdge.Clamp,
+            coloring, groundCenter);
 
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);
@@ -872,6 +882,20 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var tiles = layers.Tiles;
         uint TileAt(int at) => at < tiles.Count ? IndexOf(LiveTexture(tiles[at])) : MeshInstance.NoMap;
         return new Vector4<uint>(TileAt(0), TileAt(1), TileAt(2), TileAt(3));
+    }
+
+    // A ground's coloring by its place in the frame's colorings, added the first time a copy reads it; none for none.
+    private uint ColoringOf(GroundColoring coloring)
+    {
+        if (coloring == null)
+            return MeshInstance.NoMap;
+        if (frameColorings.TryGetValue(coloring, out var known))
+            return known;
+
+        var index = (uint)colorings.Count;
+        colorings.Add(new GroundColoringData(coloring));
+        frameColorings.Add(coloring, index);
+        return index;
     }
 
     // Where the mesh's origin falls in a tile, from its place in its parent, in double: a piece far out has its tiles
@@ -956,6 +980,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var instanceAddress = GraphicsDevice.UploadFrameData<MeshInstance>(instances.AsSpan(0, count));
         effect.Instances.SetValue(instanceAddress);
         effect.Palettes.SetValue(paletteAddress);
+        effect.GroundColorings.SetValue(GraphicsDevice.UploadFrameData<GroundColoringData>(
+            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(colorings)));
     }
 
     // Where each group's copies start in the frame's instances, from first on; gives where the next group starts.
@@ -1167,6 +1193,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         groups.Clear();
         framePalettes.Clear();
         paletteMatrices = 0;
+        frameColorings.Clear();
+        colorings.Clear();
         wires.Clear();
         wiresOverBlended.Clear();
         colliders.Clear();

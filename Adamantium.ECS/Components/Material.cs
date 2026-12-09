@@ -142,9 +142,21 @@ namespace Adamantium.ECS.Components
       public partial SurfaceLayers Layers { get; set; }
 
       /// <summary>How much of each of <see cref="Layers"/> lies where, by the mesh's texture coordinates: the first
-      /// layer's share in red, then green, blue and alpha. Without it no layer is laid.</summary>
+      /// layer's share in red, then green, blue and alpha. Without it - or <see cref="GroundColoring"/> - no layer is
+      /// laid.</summary>
       [Bindable]
       public partial Texture LayerWeights { get; set; }
+
+      /// <summary>How a generated ground colors itself pixel by pixel from its height and slope, and lays
+      /// <see cref="Layers"/> - in place of <see cref="Texture"/> and <see cref="LayerWeights"/>. Its heights are the
+      /// alpha of <see cref="NormalTexture"/>, which holds the mesh's own normals; the physical model only.</summary>
+      [Bindable]
+      public partial GroundColoring GroundColoring { get; set; }
+
+      /// <summary>Where the centre of the ball a round ground lies on is, in the mesh's own space: its up at a point is
+      /// away from it. None for a flat ground, whose up is the mesh's -Y.</summary>
+      [Bindable]
+      public partial Vector3F? GroundCenter { get; set; }
 
       /// <summary>The image of the light the surface gives off, times <see cref="Emission"/>.</summary>
       [Bindable]

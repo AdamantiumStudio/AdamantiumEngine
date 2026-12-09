@@ -9,6 +9,7 @@ static const uint NoMap = 0xFFFFFFFFu;
 
 MeshInstance* Instances;
 float4x4* Palettes;
+GroundColoring* GroundColorings;
 uint InstanceBase;
 
 float4x4 view;
@@ -53,7 +54,11 @@ struct MeshInstance
     float layerFade;
     // 1 when its texture and maps are read with their edge texels going on, 0 when they repeat.
     uint clampsTextures;
-    uint padding;
+    // Its ground's coloring in GroundColorings, NoMap when it has none (PBR only).
+    uint groundColoring;
+    // xyz: where the centre of its ground's ball is in the mesh's own space; w: 1 for a round ground, 0 for a flat one,
+    // whose up is -Y.
+    float4 groundCenter;
 
     float4 Placed(float4 position)
     {
@@ -64,6 +69,25 @@ struct MeshInstance
     {
         return mul(normal, (float3x3)world);
     }
+};
+
+// How a generated ground colors itself pixel by pixel (GroundColoringData): its colors in linear light, then where each
+// change of them begins and ends.
+struct GroundColoring
+{
+    float4 grass;
+    float4 earth;
+    float4 rock;
+    float4 snow;
+    float4 sand;
+    // Earth from, to; snow from, to - shares of the reach.
+    float4 heights;
+    // Rock from, to; snow slides from, to - steepnesses, one less the slope's cosine.
+    float4 steepnesses;
+    // Sand from, to - metres over the sea; the sea's level; 1 where there is a sea.
+    float4 shore;
+    // x: how far the ground reaches up or down, in metres.
+    float4 reach;
 };
 
 struct MESH_VERTEX
