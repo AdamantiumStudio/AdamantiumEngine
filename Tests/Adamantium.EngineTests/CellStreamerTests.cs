@@ -98,6 +98,82 @@ public class CellStreamerTests
         Assert.That(source.Shown.Select(cell => cell.Level), Is.All.EqualTo(1));
     }
 
+    // While the observer moves and cells are made a few at a time, a finer cell is never drawn beside one more than a level
+    // coarser - their edges could not meet.
+    [Test]
+    public void CellsDrawnSideBySide_AlwaysMeet()
+    {
+        var tree = new QuadTreePartition(1024, 6);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 6, MostLoading = 12 };
+        var checkedEdges = 0;
+        for (var frame = 0; frame < 400; frame++)
+        {
+            var observer = At(-450 + frame * 2.25, 120 * System.Math.Sin(frame * 0.05));
+            streamer.Update(observer);
+            checkedEdges += AssertDrawnCellsMeet(tree, source);
+            // Half of what is being made is made each frame, the first asked first.
+            foreach (var cell in source.Asked.Where(cell => source.Loading.Contains(cell) && !source.Made.Contains(cell))
+                         .Take(3).ToList())
+                source.Made.Add(cell);
+        }
+
+        Assert.That(checkedEdges, Is.GreaterThan(0), "coarser cells were drawn beside finer ones");
+    }
+
+    // A mountain brings its cells nearer an observer above the flat ground beside it, so the partition cuts them many levels
+    // finer than their flat neighbours: the flat ones are cut to meet them - the mountain's detail by the observer kept, not
+    // given way to a coarse ancestor.
+    [Test]
+    public void BesideAMountain_TheDetailByTheObserverStays()
+    {
+        var tree = new QuadTreePartition(1024, 8);
+        var mountain = new CellKey(1, 0, 0);
+        tree.SetHeights(mountain, 0, 300);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 1000, MostLoading = 1000 };
+        StreamingObserver[] observer = [new(new Vector3<double>(1, 300, -100))];
+
+        Settle(streamer, source, observer);
+
+        var underfoot = source.Shown.Single(cell => Holds(tree, cell, -1.5, -101));
+        Assert.That(underfoot.Level, Is.EqualTo(tree.Depth), "the mountain's cell by the observer is the finest");
+        Assert.That(AssertDrawnCellsMeet(tree, source), Is.GreaterThan(0));
+    }
+
+    private static bool Holds(QuadTreePartition tree, CellKey cell, double x, double z)
+    {
+        var half = tree.WidthOf(cell.Level) * 0.5;
+        return System.Math.Abs(x - tree.CenterXOf(cell)) <= half && System.Math.Abs(z - tree.CenterZOf(cell)) <= half;
+    }
+
+    // Every drawn cell beside a coarser drawn one is a level finer; answers how many such edges there were.
+    private static int AssertDrawnCellsMeet(QuadTreePartition tree, RecordingCellSource source)
+    {
+        var neighbours = new System.Collections.Generic.List<CellKey>();
+        var edges = 0;
+        foreach (var cell in source.Shown)
+        {
+            neighbours.Clear();
+            tree.GetNeighbours(cell, neighbours);
+            foreach (var neighbour in neighbours)
+            {
+                var over = neighbour;
+                while (!source.Shown.Contains(over) && tree.TryGetParent(over, out over))
+                {
+                }
+
+                if (!source.Shown.Contains(over) || over.Level >= cell.Level)
+                    continue;
+
+                edges++;
+                Assert.That(cell.Level - over.Level, Is.EqualTo(1), $"{cell} beside {over}");
+            }
+        }
+
+        return edges;
+    }
+
     [Test]
     public void NothingMade_CoversNothing()
     {
@@ -141,6 +217,7 @@ public class CellStreamerTests
         var unmade = selected.Where(cell => !source.Made.Contains(cell)).ToList();
         Assert.That(unmade, Is.Not.Empty);
         Assert.That(source.Shown.Overlaps(near), Is.True, "what was made before fills in");
+        AssertDrawnCellsMeet(tree, source);
 
         Settle(streamer, source, away);
         Assert.That(source.Shown, Is.EquivalentTo(selected));
@@ -181,6 +258,31 @@ public class CellStreamerTests
         {
             Settle(streamer, source, At(corner - inside, 0));
             Settle(streamer, source, At(corner - outside, 0));
+        }
+
+        Assert.That(source.LetGo, Is.Empty);
+    }
+
+    // The flat cells cut only to meet a mountain's finer ones are kept across a border as the mountain's are.
+    [Test]
+    public void BesideAMountain_ABorderCrossedBackAndForth_LetsNothingGo()
+    {
+        var tree = new QuadTreePartition(1024, 8);
+        tree.SetHeights(new CellKey(1, 0, 0), 0, 300);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 1000, MostLoading = 1000 };
+        // Just inside the distance at which the mountain's cells of level six by its edge are cut, then just outside it.
+        var inside = tree.WidthOf(6) * tree.RefineDistance * 0.99;
+        var outside = tree.WidthOf(6) * tree.RefineDistance * 1.01;
+        StreamingObserver[] At(double x) => [new(new Vector3<double>(x, 300, -100))];
+        Settle(streamer, source, At(inside));
+        Settle(streamer, source, At(outside));
+        source.LetGo.Clear();
+
+        for (var crossing = 0; crossing < 4; crossing++)
+        {
+            Settle(streamer, source, At(inside));
+            Settle(streamer, source, At(outside));
         }
 
         Assert.That(source.LetGo, Is.Empty);

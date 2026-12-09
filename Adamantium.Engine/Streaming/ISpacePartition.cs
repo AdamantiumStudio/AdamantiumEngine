@@ -16,6 +16,10 @@ public interface ISpacePartition
     /// </summary>
     void GetChildren(CellKey cell, ICollection<CellKey> children);
 
+    /// <summary>Adds the cells of <paramref name="cell"/>'s level that share a side with it - across a face's edge too -
+    /// to <paramref name="neighbours"/>; fewer than four at the space's edge.</summary>
+    void GetNeighbours(CellKey cell, ICollection<CellKey> neighbours);
+
     /// <summary>Adds the cells to show for <paramref name="observers"/> to <paramref name="selected"/>: from each root,
     /// each cell fine enough for every observer, its children chosen in its place otherwise. A
     /// <paramref name="detail"/> above one makes cells finer farther away, below one nearer.</summary>

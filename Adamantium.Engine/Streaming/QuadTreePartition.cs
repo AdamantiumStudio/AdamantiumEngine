@@ -7,8 +7,8 @@ namespace Adamantium.Engine.Streaming;
 /// <summary>A square on the X-Z plane, centred on nought, cut as a tree of squares: the root is the whole square, each
 /// cell's four children its quarters, down to <see cref="Depth"/>. A cell's key counts along X and along Z. A cell is cut
 /// while an observer is nearer to it than <see cref="RefineDistance"/> of its widths - the same share of the screen at
-/// every level - so cells side by side are never more than a level apart. How high a cell's content reaches, once known
-/// (<see cref="SetHeights"/>), counts in its distance; until then, its nearest known parent's does.</summary>
+/// every level. How high a cell's content reaches, once known (<see cref="SetHeights"/>), counts in its distance; until
+/// then, its nearest known parent's does.</summary>
 public sealed class QuadTreePartition : ISpacePartition
 {
     /// <summary>The share of its width an observer must be nearer than for a cell to be cut, unless told otherwise.</summary>
@@ -93,6 +93,19 @@ public sealed class QuadTreePartition : ISpacePartition
         children.Add(new CellKey(level, x + 1, y));
         children.Add(new CellKey(level, x, y + 1));
         children.Add(new CellKey(level, x + 1, y + 1));
+    }
+
+    public void GetNeighbours(CellKey cell, ICollection<CellKey> neighbours)
+    {
+        var last = (1L << cell.Level) - 1;
+        if (cell.X > 0)
+            neighbours.Add(cell with { X = cell.X - 1 });
+        if (cell.X < last)
+            neighbours.Add(cell with { X = cell.X + 1 });
+        if (cell.Y > 0)
+            neighbours.Add(cell with { Y = cell.Y - 1 });
+        if (cell.Y < last)
+            neighbours.Add(cell with { Y = cell.Y + 1 });
     }
 
     public void Select(IReadOnlyList<StreamingObserver> observers, double detail, ICollection<CellKey> selected)

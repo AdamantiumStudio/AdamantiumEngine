@@ -837,7 +837,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var emission = material == null
             ? default
             : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
-        var morph = meshData.Morphs ? new Vector4F(meshData.MorphStart, meshData.MorphEnd, 0, 0) : default;
+        var morph = meshData.Morphs
+            ? new Vector4F(meshData.MorphStart, meshData.MorphEnd, meshData.CoarserEdges, 0)
+            : default;
         var layers = physical ? material.Layers : null;
         var weights = layers != null ? IndexOf(LiveTexture(material.LayerWeights)) : MeshInstance.NoMap;
         var layerTiles = weights != MeshInstance.NoMap ? TilesOf(layers) : MeshInstance.NoLayerTiles;

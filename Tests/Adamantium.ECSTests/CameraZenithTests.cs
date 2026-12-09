@@ -7,8 +7,8 @@ using NUnit.Framework;
 
 namespace Adamantium.ECSTests;
 
-/// <summary><see cref="Camera.Zenith"/> and <see cref="Camera.Ground"/>: a camera keeps its horizon level by its zenith,
-/// turns with it, and never stands below its ground.</summary>
+/// <summary><see cref="Camera.Zenith"/> and <see cref="Camera.Ground"/>: a camera turned by hand keeps its horizon level
+/// by its zenith, is never turned by a new one, and never stands below its ground.</summary>
 [TestFixture]
 public class CameraZenithTests
 {
@@ -30,75 +30,25 @@ public class CameraZenithTests
         Assert.Throws<ArgumentException>(() => camera.Zenith = new Vector3F(float.NaN, 0, 0));
     }
 
-    // A level camera whose zenith turns - nearing a planet - is level by the new one, still looking the same way: what it
-    // looks at stays where it is on the screen.
+    // A new zenith - nearing a planet - never turns the camera itself, however it stands: level, rolled by hand, looking
+    // straight down or upside down; it looks on as it looked, and frames after it change nothing either.
     [Test]
-    public void ALevelCamera_StaysLevelByANewZenith_LookingTheSameWay()
+    public void ANewZenith_NeverTurnsTheCamera([Values(0, 1, 2, 3)] int stance)
     {
         var camera = NewCamera();
-        camera.Orbit(Pivot, 20, 30, CameraOrbitStyle.Turntable);
-        var forward = ForwardOf(camera);
-
-        camera.Zenith = Tilted;
-
-        Assert.Multiple(() =>
+        switch (stance)
         {
-            Assert.That(Vector3F.Dot(RightOf(camera), Tilted), Is.EqualTo(0).Within(1e-4), "the horizon level");
-            Assert.That(Vector3F.Dot(ForwardOf(camera), forward), Is.EqualTo(1).Within(1e-5), "looking the same way");
-            Assert.That(Vector3F.Dot(ViewDownOf(camera), Tilted), Is.LessThan(0), "right side up");
-        });
-    }
-
-    [Test]
-    public void ACameraRolledByHand_KeepsLeaning_UnderANewZenith()
-    {
-        var camera = NewCamera();
-        camera.RotateForward(30);
-        var forward = ForwardOf(camera);
-
-        camera.Zenith = Tilted;
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(Vector3F.Dot(ForwardOf(camera), forward), Is.EqualTo(1).Within(1e-5), "looking the same way");
-            Assert.That(MathF.Abs(Vector3F.Dot(RightOf(camera), Tilted)), Is.GreaterThan(0.3f), "still leaning");
-        });
-    }
-
-    // Looking straight down, which way is level turns as fast as the zenith wobbles: the camera only rolls with the
-    // zenith's turn about the way it looks, next to nothing - never spins.
-    [Test]
-    public void ACameraLookingStraightDown_DoesNotSpin_AsTheZenithWobbles()
-    {
-        var camera = NewCamera();
-        camera.Orbit(Pivot, 80, 0, CameraOrbitStyle.Turntable);
-        var down = ViewDownOf(camera);
-        var most = 0f;
-
-        // The zenith goes round a cone five degrees wide, a degree of the way round a step.
-        var cone = float.DegreesToRadians(5f);
-        for (var step = 0; step <= 360; step++)
-        {
-            var round = float.DegreesToRadians(step);
-            camera.Zenith = new Vector3F(MathF.Sin(cone) * MathF.Cos(round), -MathF.Cos(cone), MathF.Sin(cone) * MathF.Sin(round));
-            var turned = MathF.Acos(Math.Clamp(Vector3F.Dot(ViewDownOf(camera), down), -1f, 1f));
-            most = MathF.Max(most, float.RadiansToDegrees(turned));
+            case 0: camera.Orbit(Pivot, 20, 30, CameraOrbitStyle.Turntable); break;
+            case 1: camera.RotateForward(30); break;
+            case 2: camera.Orbit(Pivot, 89, 0, CameraOrbitStyle.Turntable); break;
+            default: camera.Orbit(Pivot, 180, 0, CameraOrbitStyle.Trackball); break;
         }
 
-        Assert.That(most, Is.LessThan(10f));
-    }
+        var rotation = camera.Rotation;
+        camera.Zenith = Tilted;
+        Frames(camera, 500);
 
-    // A camera upside down by its new zenith - a trackball took it over - is left so, not turned over at once.
-    [Test]
-    public void ACameraUpsideDown_IsNotTurnedOver_ByANewZenith()
-    {
-        var camera = NewCamera();
-        camera.Orbit(Pivot, 180, 0, CameraOrbitStyle.Trackball);
-        var down = ViewDownOf(camera);
-
-        camera.Zenith = Vector3F.Normalize(new Vector3F(0.05f, -1, 0));
-
-        Assert.That(Vector3F.Dot(ViewDownOf(camera), down), Is.GreaterThan(0.99f));
+        Assert.That(MathF.Abs(QuaternionF.Dot(camera.Rotation, rotation)), Is.EqualTo(1).Within(1e-6));
     }
 
     [Test]
@@ -106,6 +56,8 @@ public class CameraZenithTests
     {
         var camera = NewCamera();
         camera.Zenith = Tilted;
+        camera.Level();
+        Frames(camera, camera.ProjectionTransitionTime * 2);
 
         for (var i = 0; i < 20; i++)
             camera.Orbit(Pivot, 15, 7, CameraOrbitStyle.Turntable);
@@ -145,21 +97,41 @@ public class CameraZenithTests
         Assert.That(camera.Owner.Transform.Position, Is.EqualTo(new WorldPosition(0, -12, -10)));
     }
 
-    // Flown slantwise into the ground, the camera stops where its way met it, as against a wall - it does not slide on.
+    // Flown slantwise into the ground - a wheel's push going on - the camera stays where it stood, as against a wall: none
+    // of the move is kept, so it neither slides along the ground nor creeps on frame by frame.
     [Test]
-    public void ACameraMovedIntoItsGround_StopsWhereItsWayMetIt()
+    public void ACameraMovedIntoItsGround_StaysWhereItStood()
     {
         var camera = NewCamera();
-        // Up is minus Y: the ground ten metres over the camera's start, which stands five over it.
+        // Up is minus Y: the ground ten metres over the camera's start; the camera stands five over it.
         camera.Ground = new WorldPosition(0, -10, 0);
-        camera.Owner.Transform.Position = new WorldPosition(0, -15, -10);
+        var stood = new WorldPosition(0, -15, -10);
+        camera.Owner.Transform.Position = stood;
         Frames(camera, 20);
 
-        camera.Owner.Transform.Position = new WorldPosition(0, -5, 0);
+        // Two pushes bring it a metre over the ground; every one after would take it in.
+        for (var push = 0; push < 30; push++)
+        {
+            camera.Owner.Transform.Position += new Vector3<double>(0, 2, 2);
+            Frames(camera, 20);
+        }
+
+        Assert.That(camera.Owner.Transform.Position, Is.EqualTo(stood + new Vector3<double>(0, 4, 4)));
+    }
+
+    // The ground risen under where the camera stood - a crust remade - it is lifted straight up from there, not moved on.
+    [Test]
+    public void TheGroundRisenOverWhereItStood_LiftsTheCameraStraightUp()
+    {
+        var camera = NewCamera();
+        camera.Ground = new WorldPosition(0, 5, 0);
         Frames(camera, 20);
 
-        Assert.That(Vector3<double>.Distance(camera.Owner.Transform.Position.ToVector(), new Vector3<double>(0, -10, -5)),
-            Is.LessThan(1e-9));
+        camera.Ground = new WorldPosition(0, -12, 0);
+        camera.Owner.Transform.Position += new Vector3<double>(4, 0, 0);
+        Frames(camera, 20);
+
+        Assert.That(camera.Owner.Transform.Position, Is.EqualTo(new WorldPosition(0, -12, -10)));
     }
 
     [Test]
