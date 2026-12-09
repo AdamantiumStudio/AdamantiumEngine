@@ -490,31 +490,141 @@ GroundColored GroundColoredAt(GroundColoring coloring, float height, float uprig
     return colored;
 }
 
+// How many of its broadest bumps a ground's finer relief repeats after, along each axis (the renderer's
+// GroundDetailCells): a piece's place in that span is worked out in double, so the relief goes on from piece to piece.
+static const int DetailCells = 256;
+static const int MostDetailOctaves = 4;
+
+// The turn from each octave of finer relief to the next, three times finer: whole numbers, so every octave repeats over
+// the broadest one's span and one place in it serves them all; a third of it turns by sixty degrees, so the octaves'
+// grids do not line up.
+static const float3x3 DetailTurn = float3x3(2.0f, -2.0f, 1.0f, 1.0f, 2.0f, 2.0f, -2.0f, -1.0f, 2.0f);
+
+// Each octave's grid moved off the others', so no corner of one falls on a corner of the next.
+static const float3 DetailShifts[MostDetailOctaves] =
+{
+    float3(0.0f, 0.0f, 0.0f), float3(0.37f, 0.71f, 0.13f), float3(0.59f, 0.23f, 0.89f), float3(0.11f, 0.83f, 0.47f)
+};
+
+// The slopes a corner of the relief's grid can have: towards the twelve edges of a cube, all as steep.
+static const float3 DetailSlopes[12] =
+{
+    float3(1.0f, 1.0f, 0.0f), float3(-1.0f, 1.0f, 0.0f), float3(1.0f, -1.0f, 0.0f), float3(-1.0f, -1.0f, 0.0f),
+    float3(1.0f, 0.0f, 1.0f), float3(-1.0f, 0.0f, 1.0f), float3(1.0f, 0.0f, -1.0f), float3(-1.0f, 0.0f, -1.0f),
+    float3(0.0f, 1.0f, 1.0f), float3(0.0f, -1.0f, 1.0f), float3(0.0f, 1.0f, -1.0f), float3(0.0f, -1.0f, -1.0f)
+};
+
+// A corner's slope, by a hash of where it falls in the span the relief repeats over.
+float3 DetailSlopeAt(int3 corner)
+{
+    uint3 cell = uint3(corner & (DetailCells - 1));
+    uint hash = (cell.x * 0x8DA6B343u) ^ (cell.y * 0xD8163841u) ^ (cell.z * 0xCB1AB31Fu);
+    hash ^= hash >> 16;
+    hash *= 0x7FEB352Du;
+    hash ^= hash >> 15;
+    hash *= 0x846CA68Bu;
+    hash ^= hash >> 16;
+    return DetailSlopes[hash % 12u];
+}
+
+// How gradient noise rises along each axis at a point of its grid, its corners' slopes eased together across the cell.
+float3 DetailRiseAt(float3 at)
+{
+    float3 cell = floor(at);
+    int3 corner = int3(cell);
+    float3 inCell = at - cell;
+    float3 eased = inCell * inCell * inCell * (inCell * (inCell * 6.0f - 15.0f) + 10.0f);
+    float3 easing = 30.0f * inCell * inCell * (inCell * (inCell - 2.0f) + 1.0f);
+
+    float3 rise = 0.0f;
+    [unroll]
+    for (int i = 0; i < 8; i++)
+    {
+        float3 side = float3(i & 1, (i >> 1) & 1, (i >> 2) & 1);
+        float3 slope = DetailSlopeAt(corner + int3(side));
+        float height = dot(slope, inCell - side);
+        float3 share = lerp(1.0f - eased, eased, side);
+        float3 shareRise = lerp(-easing, easing, side);
+        rise += slope * (share.x * share.y * share.z)
+                + height * float3(shareRise.x * share.y * share.z, share.x * shareRise.y * share.z,
+                                  share.x * share.y * shareRise.z);
+    }
+
+    return rise;
+}
+
+// How a ground's finer relief bends its normal where the pixel is, in the mesh's own space: each octave three times finer
+// and a third as high as the one before - all as steep - its rise taken along the ground, not up it; an octave gone
+// where its bumps are finer than two pixels. at: the pixel in the mesh's own space, pixel: how far it reaches there; up:
+// the ground's up.
+float3 DetailBendAt(GroundColoring coloring, float4 place, float3 at, float pixel, float3 up)
+{
+    float wavelength = coloring.detail.x;
+    int octaves = int(coloring.detail.z);
+    if (octaves <= 0 || !(wavelength > 0.0f))
+    {
+        return 0.0f;
+    }
+
+    float3 cells = (at + place.xyz) / wavelength;
+    float3x3 turn = float3x3(1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    float finer = 1.0f;
+    float3 rise = 0.0f;
+    [unroll]
+    for (int octave = 0; octave < MostDetailOctaves; octave++)
+    {
+        float shown = 1.0f - smoothstep(0.25f, 0.5f, pixel * finer / wavelength);
+        if (octave >= octaves || shown <= 0.0f)
+        {
+            break;
+        }
+
+        // Its rise turned back into the mesh's space - the turn's transpose - over how much finer it is: as steep as the
+        // broadest.
+        rise += shown * mul(DetailRiseAt(mul(turn, cells) + DetailShifts[octave]), turn) / finer;
+        turn = mul(DetailTurn, turn);
+        finer *= 3.0f;
+    }
+
+    rise *= coloring.detail.y / wavelength;
+    return dot(rise, up) * up - rise;
+}
+
 // A PBR pixel lit, in linear light, its alpha with it.
 float4 LitPBR(LIT_PIXEL input, float4 base)
 {
     MeshInstance copy = Instances[input.instance];
     float4 metalRough = MapOf(copy.maps.x, input, float4(1.0f, 1.0f, 1.0f, 1.0f));
     float occlusion = lerp(1.0f, MapOf(copy.maps.z, input, float4(1.0f, 1.0f, 1.0f, 1.0f)).r, copy.surface.w);
+    float3 n = NormalAt(input, copy);
+    // Where the pixel is in the mesh's own space, and how far it reaches there - before any pixel goes its own way.
+    float3 at = input.layerPosition - copy.layerPlace.xyz;
+    float pixel = max(length(ddx(at)), length(ddy(at)));
     float4 weights;
     if (copy.groundColoring != NoMap)
     {
         // A ground colors itself from its height - its normal map's alpha - and its own normal's slope from its up: away
         // from its ball's centre, or the mesh's -Y.
+        GroundColoring coloring = GroundColorings[copy.groundColoring];
         float4 ground = MapOf(copy.maps.y, input, float4(0.5f, 0.5f, 1.0f, 0.0f));
         float3 own = normalize(ground.xyz * 2.0f - 1.0f);
-        float3 at = input.layerPosition - copy.layerPlace.xyz;
         float3 up = copy.groundCenter.w > 0.5f ? normalize(at - copy.groundCenter.xyz) : float3(0.0f, -1.0f, 0.0f);
-        GroundColored colored = GroundColoredAt(GroundColorings[copy.groundColoring], ground.w, dot(own, up));
+        GroundColored colored = GroundColoredAt(coloring, ground.w, dot(own, up));
         base.rgb *= colored.color;
         weights = colored.shares;
+
+        // Its finer relief bends the normal it is lit by, turned as the normal is, its length kept through the copy's
+        // scale.
+        float3 bend = DetailBendAt(coloring, copy.groundDetailPlace, at, pixel, up);
+        float3 turned = copy.Turned(bend) / max(length(copy.Turned(up)), 1e-6f);
+        n = normalize(n + mul(turned, (float3x3)view));
     }
     else
     {
         weights = MapOf(copy.layerWeights, input, float4(0.0f, 0.0f, 0.0f, 0.0f));
     }
 
-    LayeredSurface layered = LayeredAt(input, copy, NormalAt(input, copy), weights,
+    LayeredSurface layered = LayeredAt(input, copy, n, weights,
                                        copy.groundColoring != NoMap || copy.layerWeights != NoMap);
     CookTorrance surface;
     surface.base = base.rgb * layered.brightness;

@@ -37,6 +37,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private const float ColliderTowardEye = 0.002f;
     // How bright a collider's hidden lines are drawn, as a share of its color.
     private const float HiddenLineShare = 0.4f;
+    // How many of its broadest bumps a ground's finer relief repeats after, along each axis: the shaders' DetailCells.
+    private const int GroundDetailCells = 256;
 
     // A collider's lines drawn through whatever hides them, leaving the depth as it was.
     private static readonly RenderState HiddenLines = new(false, CullModeFlagBits.None, false, false, null);
@@ -847,8 +849,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         // A ground colored pixel by pixel lays its layers by its own shares, not a map's.
         var coloring = physical && maps.Normal != MeshInstance.NoMap ? ColoringOf(material.GroundColoring) : MeshInstance.NoMap;
         var groundCenter = coloring != MeshInstance.NoMap && material.GroundCenter is { } center
-            ? new Vector4F(center, 1)
+            ? new Vector4F(center.As<float>(), 1)
             : default;
+        var groundDetailPlace = coloring != MeshInstance.NoMap ? GroundDetailPlaceOf(entity, material) : default;
         var layers = physical ? material.Layers : null;
         var weights = layers != null ? IndexOf(LiveTexture(material.LayerWeights)) : MeshInstance.NoMap;
         var laid = layers != null && (weights != MeshInstance.NoMap || coloring != MeshInstance.NoMap);
@@ -856,7 +859,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var layerPlace = laid ? PlaceInTile(entity, layers.TileSize) : default;
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps,
             morph, layerTiles, layerPlace, weights, layers?.FadeDistance ?? 0, material?.TextureEdge == TextureEdge.Clamp,
-            coloring, groundCenter);
+            coloring, groundCenter, groundDetailPlace);
 
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);
@@ -900,11 +903,27 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
     // Where the mesh's origin falls in a tile, from its place in its parent, in double: a piece far out has its tiles
     // run on from its neighbour's all the same; the tile's size in w.
-    private static Vector4F PlaceInTile(Entity entity, float tileSize)
+    private static Vector4F PlaceInTile(Entity entity, float tileSize) =>
+        PlaceInSpan(entity.Transform.Position.ToVector(), tileSize);
+
+    // Where a ground's mesh origin falls in the span its finer relief repeats over: from its ball's centre, or from its
+    // parent's origin when it is flat; none without finer relief.
+    private static Vector4F GroundDetailPlaceOf(Entity entity, Material material)
     {
-        var at = entity.Transform.Position;
-        double InTile(double along) => along - Math.Floor(along / tileSize) * tileSize;
-        return new Vector4F((float)InTile(at.X), (float)InTile(at.Y), (float)InTile(at.Z), tileSize);
+        var wavelength = material.GroundColoring.DetailWavelength;
+        if (!(wavelength > 0) || material.GroundColoring.DetailOctaves <= 0)
+            return default;
+
+        var origin = material.GroundCenter is { } center ? -center : entity.Transform.Position.ToVector();
+        return PlaceInSpan(origin, wavelength * GroundDetailCells);
+    }
+
+    // Where a point falls in a span that repeats along each axis, from 0 to the span - worked out in double, so the
+    // float the shaders take is as fine far away as near; w: the span.
+    private static Vector4F PlaceInSpan(Vector3<double> at, float span)
+    {
+        double InSpan(double along) => along - Math.Floor(along / span) * span;
+        return new Vector4F((float)InSpan(at.X), (float)InSpan(at.Y), (float)InSpan(at.Z), span);
     }
 
     // A PBR pass reads a texture when it has one, so one pass serves a surface with or without.

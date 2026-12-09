@@ -69,6 +69,11 @@ public readonly struct MeshInstance
     /// flat one, whose up is -Y.</summary>
     public readonly Vector4F GroundCenter;
 
+    /// <summary>xyz: where the mesh's origin falls in the span its ground's finer relief repeats over, from its ball's
+    /// centre - from its parent's origin for a flat ground - worked out in double; w: the span, in metres. None without
+    /// finer relief.</summary>
+    public readonly Vector4F GroundDetailPlace;
+
     /// <summary>An index that names no texture.</summary>
     public const uint NoMap = uint.MaxValue;
 
@@ -78,10 +83,11 @@ public readonly struct MeshInstance
     public MeshInstance(Matrix4x4F world, Vector4F albedo, uint paletteFirst, uint paletteCount, uint texture,
         float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps, Vector4F morph,
         Vector4<uint> layerTiles, Vector4F layerPlace, uint layerWeights, float layerFade, bool clampsTextures,
-        uint groundColoring, Vector4F groundCenter)
+        uint groundColoring, Vector4F groundCenter, Vector4F groundDetailPlace)
     {
         GroundColoring = groundColoring;
         GroundCenter = groundCenter;
+        GroundDetailPlace = groundDetailPlace;
         LayerTiles = layerTiles;
         LayerPlace = layerPlace;
         LayerWeights = layerWeights;

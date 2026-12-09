@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 using Adamantium.ECS.Components;
 using Adamantium.Mathematics;
@@ -27,6 +28,10 @@ public readonly struct GroundColoringData
     /// <summary>x: how far the ground reaches up or down; yzw: unused.</summary>
     public readonly Vector4F Reach;
 
+    /// <summary>Its finer relief: x the broadest bumps' wavelength, y their height, both in metres; z how many octaves;
+    /// w: unused.</summary>
+    public readonly Vector4F Detail;
+
     public GroundColoringData(GroundColoring coloring)
     {
         Grass = new Vector4F(coloring.Grass, 1);
@@ -38,5 +43,7 @@ public readonly struct GroundColoringData
         Steepnesses = new Vector4F(coloring.Rocky.X, coloring.Rocky.Y, coloring.SnowSlides.X, coloring.SnowSlides.Y);
         Shore = new Vector4F(coloring.Sandy.X, coloring.Sandy.Y, coloring.SeaLevel, coloring.HasSea ? 1 : 0);
         Reach = new Vector4F(coloring.Reach, 0, 0, 0);
+        var octaves = coloring.DetailWavelength > 0 ? Math.Clamp(coloring.DetailOctaves, 0, GroundColoring.MostDetailOctaves) : 0;
+        Detail = new Vector4F(coloring.DetailWavelength, coloring.DetailHeight, octaves, 0);
     }
 }

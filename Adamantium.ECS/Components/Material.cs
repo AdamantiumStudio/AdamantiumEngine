@@ -154,9 +154,11 @@ namespace Adamantium.ECS.Components
       public partial GroundColoring GroundColoring { get; set; }
 
       /// <summary>Where the centre of the ball a round ground lies on is, in the mesh's own space: its up at a point is
-      /// away from it. None for a flat ground, whose up is the mesh's -Y.</summary>
+      /// away from it. In double, however wide the ball, so its finer relief
+      /// (<see cref="Components.GroundColoring.DetailWavelength"/>) goes on from piece to piece. None for a flat ground,
+      /// whose up is the mesh's -Y.</summary>
       [Bindable]
-      public partial Vector3F? GroundCenter { get; set; }
+      public partial Vector3<double>? GroundCenter { get; set; }
 
       /// <summary>The image of the light the surface gives off, times <see cref="Emission"/>.</summary>
       [Bindable]

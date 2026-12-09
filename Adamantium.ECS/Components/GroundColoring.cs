@@ -43,4 +43,20 @@ public sealed class GroundColoring
 
     /// <summary>Whether the ground has a sea, along which sand lies.</summary>
     public bool HasSea { get; init; }
+
+    /// <summary>The most octaves of relief finer than its normal map a ground's pixels bend their normal by.</summary>
+    public const int MostDetailOctaves = 4;
+
+    /// <summary>How far apart the bumps of the broadest of the ground's finer relief are, in metres: the relief its normal
+    /// map is too coarse to hold, which only bends its normal pixel by pixel - each octave three times finer than the one
+    /// before, and gone where it is finer than the pixel.</summary>
+    public float DetailWavelength { get; init; }
+
+    /// <summary>How high the broadest bumps of the finer relief are, in metres; each octave a third as high as the one
+    /// before, as steep.</summary>
+    public float DetailHeight { get; init; }
+
+    /// <summary>How many octaves of finer relief the pixels bend their normal by: none to
+    /// <see cref="MostDetailOctaves"/>.</summary>
+    public int DetailOctaves { get; init; }
 }

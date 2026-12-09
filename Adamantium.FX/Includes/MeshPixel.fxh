@@ -59,6 +59,8 @@ struct MeshInstance
     // xyz: where the centre of its ground's ball is in the mesh's own space; w: 1 for a round ground, 0 for a flat one,
     // whose up is -Y.
     float4 groundCenter;
+    // xyz: where the mesh's origin falls in the span its ground's finer relief repeats over; w: the span, in metres.
+    float4 groundDetailPlace;
 
     float4 Placed(float4 position)
     {
@@ -88,6 +90,8 @@ struct GroundColoring
     float4 shore;
     // x: how far the ground reaches up or down, in metres.
     float4 reach;
+    // Its finer relief: x the broadest bumps' wavelength, y their height, in metres; z how many octaves, none for none.
+    float4 detail;
 };
 
 struct MESH_VERTEX
