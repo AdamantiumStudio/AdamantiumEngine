@@ -27,7 +27,7 @@ public class SoundAssetReaderTests
         var path = Path.Combine(_folder, "Boom.wav.aemf");
         using (var body = new MemoryStream())
         {
-            BakedSound.Write(body, Wav(100), streamed);
+            SoundAsset.Write(body, Wav(100), streamed);
             using var stream = File.Create(path);
             // What follows the body is not read as its samples.
             new AssetFile { Body = body.ToArray(), Edits = new byte[64] }.WriteTo(stream);
@@ -50,6 +50,34 @@ public class SoundAssetReaderTests
         Assert.That(await Read(null, Wav(frames)), Is.InstanceOf(expected), "an embedded one");
     }
 
+    // Read whole, a sound is in memory however it was imported, and however long it is.
+    [TestCase(false)]
+    [TestCase(true)]
+    public async Task AnAssetFileReadWhole_IsInMemory(bool streamed)
+    {
+        var path = Path.Combine(_folder, "Boom.wav.aemf");
+        using (var body = new MemoryStream())
+        {
+            SoundAsset.Write(body, Wav(88000), streamed);
+            using var stream = File.Create(path);
+            new AssetFile { Body = body.ToArray(), Edits = new byte[64] }.WriteTo(stream);
+        }
+
+        var sound = await ReadWhole(path);
+
+        Assert.That(sound.Frames, Is.EqualTo(88000));
+    }
+
+    [Test]
+    public async Task ALongSoundFileReadWhole_IsInMemory()
+    {
+        var path = Path.Combine(_folder, "Boom.wav");
+        File.WriteAllBytes(path, Wav(88000));
+
+        Assert.That((await ReadWhole(path)).Frames, Is.EqualTo(88000));
+        Assert.That((await ReadWhole(null, Wav(88000))).Frames, Is.EqualTo(88000), "an embedded one");
+    }
+
     [Test]
     public void AnAssetFileOfSomethingElse_IsRefused()
     {
@@ -60,7 +88,12 @@ public class SoundAssetReaderTests
         }
 
         Assert.That(() => Read(path), Throws.InstanceOf<InvalidDataException>());
+        Assert.That(() => ReadWhole(path), Throws.InstanceOf<InvalidDataException>());
     }
+
+    private static async Task<SoundData> ReadWhole(string path, byte[] data = null) =>
+        (SoundData)await new SoundDataAssetReader().ReadAssetAsync(null,
+            new AssetReaderParameters { AssetName = "Boom.wav", AssetPath = path, Data = data, AssetType = typeof(SoundData) });
 
     private static async Task<Sound> Read(string path, byte[] data = null) =>
         (Sound)await new SoundAssetReader().ReadAssetAsync(null,

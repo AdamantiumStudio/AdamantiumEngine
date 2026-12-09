@@ -163,7 +163,7 @@ namespace Adamantium.Engine.ContentCompiler.CLI
                     return 2;
                 }
 
-                var sound = BakedSound.Read(new SoundMemoryStorage(file.Body));
+                var sound = SoundAsset.Read(new SoundMemoryStorage(file.Body));
                 Console.WriteLine($"OK: {sound.Duration}  {sound.Format.SampleRate} Hz  channels={sound.Format.Channels}  " +
                                   $"{(sound is StreamedSound ? "streamed" : "in memory")}  loop={sound.Loop.Start}-{sound.Loop.End}  " +
                                   $"source={file.Source?.Path ?? "-"}");

@@ -1,7 +1,8 @@
 namespace Adamantium.Pulsar;
 
-/// <summary>A sound as a content build keeps it: how it is to be played, and its file as it was.</summary>
-public static class BakedSound
+/// <summary>A sound as a content build keeps it in its asset file: how it is to be played, and its file as it was.
+/// </summary>
+public static class SoundAsset
 {
     private const int HeaderLength = 8;
     private const byte Version = 1;
@@ -26,6 +27,31 @@ public static class BakedSound
         using var stream = storage.Open();
         var flags = ReadHeader(stream);
         return (flags & StreamedFlag) != 0 ? StreamedSound.Open(new Storage(storage)) : SoundFile.Read(stream);
+    }
+
+    /// <summary>The sound in <paramref name="storage"/> whole in memory, though it was written to be streamed: for what
+    /// needs every frame at hand, as an instrument's sample.</summary>
+    /// <exception cref="ArgumentException">The storage's sound is live: it is never read whole.</exception>
+    /// <exception cref="InvalidDataException">It is none, or one that can not be read.</exception>
+    public static SoundData ReadWhole(ISoundStorage storage)
+    {
+        ArgumentNullException.ThrowIfNull(storage);
+        if (storage.IsLive)
+        {
+            throw new ArgumentException("A live sound is never read whole.", nameof(storage));
+        }
+
+        var stream = storage.Open();
+        try
+        {
+            ReadHeader(stream);
+            return SoundFile.Read(storage.OpenDecoder(stream));
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
     }
 
     private static byte ReadHeader(Stream stream)
