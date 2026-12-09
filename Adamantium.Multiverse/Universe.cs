@@ -308,6 +308,7 @@ public class Universe : IUniverse
         assets.Readers.Add(typeof(Texture), new TextureAssetReader());
         assets.Readers.Add(typeof(PhysicsMaterial), new PhysicsMaterialAssetReader());
         assets.Readers.Add(typeof(Sound), new SoundAssetReader());
+        assets.Readers.Add(typeof(SoundData), new SoundDataAssetReader());
         return assets;
     }
 
