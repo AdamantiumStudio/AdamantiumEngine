@@ -7,24 +7,25 @@ namespace Adamantium.Core.DependencyInjection
 {
     internal class DependencyInjectionDetails
     {
+        // Replaced, never changed in place: a resolve reads the items while another thread registers one.
+        private volatile DependencyItem[] _items = [];
+
         public DependencyInjectionDetails(LifeTimeVariant lifeTimeVariant)
         {
             LifeTimeVariant = lifeTimeVariant;
-            DependencyItems = new List<DependencyItem>();
         }
         
-        public LifeTimeVariant LifeTimeVariant { get; set; }
-        
-        public List<DependencyItem> DependencyItems { get; set; }
+        public LifeTimeVariant LifeTimeVariant { get; }
 
         public bool AlreadyExists(Type implementation, object instance, string name = "")
         {
-            var contains = DependencyItems
+            var contains = _items
                 .FirstOrDefault(x => x.ImplementationType == implementation && x.Given == instance && x.RegistryName == name);
 
             return contains != null;
         }
 
+        /// <summary>Adds a registration; the container's registration lock keeps two from adding at once.</summary>
         public void AddDependency(Type implementation, object instance, string name = "")
         {
             if (AlreadyExists(implementation, instance, name)) throw new ArgumentException($"{implementation.Name} already registered");
@@ -52,13 +53,13 @@ namespace Adamantium.Core.DependencyInjection
                     item.Ctor = constructors.FirstOrDefault();
                 }
             }
-            DependencyItems.Add(item);
+            _items = [.. _items, item];
         }
 
         public object GetDependency(AdamantiumDependencyContainer container, Type type, string name,
             HashSet<Type> resolving)
         {
-            DependencyItem item = DependencyItems.FirstOrDefault(x => x.RegistryName == name);
+            DependencyItem item = _items.FirstOrDefault(x => x.RegistryName == name);
 
             if (item == null) throw new ArgumentException($"Cannot resolve {type.Name} because its not registered");
 

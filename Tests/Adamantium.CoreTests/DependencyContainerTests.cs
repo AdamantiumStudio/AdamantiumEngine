@@ -256,5 +256,43 @@ namespace Adamantium.CoreTests
                 Assert.That(got, Has.All.SameAs(got[0]), "all got that one");
             });
         }
+
+        // Both found it missing and both registered it: the second was told it was registered already.
+        [Test]
+        public void ATypeNeverRegistered_AskedForOnManyThreadsAtOnce_IsRegisteredOnce()
+        {
+            const int threads = 8;
+            for (var round = 0; round < 200; round++)
+            {
+                var resolver = (IDependencyResolver)new AdamantiumDependencyContainer { Log = null };
+                var failures = new Exception[threads];
+                using var start = new Barrier(threads);
+                var askers = new Thread[threads];
+                for (var i = 0; i < threads; i++)
+                {
+                    var index = i;
+                    askers[i] = new Thread(() =>
+                    {
+                        try
+                        {
+                            start.SignalAndWait();
+                            resolver.Resolve<NeverRegistered>();
+                        }
+                        catch (Exception failure)
+                        {
+                            failures[index] = failure;
+                        }
+                    }) { IsBackground = true };
+                    askers[i].Start();
+                }
+
+                foreach (var asker in askers)
+                {
+                    Assert.That(asker.Join(TimeSpan.FromSeconds(10)), Is.True, "a thread asking for it hung");
+                }
+
+                Assert.That(failures, Has.All.Null, $"none failed (round {round})");
+            }
+        }
     }
 }

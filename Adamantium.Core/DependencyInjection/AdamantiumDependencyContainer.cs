@@ -17,6 +17,9 @@ namespace Adamantium.Core.DependencyInjection
         // single registration of its implementation (keeps a singleton shared across interface and concrete resolves).
         private readonly System.Collections.Concurrent.ConcurrentDictionary<Type, Type> _aliases = new();
 
+        // One registration at a time: two threads registering a type at once would both find it missing.
+        private readonly System.Threading.Lock _registering = new();
+
         // Who waits for whom while singletons are made: the singleton each thread waits to make, and (on the item) the
         // thread making it. Threads, not chains: a thread holds what it makes whichever chain it resolves on.
         private readonly System.Threading.Lock _waits = new();
@@ -133,8 +136,11 @@ namespace Adamantium.Core.DependencyInjection
 
                 // Variant-1 fallback: auto-register the concrete dependency as Transient so a chain of any depth
                 // resolves without manual setup. Logged so it stays visible (a forgotten singleton surfaces here).
-                Register(LifeTimeVariant.Transient, type, type);
-                Log?.Invoke($"[DI] '{type.FullName}' was resolved but never registered - auto-registered as Transient.");
+                if (RegisterUnlessRegistered(LifeTimeVariant.Transient, type, type))
+                {
+                    Log?.Invoke($"[DI] '{type.FullName}' was resolved but never registered - auto-registered as Transient.");
+                }
+
                 info = _registrations[type];
             }
 
@@ -226,18 +232,18 @@ namespace Adamantium.Core.DependencyInjection
 
                     var lifeTime = serviceAttribute != null ? Map(serviceAttribute.Lifetime) : LifeTimeVariant.Transient;
 
-                    if (!IsRegistered(type))
-                    {
-                        Register(lifeTime, type, type);
-                    }
+                    RegisterUnlessRegistered(lifeTime, type, type);
 
                     // Alias each user-defined interface to this implementation so it resolves by interface too. First
                     // implementation wins; an interface with an explicit registration or alias is left untouched.
                     foreach (var contract in type.GetInterfaces())
                     {
                         if (contract.Namespace != null && contract.Namespace.StartsWith("System", StringComparison.Ordinal)) continue;
-                        if (IsRegistered(contract) || _aliases.ContainsKey(contract)) continue;
-                        _aliases[contract] = type;
+                        lock (_registering)
+                        {
+                            if (IsRegistered(contract)) continue;
+                            _aliases.TryAdd(contract, type);
+                        }
                     }
                 }
             }
@@ -251,15 +257,29 @@ namespace Adamantium.Core.DependencyInjection
         private void Register(LifeTimeVariant lifeTime, Type service, Type implementation, object instance = null,
             string name = "")
         {
-            if (_registrations.TryGetValue(service, out var details))
+            lock (_registering)
             {
-                details.AddDependency(implementation, instance, name);
+                if (_registrations.TryGetValue(service, out var details))
+                {
+                    details.AddDependency(implementation, instance, name);
+                }
+                else
+                {
+                    details = new DependencyInjectionDetails(lifeTime);
+                    details.AddDependency(implementation, instance, name);
+                    _registrations[service] = details;
+                }
             }
-            else
+        }
+
+        /// <summary>Registers <paramref name="service"/> unless it is registered already; false when it was.</summary>
+        private bool RegisterUnlessRegistered(LifeTimeVariant lifeTime, Type service, Type implementation)
+        {
+            lock (_registering)
             {
-                details = new DependencyInjectionDetails(lifeTime);
-                details.AddDependency(implementation, instance, name);
-                _registrations[service] = details;
+                if (IsRegistered(service)) return false;
+                Register(lifeTime, service, implementation);
+                return true;
             }
         }
     }
