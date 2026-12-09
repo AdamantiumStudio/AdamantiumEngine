@@ -47,9 +47,11 @@ namespace Adamantium.Core.DependencyInjection
             return IsRegistered(typeof(T));
         }
 
+        /// <summary>Whether <paramref name="type"/> was registered; the container's own registration of a type asked
+        /// for but never registered does not count, so a registration made after that check replaces it.</summary>
         public bool IsRegistered(Type type)
         {
-            return _registrations.ContainsKey(type);
+            return _registrations.TryGetValue(type, out var details) && details.IsRegisteredExplicitly();
         }
 
         IContainerRegistry IContainerRegistry.Register<TService, TImplementation>()
@@ -136,7 +138,7 @@ namespace Adamantium.Core.DependencyInjection
 
                 // Variant-1 fallback: auto-register the concrete dependency as Transient so a chain of any depth
                 // resolves without manual setup. Logged so it stays visible (a forgotten singleton surfaces here).
-                if (RegisterUnlessRegistered(LifeTimeVariant.Transient, type, type))
+                if (RegisterIfMissing(type))
                 {
                     Log?.Invoke($"[DI] '{type.FullName}' was resolved but never registered - auto-registered as Transient.");
                 }
@@ -232,7 +234,13 @@ namespace Adamantium.Core.DependencyInjection
 
                     var lifeTime = serviceAttribute != null ? Map(serviceAttribute.Lifetime) : LifeTimeVariant.Transient;
 
-                    RegisterUnlessRegistered(lifeTime, type, type);
+                    lock (_registering)
+                    {
+                        if (!_registrations.TryGetValue(type, out var registered) || !registered.IsRegisteredExplicitly(""))
+                        {
+                            Register(lifeTime, type, type);
+                        }
+                    }
 
                     // Alias each user-defined interface to this implementation so it resolves by interface too. First
                     // implementation wins; an interface with an explicit registration or alias is left untouched.
@@ -255,30 +263,31 @@ namespace Adamantium.Core.DependencyInjection
             lifetime == ServiceLifetime.Singleton ? LifeTimeVariant.Singleton : LifeTimeVariant.Transient;
 
         private void Register(LifeTimeVariant lifeTime, Type service, Type implementation, object instance = null,
-            string name = "")
+            string name = "", bool automatic = false)
         {
             lock (_registering)
             {
-                if (_registrations.TryGetValue(service, out var details))
+                if (!_registrations.TryGetValue(service, out var details))
                 {
-                    details.AddDependency(implementation, instance, name);
+                    details = new DependencyInjectionDetails();
+                    details.AddDependency(lifeTime, implementation, instance, name, automatic);
+                    _registrations[service] = details;
                 }
                 else
                 {
-                    details = new DependencyInjectionDetails(lifeTime);
-                    details.AddDependency(implementation, instance, name);
-                    _registrations[service] = details;
+                    details.AddDependency(lifeTime, implementation, instance, name, automatic);
                 }
             }
         }
 
-        /// <summary>Registers <paramref name="service"/> unless it is registered already; false when it was.</summary>
-        private bool RegisterUnlessRegistered(LifeTimeVariant lifeTime, Type service, Type implementation)
+        /// <summary>Registers <paramref name="type"/>, asked for but never registered, as Transient on its own; false
+        /// when another thread registered it meanwhile.</summary>
+        private bool RegisterIfMissing(Type type)
         {
             lock (_registering)
             {
-                if (IsRegistered(service)) return false;
-                Register(lifeTime, service, implementation);
+                if (_registrations.ContainsKey(type)) return false;
+                Register(LifeTimeVariant.Transient, type, type, automatic: true);
                 return true;
             }
         }

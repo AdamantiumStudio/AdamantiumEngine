@@ -294,5 +294,44 @@ namespace Adamantium.CoreTests
                 Assert.That(failures, Has.All.Null, $"none failed (round {round})");
             }
         }
+
+        // The instance took the lifetime of the type's first registration - the container's own, Transient - so a new
+        // one was made in its place on every ask.
+        [Test]
+        public void AnInstanceRegisteredUnderANameAfterItsTypeWasAskedFor_IsWhatThatNameResolves()
+        {
+            var registry = (IContainerRegistry)new AdamantiumDependencyContainer { Log = null };
+            var resolver = (IDependencyResolver)registry;
+            var given = new NeverRegistered();
+
+            resolver.Resolve<NeverRegistered>();
+            registry.RegisterInstance<NeverRegistered>(given, "main");
+
+            Assert.That(resolver.Resolve<NeverRegistered>("main"), Is.SameAs(given));
+        }
+
+        // The container's own registration stood in its way: reported as registered already.
+        [Test]
+        public void ATypeRegisteredAsASingletonAfterItWasAskedFor_IsThenASingleton()
+        {
+            var registry = (IContainerRegistry)new AdamantiumDependencyContainer { Log = null };
+            var resolver = (IDependencyResolver)registry;
+
+            resolver.Resolve<NeverRegistered>();
+            registry.RegisterSingleton<NeverRegistered>();
+
+            Assert.That(resolver.Resolve<NeverRegistered>(), Is.SameAs(resolver.Resolve<NeverRegistered>()));
+        }
+
+        // Counted the container's own registration, so a registration guarded by the check was never made.
+        [Test]
+        public void ATypeOnlyAskedFor_IsNotRegistered()
+        {
+            var registry = (IContainerRegistry)new AdamantiumDependencyContainer { Log = null };
+
+            ((IDependencyResolver)registry).Resolve<NeverRegistered>();
+
+            Assert.That(registry.IsRegistered<NeverRegistered>(), Is.False);
+        }
     }
 }

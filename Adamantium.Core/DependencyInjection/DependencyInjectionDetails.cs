@@ -10,27 +10,23 @@ namespace Adamantium.Core.DependencyInjection
         // Replaced, never changed in place: a resolve reads the items while another thread registers one.
         private volatile DependencyItem[] _items = [];
 
-        public DependencyInjectionDetails(LifeTimeVariant lifeTimeVariant)
+        /// <summary>Whether it holds a registration other than the container's own (<see cref="DependencyItem.Automatic"/>)
+        /// under <paramref name="name"/>, or under any name when it is null.</summary>
+        public bool IsRegisteredExplicitly(string name = null) =>
+            _items.Any(x => !x.Automatic && (name == null || x.RegistryName == name));
+
+        /// <summary>Adds a registration, in place of the container's own under that name; the container's registration
+        /// lock keeps two from adding at once.</summary>
+        public void AddDependency(LifeTimeVariant lifeTime, Type implementation, object instance, string name,
+            bool automatic)
         {
-            LifeTimeVariant = lifeTimeVariant;
-        }
-        
-        public LifeTimeVariant LifeTimeVariant { get; }
+            var kept = automatic ? _items : _items.Where(x => !(x.Automatic && x.RegistryName == name)).ToArray();
+            if (kept.Any(x => x.ImplementationType == implementation && x.Given == instance && x.RegistryName == name))
+            {
+                throw new ArgumentException($"{implementation.Name} already registered");
+            }
 
-        public bool AlreadyExists(Type implementation, object instance, string name = "")
-        {
-            var contains = _items
-                .FirstOrDefault(x => x.ImplementationType == implementation && x.Given == instance && x.RegistryName == name);
-
-            return contains != null;
-        }
-
-        /// <summary>Adds a registration; the container's registration lock keeps two from adding at once.</summary>
-        public void AddDependency(Type implementation, object instance, string name = "")
-        {
-            if (AlreadyExists(implementation, instance, name)) throw new ArgumentException($"{implementation.Name} already registered");
-
-            var item = new DependencyItem(implementation, instance, name);
+            var item = new DependencyItem(lifeTime, implementation, instance, name, automatic);
             //If there are no instance, we should find constructor, which we will use to create an instance
             if (instance == null)
             {
@@ -53,7 +49,7 @@ namespace Adamantium.Core.DependencyInjection
                     item.Ctor = constructors.FirstOrDefault();
                 }
             }
-            _items = [.. _items, item];
+            _items = [.. kept, item];
         }
 
         public object GetDependency(AdamantiumDependencyContainer container, Type type, string name,
@@ -63,7 +59,7 @@ namespace Adamantium.Core.DependencyInjection
 
             if (item == null) throw new ArgumentException($"Cannot resolve {type.Name} because its not registered");
 
-            switch (LifeTimeVariant)
+            switch (item.LifeTime)
             {
                 case LifeTimeVariant.Transient:
                     return Create(container, item, resolving);

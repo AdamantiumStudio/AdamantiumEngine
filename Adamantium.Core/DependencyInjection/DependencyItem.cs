@@ -5,14 +5,23 @@ namespace Adamantium.Core.DependencyInjection
 {
     internal class DependencyItem
     {
-        public DependencyItem(Type implementation, object instance, string name = "")
+        public DependencyItem(LifeTimeVariant lifeTime, Type implementation, object instance, string name, bool automatic)
         {
+            LifeTime = lifeTime;
+            Automatic = automatic;
             ImplementationType = implementation;
             Given = instance;
             Instance = instance;
             RegistryName = name;
         }
         
+        /// <summary>Its own: another registration of the same service keeps the lifetime it was registered with.</summary>
+        public LifeTimeVariant LifeTime { get; }
+
+        /// <summary>Registered by the container itself for a type asked for but never registered; a registration
+        /// made for that type replaces it.</summary>
+        public bool Automatic { get; }
+
         public Type ImplementationType { get; set; }
         
         public ConstructorInfo Ctor { get; set; }
