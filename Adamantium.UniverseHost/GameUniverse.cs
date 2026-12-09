@@ -73,9 +73,9 @@ public class GameUniverse : Universe
         // The scene's lights, which the rendering takes from it: without them only the ambient light shows anything.
         EntityWorld.MainScene.Satellites.Add(new LightManager(this, EntityWorld.MainScene));
         EntityWorld.CreateService<InputService>(EntityWorld);
-        EntityWorld.CreateService<PhysicsService>(EntityWorld);
+        EntityWorld.CreateService<PhysicsService>(EntityWorld).AttachProcessor(new PhysicsProcessor());
         EntityWorld.CreateService<TransformService>(EntityWorld);
-        EntityWorld.CreateService<AudioService>(EntityWorld);
+        EntityWorld.CreateService<AudioService>(EntityWorld).AttachProcessor(new AudioProcessor());
     }
 
     private void OnOutputCreated(UniverseOutput output)

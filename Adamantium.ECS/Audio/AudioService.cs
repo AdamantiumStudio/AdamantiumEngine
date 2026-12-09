@@ -1,17 +1,16 @@
 using System;
 using System.IO;
-using Adamantium.Core;
 using Adamantium.ECS.Components;
-using Adamantium.Graphics.Core.Assets;
 using Adamantium.Pulsar;
 using Serilog;
 
 namespace Adamantium.ECS.Audio;
 
 /// <summary>The sound of a game, the system: owns the game's <see cref="AudioEngine"/> while a game plays, played to the
-/// system's device, with a bus for the game and one for what plays while it is paused; answers the game's code
-/// (<see cref="IAudioService"/>); and hosts the main processor (<see cref="MainProcessor"/>), which plays the scene's
-/// <see cref="AudioSource"/>s. A paused game pauses its sound, but for the sources that play while it is paused.</summary>
+/// system's device, with a bus for the game and one for what plays while it is paused, and answers the game's code
+/// (<see cref="IAudioService"/>). The scene's <see cref="AudioSource"/>s are played by the <see cref="AudioProcessor"/>
+/// attached to it; with none, the game is silent. A paused game pauses its sound, but for what plays while it is paused.
+/// </summary>
 public sealed class AudioService : GameService, IAudioService
 {
     /// <summary>How much sound the device keeps ready: enough to ride out a slow frame, little enough to be heard at once.
@@ -20,10 +19,10 @@ public sealed class AudioService : GameService, IAudioService
 
     private readonly bool _opensDevice;
 
-    private AudioProcessor _mainProcessor = new();
     private AudioEngine _engine;
     private IAudioOutput _output;
     private BusId _gameBus;
+    private BusId _pausedBus;
     private float _volume = 1f;
 
     public AudioService(EntityWorld world) : this(world, true)
@@ -37,23 +36,15 @@ public sealed class AudioService : GameService, IAudioService
         _opensDevice = opensDevice;
     }
 
-    /// <summary>The processor that plays the scene's audio sources: an <see cref="AudioProcessor"/>, or one derived from
-    /// it in its place; changed only while no game plays. One plays one service's game at a time.</summary>
-    public AudioProcessor MainProcessor
-    {
-        get => _mainProcessor;
-        set
-        {
-            ArgumentNullException.ThrowIfNull(value);
-            if (_engine != null)
-                throw new InvalidOperationException("The main processor is changed only while no game plays.");
-
-            _mainProcessor = value;
-        }
-    }
-
     /// <inheritdoc/>
     public AudioEngine Engine => _engine;
+
+    /// <summary>The bus of the game's sound, paused with the game; the master's while no game plays.</summary>
+    public BusId GameBus => _gameBus;
+
+    /// <summary>The bus of what plays while the game is paused - a menu's sounds; the master's while no game plays.
+    /// </summary>
+    public BusId PausedBus => _pausedBus;
 
     /// <summary>A paused game still has the sources that play while it is paused: they come, go and change.</summary>
     public override bool UpdatesWhilePaused => true;
@@ -73,50 +64,45 @@ public sealed class AudioService : GameService, IAudioService
     }
 
     /// <inheritdoc/>
-    public void Play(Entity entity) => _mainProcessor.Play(RequireSource(entity));
+    public void Play(Entity entity)
+    {
+        var source = RequireSource(entity);
+        RequireProcessor().Play(source);
+    }
 
     /// <inheritdoc/>
-    public void Stop(Entity entity) => _mainProcessor.Stop(RequireSource(entity));
+    public void Stop(Entity entity)
+    {
+        var source = RequireSource(entity);
+        RequireProcessor().Stop(source);
+    }
 
     /// <inheritdoc/>
     public bool IsPlaying(Entity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
-        return _mainProcessor.IsPlaying(entity.GetComponent<AudioSource>());
-    }
-
-    /// <summary>The frame of the game playing: the main processor follows the scene.</summary>
-    public override void Update(AppTime appTime)
-    {
-        if (_engine != null)
-            _mainProcessor.Frame(appTime.FrameTime);
-
-        base.Update(appTime);
+        return FindProcessor() is { } processor && processor.IsPlaying(entity.GetComponent<AudioSource>());
     }
 
     /// <summary>Stops the game's sound too when the service leaves its world while a game plays.</summary>
     public override void UnloadContent()
     {
-        EndGame();
+        if (Scene != null)
+            Stop();
+
         base.UnloadContent();
     }
 
     protected override void OnStart()
     {
-        if (_mainProcessor.PlaysAGame)
-            throw new InvalidOperationException("The main processor plays another service's game.");
-
         _engine = new AudioEngine();
         try
         {
             _gameBus = _engine.AddBus(BusId.Master);
-            var pausedBus = _engine.AddBus(BusId.Master);
+            _pausedBus = _engine.AddBus(BusId.Master);
             _engine.SetVolume(BusId.Master, _volume);
-            EntityWorld.Satellites.TryGet<IAssetService>(out var assets);
             if (_opensDevice)
                 _output = OpenDevice(_engine);
-
-            _mainProcessor.Start(Scene, _engine, _gameBus, pausedBus, assets);
         }
         catch
         {
@@ -164,24 +150,36 @@ public sealed class AudioService : GameService, IAudioService
                ?? throw new InvalidOperationException($"{entity.Name} has no audio source.");
     }
 
+    // The processor that plays the scene's sources in the game playing: one of its kind is attached at most.
+    private AudioProcessor FindProcessor()
+    {
+        for (var i = 0; i < Processors.Count; i++)
+        {
+            if (Processors[i] is AudioProcessor { PlaysAGame: true } audio)
+                return audio;
+        }
+
+        return null;
+    }
+
+    private AudioProcessor RequireProcessor() => FindProcessor()
+                                                 ?? throw new InvalidOperationException(
+                                                     "No audio processor plays the scene's sources.");
+
+    // The processors stopped before - by the game service -, the device and the engine let go.
     private void EndGame()
     {
         try
         {
-            _mainProcessor.Stop();
+            _output?.Dispose();
+            _engine?.Dispose();
         }
         finally
         {
-            try
-            {
-                _output?.Dispose();
-                _engine?.Dispose();
-            }
-            finally
-            {
-                _output = null;
-                _engine = null;
-            }
+            _output = null;
+            _engine = null;
+            _gameBus = default;
+            _pausedBus = default;
         }
     }
 }

@@ -286,15 +286,15 @@ public partial class PhysicsServiceTests
         });
     }
 
-    // A main processor in the base one's place, holding a box still at every step through a step hook: the box hangs
-    // in the air, the processor told of the game's start, frames and stop - and it cannot be changed during the game.
+    // A physics processor derived from the engine's, attached in its place, holding a box still at every step through a
+    // step hook: the box hangs in the air, the processor told of the game's start, frames and stop.
     [Test]
-    public void AMainProcessorInTheBasesPlace_LaysOutAndHooksTheSteps()
+    public void AProcessorOfTheGamesOwn_LaysOutAndHooksTheSteps()
     {
         var service = new PhysicsService(_world, stepsOnOwnThread: false);
         var box = MakeBox("Box", new WorldPosition(0, -3, 0), 0.5);
         var hovering = new HoveringProcessor(box);
-        service.MainProcessor = hovering;
+        service.AttachProcessor(hovering);
         _physics = service;
         _world.AddService(service);
         _world.EntityManager.AddEntity(box, _world.MainScene);
@@ -303,7 +303,6 @@ public partial class PhysicsServiceTests
         Frames(1);
 
         var height = box.Transform.Position.Y;
-        var refused = Assert.Throws<InvalidOperationException>(() => service.MainProcessor = new PhysicsProcessor());
         _run.Stop();
         _run = null;
 
@@ -313,7 +312,101 @@ public partial class PhysicsServiceTests
             Assert.That(hovering.Starts, Is.EqualTo(1));
             Assert.That(hovering.Frames, Is.EqualTo(60));
             Assert.That(hovering.Stops, Is.EqualTo(1));
-            Assert.That(refused, Is.Not.Null);
+        });
+    }
+
+    // A game's processor attached beside the engine's, which would lay every body out twice, is refused as it is
+    // attached: the engine's lays the game out alone, the box falls.
+    [Test]
+    public void AProcessorBesideTheEngines_IsRefusedOnAttach()
+    {
+        UseSteppedPhysics();
+        var service = (PhysicsService)_physics;
+        var box = MakeBox("Box", new WorldPosition(0, -3, 0), 0.5);
+        var hovering = new HoveringProcessor(box);
+
+        Assert.That(() => service.AttachProcessor(hovering), Throws.InvalidOperationException);
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        Play();
+        Frames(0.2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(service.Processors, Does.Not.Contain(hovering));
+            Assert.That(hovering.Starts, Is.Zero);
+            Assert.That(box.Transform.Position.Y, Is.GreaterThan(-3 + 0.05), "fallen");
+        });
+    }
+
+    // Attached while the game plays, the processor lays the scene out at once: the box falls from then on.
+    [Test]
+    public void AProcessorAttachedDuringTheGame_LaysTheSceneOutAtOnce()
+    {
+        var service = new PhysicsService(_world, stepsOnOwnThread: false);
+        _physics = service;
+        _world.AddService(service);
+        var box = AddBox("Box", new WorldPosition(0, -3, 0), 0.5);
+        Play();
+        Frames(0.2);
+        var movedBefore = _physics.Moves(box);
+
+        service.AttachProcessor(new PhysicsProcessor());
+        var moves = _physics.Moves(box);
+        Frames(0.2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(movedBefore, Is.False);
+            Assert.That(moves, Is.True);
+            Assert.That(box.Transform.Position.Y, Is.GreaterThan(-3 + 0.05), "fallen");
+        });
+    }
+
+    // With no physics processor nothing moves: a box stays where it is, and the game's code is told it is not moved.
+    [Test]
+    public void WithNoProcessor_NothingMoves()
+    {
+        var service = new PhysicsService(_world, stepsOnOwnThread: false);
+        _physics = service;
+        _world.AddService(service);
+        var box = AddBox("Box", new WorldPosition(0, -3, 0), 0.5);
+        Play();
+        Frames(1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(box.Transform.Position.Y, Is.EqualTo(-3).Within(1e-9));
+            Assert.That(_physics.Moves(box), Is.False);
+            Assert.That(() => _physics.ApplyImpulse(box, Vector3F.UnitX), Throws.ArgumentException);
+        });
+    }
+
+    // Detached while the game plays, the processor takes its bodies out: a ray finds the box no more, and it falls no
+    // further.
+    [Test]
+    public void AProcessorDetachedDuringTheGame_TakesItsBodiesOut()
+    {
+        var processor = new PhysicsProcessor();
+        var service = new PhysicsService(_world, stepsOnOwnThread: false);
+        service.AttachProcessor(processor);
+        _physics = service;
+        _world.AddService(service);
+        var box = AddBox("Box", new WorldPosition(0, -3, 0), 0.5);
+        Play();
+        Frames(0.2);
+        var moved = _physics.Moves(box);
+
+        service.DetachProcessor(processor);
+        var height = box.Transform.Position.Y;
+        Frames(0.2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(moved, Is.True);
+            Assert.That(_physics.Moves(box), Is.False);
+            Assert.That(box.Transform.Position.Y, Is.EqualTo(height));
+            Assert.That(_physics.RayCast(new WorldPosition(0, -10, 0), Vector3F.UnitY, 20f, out _), Is.False);
         });
     }
 

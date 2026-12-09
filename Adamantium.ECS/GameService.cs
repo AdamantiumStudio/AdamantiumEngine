@@ -1,20 +1,31 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.ExceptionServices;
 using Adamantium.ECS.Components;
+using Serilog;
 
 namespace Adamantium.ECS;
 
 /// <summary>A ready base for an <see cref="IGameService"/>: a service of the world that acts on the game's components
 /// while the game plays a scene. It sleeps (<see cref="EntityService.IsActive"/> false) until a game plays
 /// (<see cref="GameRun"/>), and sleeps again on pause - unless it <see cref="UpdatesWhilePaused"/> - and when the game
-/// stops. A kind needs a public constructor taking
-/// the world.</summary>
+/// stops. Its work on the scene's components is done by processors attached to it (<see cref="IGameProcessor"/>), told
+/// of the game as it is and run in its frames. A kind needs a public constructor taking the world.</summary>
 public abstract class GameService : EntityService, IGameService
 {
+    private readonly List<IGameProcessor> _startedProcessors = [];
+
     protected GameService(EntityWorld world) : base(world)
     {
         IsActive = false;
     }
 
     public Scene Scene { get; private set; }
+
+    /// <summary>Where the service is in the game it plays: what a processor stopped asks to know whether the game goes on
+    /// without it, or ends.</summary>
+    public GameServiceState State { get; private set; }
 
     public sealed override bool IsUpdateService => true;
 
@@ -28,29 +39,171 @@ public abstract class GameService : EntityService, IGameService
     /// <inheritdoc/>
     public virtual bool UpdatesWhilePaused => false;
 
+    /// <summary>Begins the service's state (<see cref="OnStart"/>), starts its game processors in their order, then sets
+    /// going what runs on what they made (<see cref="OnStarted"/>). A processor failing to start, or that last step
+    /// failing, ends the start: the processors started are stopped and the service's state let go (<see cref="OnStop"/>)
+    /// before the throw goes on.</summary>
     public void Start(Scene scene)
     {
         Scene = scene;
-        OnStart();
-    }
-
-    public void Stop()
-    {
+        State = GameServiceState.Starting;
         try
         {
-            OnStop();
+            OnStart();
+        }
+        catch
+        {
+            State = GameServiceState.Stopped;
+            throw;
+        }
+
+        try
+        {
+            foreach (var processor in Processors.ToArray())
+            {
+                if (processor is not IGameProcessor game)
+                    continue;
+
+                game.Start(scene);
+                _startedProcessors.Add(game);
+            }
+
+            OnStarted();
+        }
+        catch
+        {
+            State = GameServiceState.Stopping;
+            try
+            {
+                StopProcessors();
+                OnStop();
+            }
+            finally
+            {
+                State = GameServiceState.Stopped;
+            }
+
+            throw;
+        }
+
+        State = GameServiceState.Playing;
+    }
+
+    /// <summary>Stops the game processors that started, last first - one that throws said in the log and the others
+    /// stopped all the same -, then lets the service's state go (<see cref="OnStop"/>).</summary>
+    public void Stop()
+    {
+        State = GameServiceState.Stopping;
+        try
+        {
+            StopProcessors();
         }
         finally
         {
-            Scene = null;
+            try
+            {
+                OnStop();
+            }
+            finally
+            {
+                Scene = null;
+                State = GameServiceState.Stopped;
+            }
         }
     }
 
-    public void ComponentEdited(GameComponent component) => OnComponentEdited(component);
+    /// <summary>One attached while a game plays starts at once on its scene - and is paused, the game paused. One
+    /// failing to start or to pause is stopped and not attached.</summary>
+    protected sealed override void OnProcessorAttached(IEntityProcessor processor)
+    {
+        if (State is not (GameServiceState.Playing or GameServiceState.Paused) || processor is not IGameProcessor game)
+            return;
 
-    public void Pause() => OnPause();
+        game.Start(Scene);
+        _startedProcessors.Add(game);
+        if (State == GameServiceState.Paused)
+            game.Pause();
+    }
 
-    public void Resume() => OnResume();
+    /// <summary>One detached while a game plays is stopped: the game goes on without what it did.</summary>
+    protected sealed override void OnProcessorDetached(IEntityProcessor processor)
+    {
+        if (processor is IGameProcessor game && _startedProcessors.Remove(game))
+            game.Stop();
+    }
+
+    // Each taken off the list before it is stopped: one detached as another stops is stopped once, by its detaching.
+    private void StopProcessors()
+    {
+        while (_startedProcessors.Count > 0)
+        {
+            var processor = _startedProcessors[^1];
+            _startedProcessors.RemoveAt(_startedProcessors.Count - 1);
+            try
+            {
+                processor.Stop();
+            }
+            catch (Exception exception)
+            {
+                Log.Logger.Error(exception, "The game processor {Processor} failed to stop", processor.GetType().FullName);
+            }
+        }
+    }
+
+    public void ComponentEdited(GameComponent component)
+    {
+        OnComponentEdited(component);
+        foreach (var processor in _startedProcessors.ToArray())
+        {
+            if (_startedProcessors.Contains(processor))
+                processor.ComponentEdited(component);
+        }
+    }
+
+    /// <summary>Tells the game processors, then the service (<see cref="OnPause"/>): each told though one before threw,
+    /// the first throw raised after.</summary>
+    public void Pause()
+    {
+        if (State == GameServiceState.Playing)
+            State = GameServiceState.Paused;
+
+        var failure = TellProcessors(static processor => processor.Pause());
+        OnPause();
+        failure?.Throw();
+    }
+
+    /// <summary>Tells the service (<see cref="OnResume"/>), then the game processors: each told though one before threw,
+    /// the first throw raised after.</summary>
+    public void Resume()
+    {
+        if (State == GameServiceState.Paused)
+            State = GameServiceState.Playing;
+
+        OnResume();
+        TellProcessors(static processor => processor.Resume())?.Throw();
+    }
+
+    // Each started processor told - one detached by another as it is told is told no more -, the first throw kept.
+    private ExceptionDispatchInfo TellProcessors(Action<IGameProcessor> tell)
+    {
+        ExceptionDispatchInfo failure = null;
+        foreach (var processor in _startedProcessors.ToArray())
+        {
+            if (!_startedProcessors.Contains(processor))
+                continue;
+
+            try
+            {
+                tell(processor);
+            }
+            catch (Exception exception)
+            {
+                failure ??= ExceptionDispatchInfo.Capture(exception);
+            }
+        }
+
+        return failure;
+    }
 
     /// <summary>Called when the game is paused, before the service is put to sleep: the place to hold what runs of it
     /// on its own - a thread of its own, say.</summary>
@@ -75,7 +228,13 @@ public abstract class GameService : EntityService, IGameService
     {
     }
 
-    /// <summary>Called once when the game stops, before the scene is let go.</summary>
+    /// <summary>Called once when a game starts, after its game processors started: the place to set going what runs on
+    /// what they made - a thread of its own, say.</summary>
+    protected virtual void OnStarted()
+    {
+    }
+
+    /// <summary>Called once when the game stops, after its game processors stopped, before the scene is let go.</summary>
     protected virtual void OnStop()
     {
     }

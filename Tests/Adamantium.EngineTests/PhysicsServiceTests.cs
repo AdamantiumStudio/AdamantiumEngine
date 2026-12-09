@@ -448,7 +448,7 @@ public partial class PhysicsServiceTests
     [Test]
     public void BodyMovedOnTheOwnThread_StandsWhereItWasPut_AtOnce()
     {
-        _physics = new PhysicsService(_world);
+        _physics = WithProcessor(new PhysicsService(_world));
         _world.AddService(_physics);
         Settle();
         AddGround();
@@ -1025,7 +1025,7 @@ public partial class PhysicsServiceTests
     [Test]
     public void PausedGame_HoldsTheBodiesStill()
     {
-        _physics = new PhysicsService(_world);
+        _physics = WithProcessor(new PhysicsService(_world));
         _world.AddService(_physics);
         Settle();
         AddGround();
@@ -1053,7 +1053,7 @@ public partial class PhysicsServiceTests
     [Test]
     public void PausedMidFall_GoesOnFromWhereItWasHeld()
     {
-        _physics = new PhysicsService(_world);
+        _physics = WithProcessor(new PhysicsService(_world));
         _world.AddService(_physics);
         Settle();
         AddGround();
@@ -1361,7 +1361,7 @@ public partial class PhysicsServiceTests
     [Test]
     public void OwnThread_StepsTheGameInRealTime()
     {
-        _physics = new PhysicsService(_world);
+        _physics = WithProcessor(new PhysicsService(_world));
         _world.AddService(_physics);
         Settle();
         AddGround();
@@ -1382,7 +1382,7 @@ public partial class PhysicsServiceTests
     [Test]
     public void OwnThread_FeelsTheForceSet()
     {
-        _physics = new PhysicsService(_world);
+        _physics = WithProcessor(new PhysicsService(_world));
         _world.AddService(_physics);
         _physics.Gravity = Vector3F.Zero;
         Settle();
@@ -1425,9 +1425,16 @@ public partial class PhysicsServiceTests
 
     private void UseSteppedPhysics()
     {
-        _physics = new PhysicsService(_world, stepsOnOwnThread: false);
+        _physics = WithProcessor(new PhysicsService(_world, stepsOnOwnThread: false));
         _world.AddService(_physics);
         Settle();
+    }
+
+    // The service with the processor that lays the scene out, as a game's universe attaches it.
+    private static PhysicsService WithProcessor(PhysicsService service)
+    {
+        service.AttachProcessor(new PhysicsProcessor());
+        return service;
     }
 
     // The collider, a unit above its entity, rests on the ground: the entity half a unit into it.

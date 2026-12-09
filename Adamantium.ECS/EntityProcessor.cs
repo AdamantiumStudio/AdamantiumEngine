@@ -10,6 +10,9 @@ public abstract class EntityProcessor<T>: IEntityProcessor where T: class, IEnti
 
     public bool IsEnabled { get; set; } = true;
 
+    /// <inheritdoc/>
+    public virtual bool AllowsMultiple => true;
+
     public virtual void Update(AppTime appTime)
     {
 
