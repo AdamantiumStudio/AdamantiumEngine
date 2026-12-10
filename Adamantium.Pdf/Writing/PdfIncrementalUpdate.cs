@@ -118,7 +118,7 @@ public sealed class PdfIncrementalUpdate
         ArgumentNullException.ThrowIfNull(annotation);
         var annotations = AnnotationsOf(page);
         var appearance = annotation.Appearance != null ? Add(annotation.Appearance) : null;
-        var reference = Add(annotation.ToDictionary(new PdfReference(page.Id!.Value), appearance));
+        var reference = Add(annotation.ToDictionary(new PdfReference(page.Id.Value), appearance));
         annotations.Add(reference);
         return reference;
     }

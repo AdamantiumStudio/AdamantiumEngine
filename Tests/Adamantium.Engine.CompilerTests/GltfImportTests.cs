@@ -126,7 +126,7 @@ public class GltfImportTests
         var basePositions = asset.Floats("VEC3", 0, 0, 0, 1, 0, 0, 0, 1, 0);
         var sparseIndices = asset.View(BitConverter.GetBytes((ushort)2).Concat(new byte[2]).ToArray());
         var sparseValues = asset.View(new[] { 0f, 5f, 0f }.SelectMany(BitConverter.GetBytes).ToArray());
-        var baseView = (int)asset.Json["accessors"]![basePositions]!["bufferView"]!;
+        var baseView = (int)asset.Json["accessors"][basePositions]["bufferView"];
         var positions = asset.Accessor(baseView, Float, 3, "VEC3", sparse: new JsonObject
         {
             ["count"] = 1,
@@ -351,7 +351,7 @@ public class GltfImportTests
     {
         var asset = Triangle();
         var turned = asset.Node(new JsonObject { ["name"] = "Wheel" });
-        asset.Json["scenes"]![0]!["nodes"]!.AsArray().Add(turned);
+        asset.Json["scenes"][0]["nodes"].AsArray().Add(turned);
         var times = asset.Floats("SCALAR", 0, 1);
         var halfTimes = asset.Floats("SCALAR", 0.5f);
         var turns = asset.Floats("VEC4", 0, 0, 0, 1, 0, 0, 1, 0);
@@ -380,7 +380,7 @@ public class GltfImportTests
     {
         var asset = Triangle();
         var moved = asset.Node(new JsonObject());
-        asset.Json["scenes"]![0]!["nodes"]!.AsArray().Add(moved);
+        asset.Json["scenes"][0]["nodes"].AsArray().Add(moved);
         var times = asset.Floats("SCALAR", 0, 1);
         // in-tangent, value, out-tangent per key
         var values = asset.Floats("VEC3", 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0);
@@ -403,7 +403,7 @@ public class GltfImportTests
     {
         var asset = Triangle();
         var moved = asset.Node(new JsonObject());
-        asset.Json["scenes"]![0]!["nodes"]!.AsArray().Add(moved);
+        asset.Json["scenes"][0]["nodes"].AsArray().Add(moved);
         var times = asset.Floats("SCALAR", 0, 1);
         var moves = asset.Floats("VEC3", 0, 0, 0, 10, 0, 0);
         var turns = asset.Floats("VEC4", 0, 0, 0, 1, 0, 0, 1, 0);
@@ -426,7 +426,7 @@ public class GltfImportTests
     {
         var asset = Triangle();
         var moved = asset.Node(new JsonObject());
-        asset.Json["scenes"]![0]!["nodes"]!.AsArray().Add(moved);
+        asset.Json["scenes"][0]["nodes"].AsArray().Add(moved);
         var times = asset.Floats("SCALAR", 0, 2);
         var values = asset.Floats("VEC3", 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
         asset.Array("animations").Add(Animation("Ease", moved, ("translation", times, values, "CUBICSPLINE")));
@@ -443,7 +443,7 @@ public class GltfImportTests
     {
         var asset = Triangle();
         var moved = asset.Node(new JsonObject());
-        asset.Json["scenes"]![0]!["nodes"]!.AsArray().Add(moved);
+        asset.Json["scenes"][0]["nodes"].AsArray().Add(moved);
         var times = asset.Floats("SCALAR", 2097152, 2097160);
         var values = asset.Floats("VEC3", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0);
         asset.Array("animations").Add(Animation("Far", moved, ("translation", times, values, "CUBICSPLINE")));
@@ -539,13 +539,13 @@ public class GltfImportTests
     public void ASkinOfManyJoints_KeepsThemAll_AndTellsNothing()
     {
         var asset = SkinnedTriangle(out var meshNode, out var hip, out _);
-        var joints = asset.Json["skins"]![0]!["joints"]!.AsArray();
-        asset.Json["skins"]![0]!.AsObject().Remove("inverseBindMatrices");
+        var joints = asset.Json["skins"][0]["joints"].AsArray();
+        asset.Json["skins"][0].AsObject().Remove("inverseBindMatrices");
         while (joints.Count < 300)
         {
             var joint = asset.Node(new JsonObject());
             joints.Add(joint);
-            asset.Json["nodes"]![hip]!["children"]!.AsArray().Add(joint);
+            asset.Json["nodes"][hip]["children"].AsArray().Add(joint);
         }
 
         var converter = new GltfConverter(asset.WriteGltf(folder), new Compiler.Converter.Configs.ConversionConfig(true));
@@ -588,8 +588,8 @@ public class GltfImportTests
             ["translation"] = new JsonArray(0f, 3f, 0f),
             ["extensions"] = new JsonObject { ["KHR_lights_punctual"] = new JsonObject { ["light"] = 0 } }
         });
-        asset.Json["scenes"]![0]!["nodes"]!.AsArray().Add(cameraNode);
-        asset.Json["scenes"]![0]!["nodes"]!.AsArray().Add(lightNode);
+        asset.Json["scenes"][0]["nodes"].AsArray().Add(cameraNode);
+        asset.Json["scenes"][0]["nodes"].AsArray().Add(lightNode);
 
         var scene = Import(asset.WriteGltf(folder));
 

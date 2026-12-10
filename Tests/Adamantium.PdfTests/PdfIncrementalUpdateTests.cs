@@ -244,7 +244,7 @@ public class PdfIncrementalUpdateTests
         var annotation = third.Pages[0].Annotations.Single();
         AssertSquare(annotation, "mark-1", "changed");
         Assert.That(annotation.Id, Is.EqualTo(page.Annotations[0].Id), "replaced in place");
-        Assert.That(third.Resolve(new PdfReference(page.Annotations[1].Id!.Value)), Is.SameAs(PdfNull.Value));
+        Assert.That(third.Resolve(new PdfReference(page.Annotations[1].Id.Value)), Is.SameAs(PdfNull.Value));
         Assert.That(third.Resolve(new PdfReference(removedAppearance)), Is.SameAs(PdfNull.Value));
         Assert.That(third.IsRepaired, Is.False);
     }
@@ -406,7 +406,7 @@ public class PdfIncrementalUpdateTests
         }
 
         changed.Set("Resources", resources);
-        update.Replace(page.Id!.Value, changed);
+        update.Replace(page.Id.Value, changed);
         var reopened = PdfDocument.Open(update.Write());
 
         Assert.That(((PdfDictionary)reopened.Pages[0].Resources["XObject"])["Im0"], Is.TypeOf<PdfReference>());

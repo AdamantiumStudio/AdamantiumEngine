@@ -141,7 +141,7 @@ public class TextStyleTests
         var text = new AttributedText(Text, new TextAttributes { FontSize = 12 })
             .SetParagraphStyle(0, 10, heading)
             .SetParagraph(0, 10, new ParagraphAttributes { MarginLeft = 4 });
-        var paragraph = text.ParagraphAt(0)!.Value.Attributes;
+        var paragraph = text.ParagraphAt(0).Value.Attributes;
 
         Assert.Multiple(() =>
         {
@@ -220,9 +220,9 @@ public class TextStyleTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(text.ParagraphAt(2)!.Value.Attributes.MarginLeft, Is.EqualTo(5));
-            Assert.That(text.ParagraphAt(7)!.Value.Attributes.MarginLeft, Is.EqualTo(50));
-            Assert.That(text.ParagraphAt(7)!.Value.Attributes.SpaceBefore, Is.EqualTo(10));
+            Assert.That(text.ParagraphAt(2).Value.Attributes.MarginLeft, Is.EqualTo(5));
+            Assert.That(text.ParagraphAt(7).Value.Attributes.MarginLeft, Is.EqualTo(50));
+            Assert.That(text.ParagraphAt(7).Value.Attributes.SpaceBefore, Is.EqualTo(10));
             Assert.That(text.ParagraphAt(12), Is.Null);
             for (var i = 1; i < paragraphs.Count; i++)
             {
