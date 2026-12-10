@@ -225,6 +225,11 @@ namespace Adamantium.ECS
             }
         }
 
+        /// <summary>Whether the frame drawn now is drawn where a debugger holds the game (<c>Universe.DrawAtBreakpoint</c>):
+        /// what the game's frames make - a scene's controls laid out - stands as the last frame left it and is drawn so.
+        /// </summary>
+        public bool DrawsAtBreakpoint { get; set; }
+
         /// <summary>Whether an active rendering service is among the services: one with an output of its own draws even
         /// in a universe without outputs.</summary>
         public bool HasActiveRenderingService
