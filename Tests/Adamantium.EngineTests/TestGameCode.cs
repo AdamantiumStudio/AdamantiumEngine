@@ -39,7 +39,7 @@ internal sealed class TestGameCode
     {
         var type = DefineComponent(fullName, fields);
         type.SetCustomAttribute(new CustomAttributeBuilder(
-            typeof(MovedFromAttribute).GetConstructor([typeof(string)])!, [formerName]));
+            typeof(MovedFromAttribute).GetConstructor([typeof(string)]), [formerName]));
         type.DefineDefaultConstructor(MethodAttributes.Public);
         Assembly = type.CreateType().Assembly;
         return this;
@@ -55,9 +55,9 @@ internal sealed class TestGameCode
             MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.HideBySig, null, Type.EmptyTypes);
         var code = initialize.GetILGenerator();
         code.Emit(OpCodes.Ldstr, "The component's own initialization failed.");
-        code.Emit(OpCodes.Newobj, typeof(InvalidOperationException).GetConstructor([typeof(string)])!);
+        code.Emit(OpCodes.Newobj, typeof(InvalidOperationException).GetConstructor([typeof(string)]));
         code.Emit(OpCodes.Throw);
-        type.DefineMethodOverride(initialize, typeof(Component).GetMethod(nameof(Component.Initialize))!);
+        type.DefineMethodOverride(initialize, typeof(Component).GetMethod(nameof(Component.Initialize)));
         Assembly = type.CreateType().Assembly;
         return this;
     }
@@ -69,7 +69,7 @@ internal sealed class TestGameCode
         var type = _module.DefineType(fullName, TypeAttributes.Public | TypeAttributes.Class | TypeAttributes.Sealed,
             typeof(Component));
         type.SetCustomAttribute(new CustomAttributeBuilder(
-            typeof(InspectorComponentAttribute).GetConstructor([typeof(string)])!, ["Game"]));
+            typeof(InspectorComponentAttribute).GetConstructor([typeof(string)]), ["Game"]));
         type.DefineDefaultConstructor(MethodAttributes.Public);
         Assembly = type.CreateType().Assembly;
         return this;

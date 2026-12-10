@@ -55,7 +55,7 @@ public class UniverseHostTests
         };
         start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "Adamantium.UniverseHost.dll"));
         start.ArgumentList.Add(pipeName);
-        _host = Process.Start(start)!;
+        _host = Process.Start(start);
         _errors = _host.StandardError.ReadToEndAsync();
         _ = _host.StandardOutput.ReadToEndAsync();
         _viewer = new WatchingViewer();
@@ -243,7 +243,7 @@ public class UniverseHostTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(failure!.Message, Does.Contain("Missing.ascene"));
+            Assert.That(failure.Message, Does.Contain("Missing.ascene"));
             Assert.That(_host.WaitForExit(Patience), Is.True, "the host exits");
             Assert.That(_host.ExitCode, Is.EqualTo(1));
         });

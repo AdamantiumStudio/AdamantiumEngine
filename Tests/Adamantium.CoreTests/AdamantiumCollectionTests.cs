@@ -142,7 +142,7 @@ public class AdamantiumCollectionTests
     {
         var from = Of("B", "C", "D");
         var to = Of("A");
-        to.CollectionChanged += (_, e) => from.Remove(e.NewItems!.Cast<string>());
+        to.CollectionChanged += (_, e) => from.Remove(e.NewItems.Cast<string>());
 
         to.AddRange(from);
 
@@ -174,8 +174,8 @@ public class AdamantiumCollectionTests
         var told = new List<string>();
         c.CollectionChanged += (_, e) => told.Add(e.Action switch
         {
-            NotifyCollectionChangedAction.Add => "+" + e.NewStartingIndex + ":" + string.Join(",", e.NewItems!.Cast<string>()),
-            NotifyCollectionChangedAction.Remove => "-" + e.OldStartingIndex + ":" + string.Join(",", e.OldItems!.Cast<string>()),
+            NotifyCollectionChangedAction.Add => "+" + e.NewStartingIndex + ":" + string.Join(",", e.NewItems.Cast<string>()),
+            NotifyCollectionChangedAction.Remove => "-" + e.OldStartingIndex + ":" + string.Join(",", e.OldItems.Cast<string>()),
             _ => e.Action.ToString(),
         } + " of " + c.Count);
         return told;
@@ -340,7 +340,7 @@ public class AdamantiumCollectionTests
     {
         var c = Of("A", "B");
         object removed = null;
-        c.CollectionChanged += (_, e) => removed = e.OldItems![0];
+        c.CollectionChanged += (_, e) => removed = e.OldItems[0];
 
         c.RemoveAt(1);
 
