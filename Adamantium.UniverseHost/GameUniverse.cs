@@ -56,7 +56,7 @@ public class GameUniverse : Universe
 
             try
             {
-                _rendering.AttachProcessor((RenderingProcessor)Activator.CreateInstance(type)!);
+                _rendering.AttachProcessor((RenderingProcessor)Activator.CreateInstance(type));
             }
             catch (Exception exception)
             {

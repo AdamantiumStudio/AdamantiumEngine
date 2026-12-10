@@ -41,7 +41,7 @@ public class GltfFullReadTests
         primitive["extras"] = new JsonObject { ["part"] = "blade" };
         primitive["extensions"] = new JsonObject { ["EXT_part"] = new JsonObject { ["n"] = 1 } };
         var mesh = asset.Mesh(primitive);
-        asset.Array("meshes")[mesh]!["extras"] = new JsonObject { ["lod"] = 0 };
+        asset.Array("meshes")[mesh]["extras"] = new JsonObject { ["lod"] = 0 };
         asset.Array("materials").Add(new JsonObject
         {
             ["name"] = "Steel",
@@ -62,10 +62,10 @@ public class GltfFullReadTests
             ["extras"] = new JsonObject { ["lens"] = "flat" }
         });
         asset.Scene(node);
-        asset.Array("scenes")[0]!["extras"] = new JsonObject { ["level"] = 3 };
-        asset.Json["asset"]!["generator"] = "Hand";
-        asset.Json["asset"]!["copyright"] = "Someone";
-        asset.Json["asset"]!["extras"] = new JsonObject { ["build"] = 9 };
+        asset.Array("scenes")[0]["extras"] = new JsonObject { ["level"] = 3 };
+        asset.Json["asset"]["generator"] = "Hand";
+        asset.Json["asset"]["copyright"] = "Someone";
+        asset.Json["asset"]["extras"] = new JsonObject { ["build"] = 9 };
         asset.Json["extras"] = new JsonObject { ["project"] = "demo" };
         asset.Json["extensionsUsed"] = new JsonArray("EXT_part", "EXT_paint", "EXT_node");
 
@@ -190,7 +190,7 @@ public class GltfFullReadTests
     public void ASkinsSkeletonRoot_IsKept(bool baked)
     {
         var asset = GltfImportTests.SkinnedTriangle(out var meshNode, out var hip, out _);
-        asset.Array("skins")[0]!["skeleton"] = hip;
+        asset.Array("skins")[0]["skeleton"] = hip;
 
         var scene = Read(asset.WriteGltf(folder), baked);
 
@@ -269,8 +269,8 @@ public class GltfFullReadTests
             new JsonObject { ["POSITION"] = raise, ["NORMAL"] = bend },
             new JsonObject { ["POSITION"] = push, ["_FADE"] = fade });
         var mesh = asset.Mesh(primitive);
-        asset.Array("meshes")[mesh]!["weights"] = new JsonArray(0.5f, 0f);
-        asset.Array("meshes")[mesh]!["extras"] = new JsonObject { ["targetNames"] = new JsonArray("Raise", "Push") };
+        asset.Array("meshes")[mesh]["weights"] = new JsonArray(0.5f, 0f);
+        asset.Array("meshes")[mesh]["extras"] = new JsonObject { ["targetNames"] = new JsonArray("Raise", "Push") };
         var node = asset.Node(new JsonObject { ["mesh"] = mesh, ["weights"] = new JsonArray(1f, 0.25f) });
         asset.Scene(node);
 
@@ -512,7 +512,7 @@ public class GltfFullReadTests
                 ["packets"] = new JsonArray(new JsonObject { ["dc:title"] = "Tree" })
             }
         };
-        asset.Json["asset"]!["extensions"] = new JsonObject { ["KHR_xmp_json_ld"] = new JsonObject { ["packet"] = 0 } };
+        asset.Json["asset"]["extensions"] = new JsonObject { ["KHR_xmp_json_ld"] = new JsonObject { ["packet"] = 0 } };
 
         var scene = Read(asset.WriteGltf(folder), baked);
 
@@ -721,5 +721,5 @@ public class GltfFullReadTests
         return baked ? SceneDataSerializer.Deserialize(SceneDataSerializer.Serialize(scene)) : scene;
     }
 
-    private static string Json(string json) => JsonNode.Parse(json)!.ToJsonString();
+    private static string Json(string json) => JsonNode.Parse(json).ToJsonString();
 }

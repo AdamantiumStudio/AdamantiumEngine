@@ -126,7 +126,7 @@ public class PdfMarkup3DTests
         };
         var update = new PdfIncrementalUpdate(document);
         var viewObject = update.Add(view.ToDictionary());
-        var data = PdfMarkup3D.ToDictionary(new PdfReference(model.Id!.Value), viewObject, artwork.ComputeChecksum());
+        var data = PdfMarkup3D.ToDictionary(new PdfReference(model.Id.Value), viewObject, artwork.ComputeChecksum());
         foreach (var unused in Enumerable.Range(0, 2))
         {
             update.AddAnnotation(page, new PdfNewAnnotation(PdfAnnotationTypes.Square, new PdfRectangle(10, 10, 50, 50))

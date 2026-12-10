@@ -67,11 +67,11 @@ public class HeightFieldColliderTests
         collider.DisplayCollider = true;
 
         var outline = collider.Geometry ?? collider.GetType().GetMethod("BuildOutline",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.Invoke(collider, null)
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).Invoke(collider, null)
             as Adamantium.Graphics.Core.Models.Mesh;
 
         // Four edges along X on each of three rows, two along Z on each of five columns: 22 lines, two points each.
-        Assert.That(outline!.Points, Has.Length.EqualTo(44));
+        Assert.That(outline.Points, Has.Length.EqualTo(44));
     }
 
     // A sparser outline - a far piece of ground's - draws the lines of every other row and column, each through every

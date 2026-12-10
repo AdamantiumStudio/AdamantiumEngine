@@ -221,7 +221,7 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
 
         _universe.Assets.Resolvers.InsertRange(0, folders);
         foreach (var path in _launch.CodeAssemblies)
-            _codeFolders.Add(Path.GetDirectoryName(path)!);
+            _codeFolders.Add(Path.GetDirectoryName(path));
 
         _universe.Started += OnStarted;
         _universe.ShuttingDown += OnShuttingDown;
