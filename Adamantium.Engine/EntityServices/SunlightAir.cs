@@ -9,8 +9,10 @@ namespace Adamantium.Engine.EntityServices;
 [StructLayout(LayoutKind.Sequential)]
 public struct SunlightAir
 {
-    /// <summary>How wide and high <see cref="Transmittance"/> is, in texels.</summary>
+    /// <summary>How wide <see cref="Transmittance"/> is, in texels.</summary>
     public const int TableWidth = 256;
+
+    /// <summary>How high <see cref="Transmittance"/> is, in texels.</summary>
     public const int TableHeight = 64;
 
     /// <summary>The air's centre in the camera's view space.</summary>
@@ -19,8 +21,10 @@ public struct SunlightAir
     /// <summary>How many of the world's metres one of the lengths below spans.</summary>
     public float UnitLength;
 
-    /// <summary>The radius of the ground under the air, and of the air's top.</summary>
+    /// <summary>The radius of the ground under the air.</summary>
     public float Bottom;
+
+    /// <summary>The radius of the air's top.</summary>
     public float Top;
 
     /// <summary>The address on the drawing device of the table of how much light gets through - <see cref="TableWidth"/>

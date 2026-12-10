@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Adamantium.Engine.EntityServices;
 using Adamantium.Engine.Rendering;
+using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
@@ -32,5 +33,23 @@ public class OpaqueDrawOrderTests
         Assert.That(groups.Select(group => group.Met), Is.EqualTo(expected));
     }
 
-    private static MeshDrawGroup Group(float nearestSquared, int met) => new() { NearestSquared = nearestSquared, Met = met };
+    [Test]
+    public void WhatDrawsWhateverTheDepth_OrLeavesItAsItIs_IsDrawnLast_InTheOrderMet()
+    {
+        var groups = new List<MeshDrawGroup>
+        {
+            Group(4, 0, depthTest: false), Group(400, 1), Group(1, 2, depthWrite: false), Group(25, 3)
+        };
+
+        ForwardPlusRenderingProcessor.SortNearestFirst(groups);
+
+        Assert.That(groups.Select(group => group.Met), Is.EqualTo(new[] { 3, 1, 0, 2 }));
+    }
+
+    private static MeshDrawGroup Group(float nearestSquared, int met, bool depthTest = true, bool depthWrite = true) => new()
+    {
+        NearestSquared = nearestSquared,
+        Met = met,
+        Key = new MeshDrawKey(null, null, CullModeFlagBits.None, depthTest, depthWrite, false, null)
+    };
 }

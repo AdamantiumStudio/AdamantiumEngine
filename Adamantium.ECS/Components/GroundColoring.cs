@@ -9,14 +9,19 @@ namespace Adamantium.ECS.Components;
 /// are in linear light. One serves every piece of a ground; the physical model only.</summary>
 public sealed class GroundColoring
 {
+    /// <summary>The color of low ground.</summary>
     public Vector3F Grass { get; init; }
 
+    /// <summary>The color of high ground, from <see cref="Earthen"/> on.</summary>
     public Vector3F Earth { get; init; }
 
+    /// <summary>The color of steep ground, from <see cref="Rocky"/> on.</summary>
     public Vector3F Rock { get; init; }
 
+    /// <summary>The color of the highest ground, from <see cref="Snowy"/> on.</summary>
     public Vector3F Snow { get; init; }
 
+    /// <summary>The color of the ground along the sea, within <see cref="Sandy"/>.</summary>
     public Vector3F Sand { get; init; }
 
     /// <summary>How far the ground reaches up or down, in metres: the heights below are shares of it.</summary>

@@ -3985,7 +3985,9 @@ internal sealed class LineComposer
                                 {
                                     // The last letter is cut only when its ink is past the edge: past it by its side
                                     // bearing alone, nothing shows outside.
-                                    if (i < items.Count - 1 || glyphRect.Right > LineRight(lineIndex) + InkTolerance)
+                                    if (i < items.Count - 1
+                                        || renderingParameters.TextTrimming != TextTrimming.None
+                                        && glyphRect.Right > LineRight(lineIndex) + InkTolerance)
                                     {
                                         var glyphsDataCopy = glyphsData.ToArray();
                                         PrepareDataAndTrim(glyphsDataCopy.Length, 0, i, glyphBase, renderingParameters.TextTrimming);

@@ -46,9 +46,17 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private static readonly BufferUsageFlags StorageUsage =
         BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
 
-    // The opaque groups nearest first; as near, in the order they were met.
+    // The opaque groups nearest first; as near, in the order they were met. After them those that leave the depth as it
+    // is or draw whatever it is, in that order too: theirs decides what is seen.
     private static readonly Comparison<MeshDrawGroup> NearerFirst = (one, other) =>
     {
+        var sorted = one.Key is { DepthTest: true, DepthWrite: true };
+        if (sorted != other.Key is { DepthTest: true, DepthWrite: true })
+            return sorted ? -1 : 1;
+
+        if (!sorted)
+            return one.Met.CompareTo(other.Met);
+
         var nearer = one.NearestSquared.CompareTo(other.NearestSquared);
         return nearer != 0 ? nearer : one.Met.CompareTo(other.Met);
     };

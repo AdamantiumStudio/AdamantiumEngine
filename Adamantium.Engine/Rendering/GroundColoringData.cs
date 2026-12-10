@@ -10,10 +10,19 @@ namespace Adamantium.Engine.Rendering;
 [StructLayout(LayoutKind.Sequential)]
 public readonly struct GroundColoringData
 {
+    /// <summary>The color of grass; w: unused.</summary>
     public readonly Vector4F Grass;
+
+    /// <summary>The color of earth; w: unused.</summary>
     public readonly Vector4F Earth;
+
+    /// <summary>The color of rock; w: unused.</summary>
     public readonly Vector4F Rock;
+
+    /// <summary>The color of snow; w: unused.</summary>
     public readonly Vector4F Snow;
+
+    /// <summary>The color of sand; w: unused.</summary>
     public readonly Vector4F Sand;
 
     /// <summary>Earth from, to; snow from, to - shares of the reach.</summary>
@@ -32,6 +41,7 @@ public readonly struct GroundColoringData
     /// w: unused.</summary>
     public readonly Vector4F Detail;
 
+    /// <summary><paramref name="coloring"/> as the shaders read it.</summary>
     public GroundColoringData(GroundColoring coloring)
     {
         Grass = new Vector4F(coloring.Grass, 1);
