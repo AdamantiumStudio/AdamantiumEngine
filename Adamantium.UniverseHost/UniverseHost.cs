@@ -311,7 +311,7 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
             Console.Error.WriteLine("Game code: " + problem);
 
         // What the libraries of the game's code draw in the scene - controls over its entities - before it is built.
-        _universe.AttachCodeProcessors();
+        _universe.AttachSceneRenderingProcessors();
         builder.Build(file, models);
         foreach (var problem in builder.Problems)
             Console.Error.WriteLine("Scene: " + problem);
