@@ -120,6 +120,29 @@ public class EntityManagerTests
         Assert.That(removed, Is.EqualTo(new[] { part, camera }));
     }
 
+    // Found by name - a plate over every entity of a name - an entity renamed is said to the world: one in it, a part
+    // of one too, not one outside it, nor one given the name it has.
+    [Test]
+    public void AnEntityOfTheWorldRenamed_IsSaidOnce_AndOneOutsideItIsNot()
+    {
+        var universe = new TestUniverse();
+        var manager = universe.EntityWorld.EntityManager;
+        var model = new Entity(null, "Model");
+        var part = new Entity(model, "Part");
+        var outside = new Entity(null, "Outside");
+        manager.AddEntity(model);
+        NextFrame(universe);
+        var renamed = new List<Entity>();
+        manager.EntityRenamed += (_, e) => renamed.Add(e.Entity);
+
+        model.Name = "Ship";
+        part.Name = "Wing";
+        part.Name = "Wing";
+        outside.Name = "Still outside";
+
+        Assert.That(renamed, Is.EqualTo(new[] { model, part }));
+    }
+
     // Taken out, the part has no owner left: asked again it is outside the world, and it can be hung anywhere anew.
     [Test]
     public void APartTakenOut_IsAnnouncedOnce_AndCanBeHungAgain()
