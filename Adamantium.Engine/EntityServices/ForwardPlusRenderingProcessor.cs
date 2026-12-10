@@ -46,6 +46,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private static readonly BufferUsageFlags StorageUsage =
         BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
 
+    // The opaque groups nearest first; as near, in the order they were met.
+    private static readonly Comparison<MeshDrawGroup> NearerFirst = (one, other) =>
+    {
+        var nearer = one.NearestSquared.CompareTo(other.NearestSquared);
+        return nearer != 0 ? nearer : one.Met.CompareTo(other.Met);
+    };
+
     private readonly ClusterLight[] frameLights = new ClusterLight[MaxLights];
     private Buffer[] clusterCounts = [];
     private Buffer[] clusterLists = [];
@@ -328,6 +335,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
             var paletteAddress = GraphicsDevice.UploadFrameData<Matrix4x4F>(palettes.AsSpan(0, paletteMatrices));
             var calls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count + captureFrames.Count;
+            // The opaque nearest first: the depth test then turns away every pixel they hide before it is shaded - a far
+            // hill behind a near one costs nothing. The see-through layers are weighted, in any order.
+            SortNearestFirst(groupsDrawn);
             UploadInstances(paletteAddress);
             DrawGroups(groupsDrawn);
             // The surfaces' depth alone, without the lines: water read as meeting a wire would fade along it.
@@ -869,10 +879,15 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             group = spareGroups.Count > 0 ? spareGroups.Pop() : new MeshDrawGroup();
             group.Key = key;
             groups.Add(key, group);
-            (seeThrough ? weightedGroups : groupsDrawn).Add(group);
+            var kind = seeThrough ? weightedGroups : groupsDrawn;
+            group.Met = kind.Count;
+            kind.Add(group);
         }
 
         group.Instances.Add(instance);
+        // The world is the eye's own: its translation is how far the copy's origin is.
+        group.NearestSquared = Math.Min(group.NearestSquared,
+            world.M41 * world.M41 + world.M42 * world.M42 + world.M43 * world.M43);
     }
 
     private uint IndexOf(Texture texture) =>
@@ -1018,6 +1033,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             CollectionsMarshal.AsSpan(group.Instances).CopyTo(instances.AsSpan((int)group.First));
         }
     }
+
+    /// <summary>The <paramref name="opaque"/> groups nearest first; as near, in the order they were met.</summary>
+    internal static void SortNearestFirst(List<MeshDrawGroup> opaque) => opaque.Sort(NearerFirst);
 
     private void DrawGroups(List<MeshDrawGroup> drawn)
     {
@@ -1222,6 +1240,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             group.Instances.Clear();
             group.Key = default;
+            group.NearestSquared = float.MaxValue;
             spareGroups.Push(group);
         }
 

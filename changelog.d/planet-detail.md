@@ -22,6 +22,9 @@
   for a 4 m one - at the one whose texels the pixel spans about two of and the next coarser, blended by how near the
   pixel's own scale each is, with the one past that in soft patches: a ground keeps its grain, bumps and patches from
   your feet to orbit, and its layers never repeat. Only the three finest scales bend the normal.
+- Forward+ draws the opaque meshes nearest first - those as near in the order they were met - so the depth test turns
+  away what they hide before it is shaded: a planet's ground seen from a couple of metres took 25 ms of the graphics
+  card, now about 11, with the same picture.
 
 ### Fixed
 
