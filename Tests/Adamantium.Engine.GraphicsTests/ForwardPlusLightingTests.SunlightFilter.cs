@@ -1,6 +1,7 @@
 extern alias engine;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Mathematics;
 using NUnit.Framework;
@@ -60,10 +61,15 @@ public partial class ForwardPlusLightingTests
 
         public override EntityServiceType ServiceType => EntityServiceType.Update;
 
-        public Vector3F LightReaching(Scene scene, Camera camera, Light light)
+        public Sunlight Reaching(Scene scene, Camera camera, Light light, Sunlight sunlight)
         {
             Asked++;
-            return new Vector3F(1, 0.2f, 0.2f);
+            return sunlight with { Color = sunlight.Color * new Vector3F(1, 0.2f, 0.2f) };
+        }
+
+        public void CollectAirs(IGraphicsDevice device, Scene scene, Camera camera,
+            System.Collections.Generic.List<SunlightAir> airs)
+        {
         }
     }
 }

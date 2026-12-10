@@ -94,6 +94,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     // The grounds' colorings the frame's copies read, each once.
     private readonly Dictionary<GroundColoring, uint> frameColorings = new(ReferenceEqualityComparer.Instance);
     private readonly List<GroundColoringData> colorings = [];
+    // The air the sunlight of the view goes through.
+    private readonly List<SunlightAir> sunlightAirs = [];
     private readonly List<MeshWire> wires = [];
     private readonly List<MeshWire> wiresOverBlended = [];
     private readonly List<(Entity Entity, Collider Collider)> colliders = [];
@@ -368,6 +370,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private int CollectLights(Camera camera, out int directional)
     {
         directional = 0;
+        sunlightAirs.Clear();
         if (Scene is not { } scene || !scene.Satellites.TryGet<LightManager>(out var lightManager))
         {
             return 0;
@@ -396,43 +399,40 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
     private static bool Lights(Light light) => light.IsEnabled && light.Owner is { Visible: true };
 
-    // The first count of the frame's lights - the directional ones, in the order Append took them - dimmed by what the
-    // world's filters let through to camera; one that fails is said in the log, and lets the light through.
+    // The first count of the frame's lights - the directional ones, in the order Append took them - as the world's filters
+    // say they reach the scene, and the air they go through; a filter that fails is said in the log.
     private void FilterSunlight(Scene scene, Camera camera, IReadOnlyList<Light> lights, int count)
     {
-        var filters = EntityWorld.GetServices<ISunlightFilter>();
-        if (filters.Length == 0)
+        foreach (var filter in EntityWorld.GetServices<ISunlightFilter>())
         {
-            return;
-        }
-
-        var index = 0;
-        for (int i = 0; i < lights.Count && index < count; i++)
-        {
-            var light = lights[i];
-            if (!Lights(light))
+            try
             {
-                continue;
-            }
-
-            var share = Vector3F.One;
-            foreach (var filter in filters)
-            {
-                try
+                filter.CollectAirs(GraphicsDevice, scene, camera, sunlightAirs);
+                var index = 0;
+                for (int i = 0; i < lights.Count && index < count; i++)
                 {
-                    share *= filter.LightReaching(scene, camera, light);
-                }
-                catch (Exception exception)
-                {
-                    Log.Logger.Error(exception, "{Filter} failed to say how much sunlight reaches the camera",
-                        filter.GetType().Name);
+                    if (Lights(lights[i]))
+                    {
+                        Filter(filter, scene, camera, lights[i], ref frameLights[index++]);
+                    }
                 }
             }
-
-            ref var lit = ref frameLights[index++];
-            lit.ColorCosOuter = new Vector4F(lit.ColorCosOuter.X * share.X, lit.ColorCosOuter.Y * share.Y,
-                lit.ColorCosOuter.Z * share.Z, lit.ColorCosOuter.W);
+            catch (Exception exception)
+            {
+                Log.Logger.Error(exception, "{Filter} failed to say how the sunlight reaches the scene",
+                    filter.GetType().Name);
+            }
         }
+    }
+
+    private static void Filter(ISunlightFilter filter, Scene scene, Camera camera, Light light, ref ClusterLight lit)
+    {
+        var color = lit.ColorCosOuter;
+        var sunlight = filter.Reaching(scene, camera, light,
+            new Sunlight(light.Direction, new Vector3F(color.X, color.Y, color.Z)));
+        var direction = Vector3F.Normalize(Vector3F.TransformNormal(sunlight.Direction, camera.ViewMatrix));
+        lit.ColorCosOuter = new Vector4F(sunlight.Color, color.W);
+        lit.DirectionCosInner = new Vector4F(direction, lit.DirectionCosInner.W);
     }
 
     private void SetFrameParameters(Camera camera, Viewport viewport, int frame, int directional, int count, ulong lights)
@@ -451,6 +451,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.ClusterW.SetValue(new Vector2F(projection.M34, projection.M44));
         effect.ViewportRect.SetValue(new Vector4F(viewport.X, viewport.Y, viewport.Width, viewport.Height));
         effect.Ambient.SetValue(Ambient);
+        effect.SunlightAirs.SetValue(sunlightAirs.Count > 0
+            ? GraphicsDevice.UploadFrameData<SunlightAir>(CollectionsMarshal.AsSpan(sunlightAirs))
+            : 0);
+        effect.SunlightAirCount.SetValue((uint)sunlightAirs.Count);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
         effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
         effect.ClampedSampleType.SetResource(SamplerStates.AnisotropicClampToEdge);

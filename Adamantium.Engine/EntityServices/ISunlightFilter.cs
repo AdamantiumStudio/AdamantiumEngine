@@ -1,17 +1,20 @@
+using System.Collections.Generic;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
-using Adamantium.Mathematics;
+using Adamantium.Graphics.Core;
 
 namespace Adamantium.Engine.EntityServices;
 
-/// <summary>Something of a world's that stands between its scenes' directional lights and what they light - a planet's
-/// air, which dims a sun and reddens it low in the sky. An entity service of the world is one, and every scene drawing of
-/// its world lights the scene by each directional light's colour times what every such service lets through to the
-/// camera it draws through.</summary>
+/// <summary>Something of a world's that says how its scenes' directional lights reach what they light: a star, whose
+/// light comes from where it stands, and a planet's air, which dims a sun and reddens it low in the sky. An entity
+/// service of the world is one, and every scene drawing of its world asks each.</summary>
 public interface ISunlightFilter
 {
-    /// <summary>How much of <paramref name="light"/>, a directional light of <paramref name="scene"/>, reaches
-    /// <paramref name="camera"/>: a share of its red, green and blue, each from nought to one - one, all of it, where
-    /// nothing of the service's stands in the way.</summary>
-    Vector3F LightReaching(Scene scene, Camera camera, Light light);
+    /// <summary>What <paramref name="light"/>, a directional light of <paramref name="scene"/>, gives the scene seen
+    /// through <paramref name="camera"/> before any air: <paramref name="sunlight"/>, changed or as it is.</summary>
+    Sunlight Reaching(Scene scene, Camera camera, Light light, Sunlight sunlight);
+
+    /// <summary>Adds to <paramref name="airs"/> the air the sunlight of <paramref name="scene"/> goes through, seen
+    /// through <paramref name="camera"/>, its tables on <paramref name="device"/>.</summary>
+    void CollectAirs(IGraphicsDevice device, Scene scene, Camera camera, List<SunlightAir> airs);
 }

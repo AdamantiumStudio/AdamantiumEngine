@@ -4,6 +4,7 @@
 // composite serves both.
 
 #include "Includes/MeshPixel.fxh"
+#include "Includes/SunlightAir.fxh"
 #include "Includes/ClusteredLights.fxh"
 #include "Includes/SimpleLighting.fxh"
 #include "Includes/PBRLighting.fxh"
