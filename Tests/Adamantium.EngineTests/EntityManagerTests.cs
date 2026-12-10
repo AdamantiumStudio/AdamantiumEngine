@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using Adamantium.ECS;
+using Adamantium.ECS.Components;
 using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
@@ -141,6 +142,30 @@ public class EntityManagerTests
         outside.Name = "Still outside";
 
         Assert.That(renamed, Is.EqualTo(new[] { model, part }));
+    }
+
+    // Found by a component - a plate over every light - a component coming to or leaving an entity of the world is said
+    // to the world: to a root and to a part, not to an entity outside it.
+    [Test]
+    public void AComponentOfAnEntityOfTheWorld_IsSaidAsItComesAndGoes_AndOneOutsideItIsNot()
+    {
+        var universe = new TestUniverse();
+        var manager = universe.EntityWorld.EntityManager;
+        var model = new Entity(null, "Model");
+        var part = new Entity(model, "Part");
+        var outside = new Entity(null, "Outside");
+        manager.AddEntity(model);
+        NextFrame(universe);
+        var said = new List<string>();
+        manager.ComponentsChanged += (_, e) =>
+            said.Add($"{e.ComponentOwner.Name} {e.Action} {(e.NewComponent ?? e.OldComponent).GetType().Name}");
+        var marker = new Marker();
+
+        part.AddComponent(marker);
+        part.RemoveComponent(marker);
+        outside.AddComponent(new Marker());
+
+        Assert.That(said, Is.EqualTo(new[] { "Part Added Marker", "Part Removed Marker" }));
     }
 
     // Taken out, the part has no owner left: asked again it is outside the world, and it can be hung anywhere anew.

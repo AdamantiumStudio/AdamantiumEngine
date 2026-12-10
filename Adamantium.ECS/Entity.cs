@@ -415,7 +415,15 @@ namespace Adamantium.ECS
             if (oldComponent is Transform || newComponent is Transform)
                 RigidBody.ReweighAround(this);
 
-            ComponentsChanged?.Invoke(this, new EntityComponentEventArgs(this, oldComponent, newComponent, action));
+            // Said in its world too, for whatever finds entities by their components; made only when heard.
+            var world = Scene?.World?.EntityManager;
+            if (ComponentsChanged != null || world is { HearsComponentsChanged: true })
+            {
+                var change = new EntityComponentEventArgs(this, oldComponent, newComponent, action);
+                ComponentsChanged?.Invoke(this, change);
+                world?.NoteComponentsChanged(change);
+            }
+
             NoteChanged();
         }
 
