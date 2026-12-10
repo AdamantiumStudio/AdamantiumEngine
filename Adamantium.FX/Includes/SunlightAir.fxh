@@ -14,6 +14,17 @@ struct SunlightAir
     // How much more light the haze takes over a length than the table says.
     float3 haze;
     float padding;
+    // The shade: how much of the light gets through what hangs in the air - clouds - a texel a straight way towards the
+    // light, row after row; this many texels a side, none when nought.
+    float* shade;
+    uint shadeSide;
+    // How high over the ground what hangs in the air begins, shading all it shades under it, and ends.
+    float shadeBottom;
+    // Where across and down the shade a position lies, 0 to 1 on it: the position along xyz, and w.
+    float4 shadeAcross;
+    float4 shadeDown;
+    float shadeTop;
+    float3 morePadding;
 };
 
 SunlightAir* SunlightAirs;
@@ -51,6 +62,36 @@ float3 AirTransmittance(SunlightAir air, float height, float mu)
     return min(through.rgb * exp(min(-air.haze * through.a, 8.0f)), 1.0f);
 }
 
+// How close to the shade's edge it fades out, as a share of its side.
+static const float ShadeEdge = 0.06f;
+
+// How much of the light what hangs in an air lets through to a position in view space, height over the ground there.
+float LightUnderShade(SunlightAir air, float3 position, float height)
+{
+    if (air.shadeSide == 0 || height >= air.shadeTop)
+    {
+        return 1.0f;
+    }
+
+    float2 spot = float2(dot(air.shadeAcross.xyz, position) + air.shadeAcross.w,
+        dot(air.shadeDown.xyz, position) + air.shadeDown.w);
+    float2 inside = min(spot, 1.0f - spot);
+    float held = saturate(min(inside.x, inside.y) / ShadeEdge);
+    if (held <= 0.0f)
+    {
+        return 1.0f;
+    }
+
+    float2 at = clamp(spot * air.shadeSide - 0.5f, 0.0f, air.shadeSide - 1.001f);
+    uint2 first = uint2(at);
+    float2 part = at - float2(first);
+    uint index = first.y * air.shadeSide + first.x;
+    float low = lerp(air.shade[index], air.shade[index + 1], part.x);
+    float high = lerp(air.shade[index + air.shadeSide], air.shade[index + air.shadeSide + 1], part.x);
+    float rise = saturate((height - air.shadeBottom) / max(air.shadeTop - air.shadeBottom, 1e-6f));
+    return lerp(1.0f, lerp(low, high, part.y), held * (1.0f - rise));
+}
+
 // The share of the light coming from toLight that gets through one air to a position in view space.
 float3 SunlightThroughAir(SunlightAir air, float3 position, float3 toLight)
 {
@@ -86,7 +127,9 @@ float3 SunlightThroughAir(SunlightAir air, float3 position, float3 toLight)
     float down = air.bottom / (air.bottom + height);
     float horizonMu = -sqrt(max(1.0f - down * down, 0.0f));
     float risen = smoothstep(horizonMu - SunSine, horizonMu + SunSine, mu);
-    return risen <= 0.0f ? 0.0f : AirTransmittance(air, height, max(mu, horizonMu)) * risen;
+    return risen <= 0.0f
+        ? 0.0f
+        : AirTransmittance(air, height, max(mu, horizonMu)) * risen * LightUnderShade(air, position, height);
 }
 
 // The share of the sunlight coming from toLight that gets to a position in view space.
