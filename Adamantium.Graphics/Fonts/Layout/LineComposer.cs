@@ -135,6 +135,9 @@ internal sealed class LineComposer
     // How far past a line's right edge text still fits: what rounding leaves of text set to end at the very edge.
     private const double EdgeTolerance = 1e-6;
 
+    // Glyph rectangles are floats: an ink edge this close to the line's end is on it.
+    private const double InkTolerance = 0.01;
+
     // The narrowest whole width the text wraps in without taking more lines than MaxLines, or than wrapping at the full
     // width takes; 0 when the lines are not balanced. The lines are still aligned in the full width. A width counts only
     // when every word fits its line whole - none past the room, none broken by hyphenation - and every line fits the
@@ -3980,7 +3983,9 @@ internal sealed class LineComposer
                             case TextWrapping.NoWrap:
                                 if (cursorPosition > LineRight(lineIndex))
                                 {
-                                    if (i < items.Count - 1)
+                                    // The last letter is cut only when its ink is past the edge: past it by its side
+                                    // bearing alone, nothing shows outside.
+                                    if (i < items.Count - 1 || glyphRect.Right > LineRight(lineIndex) + InkTolerance)
                                     {
                                         var glyphsDataCopy = glyphsData.ToArray();
                                         PrepareDataAndTrim(glyphsDataCopy.Length, 0, i, glyphBase, renderingParameters.TextTrimming);
