@@ -53,8 +53,8 @@ struct MeshInstance
     // Its maps in meshTextures, NoMap where it has none: x metalness and roughness, y normals, z occlusion, w emission.
     uint4 maps;
     // x: how far from the eye its vertices start morphing into its coarser level, y: how far they have all the way; no
-    // morph when y is not past x. z: the edges meeting a coarser neighbour, as bits - a vertex marked as on one morphs all
-    // the way. w: unused.
+    // morph when y is not past x. z: the edges meeting a coarser neighbour, as its low four bits - a vertex marked as on
+    // one morphs all the way - and those meeting finer neighbours as the next four - a vertex on one stays. w: unused.
     float4 morph;
     // Its surface layers' tiles in meshTextures, NoMap past the last (PBR only).
     uint4 layerTiles;
@@ -215,7 +215,7 @@ MeshInstance InstanceOf(uint instanceId)
 
 // How far a vertex has moved to where the mesh's coarser level puts it, 0 to 1: by its distance from the eye, where it
 // stands before it moves - the same for every piece sharing it; all the way on an edge - edges, its bits - meeting a
-// coarser neighbour.
+// coarser neighbour, not at all on one meeting finer neighbours, whose edges lie on it.
 float MorphAt(MeshInstance instance, float4 position, uint edges)
 {
     if (instance.morph.y <= instance.morph.x)
@@ -223,9 +223,15 @@ float MorphAt(MeshInstance instance, float4 position, uint edges)
         return 0.0f;
     }
 
-    if ((edges & uint(instance.morph.z)) != 0u)
+    uint marked = uint(instance.morph.z);
+    if ((edges & marked) != 0u)
     {
         return 1.0f;
+    }
+
+    if ((edges & (marked >> 4)) != 0u)
+    {
+        return 0.0f;
     }
 
     float distance = length(mul(instance.Placed(position), view).xyz);

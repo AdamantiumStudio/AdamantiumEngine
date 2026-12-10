@@ -844,7 +844,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             ? default
             : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
         var morph = meshData.Morphs
-            ? new Vector4F(meshData.MorphStart, meshData.MorphEnd, meshData.CoarserEdges, 0)
+            ? new Vector4F(meshData.MorphStart, meshData.MorphEnd, meshData.CoarserEdges | meshData.FinerEdges << 4, 0)
             : default;
         // A ground colored pixel by pixel lays its layers by its own shares, not a map's.
         var coloring = physical && maps.Normal != MeshInstance.NoMap ? ColoringOf(material.GroundColoring) : MeshInstance.NoMap;

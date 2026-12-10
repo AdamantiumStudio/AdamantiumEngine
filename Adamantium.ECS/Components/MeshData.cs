@@ -26,6 +26,10 @@ namespace Adamantium.ECS.Components
         /// second half of its third texture coordinate) morphs all the way into the coarser level, however near the eye -
         /// so a morphing piece's edge lies on its coarser neighbour's wherever that neighbour is drawn.</summary>
         [Bindable] private int coarserEdges;
+        /// <summary>Which of the mesh's edges meet finer neighbours, as bits: a vertex marked as on one of them stays where
+        /// it is however far from the eye - the finer pieces' edges lie on it, moved all the way into this level
+        /// (<see cref="CoarserEdges"/>).</summary>
+        [Bindable] private int finerEdges;
 
         /// <summary>Whether the mesh morphs with the distance: each vertex carries, in its second and third texture
         /// coordinates (x and y, then x), how far it moves to where the mesh's coarser level of detail puts it, and moves
@@ -51,6 +55,7 @@ namespace Adamantium.ECS.Components
                 MorphStart = MorphStart,
                 MorphEnd = MorphEnd,
                 CoarserEdges = CoarserEdges,
+                FinerEdges = FinerEdges,
                 IsDrawn = IsDrawn
             };
             return meshComponent;

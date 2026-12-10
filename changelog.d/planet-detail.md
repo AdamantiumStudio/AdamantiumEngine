@@ -10,6 +10,10 @@
   of the one before and as steep, are laid from the ball's centre (`Material.GroundCenter`, now in double) or a flat
   ground's place, so the relief runs on from piece to piece with no seam however far out. An octave fades out before a
   pixel spans it, so it never shimmers.
+- `MeshData.FinerEdges`: the edges of a morphing mesh beside finer pieces, whose vertices stay where they are however
+  far from the eye - the finer pieces' edges, moved all the way into its level (`CoarserEdges`), lie on it.
+- `QuadTreePartition.ReachOf`: how far apart two points of a cell of a level may be - across its square and as high as
+  the level's content was known to reach - so a piece can start morphing past where finer pieces beside it stand.
 
 ### Changed
 

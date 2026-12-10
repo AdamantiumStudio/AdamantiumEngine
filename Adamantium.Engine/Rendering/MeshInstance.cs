@@ -40,7 +40,8 @@ public readonly struct MeshInstance
     /// <summary>x: how far from the eye its vertices start morphing into its coarser level, y: how far they have all the
     /// way (<see cref="Adamantium.ECS.Components.MeshData.Morphs"/>); none when y is not past x. z: the edges meeting a
     /// coarser neighbour (<see cref="Adamantium.ECS.Components.MeshData.CoarserEdges"/>), whose vertices morph all the
-    /// way. w: unused.</summary>
+    /// way, as its low four bits; those meeting finer neighbours (<see cref="Adamantium.ECS.Components.MeshData.FinerEdges"/>),
+    /// whose vertices stay, as the next four. w: unused.</summary>
     public readonly Vector4F Morph;
 
     /// <summary>Its surface layers' tiles (<see cref="Adamantium.ECS.Components.SurfaceLayers"/>), <see cref="NoMap"/>

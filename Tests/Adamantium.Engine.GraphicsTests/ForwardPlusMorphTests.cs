@@ -18,7 +18,8 @@ namespace Adamantium.Engine.GraphicsTests;
 
 /// <summary>A morphing mesh drawn by the Forward+ pass, near the eye - nearer than it starts morphing: its vertices stay
 /// where they are, but those marked as on an edge meeting a coarser neighbour (<see cref="MeshData.CoarserEdges"/>) move
-/// all the way.</summary>
+/// all the way; far from it, those marked as on an edge meeting finer neighbours (<see cref="MeshData.FinerEdges"/>) stay.
+/// </summary>
 [TestFixture]
 public class ForwardPlusMorphTests
 {
@@ -78,6 +79,33 @@ public class ForwardPlusMorphTests
 
         var pixels = Pixels(_output.ReadFrame(), $"forward-plus-morph-{coarserEdges}.png");
         // A little right of the middle, and as far left: the square at rest covers only the left one.
+        var right = ((int)Size / 2 * (int)Size + (int)Size / 2 + 6) * 4;
+        var left = ((int)Size / 2 * (int)Size + (int)Size / 2 - 6) * 4;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(pixels[left], Is.GreaterThan(200), "the square at rest");
+            Assert.That(pixels[right] > 200, Is.EqualTo(covered), "the square moved past the middle");
+        });
+    }
+
+    // Past where it has morphed all the way, the square's right edge has moved past the middle - unless it meets finer
+    // neighbours, whose edges lie on it where it stands; the left edge marked so holds nothing of the right.
+    [TestCase(0, true)]
+    [TestCase(LeftEdge, true)]
+    [TestCase(RightEdge, false)]
+    [TestCase(LeftEdge | RightEdge, false)]
+    public void AnEdgeMeetingFinerNeighbours_StaysWhere_ItStands_FarFromTheEye(int finerEdges, bool covered)
+    {
+        var square = new Entity(null, "Square");
+        square.AddComponent(new MeshData { Mesh = Square(), MorphStart = 1, MorphEnd = 2, FinerEdges = finerEdges });
+        square.AddComponent(new Material { DiffuseColor = new Vector4F(1, 0, 0, 1) });
+        _universe.EntityWorld.EntityManager.AddEntity(square, _universe.EntityWorld.MainScene);
+
+        for (var frame = 0; frame < Frames; frame++)
+            RunFrame();
+
+        var pixels = Pixels(_output.ReadFrame(), $"forward-plus-morph-finer-{finerEdges}.png");
         var right = ((int)Size / 2 * (int)Size + (int)Size / 2 + 6) * 4;
         var left = ((int)Size / 2 * (int)Size + (int)Size / 2 - 6) * 4;
 
