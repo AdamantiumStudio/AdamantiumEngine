@@ -196,6 +196,9 @@ namespace Adamantium.ECS
             OwnerChanged?.Invoke(this, new OwnerChangedEventArgs(oldOwner, newOwner));
         }
 
+        // Renamed in its world: said there, for whoever finds entities by name.
+        partial void OnNameChanged(string value) => Scene?.World?.EntityManager.NoteRenamed(this);
+
         // Turned off, its colliders weigh on no body.
         partial void OnIsEnabledChanged(bool value) => RigidBody.ReweighAbove(Owner);
 

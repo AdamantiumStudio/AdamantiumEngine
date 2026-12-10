@@ -374,6 +374,12 @@ public sealed class EntityManager
         EntityAdded?.Invoke(this, new EntityEventArgs(entity));
     }
 
+    // On the thread that renamed it.
+    internal void NoteRenamed(Entity entity)
+    {
+        EntityRenamed?.Invoke(this, new EntityEventArgs(entity));
+    }
+
     private void OnEntityRemoved(Entity entity)
     {
         EntityRemoved?.Invoke(this, new EntityEventArgs(entity));
@@ -970,6 +976,11 @@ public sealed class EntityManager
 
     public event EventHandler<EntityEventArgs> EntityAdded;
     public event EventHandler<EntityEventArgs> EntityRemoved;
+
+    /// <summary>An entity of the world given another <see cref="Entity.Name"/>; raised on the thread that renamed it.
+    /// </summary>
+    public event EventHandler<EntityEventArgs> EntityRenamed;
+
     public event EventHandler<EntityGroupEventArgs> GroupCreated;
     public event EventHandler<EntityGroupEventArgs> GroupRemoved;
     public event EventHandler<GroupChangedEventArgs> GroupChanged;
