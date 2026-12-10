@@ -216,6 +216,71 @@ namespace Adamantium.Engine.GraphicsTests
             });
         }
 
+        // Texels a shader writes slice after slice fill a texture of three dimensions, read by a shader in between them.
+        [Test]
+        public void TexelsAShaderWrites_CopiedIntoAVolume_FillItsSlices()
+        {
+            const uint side = 4;
+            var gd = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+            var compiled = Adamantium.EffectsCompiler.EffectCompiler.Compile("""
+                RWStructuredBuffer<uint> Texels;
+                Texture3D<float4> Volume;
+                SamplerState Reading;
+                RWStructuredBuffer<float> Read;
+                [numthreads(64, 1, 1)]
+                void WriteCS(uint3 id : SV_DispatchThreadID)
+                {
+                    Texels[id.x] = (id.x / 16 * 85) | (255u << 24);
+                }
+                [numthreads(4, 1, 1)]
+                void ReadCS(uint3 id : SV_DispatchThreadID)
+                {
+                    Read[id.x] = Volume.SampleLevel(Reading, float3(0.5f, 0.5f, (id.x + 0.5f) / 4), 0).x;
+                }
+                technique T
+                {
+                    pass Writing { ComputeShader = WriteCS; }
+                    pass Reading { ComputeShader = ReadCS; }
+                }
+                """, "VolumeCompute.fx");
+            Assert.That(compiled.HasErrors, Is.False, string.Join("\n", compiled.Logger.Messages));
+            using var effect = new Effect(gd, compiled.EffectData);
+            using var texels = Adamantium.Graphics.Buffer.New(gd, side * side * side * sizeof(uint),
+                BufferUsageFlags.StorageBuffer | BufferUsageFlags.TransferSrc, MemoryPropertyFlags.DeviceLocal);
+            using var read = Adamantium.Graphics.Buffer.New(gd, side * sizeof(float), BufferUsageFlags.StorageBuffer,
+                MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
+            using var volume = Texture.New(gd, new TextureDescription
+            {
+                Width = side, Height = side, Depth = side, ArrayLayers = 1, MipLevels = 1, Samples = MSAALevel.None,
+                Format = Format.R8G8B8A8_UNORM, InitialLayout = ImageLayout.Undefined,
+                DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal, ImageType = ImageType._3d,
+                ImageAspect = ImageAspectFlagBits.ColorBit, Dimension = TextureDimension.Texture3D,
+                Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit
+            });
+
+            var done = gd.SubmitCompute(() =>
+            {
+                effect.Parameters["Texels"].SetResource(texels);
+                effect.Techniques[0].Passes[0].Apply();
+                gd.Dispatch(1);
+                gd.CopyIntoTexture(texels, volume);
+                effect.Parameters["Volume"].SetResource(volume);
+                effect.Parameters["Reading"].SetResource(SamplerStates.LinearClampToEdge);
+                effect.Parameters["Read"].SetResource(read);
+                effect.Techniques[0].Passes[1].Apply();
+                gd.Dispatch(1);
+            });
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            while (!gd.IsAsideDone(done) && waited.Elapsed < TimeSpan.FromSeconds(30))
+            {
+                System.Threading.Thread.Yield();
+            }
+
+            var slices = new float[side];
+            read.GetData(slices);
+            Assert.That(slices, Is.EqualTo(new[] { 0f, 1 / 3f, 2 / 3f, 1f }).Within(0.01f));
+        }
+
         // A buffer that cannot be copied from, or holds less than the texture's level, is refused before anything is
         // recorded.
         [TestCase(BufferUsageFlags.StorageBuffer, 64u, TestName = "ABufferNotMadeToBeCopiedFrom_IsRefused")]

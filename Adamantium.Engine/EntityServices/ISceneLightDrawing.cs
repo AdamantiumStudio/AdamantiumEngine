@@ -12,9 +12,10 @@ namespace Adamantium.Engine.EntityServices;
 public interface ISceneLightDrawing
 {
     /// <summary>Readies on <paramref name="device"/>, before the scene's drawing of the frame begins, what it draws of
-    /// <paramref name="scene"/> - textures written, mip levels made - outside rendering, as a drawing cannot. Every
-    /// drawing of the scene in the frame calls it; once a frame is enough for most.</summary>
-    void PrepareSceneLight(IGraphicsDevice device, Scene scene);
+    /// <paramref name="scene"/> through <paramref name="camera"/> - textures written, mip levels made - outside
+    /// rendering, as a drawing cannot. Every drawing of the scene in the frame calls it with its own camera; once a frame
+    /// is enough for most. An environment capture's face is drawn through a camera nothing was readied for.</summary>
+    void PrepareSceneLight(IGraphicsDevice device, Camera camera, Scene scene);
 
     /// <summary>Draws into the target bound on <paramref name="device"/>, through <paramref name="camera"/>, what it
     /// draws of <paramref name="scene"/>; gives how many draw calls it made. <paramref name="sceneDepth"/> is the depth

@@ -238,7 +238,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
         // Readied first: the captures draw them too.
-        PrepareSceneLightDrawings();
+        PrepareSceneLightDrawings(camera);
         TakeEnvironmentCaptures();
         // After the captures, which draw into depth of their own.
         ReadySceneDepthForDrawings();
@@ -248,7 +248,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
     // What the world's services draw into the scene's light readied before the drawing begins; one that fails is said in
     // the log and the rest still ready theirs.
-    private void PrepareSceneLightDrawings()
+    private void PrepareSceneLightDrawings(Camera camera)
     {
         var drawings = EntityWorld.GetServices<ISceneLightDrawing>();
         if (drawings.Length > 0)
@@ -260,7 +260,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             try
             {
-                drawing.PrepareSceneLight(GraphicsDevice, Scene);
+                drawing.PrepareSceneLight(GraphicsDevice, camera, Scene);
             }
             catch (Exception exception)
             {

@@ -20,7 +20,7 @@ internal sealed class SceneDepthRecordingService(EntityWorld world) : EntityServ
 
     public override EntityServiceType ServiceType => EntityServiceType.Update;
 
-    public void PrepareSceneLight(IGraphicsDevice device, Scene scene)
+    public void PrepareSceneLight(IGraphicsDevice device, Camera camera, Scene scene)
     {
     }
 
