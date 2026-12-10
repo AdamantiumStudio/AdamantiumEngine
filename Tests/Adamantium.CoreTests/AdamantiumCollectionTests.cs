@@ -340,7 +340,7 @@ public class AdamantiumCollectionTests
     {
         var c = Of("A", "B");
         object removed = null;
-        c.CollectionChanged += (_, e) => removed = e.OldItems![0];
+        c.CollectionChanged += (_, e) => removed = e.OldItems[0];
 
         c.RemoveAt(1);
 
