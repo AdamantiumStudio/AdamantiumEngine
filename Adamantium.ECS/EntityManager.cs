@@ -858,6 +858,16 @@ public sealed class EntityManager
         }
     }
 
+    /// <summary>Whether <paramref name="entity"/> is of the group named <paramref name="groupName"/>; false when there is
+    /// no such group. Read under the lock the groups change under, from any thread.</summary>
+    public bool IsInGroup(Entity entity, string groupName)
+    {
+        lock (syncObject)
+        {
+            return entitiesByGroup.TryGetValue(groupName, out var group) && group.Contains(entity);
+        }
+    }
+
     public EntityGroup GetGroup(string groupName)
     {
         entitiesByGroup.TryGetValue(groupName, out var group);
