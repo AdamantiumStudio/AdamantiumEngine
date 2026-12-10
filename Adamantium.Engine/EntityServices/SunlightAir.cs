@@ -29,6 +29,12 @@ public struct SunlightAir
 
     /// <summary>The address on the drawing device of the table of how much light gets through - <see cref="TableWidth"/>
     /// by <see cref="TableHeight"/> texels of four halves, row after row: the height down as the distance to the horizon,
-    /// the angle across as the distance to the air's top between its least and its most there (Bruneton 2017).</summary>
+    /// the angle across as the distance to the air's top between its least and its most there (Bruneton 2017). The first
+    /// three halves are the light's share, the fourth how long a way through haze as thick as at the ground the light
+    /// goes.</summary>
     public ulong Transmittance;
+
+    /// <summary>How much more light the haze takes over one of the lengths, at the ground where the camera is, than
+    /// <see cref="Transmittance"/> says - less, where negative; nought for air alike everywhere.</summary>
+    public Vector3F Haze;
 }

@@ -9,8 +9,11 @@ struct SunlightAir
     float unitLength;
     float bottom;
     float top;
-    // The table: four halves a texel, row after row.
+    // The table: four halves a texel, row after row - the light's share, and how far through the haze it goes.
     uint2* transmittance;
+    // How much more light the haze takes over a length than the table says.
+    float3 haze;
+    float padding;
 };
 
 SunlightAir* SunlightAirs;
@@ -20,10 +23,11 @@ static const uint2 AirTableSize = uint2(256, 64);
 // How far over and under the horizon the sun's disc still shows in part, as the sine of its angular radius.
 static const float SunSine = 0.0047f;
 
-float3 AirTexel(uint2* table, uint2 at)
+float4 AirTexel(uint2* table, uint2 at)
 {
     uint2 value = table[at.y * AirTableSize.x + at.x];
-    return float3(f16tof32(value.x & 0xFFFF), f16tof32(value.x >> 16), f16tof32(value.y & 0xFFFF));
+    return float4(f16tof32(value.x & 0xFFFF), f16tof32(value.x >> 16), f16tof32(value.y & 0xFFFF),
+        f16tof32(value.y >> 16));
 }
 
 // How much light gets through an air from its top to a point height over its ground, from cosine mu to the up there.
@@ -40,10 +44,11 @@ float3 AirTransmittance(SunlightAir air, float height, float mu)
     float2 at = spot * float2(AirTableSize - 1);
     uint2 first = min(uint2(at), AirTableSize - 2);
     float2 share = saturate(at - float2(first));
-    float3 low = lerp(AirTexel(air.transmittance, first), AirTexel(air.transmittance, first + uint2(1, 0)), share.x);
-    float3 high = lerp(AirTexel(air.transmittance, first + uint2(0, 1)), AirTexel(air.transmittance, first + uint2(1, 1)),
+    float4 low = lerp(AirTexel(air.transmittance, first), AirTexel(air.transmittance, first + uint2(1, 0)), share.x);
+    float4 high = lerp(AirTexel(air.transmittance, first + uint2(0, 1)), AirTexel(air.transmittance, first + uint2(1, 1)),
         share.x);
-    return lerp(low, high, share.y);
+    float4 through = lerp(low, high, share.y);
+    return min(through.rgb * exp(min(-air.haze * through.a, 8.0f)), 1.0f);
 }
 
 // The share of the light coming from toLight that gets through one air to a position in view space.
