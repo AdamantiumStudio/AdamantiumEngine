@@ -40,8 +40,11 @@ namespace Adamantium.ECS
                 }
             }
 
+            // Said for those it took: the ones it had already did not change.
+            if (addedEntities.Count == 0) return;
+
             entities.AddRange(addedEntities);
-            OnGroupChanged(new GroupChangedEventArgs(GroupState.Add, null, entities.ToArray()));
+            OnGroupChanged(new GroupChangedEventArgs(GroupState.Add, null, addedEntities.ToArray()));
         }
 
         public void Remove(Entity entity)
