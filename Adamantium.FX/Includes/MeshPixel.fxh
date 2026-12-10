@@ -22,6 +22,18 @@ SamplerState clampedSampleType;
 [[vk::binding(0, 1)]]
 Texture2D meshTextures[];
 
+// Where a mesh's origin falls on the hexes its surface layers are laid by, at their finest scale, on the planes facing X
+// (across z and y), Y (across x and z) and Z (across x and y): the whole hexes and the place within them, worked out in
+// double (LayerOrigin).
+struct LayerOrigin
+{
+    // x, y: the plane facing X; z, w: the plane facing Y.
+    int4 hexes;
+    float4 within;
+    int2 hexesFacingZ;
+    float2 withinFacingZ;
+};
+
 // One drawn copy of a mesh: a draw takes InstanceBase + its instance index.
 struct MeshInstance
 {
@@ -46,12 +58,12 @@ struct MeshInstance
     float4 morph;
     // Its surface layers' tiles in meshTextures, NoMap past the last (PBR only).
     uint4 layerTiles;
-    // xyz: where the mesh's origin falls in a tile of its layers; w: the tile's size.
-    float4 layerPlace;
+    // Where the mesh's origin falls on its layers' hexes.
+    LayerOrigin layerOrigin;
+    // How far its layers' tiles run before they repeat, at their finest scale.
+    float layerTileSize;
     // The map of its layers' shares in meshTextures, NoMap when it lays none.
     uint layerWeights;
-    // How far from the eye its layers are gone.
-    float layerFade;
     // 1 when its texture and maps are read with their edge texels going on, 0 when they repeat.
     uint clampsTextures;
     // Its ground's coloring in GroundColorings, NoMap when it has none (PBR only).
@@ -120,8 +132,7 @@ struct LIT_PIXEL
     nointerpolation float alphaCutoff : TEXCOORD3;
     // The copy's place in Instances, for what only some pixels read: its emission and its maps.
     nointerpolation uint instance : TEXCOORD4;
-    // Where the pixel is in its surface layers' tiles: its place in the mesh's own space, moved by where the mesh's
-    // origin falls in a tile.
+    // Where the pixel is in the mesh's own space, before it bends: what its surface layers and finer relief are laid by.
     float3 layerPosition : TEXCOORD5;
     // How far a morphing mesh has gone into its coarser level, 0 to 1: its maps are read that many levels coarser, so a
     // piece meets its coarser neighbour - whose maps hold half the texels a metre - at the same sharpness.
@@ -243,7 +254,7 @@ LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, 
     output.texture = instance.slots.z;
     output.alphaCutoff = instance.alphaCutoff;
     output.instance = at;
-    output.layerPosition = position.xyz + instance.layerPlace.xyz;
+    output.layerPosition = position.xyz;
     return output;
 }
 

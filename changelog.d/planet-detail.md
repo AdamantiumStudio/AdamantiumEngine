@@ -10,3 +10,17 @@
   of the one before and as steep, are laid from the ball's centre (`Material.GroundCenter`, now in double) or a flat
   ground's place, so the relief runs on from piece to piece with no seam however far out. An octave fades out before a
   pixel spans it, so it never shimmers.
+
+### Changed
+
+- `SurfaceLayers` no longer fade out with distance, and the `fadeDistance` argument and `FadeDistance` are gone. Each
+  tile is read at scales eight times apart - its own size, 8, 64 times and on, to some eight thousand kilometres a tile
+  for a 4 m one - at the one whose texels the pixel spans about two of and the next coarser, blended by how near the
+  pixel's own scale each is, with the one past that in soft patches: a ground keeps its grain, bumps and patches from
+  your feet to orbit, and its layers never repeat. Only the three finest scales bend the normal.
+
+### Fixed
+
+- Surface layers run on with no seam between pieces of one parent wherever they stand: the hexes they are laid by are
+  now counted from the parent's origin in double (`LayerOrigin`), not from each piece's own place in a tile, which
+  shifted the hexes from one piece to the next.

@@ -47,15 +47,14 @@ public readonly struct MeshInstance
     /// past the last.</summary>
     public readonly Vector4<uint> LayerTiles;
 
-    /// <summary>xyz: where the mesh's origin falls in a tile of its layers, from 0 to the tile's size, worked out in
-    /// double from its place in its parent; w: the tile's size.</summary>
-    public readonly Vector4F LayerPlace;
+    /// <summary>Where the mesh's origin falls on the hexes its layers are laid by.</summary>
+    public readonly LayerOrigin LayerOrigin;
+
+    /// <summary>How far its layers' tiles run before they repeat, at their finest scale.</summary>
+    public readonly float LayerTileSize;
 
     /// <summary>The map of its layers' shares, <see cref="NoMap"/> when it lays none.</summary>
     public readonly uint LayerWeights;
-
-    /// <summary>How far from the eye its layers are gone.</summary>
-    public readonly float LayerFade;
 
     /// <summary>1 when its texture and maps are read with their edge texels going on
     /// (<see cref="Adamantium.ECS.Components.TextureEdge.Clamp"/>), 0 when they repeat.</summary>
@@ -82,16 +81,16 @@ public readonly struct MeshInstance
 
     public MeshInstance(Matrix4x4F world, Vector4F albedo, uint paletteFirst, uint paletteCount, uint texture,
         float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps, Vector4F morph,
-        Vector4<uint> layerTiles, Vector4F layerPlace, uint layerWeights, float layerFade, bool clampsTextures,
+        Vector4<uint> layerTiles, LayerOrigin layerOrigin, float layerTileSize, uint layerWeights, bool clampsTextures,
         uint groundColoring, Vector4F groundCenter, Vector4F groundDetailPlace)
     {
         GroundColoring = groundColoring;
         GroundCenter = groundCenter;
         GroundDetailPlace = groundDetailPlace;
         LayerTiles = layerTiles;
-        LayerPlace = layerPlace;
+        LayerOrigin = layerOrigin;
+        LayerTileSize = layerTileSize;
         LayerWeights = layerWeights;
-        LayerFade = layerFade;
         ClampsTextures = clampsTextures ? 1u : 0u;
         Morph = morph;
         World = world;

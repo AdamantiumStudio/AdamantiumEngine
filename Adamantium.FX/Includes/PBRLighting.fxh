@@ -265,59 +265,84 @@ float4 TileOf(uint tile, float2 at, float2 alongX, float2 alongY, float leastLev
     return float4(read.rg * 2.0f - 1.0f, read.b * 2.0f, read.a * 2.0f);
 }
 
-// A tile read at a scale of its own: places in tiles multiplied by its size, turned in each plane by its turn - so the
-// scales' grids never line up - and moved by its shift; read no sharper than its least level of mips.
-struct TileScale
-{
-    float size;
-    float2x2 turn;
-    float2 shift;
-    float leastLevel;
-};
-
-// How many hexes a tile's width holds, and how sharply a hex's read gives way to its neighbours' (a power of the
-// weights): wider hexes or softer edges show the tile more, narrower ones blur its detail.
+// How many hexes a tile's width holds (LayerOrigin.HexesPerTile), and how sharply a hex's read gives way to its
+// neighbours' (a power of the weights): wider hexes or softer edges show the tile more, narrower ones blur its detail.
 static const float HexesPerTile = 2.0f;
 static const float HexContrast = 4.0f;
 
-// A hex corner's hash: its turn and shift.
-uint HexHash(int2 corner)
+// The scales a tile is read at, each eight times the one before: the finest its own size; the coarsest some eight
+// thousand kilometres a tile - patches seen from as far as a planet is.
+static const uint LayerScales = 8;
+// The scales read in full - bent, roughened, brightened - the finest of them as long as the pixel spans no more than
+// this many of its texels; a scale coarser still only patches the ground's brightness.
+static const uint BentScales = 3;
+static const float ShownTexels = 2.0f;
+// How much the patches count against the scales read in full, and how blurred they are: no sharper than this level of
+// mips - their blades, pebbles and cracks grown sixty-four times are no ground's.
+static const float PatchStrength = 0.35f;
+static const float PatchLeastLevel = 4.0f;
+
+// A hex corner's hash, at a scale: its turn and shift.
+uint HexHash(int2 corner, uint scale)
 {
-    uint hash = uint(corner.x) * 0x8DA6B343u ^ uint(corner.y) * 0xD8163841u;
+    uint hash = uint(corner.x) * 0x8DA6B343u ^ uint(corner.y) * 0xD8163841u ^ scale * 0x9E3779B9u;
     hash ^= hash >> 13;
     hash *= 0x5BD1E995u;
     hash ^= hash >> 15;
     return hash;
 }
 
-// A tile read so it never repeats (hex tiling, Mikkelsen 2022): the plane cut into hexes, each reading the tile turned
-// and shifted its own way, the three nearest blended by how near; each read's bend turned back into the plane.
-float4 HexTileOf(uint tile, float2 at, float2 alongX, float2 alongY, float leastLevel)
+// Where a pixel is on one plane's hexes at a scale: the mesh's origin there - its whole hexes at the finest scale
+// divided down exactly, what is left over joining the place within - and the pixel's place from the origin, in tiles.
+struct HexPlace
 {
-    // The plane skewed onto a grid of triangles: the three corners round the place, and how near each.
-    float2 skewed = mul(float2x2(1.0f, 0.0f, -0.57735027f, 1.15470054f), at * HexesPerTile);
-    int2 base = int2(floor(skewed));
-    float2 inCell = frac(skewed);
+    int2 hexes;
+    float2 skewed;
+};
+
+HexPlace HexPlaceOf(int2 originHexes, float2 originWithin, float2 at, uint scale)
+{
+    HexPlace place;
+    uint shift = 3u * scale;
+    place.hexes = originHexes >> shift;
+    float2 left = float2(originHexes - (place.hexes << shift)) + originWithin;
+    place.skewed = left / float(1u << shift)
+                   + mul(float2x2(1.0f, 0.0f, -0.57735027f, 1.15470054f), at * HexesPerTile);
+    return place;
+}
+
+// A tile read so it never repeats (hex tiling, Mikkelsen 2022): the plane cut into hexes, each reading the tile turned
+// and shifted its own way from its corner, the three nearest blended by how near; each read's bend turned back into the
+// plane. The hexes are counted from the mesh's origin, so pieces of one parent read the same hexes where they meet.
+float4 HexTileOf(uint tile, HexPlace place, uint scale, float2 alongX, float2 alongY, float leastLevel)
+{
+    // The three corners round the place on the grid of triangles, and how near each.
+    float2 cell = floor(place.skewed);
+    float2 inCell = place.skewed - cell;
     float rest = 1.0f - inCell.x - inCell.y;
     float upper = step(0.0f, -rest);
     float sign = 2.0f * upper - 1.0f;
     float3 near = float3(-rest * sign, upper - inCell.y * sign, upper - inCell.x * sign);
     int flip = int(upper);
-    int2 corners[3] = { base + int2(flip, flip), base + int2(flip, 1 - flip), base + int2(1 - flip, flip) };
-    near = pow(max(near, 0.0f), HexContrast);
+    int2 offsets[3] = { int2(flip, flip), int2(flip, 1 - flip), int2(1 - flip, flip) };
+    // A read blurred to patches gives way to its neighbours gently: sharply, the hexes' edges showed through its soft
+    // patches as straight lines.
+    near = pow(max(near, 0.0f), lerp(HexContrast, 1.0f, saturate(leastLevel / PatchLeastLevel)));
     near /= max(near.x + near.y + near.z, 1e-6f);
 
     float4 sum = 0.0f;
     [unroll]
     for (int corner = 0; corner < 3; corner++)
     {
-        uint hash = HexHash(corners[corner]);
+        uint hash = HexHash(place.hexes + int2(cell) + offsets[corner], scale);
         float angle = (hash & 0xFFFFu) * (6.28318530718f / 65536.0f);
         float2 shift = float2((hash >> 16) & 0xFFu, hash >> 24) * (1.0f / 256.0f);
         float c = cos(angle);
         float s = sin(angle);
         float2x2 turn = float2x2(c, -s, s, c);
-        float4 read = TileOf(tile, mul(turn, at) + shift, mul(turn, alongX), mul(turn, alongY), leastLevel);
+        // The place from the corner, unskewed back into tiles.
+        float2 fromCorner = mul(float2x2(1.0f, 0.0f, 0.5f, 0.8660254f), inCell - float2(offsets[corner])) / HexesPerTile;
+        float4 read = TileOf(tile, mul(turn, fromCorner) + shift, mul(turn, alongX), mul(turn, alongY), leastLevel);
         read.xy = mul(read.xy, turn);
         sum += read * near[corner];
     }
@@ -325,40 +350,35 @@ float4 HexTileOf(uint tile, float2 at, float2 alongX, float2 alongY, float least
     return sum;
 }
 
-// One plane's read of a tile at a scale: the plane's place and its change across the pixel turned into the scale, its
-// bend turned back into the plane.
-float4 PlaneTileOf(uint tile, TileScale scale, float2 at, float2 alongX, float2 alongY)
-{
-    float4 read = HexTileOf(tile, mul(scale.turn, at * scale.size) + scale.shift, mul(scale.turn, alongX * scale.size),
-                            mul(scale.turn, alongY * scale.size), scale.leastLevel);
-    read.xy = mul(read.xy, scale.turn);
-    return read;
-}
-
 // A tile at a scale read from the sides of the mesh's own space the normal faces, by how squarely: its roughness and
-// brightness, and its bend in the mesh's own space.
-float4 TriplanarTileOf(uint tile, TileScale scale, float3 place, float3 placeX, float3 placeY, float3 sides,
-                       out float3 bent)
+// brightness, and its bend in the mesh's own space. The place and its change across the pixel in the finest scale's
+// tiles.
+float4 TriplanarTileOf(uint tile, LayerOrigin origin, uint scale, float leastLevel, float3 place, float3 placeX,
+                       float3 placeY, float3 sides, out float3 bent)
 {
+    float size = 1.0f / float(1u << (3u * scale));
     float4 laid = 0.0f;
     bent = 0.0f;
     if (sides.x > 0.0f)
     {
-        float4 read = PlaneTileOf(tile, scale, place.zy, placeX.zy, placeY.zy) * sides.x;
+        HexPlace hexes = HexPlaceOf(origin.hexes.xy, origin.within.xy, place.zy * size, scale);
+        float4 read = HexTileOf(tile, hexes, scale, placeX.zy * size, placeY.zy * size, leastLevel) * sides.x;
         bent += float3(0.0f, read.y, read.x);
         laid += read;
     }
 
     if (sides.y > 0.0f)
     {
-        float4 read = PlaneTileOf(tile, scale, place.xz, placeX.xz, placeY.xz) * sides.y;
+        HexPlace hexes = HexPlaceOf(origin.hexes.zw, origin.within.zw, place.xz * size, scale);
+        float4 read = HexTileOf(tile, hexes, scale, placeX.xz * size, placeY.xz * size, leastLevel) * sides.y;
         bent += float3(read.x, 0.0f, read.y);
         laid += read;
     }
 
     if (sides.z > 0.0f)
     {
-        float4 read = PlaneTileOf(tile, scale, place.xy, placeX.xy, placeY.xy) * sides.z;
+        HexPlace hexes = HexPlaceOf(origin.hexesFacingZ, origin.withinFacingZ, place.xy * size, scale);
+        float4 read = HexTileOf(tile, hexes, scale, placeX.xy * size, placeY.xy * size, leastLevel) * sides.z;
         bent += float3(read.x, read.y, 0.0f);
         laid += read;
     }
@@ -366,20 +386,13 @@ float4 TriplanarTileOf(uint tile, TileScale scale, float3 place, float3 placeX, 
     return laid;
 }
 
-// The scales a tile is read at: its own, and one seven and a third times coarser that only shades it, so its repeats
-// do not show from afar. Not finer: a tile shrunk repeats its pattern as a weave. The coarser read no sharper than its
-// fourth level of mips, and not bent: its patches kept, but not its blades, pebbles and cracks, which grown seven times
-// are no ground's.
-static const float CoarseTiles = 0.1364f;
-static const float CoarseStrength = 0.35f;
-static const float CoarseLeastLevel = 4.0f;
-
 // The copy's surface layers laid over the pixel (SurfaceLayers): each tile read from the sides of the mesh's own space
-// the normal faces, by how squarely, at two scales, and taken by the layer's share where the pixel is - weights, none
-// unless laid; its bends added
-// to the normal (the "UDN" blend), less where many texels fall on the pixel, which would only sparkle. All of it gives
-// way to the surface's own look from half the fade distance to all of it. The normal comes in and goes out in view
-// space; the copy is taken as turned, not stretched.
+// the normal faces, by how squarely, and taken by the layer's share where the pixel is - weights, none unless laid. Read
+// at the scale whose texels the pixel spans about ShownTexels of, the next coarser one, and the one past that in
+// patches, each by how near the pixel's own scale it is, so a scale gives way to the next smoothly with distance and
+// the layers never fade out. The bends of the scales read in full added to the normal (the "UDN" blend), less where
+// many texels fall on the pixel, which would only sparkle. The normal comes in and goes out in view space; the copy is
+// taken as turned, not stretched.
 LayeredSurface LayeredAt(LIT_PIXEL input, MeshInstance copy, float3 n, float4 weights, bool laid)
 {
     LayeredSurface layered;
@@ -388,16 +401,14 @@ LayeredSurface LayeredAt(LIT_PIXEL input, MeshInstance copy, float3 n, float4 we
     layered.n = n;
 
     // The tiles are read by the place's change across the pixel before any pixel goes its own way below.
-    float3 place = input.layerPosition / max(copy.layerPlace.w, 1e-6f);
+    float3 place = input.layerPosition / max(copy.layerTileSize, 1e-6f);
     float3 placeX = ddx(place);
     float3 placeY = ddy(place);
-    float fade = 1.0f - smoothstep(0.5f * copy.layerFade, copy.layerFade, length(input.viewPosition));
-    if (!laid || fade <= 0.0f)
+    if (!laid)
     {
         return layered;
     }
 
-    float4 shares = weights * fade;
     float3 own = normalize(mul((float3x3)copy.world, mul((float3x3)view, n)));
     // The sides seen at a slant left out, so a pixel reads one or two tiles a layer, seldom three.
     float3 sides = pow(abs(own), 4.0f);
@@ -405,10 +416,7 @@ LayeredSurface LayeredAt(LIT_PIXEL input, MeshInstance copy, float3 n, float4 we
     sides *= step(0.02f, sides);
     sides /= sides.x + sides.y + sides.z;
 
-    TileScale itsOwn = { 1.0f, float2x2(1.0f, 0.0f, 0.0f, 1.0f), float2(0.0f, 0.0f), 0.0f };
-    TileScale coarse = { CoarseTiles, float2x2(0.3256f, 0.9455f, -0.9455f, 0.3256f), float2(0.53f, 0.19f),
-                         CoarseLeastLevel };
-    // The place's change across the pixel in tiles, across the way that changes it most.
+    // The place's change across the pixel in the finest scale's tiles, across the way that changes it most.
     float across = max(length(placeX), length(placeY));
 
     float3 bend = 0.0f;
@@ -416,27 +424,58 @@ LayeredSurface LayeredAt(LIT_PIXEL input, MeshInstance copy, float3 n, float4 we
     for (uint layer = 0; layer < 4; layer++)
     {
         uint tile = copy.layerTiles[layer];
-        float share = shares[layer];
+        float share = weights[layer];
         if (tile == NoMap || share < 1.0f / 255.0f)
         {
             continue;
         }
 
-        // How many of the tile's texels fall on the pixel at its own scale.
+        // The pixel's own scale, between whole ones: where the finest scale's texels on the pixel - eight times fewer
+        // a scale - come down to ShownTexels.
         uint width, height;
         meshTextures[NonUniformResourceIndex(tile)].GetDimensions(width, height);
         float texels = across * width;
-        float bendShare = 1.0f / (1.0f + 0.5f * max(texels - 1.0f, 0.0f));
+        float level = clamp(log2(max(texels, 1e-6f) / ShownTexels) / 3.0f, 0.0f, float(LayerScales - 3u));
+        uint first = min(uint(level), LayerScales - 3u);
+        float past = level - float(first);
 
-        float3 bent;
-        float4 laid = TriplanarTileOf(tile, itsOwn, place, placeX, placeY, sides, bent);
-        float3 coarseBent;
-        float4 coarseLaid = TriplanarTileOf(tile, coarse, place, placeX, placeY, sides, coarseBent);
+        float4 laidAll = 0.0f;
+        float strengths = 0.0f;
+        float3 bentAll = 0.0f;
+        [unroll]
+        for (uint nth = 0; nth < 3; nth++)
+        {
+            uint scale = first + nth;
+            // How far coarser than the pixel's own scale it is: the finer leaving as it goes past, the coarser in full
+            // down to patches, the coarsest patches coming in.
+            float coarser = float(nth) - past;
+            float strength = coarser < 0.0f ? 1.0f + coarser
+                : coarser < 1.0f ? lerp(1.0f, PatchStrength, coarser)
+                : PatchStrength * (2.0f - coarser);
+            if (strength <= 0.0f)
+            {
+                continue;
+            }
+
+            float3 bent;
+            float4 read = TriplanarTileOf(tile, copy.layerOrigin, scale, PatchLeastLevel * saturate(coarser), place,
+                                          placeX, placeY, sides, bent);
+            laidAll += strength * read;
+            strengths += strength;
+            if (scale < BentScales && coarser < 1.0f)
+            {
+                // Its texels on the pixel: the fewer, the more its bend counts.
+                float scaleTexels = texels / float(1u << (3u * scale));
+                float bendShare = 1.0f / (1.0f + 0.5f * max(scaleTexels - 1.0f, 0.0f));
+                bentAll += bent * bendShare * (1.0f - abs(coarser));
+            }
+        }
+
         // Taken over the scales' strengths, so a tile even all over does what it says.
-        float brightened = (laid.w - 1.0f + CoarseStrength * (coarseLaid.w - 1.0f)) / (1.0f + CoarseStrength);
-        layered.roughness += share * (laid.z - 1.0f);
-        layered.brightness += share * brightened;
-        bend += bent * share * bendShare;
+        laidAll /= max(strengths, 1e-6f);
+        layered.roughness += share * (laidAll.z - 1.0f);
+        layered.brightness += share * (laidAll.w - 1.0f);
+        bend += bentAll * share;
     }
 
     // The bend turned as the normal is, its length kept through the copy's scale; none leaves the normal as it was.
@@ -598,7 +637,7 @@ float4 LitPBR(LIT_PIXEL input, float4 base)
     float occlusion = lerp(1.0f, MapOf(copy.maps.z, input, float4(1.0f, 1.0f, 1.0f, 1.0f)).r, copy.surface.w);
     float3 n = NormalAt(input, copy);
     // Where the pixel is in the mesh's own space, and how far it reaches there - before any pixel goes its own way.
-    float3 at = input.layerPosition - copy.layerPlace.xyz;
+    float3 at = input.layerPosition;
     float pixel = max(length(ddx(at)), length(ddy(at)));
     float4 weights;
     if (copy.groundColoring != NoMap)

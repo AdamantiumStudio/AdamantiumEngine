@@ -856,9 +856,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var weights = layers != null ? IndexOf(LiveTexture(material.LayerWeights)) : MeshInstance.NoMap;
         var laid = layers != null && (weights != MeshInstance.NoMap || coloring != MeshInstance.NoMap);
         var layerTiles = laid ? TilesOf(layers) : MeshInstance.NoLayerTiles;
-        var layerPlace = laid ? PlaceInTile(entity, layers.TileSize) : default;
+        // From the mesh's place in its parent, in double: a piece far out has its tiles run on from its neighbour's.
+        var layerOrigin = laid ? LayerOrigin.Of(entity.Transform.Position.ToVector(), layers.TileSize) : default;
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps,
-            morph, layerTiles, layerPlace, weights, layers?.FadeDistance ?? 0, material?.TextureEdge == TextureEdge.Clamp,
+            morph, layerTiles, layerOrigin, layers?.TileSize ?? 0, weights, material?.TextureEdge == TextureEdge.Clamp,
             coloring, groundCenter, groundDetailPlace);
 
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
@@ -900,11 +901,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         frameColorings.Add(coloring, index);
         return index;
     }
-
-    // Where the mesh's origin falls in a tile, from its place in its parent, in double: a piece far out has its tiles
-    // run on from its neighbour's all the same; the tile's size in w.
-    private static Vector4F PlaceInTile(Entity entity, float tileSize) =>
-        PlaceInSpan(entity.Transform.Position.ToVector(), tileSize);
 
     // Where a ground's mesh origin falls in the span its finer relief repeats over: from its ball's centre, or from its
     // parent's origin when it is flat; none without finer relief.
