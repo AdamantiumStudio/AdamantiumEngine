@@ -375,6 +375,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         var count = Append(lightManager.DirectionalLights, camera, 0);
         directional = count;
+        FilterSunlight(scene, camera, lightManager.DirectionalLights, directional);
         count = Append(lightManager.PointLights, camera, count);
         return Append(lightManager.SpotLights, camera, count);
     }
@@ -384,13 +385,54 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         for (int i = 0; i < lights.Count && count < MaxLights; i++)
         {
             var light = lights[i];
-            if (light.IsEnabled && light.Owner is { Visible: true })
+            if (Lights(light))
             {
                 frameLights[count++] = light.ToClusterLight(camera);
             }
         }
 
         return count;
+    }
+
+    private static bool Lights(Light light) => light.IsEnabled && light.Owner is { Visible: true };
+
+    // The first count of the frame's lights - the directional ones, in the order Append took them - dimmed by what the
+    // world's filters let through to camera; one that fails is said in the log, and lets the light through.
+    private void FilterSunlight(Scene scene, Camera camera, IReadOnlyList<Light> lights, int count)
+    {
+        var filters = EntityWorld.GetServices<ISunlightFilter>();
+        if (filters.Length == 0)
+        {
+            return;
+        }
+
+        var index = 0;
+        for (int i = 0; i < lights.Count && index < count; i++)
+        {
+            var light = lights[i];
+            if (!Lights(light))
+            {
+                continue;
+            }
+
+            var share = Vector3F.One;
+            foreach (var filter in filters)
+            {
+                try
+                {
+                    share *= filter.LightReaching(scene, camera, light);
+                }
+                catch (Exception exception)
+                {
+                    Log.Logger.Error(exception, "{Filter} failed to say how much sunlight reaches the camera",
+                        filter.GetType().Name);
+                }
+            }
+
+            ref var lit = ref frameLights[index++];
+            lit.ColorCosOuter = new Vector4F(lit.ColorCosOuter.X * share.X, lit.ColorCosOuter.Y * share.Y,
+                lit.ColorCosOuter.Z * share.Z, lit.ColorCosOuter.W);
+        }
     }
 
     private void SetFrameParameters(Camera camera, Viewport viewport, int frame, int directional, int count, ulong lights)
