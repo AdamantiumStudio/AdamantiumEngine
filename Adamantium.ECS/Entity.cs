@@ -196,6 +196,9 @@ namespace Adamantium.ECS
             OwnerChanged?.Invoke(this, new OwnerChangedEventArgs(oldOwner, newOwner));
         }
 
+        // Renamed in its world: said there, for whoever finds entities by name.
+        partial void OnNameChanged(string value) => Scene?.World?.EntityManager.NoteRenamed(this);
+
         // Turned off, its colliders weigh on no body.
         partial void OnIsEnabledChanged(bool value) => RigidBody.ReweighAbove(Owner);
 
@@ -412,7 +415,15 @@ namespace Adamantium.ECS
             if (oldComponent is Transform || newComponent is Transform)
                 RigidBody.ReweighAround(this);
 
-            ComponentsChanged?.Invoke(this, new EntityComponentEventArgs(this, oldComponent, newComponent, action));
+            // Said in its world too, for whatever finds entities by their components; made only when heard.
+            var world = Scene?.World?.EntityManager;
+            if (ComponentsChanged != null || world is { HearsComponentsChanged: true })
+            {
+                var change = new EntityComponentEventArgs(this, oldComponent, newComponent, action);
+                ComponentsChanged?.Invoke(this, change);
+                world?.NoteComponentsChanged(change);
+            }
+
             NoteChanged();
         }
 

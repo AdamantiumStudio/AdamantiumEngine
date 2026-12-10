@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using Adamantium.ECS;
+using Adamantium.ECS.Components;
 using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
@@ -118,6 +119,87 @@ public class EntityManagerTests
         Assert.That(manager.MainScene.RootEntities, Is.EqualTo(new[] { model }));
         Assert.That(manager.FindEntity(camera.Uid), Is.Null);
         Assert.That(removed, Is.EqualTo(new[] { part, camera }));
+    }
+
+    // Found by name - a plate over every entity of a name - an entity renamed is said to the world: one in it, a part
+    // of one too, not one outside it, nor one given the name it has.
+    [Test]
+    public void AnEntityOfTheWorldRenamed_IsSaidOnce_AndOneOutsideItIsNot()
+    {
+        var universe = new TestUniverse();
+        var manager = universe.EntityWorld.EntityManager;
+        var model = new Entity(null, "Model");
+        var part = new Entity(model, "Part");
+        var outside = new Entity(null, "Outside");
+        manager.AddEntity(model);
+        NextFrame(universe);
+        var renamed = new List<Entity>();
+        manager.EntityRenamed += (_, e) => renamed.Add(e.Entity);
+
+        model.Name = "Ship";
+        part.Name = "Wing";
+        part.Name = "Wing";
+        outside.Name = "Still outside";
+
+        Assert.That(renamed, Is.EqualTo(new[] { model, part }));
+    }
+
+    // Found by a component - a plate over every light - a component coming to or leaving an entity of the world is said
+    // to the world: to a root and to a part, not to an entity outside it.
+    [Test]
+    public void AComponentOfAnEntityOfTheWorld_IsSaidAsItComesAndGoes_AndOneOutsideItIsNot()
+    {
+        var universe = new TestUniverse();
+        var manager = universe.EntityWorld.EntityManager;
+        var model = new Entity(null, "Model");
+        var part = new Entity(model, "Part");
+        var outside = new Entity(null, "Outside");
+        manager.AddEntity(model);
+        NextFrame(universe);
+        var said = new List<string>();
+        manager.ComponentsChanged += (_, e) =>
+            said.Add($"{e.ComponentOwner.Name} {e.Action} {(e.NewComponent ?? e.OldComponent).GetType().Name}");
+        var marker = new Marker();
+
+        part.AddComponent(marker);
+        part.RemoveComponent(marker);
+        outside.AddComponent(new Marker());
+
+        Assert.That(said, Is.EqualTo(new[] { "Part Added Marker", "Part Removed Marker" }));
+    }
+
+    // A group given several entities says it took those it did not have, not the whole group again; given none new, it
+    // says nothing.
+    [Test]
+    public void AGroupGivenEntities_SaysItTookTheNewOnes()
+    {
+        var group = new EntityGroup("Patrol");
+        var guard = new Entity(null, "Guard");
+        var scout = new Entity(null, "Scout");
+        group.Add(guard);
+        var said = new List<Entity[]>();
+        group.GroupChanged += (_, e) => said.Add(e.Entities);
+
+        group.Add(new[] { guard, scout });
+        group.Add(new[] { guard, scout });
+
+        Assert.That(said, Is.EqualTo(new[] { new[] { scout } }));
+    }
+
+    [Test]
+    public void AnEntity_IsInTheGroupItWasAddedTo_AndNotInAnother()
+    {
+        var universe = new TestUniverse();
+        var manager = universe.EntityWorld.EntityManager;
+        var guard = new Entity(null, "Guard");
+
+        manager.AddToGroup(guard, "Patrol");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(manager.IsInGroup(guard, "Patrol"), Is.True);
+            Assert.That(manager.IsInGroup(guard, "Garrison"), Is.False, "no such group");
+        });
     }
 
     // Taken out, the part has no owner left: asked again it is outside the world, and it can be hung anywhere anew.

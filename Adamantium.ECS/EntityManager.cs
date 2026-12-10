@@ -374,6 +374,20 @@ public sealed class EntityManager
         EntityAdded?.Invoke(this, new EntityEventArgs(entity));
     }
 
+    internal bool HearsComponentsChanged => ComponentsChanged != null;
+
+    // On the thread that changed them.
+    internal void NoteComponentsChanged(EntityComponentEventArgs change)
+    {
+        ComponentsChanged?.Invoke(this, change);
+    }
+
+    // On the thread that renamed it.
+    internal void NoteRenamed(Entity entity)
+    {
+        EntityRenamed?.Invoke(this, new EntityEventArgs(entity));
+    }
+
     private void OnEntityRemoved(Entity entity)
     {
         EntityRemoved?.Invoke(this, new EntityEventArgs(entity));
@@ -844,6 +858,16 @@ public sealed class EntityManager
         }
     }
 
+    /// <summary>Whether <paramref name="entity"/> is of the group named <paramref name="groupName"/>; false when there is
+    /// no such group. Read under the lock the groups change under, from any thread.</summary>
+    public bool IsInGroup(Entity entity, string groupName)
+    {
+        lock (syncObject)
+        {
+            return entitiesByGroup.TryGetValue(groupName, out var group) && group.Contains(entity);
+        }
+    }
+
     public EntityGroup GetGroup(string groupName)
     {
         entitiesByGroup.TryGetValue(groupName, out var group);
@@ -970,6 +994,15 @@ public sealed class EntityManager
 
     public event EventHandler<EntityEventArgs> EntityAdded;
     public event EventHandler<EntityEventArgs> EntityRemoved;
+
+    /// <summary>An entity of the world given another <see cref="Entity.Name"/>; raised on the thread that renamed it.
+    /// </summary>
+    public event EventHandler<EntityEventArgs> EntityRenamed;
+
+    /// <summary>A component of an entity of the world added, removed or replaced (<see cref="Entity.ComponentsChanged"/>,
+    /// said once for the world); raised on the thread that changed it.</summary>
+    public event EventHandler<EntityComponentEventArgs> ComponentsChanged;
+
     public event EventHandler<EntityGroupEventArgs> GroupCreated;
     public event EventHandler<EntityGroupEventArgs> GroupRemoved;
     public event EventHandler<GroupChangedEventArgs> GroupChanged;
