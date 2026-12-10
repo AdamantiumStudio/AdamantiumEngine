@@ -19,8 +19,8 @@ namespace Adamantium.UniverseHost;
 /// make it (<see cref="UniverseHost(Func{IDependencyContainer, GameUniverse})"/>).</summary>
 public class GameUniverse : Universe
 {
-    // The processors of the game's code attached to the output's rendering, each kind once.
-    private readonly HashSet<Type> _codeProcessors = [];
+    // The types of scene rendering processor already attached to the output, so each is attached once.
+    private readonly HashSet<Type> _attachedProcessorTypes = [];
     private UniverseOutput _output;
     private RenderingService _rendering;
     private Camera _sceneCamera;
@@ -44,14 +44,14 @@ public class GameUniverse : Universe
     /// <summary>Attaches to the output's rendering the processors the game's code given now names, and the code it
     /// refers to (<see cref="SceneRenderingProcessorAttribute"/>): one of each kind not attached yet. Nothing before the
     /// output comes - it takes them then. On the universe's thread, once the code is given.</summary>
-    public void AttachCodeProcessors()
+    public void AttachSceneRenderingProcessors()
     {
         if (_rendering == null)
             return;
 
         foreach (var type in SceneRenderingProcessorAttribute.FindProcessors(Satellites.Get<IWorldCode>().Assemblies))
         {
-            if (!_codeProcessors.Add(type))
+            if (!_attachedProcessorTypes.Add(type))
                 continue;
 
             try
@@ -82,9 +82,9 @@ public class GameUniverse : Universe
     {
         _output = output;
         _rendering = CreateRenderService<RenderingService>(output);
-        _codeProcessors.Clear();
+        _attachedProcessorTypes.Clear();
         _rendering.AttachProcessor(new ForwardPlusRenderingProcessor());
-        AttachCodeProcessors();
+        AttachSceneRenderingProcessors();
         if (_sceneCamera != null)
             output.Camera = _sceneCamera;
     }
