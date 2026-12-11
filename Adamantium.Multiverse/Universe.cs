@@ -1160,6 +1160,7 @@ public class Universe : IUniverse
                 return false;
             }
 
+            EntityWorld.ServiceManager.DrawsAtBreakpoint = true;
             var drawn = Draw(appTime);
             foreach (var output in platform.Outputs)
             {
@@ -1170,6 +1171,7 @@ public class Universe : IUniverse
         }
         finally
         {
+            EntityWorld.ServiceManager.DrawsAtBreakpoint = false;
             drawing.Exit();
         }
     }
