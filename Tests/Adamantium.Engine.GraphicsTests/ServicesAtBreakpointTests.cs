@@ -1,9 +1,12 @@
+extern alias engine;
+
 using System;
 using Adamantium.Core;
 using Adamantium.Core.DependencyInjection;
 using Adamantium.ECS;
 using Adamantium.Multiverse;
 using NUnit.Framework;
+using engine::Adamantium.Engine.EntityServices;
 
 namespace Adamantium.Engine.GraphicsTests;
 
@@ -81,6 +84,55 @@ public class ServicesAtBreakpointTests
         services.UpdateAtBreakpoint();
 
         Assert.That(placing.Placed, Is.EqualTo(0), "the engine may be halfway through changing the world");
+    }
+
+    // A processor sees the frame drawn at a breakpoint as such - what the game's frames make stands as it is - and the
+    // game's own frames, before and after, as its own.
+    [Test]
+    public void AProcessor_SeesTheFrameDrawnAtABreakpoint_AndOnlyThatOne()
+    {
+        universe.FrameMode = FrameMode.Continuous;
+        var output = new OffscreenOutput(32, 32);
+        universe.AddOutput(output);
+        RunFrame();
+        var watching = new WatchingProcessor();
+        universe.CreateRenderService<RenderingService>(output).AttachProcessor(watching);
+        RunFrame();
+        RunFrame();
+        var before = watching.SawBreakpoint;
+        var drawnBefore = watching.Drawn;
+
+        universe.DrawAtBreakpoint(false);
+        var at = watching.SawBreakpoint;
+        RunFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(drawnBefore, Is.GreaterThan(0), "the processor drew the game's own frames");
+            Assert.That(before, Is.False, "a frame of the game's own");
+            Assert.That(at, Is.True, "the frame drawn where the game is held");
+            Assert.That(watching.SawBreakpoint, Is.False, "and the game's own frames again");
+            Assert.That(services.DrawsAtBreakpoint, Is.False, "nothing left set");
+        });
+    }
+
+    private void RunFrame()
+    {
+        universe.RunOnce(default(AppTime));
+        universe.Submit();
+    }
+
+    private sealed class WatchingProcessor : RenderingProcessor
+    {
+        public bool SawBreakpoint { get; private set; }
+
+        public int Drawn { get; private set; }
+
+        public override void PreRender()
+        {
+            Drawn++;
+            SawBreakpoint = EntityWorld.ServiceManager.DrawsAtBreakpoint;
+        }
     }
 
     private class PlacingService(EntityWorld world) : EntityService(world)

@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using Adamantium.Core;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
@@ -6,9 +7,12 @@ using Adamantium.Engine;
 using Adamantium.Engine.EntityServices;
 using Adamantium.Engine.Tools;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core.Models;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse;
 using Adamantium.Multiverse.Input;
+using Adamantium.ProceduralGeometry;
+using Adamantium.ProceduralGeometry.Shapes;
 using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
@@ -124,6 +128,90 @@ public class CameraSteeringTests
             Assert.That(camera.IsIsometric, Is.False);
             Assert.That(camera.Rotation, Is.EqualTo(turning), "the camera's own turn is left to it");
         });
+    }
+
+    // A turn of the wheel moves the camera over many frames - setting off gently, none of them most of the way - and as
+    // far, all told, as at once; one edit in all.
+    [Test]
+    public void ATurnOfTheWheel_GlidesTheCamera()
+    {
+        List<EntityEdit> edits = [];
+        input.CameraSteered += (_, e) => edits.Add(e.Edit);
+        var start = camera.Owner.Transform.Position;
+        var focus = camera.FocusDistance;
+        output.Wheel(120, new Vector2F(400, 300));
+        List<double> moves = [];
+        var before = start;
+        for (var i = 0; i < 60; i++)
+        {
+            Frame();
+            moves.Add((camera.Owner.Transform.Position - before).Length());
+            before = camera.Owner.Transform.Position;
+        }
+
+        var all = (before - start).Length();
+        var most = moves.Max();
+        Assert.Multiple(() =>
+        {
+            Assert.That(all, Is.EqualTo(focus * (1 - 1 / camera.ZoomStep)).Within(1e-6), "a notch in all");
+            Assert.That(moves[0], Is.LessThan(most), "gently at first");
+            Assert.That(most, Is.LessThan(all * 0.25));
+            Assert.That(moves[^1], Is.Zero, "and it stops");
+            Assert.That(edits, Has.Count.EqualTo(1));
+        });
+    }
+
+    [Test]
+    public void ACameraWithNoZoomTime_ZoomsAtOnce()
+    {
+        camera.ZoomTime = 0;
+        var start = camera.Owner.Transform.Position;
+        var focus = camera.FocusDistance;
+        output.Wheel(120, new Vector2F(400, 300));
+        Frame();
+
+        Assert.That((camera.Owner.Transform.Position - start).Length(),
+            Is.EqualTo(focus * (1 - 1 / camera.ZoomStep)).Within(1e-6));
+    }
+
+    // Sent elsewhere mid-glide, the camera is carried no further than a share of what is under the pointer there.
+    [Test]
+    public void ACameraSentElsewhereMidGlide_StaysThere()
+    {
+        var wall = new Entity(null, "Wall");
+        wall.Transform.Position = new WorldPosition(0, 0, 500);
+        wall.AddComponent(new MeshData { Mesh = Shapes.Cube.GenerateGeometry(GeometryType.Solid, 100.0, 100.0, 1.0) });
+        universe.EntityWorld.EntityManager.AddEntity(wall);
+        Frame();
+        output.Wheel(120, new Vector2F(400, 300));
+        Frame();
+        var there = new WorldPosition(1e9, 0, 0);
+        camera.Owner.Transform.Position = there;
+        for (var i = 0; i < 60; i++)
+        {
+            Frame();
+        }
+
+        Assert.That((camera.Owner.Transform.Position - there).Length(), Is.LessThan(camera.ZFar));
+    }
+
+    // With the pointer past the edge of what the view holds, the wheel zooms as far as with it on that.
+    [Test]
+    public void ThePointerBesideSomething_ZoomsAsOverIt()
+    {
+        var wall = new Entity(null, "Wall");
+        wall.Transform.Position = new WorldPosition(0, 0, 500);
+        wall.AddComponent(new MeshData { Mesh = Shapes.Cube.GenerateGeometry(GeometryType.Solid, 100.0, 100.0, 1.0) });
+        universe.EntityWorld.EntityManager.AddEntity(wall);
+        camera.ZoomTime = 0;
+        camera.FocusDistance = 2;
+        Frame();
+        var start = camera.Owner.Transform.Position;
+        output.Wheel(120, new Vector2F(790, 10));
+        Frame();
+
+        var ahead = Vector3<double>.Dot(camera.Owner.Transform.Position - start, camera.Forward);
+        Assert.That(ahead, Is.EqualTo(499.5 * (1 - 1 / camera.ZoomStep)).Within(0.1));
     }
 
     private void Frame()
