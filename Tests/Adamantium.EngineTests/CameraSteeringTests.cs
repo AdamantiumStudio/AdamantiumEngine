@@ -195,6 +195,25 @@ public class CameraSteeringTests
         Assert.That((camera.Owner.Transform.Position - there).Length(), Is.LessThan(camera.ZFar));
     }
 
+    // With the pointer past the edge of what the view holds, the wheel zooms as far as with it on that.
+    [Test]
+    public void ThePointerBesideSomething_ZoomsAsOverIt()
+    {
+        var wall = new Entity(null, "Wall");
+        wall.Transform.Position = new WorldPosition(0, 0, 500);
+        wall.AddComponent(new MeshData { Mesh = Shapes.Cube.GenerateGeometry(GeometryType.Solid, 100.0, 100.0, 1.0) });
+        universe.EntityWorld.EntityManager.AddEntity(wall);
+        camera.ZoomTime = 0;
+        camera.FocusDistance = 2;
+        Frame();
+        var start = camera.Owner.Transform.Position;
+        output.Wheel(120, new Vector2F(790, 10));
+        Frame();
+
+        var ahead = Vector3<double>.Dot(camera.Owner.Transform.Position - start, camera.Forward);
+        Assert.That(ahead, Is.EqualTo(499.5 * (1 - 1 / camera.ZoomStep)).Within(0.1));
+    }
+
     private void Frame()
     {
         universe.EntityWorld.ForceUpdate();

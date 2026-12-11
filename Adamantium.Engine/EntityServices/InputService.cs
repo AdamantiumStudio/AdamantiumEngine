@@ -19,6 +19,9 @@ public class InputService : EntityService
     private const double ZoomNotchesPerMeter = 8;
     private const float PinchNotchesPerDoubling = 4;
 
+    // In how many steps to the middle of the view something is looked for, with nothing under the pointer.
+    private const int StepsToMiddle = 8;
+
     // Mouse look turns by the distance moved, not by time: the turn a pixel gave at a 120 Hz frame.
     private const float LookPerPixel = 1f / 120;
 
@@ -409,9 +412,34 @@ public class InputService : EntityService
     private void FindZoomPoint()
     {
         _zoomedTo = _zoomCamera.WorldPosition;
-        _zoomPoint = _zoomPixel is { } pixel && ZoomsToDepth(_zoomCamera) && HitUnder(_zoomCamera, pixel, out var fromCamera)
-            ? _zoomedTo + fromCamera
-            : null;
+        _zoomPoint = _zoomPixel is { } pixel && ZoomsToDepth(_zoomCamera) ? PointBeside(_zoomCamera, pixel) : null;
+    }
+
+    // What is under the pixel; over nothing, a place as far off as what is nearest it toward the middle of the view - the
+    // sky beside a planet is zoomed to as the planet is.
+    private WorldPosition? PointBeside(Camera camera, Vector2F pixel)
+    {
+        var middle = new Vector2F(camera.Width / 2f, camera.Height / 2f);
+        for (var step = 0; step <= StepsToMiddle; step++)
+        {
+            if (!HitUnder(camera, pixel + (middle - pixel) * (step / (float)StepsToMiddle), out var fromCamera))
+            {
+                continue;
+            }
+
+            if (step == 0)
+            {
+                return camera.WorldPosition + fromCamera;
+            }
+
+            var direction = PickRay.FromCamera(camera, pixel).Ray.Direction.As<double>();
+            var ahead = Vector3<double>.Dot(direction, camera.Forward);
+            return ahead > 1e-6
+                ? camera.WorldPosition + direction * (Vector3<double>.Dot(fromCamera.As<double>(), camera.Forward) / ahead)
+                : null;
+        }
+
+        return null;
     }
 
     private static bool ZoomsToDepth(Camera camera) =>
