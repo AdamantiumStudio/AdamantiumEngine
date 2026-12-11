@@ -61,7 +61,11 @@ public unsafe class Texture : GraphicsResource, ITexture
         Build(() =>
         {
             Initialize();
-            this.TransitionImageLayout(description.DesiredImageLayout);
+            // One whose whole content is written first takes its layout from that.
+            if (description.DesiredImageLayout != description.InitialLayout)
+            {
+                this.TransitionImageLayout(description.DesiredImageLayout);
+            }
         });
     }
 
@@ -1292,6 +1296,7 @@ public unsafe class Texture : GraphicsResource, ITexture
 
     private void CopyImageToHostMemory(Image destination, uint layer, uint level)
     {
+        var rests = RestingLayout;
         this.TransitionImageLayout(ImageLayout.General);
 
         var size = destination.Description;
@@ -1320,8 +1325,13 @@ public unsafe class Texture : GraphicsResource, ITexture
         };
 
         GraphicsDevice.LogicalDevice.CopyImageToMemory(copy);
-        this.TransitionImageLayout(Description.DesiredImageLayout);
+        this.TransitionImageLayout(rests);
     }
+
+    // The layout it has when nothing is being done to it: of one that took its layout from its content, the one it has.
+    private ImageLayout RestingLayout => Description.DesiredImageLayout == ImageLayout.Undefined
+        ? ImageLayout
+        : Description.DesiredImageLayout;
 
     private void CopyImageThroughStagingBuffer(Image destination, uint layer, uint level)
     {
@@ -1361,6 +1371,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         }
 
         var commandBuffer = GraphicsDevice.BeginSingleTimeCommand();
+        var rests = RestingLayout;
         this.RecordLayoutTransition(commandBuffer, ImageLayout.TransferSrcOptimal);
         RecordCopyToBuffer(commandBuffer, _stagingBuffer, layer, level, destination.Description.Width,
             destination.Description.Height);
@@ -1378,7 +1389,7 @@ public unsafe class Texture : GraphicsResource, ITexture
                 }
             }
         });
-        this.RecordLayoutTransition(commandBuffer, Description.DesiredImageLayout);
+        this.RecordLayoutTransition(commandBuffer, rests);
         GraphicsDevice.EndSingleTimeCommand(commandBuffer);
         System.Buffer.MemoryCopy((void*)_stagingData, destination.DataPointer.ToPointer(), size, size);
     }
