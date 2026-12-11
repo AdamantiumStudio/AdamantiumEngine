@@ -216,7 +216,8 @@ namespace Adamantium.Engine.GraphicsTests
             });
         }
 
-        // Texels a shader writes slice after slice fill a texture of three dimensions, read by a shader in between them.
+        // Texels a shader writes slice after slice fill a texture of three dimensions, and each slice of its smaller level
+        // is the average of two.
         [Test]
         public void TexelsAShaderWrites_CopiedIntoAVolume_FillItsSlices()
         {
@@ -232,10 +233,12 @@ namespace Adamantium.Engine.GraphicsTests
                 {
                     Texels[id.x] = (id.x / 16 * 85) | (255u << 24);
                 }
-                [numthreads(4, 1, 1)]
+                [numthreads(6, 1, 1)]
                 void ReadCS(uint3 id : SV_DispatchThreadID)
                 {
-                    Read[id.x] = Volume.SampleLevel(Reading, float3(0.5f, 0.5f, (id.x + 0.5f) / 4), 0).x;
+                    Read[id.x] = id.x < 4
+                        ? Volume.SampleLevel(Reading, float3(0.5f, 0.5f, (id.x + 0.5f) / 4), 0).x
+                        : Volume.SampleLevel(Reading, float3(0.5f, 0.5f, (id.x - 3.5f) / 2), 1).x;
                 }
                 technique T
                 {
@@ -247,15 +250,15 @@ namespace Adamantium.Engine.GraphicsTests
             using var effect = new Effect(gd, compiled.EffectData);
             using var texels = Adamantium.Graphics.Buffer.New(gd, side * side * side * sizeof(uint),
                 BufferUsageFlags.StorageBuffer | BufferUsageFlags.TransferSrc, MemoryPropertyFlags.DeviceLocal);
-            using var read = Adamantium.Graphics.Buffer.New(gd, side * sizeof(float), BufferUsageFlags.StorageBuffer,
+            using var read = Adamantium.Graphics.Buffer.New(gd, (side + side / 2) * sizeof(float), BufferUsageFlags.StorageBuffer,
                 MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
             using var volume = Texture.New(gd, new TextureDescription
             {
-                Width = side, Height = side, Depth = side, ArrayLayers = 1, MipLevels = 1, Samples = MSAALevel.None,
+                Width = side, Height = side, Depth = side, ArrayLayers = 1, MipLevels = 2, Samples = MSAALevel.None,
                 Format = Format.R8G8B8A8_UNORM, InitialLayout = ImageLayout.Undefined,
                 DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal, ImageType = ImageType._3d,
                 ImageAspect = ImageAspectFlagBits.ColorBit, Dimension = TextureDimension.Texture3D,
-                Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit
+                Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit
             });
 
             var done = gd.SubmitCompute(() =>
@@ -276,9 +279,9 @@ namespace Adamantium.Engine.GraphicsTests
                 System.Threading.Thread.Yield();
             }
 
-            var slices = new float[side];
+            var slices = new float[side + side / 2];
             read.GetData(slices);
-            Assert.That(slices, Is.EqualTo(new[] { 0f, 1 / 3f, 2 / 3f, 1f }).Within(0.01f));
+            Assert.That(slices, Is.EqualTo(new[] { 0f, 1 / 3f, 2 / 3f, 1f, 1 / 6f, 5 / 6f }).Within(0.01f));
         }
 
         // A buffer that cannot be copied from, or holds less than the texture's level, is refused before anything is

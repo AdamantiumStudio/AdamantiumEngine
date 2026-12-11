@@ -153,44 +153,48 @@ public unsafe class Texture : GraphicsResource, ITexture
     internal static void FillMipmaps(IGraphicsDevice device, CommandBuffer commands, ITexture texture, uint levels,
         uint layers)
     {
+        const PipelineStageFlagBits2 readers = PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit;
         var image = texture.GetImage();
         device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.ShaderReadBit,
-            AccessFlagBits2.TransferWriteBit, ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferDstOptimal,
-            PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit, 1, levels - 1);
+            AccessFlagBits2.TransferWriteBit,ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferDstOptimal,
+            readers, PipelineStageFlagBits2.AllTransferBit, 1, levels - 1);
         device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.ShaderReadBit,
             AccessFlagBits2.TransferReadBit, ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferSrcOptimal,
-            PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit, 0, 1);
+            readers, PipelineStageFlagBits2.AllTransferBit, 0, 1);
         var width = (int)texture.Width;
         var height = (int)texture.Height;
+        var depth = Math.Max(1, (int)texture.Depth);
         for (var level = 1u; level < levels; level++)
         {
             var halfWidth = Math.Max(1, width / 2);
             var halfHeight = Math.Max(1, height / 2);
+            var halfDepth = Math.Max(1, depth / 2);
             var blit = new ImageBlit
             {
                 SrcSubresource = new ImageSubresourceLayers
                     { AspectMask = ImageAspectFlagBits.ColorBit, MipLevel = level - 1, BaseArrayLayer = 0, LayerCount = layers },
-                SrcOffsets = new[] { new Offset3D(), new Offset3D { X = width, Y = height, Z = 1 } },
+                SrcOffsets = new[] { new Offset3D(), new Offset3D { X = width, Y = height, Z = depth } },
                 DstSubresource = new ImageSubresourceLayers
                     { AspectMask = ImageAspectFlagBits.ColorBit, MipLevel = level, BaseArrayLayer = 0, LayerCount = layers },
-                DstOffsets = new[] { new Offset3D(), new Offset3D { X = halfWidth, Y = halfHeight, Z = 1 } }
+                DstOffsets = new[] { new Offset3D(), new Offset3D { X = halfWidth, Y = halfHeight, Z = halfDepth } }
             };
             commands.BlitImage(image, ImageLayout.TransferSrcOptimal, image, ImageLayout.TransferDstOptimal, 1,
                 blit, Filter.Linear);
             // The level above is done; the one just made is read for the next.
             device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.TransferReadBit,
                 AccessFlagBits2.ShaderReadBit, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal,
-                PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit, level - 1, 1);
+                PipelineStageFlagBits2.AllTransferBit, readers, level - 1, 1);
             device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.TransferWriteBit,
                 AccessFlagBits2.TransferReadBit, ImageLayout.TransferDstOptimal, ImageLayout.TransferSrcOptimal,
                 PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.AllTransferBit, level, 1);
             width = halfWidth;
             height = halfHeight;
+            depth = halfDepth;
         }
 
         device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.TransferReadBit,
             AccessFlagBits2.ShaderReadBit, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal,
-            PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit, levels - 1, 1);
+            PipelineStageFlagBits2.AllTransferBit, readers, levels - 1, 1);
     }
 
     private static BufferImageCopy[] Regions(Image image)
