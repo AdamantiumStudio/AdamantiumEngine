@@ -12,7 +12,9 @@ namespace Adamantium.EffectsCompiler;
 
 internal sealed class EffectCompilerInternal : IDisposable
 {
-    private static readonly Regex IncludeLine = new(@"^[ \t]*#[ \t]*include[ \t]*""([^""\r\n]+)""", RegexOptions.Multiline);
+    // A comment, or a line including a file: its first group.
+    private static readonly Regex IncludeLine =
+        new(@"/\*[\s\S]*?\*/|//[^\r\n]*|^[ \t]*#[ \t]*include[ \t]*""([^""\r\n]+)""", RegexOptions.Multiline);
 
     private readonly List<string> resolvedIncludes = [];
     private readonly Dictionary<(EffectStage Stage, string EntryPoint), int> compiledShaders = [];
@@ -159,11 +161,17 @@ internal sealed class EffectCompilerInternal : IDisposable
             var (current, folder, include) = waiting.Pop();
             if (!include.Success)
             {
+                ReportSharedNames(current.Techniques, techniques);
                 techniques.AddRange(current.Techniques);
                 continue;
             }
 
             waiting.Push((current, folder, include.NextMatch()));
+            if (!include.Groups[1].Success)
+            {
+                continue;
+            }
+
             // Beside what includes it first.
             var named = include.Groups[1].Value;
             if ((FindInclude(folder + named) ?? FindInclude(named)) is not { } header || !known.Add(header.Path))
@@ -179,6 +187,18 @@ internal sealed class EffectCompilerInternal : IDisposable
 
             var beside = named.Substring(0, named.LastIndexOfAny(['/', '\\']) + 1);
             waiting.Push((read, folder + beside, IncludeLine.Match(read.Code)));
+        }
+    }
+
+    private void ReportSharedNames(IEnumerable<EffectTechniqueSource> added, List<EffectTechniqueSource> techniques)
+    {
+        foreach (var technique in added)
+        {
+            if (techniques.Find(other => other.Name == technique.Name) is { } same)
+            {
+                logger.Error($"The effect has two techniques named '{technique.Name}': the other is in {same.Location.FilePath}.",
+                    technique.Location);
+            }
         }
     }
 

@@ -53,6 +53,17 @@ public partial class ForwardPlusLightingTests
         });
     }
 
+    // A copy whose upload fails is drawn by its lighting model, and the rest of the scene with it.
+    [Test]
+    public void AMaterialsOwnShading_FailingToUpload_IsItsLightingModels()
+    {
+        _universe.EntityWorld.CreateService<SceneShadingService>(_universe.EntityWorld, "SceneShading.fx");
+        var top = TopOfTheCubeInTheSun(new Material { Shading = new PlainShading(new Vector4F(0, 0, 1, 1)) { Fails = true } },
+            "forward-plus-failed-upload.png");
+
+        Assert.That(top.X, Is.GreaterThan(150), "lit as any surface");
+    }
+
     // An effect that lacks the engine's passes is not taken: the scene is drawn by the engine's own.
     [Test]
     public void AModulesShading_WithoutTheEnginesPasses_IsRefused()

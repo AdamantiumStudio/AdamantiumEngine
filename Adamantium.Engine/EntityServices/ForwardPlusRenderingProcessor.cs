@@ -882,6 +882,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var physical = material?.Lighting == LightingModel.PBR;
         var masked = alphaMode == AlphaMode.Mask;
         var ownPass = ShadingPassOf(material?.Shading, skinned, masked, seeThrough);
+        ulong data = 0;
+        if (ownPass != null && !TryUpload(material.Shading, entity, out data))
+        {
+            ownPass = null;
+        }
+
         var pass = ownPass ?? (physical
             ? PBRPassOf(skinned, masked, seeThrough)
             : PassOf(skinned, textured, masked, seeThrough));
@@ -899,7 +905,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var emission = material == null
             ? default
             : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
-        var data = ownPass != null ? material.Shading.Upload(GraphicsDevice, entity) : 0;
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps,
             data, material?.TextureEdge == TextureEdge.Clamp);
 

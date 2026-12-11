@@ -129,4 +129,21 @@ public partial class ForwardPlusRenderingProcessor
             _ => "SkinnedOpaque"
         }];
     }
+
+    // What a material's own technique reads of entity's copy; a failure is said in the log.
+    private bool TryUpload(MaterialShading shading, Entity entity, out ulong data)
+    {
+        try
+        {
+            data = shading.Upload(GraphicsDevice, entity);
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Log.Logger.Error(exception, "{Shading} failed to ready {Entity}; its lighting model draws it",
+                shading.GetType().Name, entity.Name);
+            data = 0;
+            return false;
+        }
+    }
 }

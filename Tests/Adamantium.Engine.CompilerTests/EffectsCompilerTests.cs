@@ -287,6 +287,40 @@ technique T { pass P { ComputeShader = MainCS; } }
                 Is.EqualTo(new[] { "Shared", "Own" }));
         }
 
+        /// <summary>A header named in a comment is not included: its techniques are not the effect's.</summary>
+        [Test]
+        public void ATechniqueInACommentedOutHeader_IsNotTheEffects()
+        {
+            var offered = ImmutableArray.Create(new ShaderFileInfo { FileName = "Shared.fxh",
+                Path = Path.Combine("Includes", "Shared.fxh"),
+                Content = "technique Shared { pass P { VertexShader = None; PixelShader = None; } }\n" });
+
+            var result = EffectCompiler.Compile("/*\n#include \"Includes/Shared.fxh\"\n*/\n"
+                + "float4 VS(float4 p : POSITION) : SV_Position { return p; }\n"
+                + "float4 PS(float4 p : SV_Position) : SV_Target0 { return p; }\n"
+                + "technique Own { pass P { VertexShader = VS; PixelShader = PS; } }\n", "Probe.fx", offered);
+
+            Assert.That(result.HasErrors, Is.False, string.Join(Environment.NewLine, result.Logger.Messages));
+            Assert.That(result.EffectData.Description.Techniques.Select(technique => technique.Name),
+                Is.EqualTo(new[] { "Own" }));
+        }
+
+        /// <summary>A technique named as a header's is an error, as two of one file.</summary>
+        [Test]
+        public void ATechniqueNamedAsAHeaders_IsAnError()
+        {
+            const string technique = "technique Shared { pass P { VertexShader = VS; PixelShader = PS; } }\n";
+            var offered = ImmutableArray.Create(new ShaderFileInfo { FileName = "Shared.fxh",
+                Path = Path.Combine("Includes", "Shared.fxh"),
+                Content = "float4 VS(float4 p : POSITION) : SV_Position { return p; }\n"
+                          + "float4 PS(float4 p : SV_Position) : SV_Target0 { return p; }\n" + technique });
+
+            var result = EffectCompiler.Compile("#include \"Includes/Shared.fxh\"\n" + technique, "Probe.fx", offered);
+
+            Assert.That(result.HasErrors, Is.True);
+            Assert.That(string.Join(Environment.NewLine, result.Logger.Messages), Does.Contain("two techniques named 'Shared'"));
+        }
+
         /// <summary>The baseline for the test below: a REAL #include is expanded, so the function it defines resolves.</summary>
         [Test]
         public void IncludeIsExpanded()

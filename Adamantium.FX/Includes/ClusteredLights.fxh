@@ -98,8 +98,8 @@ uint ClusterAt(float2 pixel, float depth)
     return x + y * ClusterX + z * ClusterX * ClusterY;
 }
 
-// The light of every light that reaches a pixel at a position in view space: the directional ones,
-// cluster's.
+// The light of every light that reaches a pixel at a position in view space: the directional ones, as much of each
+// as SUNLIGHT_SHARE lets through, then its cluster's.
 float3 DirectLight<T : ILightResponse>(T surface, float3 position, float2 pixel)
 {
     float3 lit = 0.0f;
