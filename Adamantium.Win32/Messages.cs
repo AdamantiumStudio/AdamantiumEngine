@@ -31,6 +31,31 @@ namespace Adamantium.Win32
       [DllImport("user32.dll")]
       public static extern uint RegisterWindowMessage(string message);
 
+      /// <summary>Any message in the thread's queue (QS_ALLINPUT).</summary>
+      public const uint AllInput = 0x04FF;
+
+      /// <summary>A WM_TIMER due in the thread's queue (QS_TIMER).</summary>
+      public const uint TimerInput = 0x0010;
+
+      /// <summary>Wakes for input already in the queue too, not only new input (MWMO_INPUTAVAILABLE).</summary>
+      public const uint InputAvailable = 0x0004;
+
+      /// <summary>Waits up to <paramref name="milliseconds"/> for a message to the calling thread, or for one of
+      /// <paramref name="handles"/>; <c>uint.MaxValue</c> waits without end.</summary>
+      [DllImport("user32.dll", SetLastError = true)]
+      public static extern uint MsgWaitForMultipleObjectsEx(uint count, IntPtr handles, uint milliseconds, uint wakeMask,
+         uint flags);
+
+      /// <summary>Sends <paramref name="window"/> a WM_TIMER every <paramref name="milliseconds"/>, by
+      /// <paramref name="id"/>; delivered from the thread's message loops, a modal one of the system's too.</summary>
+      [DllImport("user32.dll", SetLastError = true)]
+      public static extern UIntPtr SetTimer(IntPtr window, UIntPtr id, uint milliseconds, IntPtr callback);
+
+      /// <summary>Stops the timer <paramref name="id"/> of <paramref name="window"/>.</summary>
+      [DllImport("user32.dll", SetLastError = true)]
+      [return: MarshalAs(UnmanagedType.Bool)]
+      public static extern bool KillTimer(IntPtr window, UIntPtr id);
+
       /// <summary>Lets <paramref name="message"/> from processes of a lower integrity level reach
       /// <paramref name="window"/>, or stops it: an elevated process hears the shell only so.</summary>
       [DllImport("user32.dll", SetLastError = true)]
