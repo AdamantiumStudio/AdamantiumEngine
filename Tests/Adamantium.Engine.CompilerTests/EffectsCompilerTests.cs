@@ -265,6 +265,28 @@ technique T { pass P { ComputeShader = MainCS; } }
             Assert.That(result.Includes, Is.EquivalentTo(pulledIn));
         }
 
+        /// <summary>A header can hold techniques, as a file does: an effect that includes it has them before its own -
+        /// once, however many headers include it.</summary>
+        [Test]
+        public void ATechniqueInAHeader_IsTheEffects()
+        {
+            const string shared = "float4 VS(float4 p : POSITION) : SV_Position { return p; }\n"
+                                  + "float4 PS(float4 p : SV_Position) : SV_Target0 { return p; }\n"
+                                  + "technique Shared { pass P { VertexShader = VS; PixelShader = PS; } }\n";
+            var offered = ImmutableArray.Create(
+                new ShaderFileInfo { FileName = "Shared.fxh", Path = Path.Combine("Includes", "Shared.fxh"),
+                    Content = "#ifndef SHARED\n#define SHARED\n" + shared + "#endif\n" },
+                new ShaderFileInfo { FileName = "More.fxh", Path = Path.Combine("Includes", "More.fxh"),
+                    Content = "#include \"Shared.fxh\"\n" });
+
+            var result = EffectCompiler.Compile("#include \"Includes/Shared.fxh\"\n#include \"Includes/More.fxh\"\n"
+                + "technique Own { pass P { VertexShader = VS; PixelShader = PS; } }\n", "Probe.fx", offered);
+
+            Assert.That(result.HasErrors, Is.False, string.Join(Environment.NewLine, result.Logger.Messages));
+            Assert.That(result.EffectData.Description.Techniques.Select(technique => technique.Name),
+                Is.EqualTo(new[] { "Shared", "Own" }));
+        }
+
         /// <summary>The baseline for the test below: a REAL #include is expanded, so the function it defines resolves.</summary>
         [Test]
         public void IncludeIsExpanded()

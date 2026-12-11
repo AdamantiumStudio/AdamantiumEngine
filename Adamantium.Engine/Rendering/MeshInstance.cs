@@ -37,63 +37,24 @@ public readonly struct MeshInstance
     /// <summary>Its maps' indices, <see cref="NoMap"/> where it has none.</summary>
     public readonly MaterialMapIndices Maps;
 
-    /// <summary>x: how far from the eye its vertices start morphing into its coarser level, y: how far they have all the
-    /// way (<see cref="Adamantium.ECS.Components.MeshData.Morphs"/>); none when y is not past x. z: the edges meeting a
-    /// coarser neighbour (<see cref="Adamantium.ECS.Components.MeshData.CoarserEdges"/>), whose vertices morph all the
-    /// way, as its low four bits; those meeting finer neighbours (<see cref="Adamantium.ECS.Components.MeshData.FinerEdges"/>),
-    /// whose vertices stay, as the next four. w: unused.</summary>
-    public readonly Vector4F Morph;
-
-    /// <summary>Its surface layers' tiles (<see cref="Adamantium.ECS.Components.SurfaceLayers"/>), <see cref="NoMap"/>
-    /// past the last.</summary>
-    public readonly Vector4<uint> LayerTiles;
-
-    /// <summary>Where the mesh's origin falls on the hexes its layers are laid by.</summary>
-    public readonly LayerOrigin LayerOrigin;
-
-    /// <summary>How far its layers' tiles run before they repeat, at their finest scale.</summary>
-    public readonly float LayerTileSize;
-
-    /// <summary>The map of its layers' shares, <see cref="NoMap"/> when it lays none.</summary>
-    public readonly uint LayerWeights;
+    /// <summary>The address of what its material's own technique reads of it
+    /// (<see cref="Adamantium.ECS.Components.MaterialShading"/>); 0 for nothing.</summary>
+    public readonly ulong Data;
 
     /// <summary>1 when its texture and maps are read with their edge texels going on
     /// (<see cref="Adamantium.ECS.Components.TextureEdge.Clamp"/>), 0 when they repeat.</summary>
     public readonly uint ClampsTextures;
 
-    /// <summary>Its ground's coloring in the frame's colorings (<see cref="Adamantium.ECS.Components.GroundColoring"/>),
-    /// <see cref="NoMap"/> when it has none.</summary>
-    public readonly uint GroundColoring;
-
-    /// <summary>xyz: where the centre of its ground's ball is in the mesh's own space; w: 1 for a round ground, 0 for a
-    /// flat one, whose up is -Y.</summary>
-    public readonly Vector4F GroundCenter;
-
-    /// <summary>xyz: where the mesh's origin falls in the span its ground's finer relief repeats over, from its ball's
-    /// centre - from its parent's origin for a flat ground - worked out in double; w: the span, in metres. None without
-    /// finer relief.</summary>
-    public readonly Vector4F GroundDetailPlace;
+    private readonly uint reserved;
 
     /// <summary>An index that names no texture.</summary>
     public const uint NoMap = uint.MaxValue;
 
-    /// <summary>No surface layers' tiles at all.</summary>
-    public static readonly Vector4<uint> NoLayerTiles = new(NoMap, NoMap, NoMap, NoMap);
-
     public MeshInstance(Matrix4x4F world, Vector4F albedo, uint paletteFirst, uint paletteCount, uint texture,
-        float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps, Vector4F morph,
-        Vector4<uint> layerTiles, LayerOrigin layerOrigin, float layerTileSize, uint layerWeights, bool clampsTextures,
-        uint groundColoring, Vector4F groundCenter, Vector4F groundDetailPlace)
+        float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps, ulong data, bool clampsTextures)
     {
-        GroundColoring = groundColoring;
-        GroundCenter = groundCenter;
-        GroundDetailPlace = groundDetailPlace;
-        LayerTiles = layerTiles;
-        LayerOrigin = layerOrigin;
-        LayerTileSize = layerTileSize;
-        LayerWeights = layerWeights;
+        Data = data;
         ClampsTextures = clampsTextures ? 1u : 0u;
-        Morph = morph;
         World = world;
         Albedo = albedo;
         PaletteFirst = paletteFirst;
@@ -103,5 +64,6 @@ public readonly struct MeshInstance
         Emission = emission;
         Surface = surface;
         Maps = maps;
+        reserved = 0;
     }
 }

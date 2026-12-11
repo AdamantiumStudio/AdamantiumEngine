@@ -1,0 +1,254 @@
+// Clustered forward shading, whole: its shaders and its techniques, for the engine's own effect and for one built on it. An
+// effect that changes how sunlight reaches a place defines SUNLIGHT_SHARE (ClusteredLights.fxh) before it includes
+// this; one that adds lit surfaces of its own includes it, then adds their technique.
+//
+// AssignLights lists, per cluster, the point and spot lights that reach it; the lit passes shade a pixel with its own
+// cluster's list - the ForwardPlus technique by the simple lighting model (SimpleLighting.fxh), the PBR technique by the
+// PBR one (PBRLighting.fxh). The see-through layers' composite serves both.
+
+#include "MeshPixel.fxh"
+#include "ClusteredLights.fxh"
+#include "SimpleLighting.fxh"
+#include "PBRLighting.fxh"
+#include "FullscreenTriangle.fxh"
+
+// The see-through layers' textures in meshTextures, resolved: the weighted sums and the coverage.
+uint AccumulatedTexture;
+uint CoverageTexture;
+
+float SliceDepth(uint slice)
+{
+    return exp(slice / ClusterDepth.z + ClusterDepth.w);
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void AssignLightsCS(uint3 tid : SV_DispatchThreadID)
+{
+    uint cluster = tid.x;
+    if (cluster >= ClusterCount)
+    {
+        return;
+    }
+
+    uint x = cluster % ClusterX;
+    uint y = (cluster / ClusterX) % ClusterY;
+    uint z = cluster / (ClusterX * ClusterY);
+
+    // A flat view also sees behind the camera: its first slice reaches back as far as the last reaches ahead.
+    float zNear = z == 0 && ClusterW.y > 0.0f ? -ClusterDepth.y : SliceDepth(z);
+    float zFar = SliceDepth(z + 1);
+    float wNear = zNear * ClusterW.x + ClusterW.y;
+    float wFar = zFar * ClusterW.x + ClusterW.y;
+    float2 a = (float2(x, y) / float2(ClusterX, ClusterY) * 2.0f - 1.0f) * InverseScale;
+    float2 b = (float2(x + 1, y + 1) / float2(ClusterX, ClusterY) * 2.0f - 1.0f) * InverseScale;
+    float3 boxMin = float3(min(min(a * wNear, a * wFar), min(b * wNear, b * wFar)), zNear);
+    float3 boxMax = float3(max(max(a * wNear, a * wFar), max(b * wNear, b * wFar)), zFar);
+
+    uint first = cluster * MaxLightsPerCluster;
+    uint count = 0;
+    for (uint i = DirectionalCount; i < LightCount; i++)
+    {
+        float4 sphere = Lights[i].positionRange;
+        float3 gap = clamp(sphere.xyz, boxMin, boxMax) - sphere.xyz;
+        if (dot(gap, gap) <= sphere.w * sphere.w && count < MaxLightsPerCluster)
+        {
+            ClusterLights[first + count] = i;
+            count++;
+        }
+    }
+
+    ClusterCounts[cluster] = count;
+}
+
+[shader("fragment")]
+float4 LitColored_PS(LIT_PIXEL input) : SV_TARGET
+{
+    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy);
+    return float4(lit + EmissionOf(input), 1.0f);
+}
+
+[shader("fragment")]
+float4 LitTextured_PS(LIT_PIXEL input) : SV_TARGET
+{
+    float4 surface = SurfaceOf(input);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    return float4(lit + EmissionOf(input), 1.0f);
+}
+
+[shader("fragment")]
+float4 LitMaskedTextured_PS(LIT_PIXEL input) : SV_TARGET
+{
+    // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
+    float4 surface = SurfaceOf(input);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    CutOut(input, surface.a);
+    return float4(lit + EmissionOf(input), 1.0f);
+}
+
+[shader("fragment")]
+WEIGHTED_PIXEL LitWeightedColored_PS(LIT_PIXEL input)
+{
+    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy);
+    return Weighted(lit + EmissionOf(input), input.albedo.a, input.viewPosition.z);
+}
+
+[shader("fragment")]
+WEIGHTED_PIXEL LitWeightedTextured_PS(LIT_PIXEL input)
+{
+    float4 surface = SurfaceOf(input);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    return Weighted(lit + EmissionOf(input), surface.a * input.albedo.a, input.viewPosition.z);
+}
+
+[shader("fragment")]
+float4 PBROpaque_PS(LIT_PIXEL input) : SV_TARGET
+{
+    return float4(ToTargetColorSpace(LitPBR(input, BaseColorOf(input)).rgb), 1.0f);
+}
+
+[shader("fragment")]
+float4 PBRMasked_PS(LIT_PIXEL input) : SV_TARGET
+{
+    // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
+    float4 base = BaseColorOf(input);
+    float3 lit = LitPBR(input, base).rgb;
+    clip(base.a - input.alphaCutoff);
+    return float4(ToTargetColorSpace(lit), 1.0f);
+}
+
+[shader("fragment")]
+WEIGHTED_PIXEL PBRWeighted_PS(LIT_PIXEL input)
+{
+    float4 lit = LitPBR(input, BaseColorOf(input));
+    return Weighted(ToTargetColorSpace(lit.rgb), lit.a, input.viewPosition.z);
+}
+
+// The see-through layers' average color, weighted, laid over the scene as much as they cover it.
+[shader("fragment")]
+float4 WeightedComposite_PS(FULLSCREEN_PIXEL input) : SV_TARGET
+{
+    int3 pixel = int3(input.position.xy, 0);
+    float coverage = meshTextures[NonUniformResourceIndex(CoverageTexture)].Load(pixel).r;
+    if (coverage <= 0.0f)
+    {
+        discard;
+    }
+
+    float4 accumulated = meshTextures[NonUniformResourceIndex(AccumulatedTexture)].Load(pixel);
+    return float4(accumulated.rgb / max(accumulated.a, 1e-5f), saturate(coverage));
+}
+
+technique ForwardPlus
+{
+    pass AssignLights
+    {
+        ComputeShader = AssignLightsCS;
+    }
+
+    pass Colored
+    {
+        VertexShader = Lit_VS;
+        PixelShader = LitColored_PS;
+    }
+
+    pass Textured
+    {
+        VertexShader = Lit_VS;
+        PixelShader = LitTextured_PS;
+    }
+
+    pass SkinnedColored
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = LitColored_PS;
+    }
+
+    pass SkinnedTextured
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = LitTextured_PS;
+    }
+
+    pass MaskedTextured
+    {
+        VertexShader = Lit_VS;
+        PixelShader = LitMaskedTextured_PS;
+    }
+
+    pass SkinnedMaskedTextured
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = LitMaskedTextured_PS;
+    }
+
+    pass WeightedColored
+    {
+        VertexShader = Lit_VS;
+        PixelShader = LitWeightedColored_PS;
+    }
+
+    pass WeightedTextured
+    {
+        VertexShader = Lit_VS;
+        PixelShader = LitWeightedTextured_PS;
+    }
+
+    pass SkinnedWeightedColored
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = LitWeightedColored_PS;
+    }
+
+    pass SkinnedWeightedTextured
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = LitWeightedTextured_PS;
+    }
+
+    pass WeightedComposite
+    {
+        VertexShader = Fullscreen_VS;
+        PixelShader = WeightedComposite_PS;
+    }
+}
+
+// A PBR pass reads a texture when it has one, so one pass serves a surface with or without.
+technique PBR
+{
+    pass Opaque
+    {
+        VertexShader = Lit_VS;
+        PixelShader = PBROpaque_PS;
+    }
+
+    pass SkinnedOpaque
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = PBROpaque_PS;
+    }
+
+    pass Masked
+    {
+        VertexShader = Lit_VS;
+        PixelShader = PBRMasked_PS;
+    }
+
+    pass SkinnedMasked
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = PBRMasked_PS;
+    }
+
+    pass Weighted
+    {
+        VertexShader = Lit_VS;
+        PixelShader = PBRWeighted_PS;
+    }
+
+    pass SkinnedWeighted
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = PBRWeighted_PS;
+    }
+}

@@ -9,7 +9,6 @@ static const uint NoMap = 0xFFFFFFFFu;
 
 MeshInstance* Instances;
 float4x4* Palettes;
-GroundColoring* GroundColorings;
 uint InstanceBase;
 
 float4x4 view;
@@ -21,18 +20,6 @@ SamplerState clampedSampleType;
 // their own. A set of its own, which descriptor sets bind apart from the pass's other resources.
 [[vk::binding(0, 1)]]
 Texture2D meshTextures[];
-
-// Where a mesh's origin falls on the hexes its surface layers are laid by, at their finest scale, on the planes facing X
-// (across z and y), Y (across x and z) and Z (across x and y): the whole hexes and the place within them, worked out in
-// double (LayerOrigin).
-struct LayerOrigin
-{
-    // x, y: the plane facing X; z, w: the plane facing Y.
-    int4 hexes;
-    float4 within;
-    int2 hexesFacingZ;
-    float2 withinFacingZ;
-};
 
 // One drawn copy of a mesh: a draw takes InstanceBase + its instance index.
 struct MeshInstance
@@ -52,27 +39,11 @@ struct MeshInstance
     float4 surface;
     // Its maps in meshTextures, NoMap where it has none: x metalness and roughness, y normals, z occlusion, w emission.
     uint4 maps;
-    // x: how far from the eye its vertices start morphing into its coarser level, y: how far they have all the way; no
-    // morph when y is not past x. z: the edges meeting a coarser neighbour, as its low four bits - a vertex marked as on
-    // one morphs all the way - and those meeting finer neighbours as the next four - a vertex on one stays. w: unused.
-    float4 morph;
-    // Its surface layers' tiles in meshTextures, NoMap past the last (PBR only).
-    uint4 layerTiles;
-    // Where the mesh's origin falls on its layers' hexes.
-    LayerOrigin layerOrigin;
-    // How far its layers' tiles run before they repeat, at their finest scale.
-    float layerTileSize;
-    // The map of its layers' shares in meshTextures, NoMap when it lays none.
-    uint layerWeights;
+    // What its material's own technique reads of it (MaterialShading), none for the lighting models' own.
+    uint* data;
     // 1 when its texture and maps are read with their edge texels going on, 0 when they repeat.
     uint clampsTextures;
-    // Its ground's coloring in GroundColorings, NoMap when it has none (PBR only).
-    uint groundColoring;
-    // xyz: where the centre of its ground's ball is in the mesh's own space; w: 1 for a round ground, 0 for a flat one,
-    // whose up is -Y.
-    float4 groundCenter;
-    // xyz: where the mesh's origin falls in the span its ground's finer relief repeats over; w: the span, in metres.
-    float4 groundDetailPlace;
+    uint reserved;
 
     float4 Placed(float4 position)
     {
@@ -83,27 +54,6 @@ struct MeshInstance
     {
         return mul(normal, (float3x3)world);
     }
-};
-
-// How a generated ground colors itself pixel by pixel (GroundColoringData): its colors in linear light, then where each
-// change of them begins and ends.
-struct GroundColoring
-{
-    float4 grass;
-    float4 earth;
-    float4 rock;
-    float4 snow;
-    float4 sand;
-    // Earth from, to; snow from, to - shares of the reach.
-    float4 heights;
-    // Rock from, to; snow slides from, to - steepnesses, one less the slope's cosine.
-    float4 steepnesses;
-    // Sand from, to - metres over the sea; the sea's level; 1 where there is a sea.
-    float4 shore;
-    // x: how far the ground reaches up or down, in metres.
-    float4 reach;
-    // Its finer relief: x the broadest bumps' wavelength, y their height, in metres; z how many octaves, none for none.
-    float4 detail;
 };
 
 struct MESH_VERTEX
@@ -132,11 +82,6 @@ struct LIT_PIXEL
     nointerpolation float alphaCutoff : TEXCOORD3;
     // The copy's place in Instances, for what only some pixels read: its emission and its maps.
     nointerpolation uint instance : TEXCOORD4;
-    // Where the pixel is in the mesh's own space, before it bends: what its surface layers and finer relief are laid by.
-    float3 layerPosition : TEXCOORD5;
-    // How far a morphing mesh has gone into its coarser level, 0 to 1: its maps are read that many levels coarser, so a
-    // piece meets its coarser neighbour - whose maps hold half the texels a metre - at the same sharpness.
-    float coarsening : TEXCOORD6;
 };
 
 // A see-through pixel's share of the two targets it is summed into.
@@ -146,14 +91,12 @@ struct WEIGHTED_PIXEL
     float4 coverage : SV_TARGET1;
 };
 
-// A texture of the copy's read at the pixel, as many levels coarser as it has morphed: repeating, or its edge texels
-// going on where the copy's maps end at its edges. The uv's change across the pixel is taken before the copies' ways
-// part, which the change across a quad straddling two of them would not survive.
+// A texture of the copy's read at the pixel: repeating, or its edge texels going on where the copy's maps end at its
+// edges. The uv's change across the pixel is taken before the copies' ways part, which the change across a quad straddling two of them would not survive.
 float4 ReadOf(uint texture, LIT_PIXEL input)
 {
-    float coarser = exp2(input.coarsening);
-    float2 alongX = ddx(input.uv) * coarser;
-    float2 alongY = ddy(input.uv) * coarser;
+    float2 alongX = ddx(input.uv);
+    float2 alongY = ddy(input.uv);
     if (Instances[input.instance].clampsTextures != 0u)
     {
         return meshTextures[NonUniformResourceIndex(texture)].SampleGrad(clampedSampleType, input.uv, alongX, alongY);
@@ -213,41 +156,10 @@ MeshInstance InstanceOf(uint instanceId)
     return Instances[InstanceBase + instanceId];
 }
 
-// How far a vertex has moved to where the mesh's coarser level puts it, 0 to 1: by its distance from the eye, where it
-// stands before it moves - the same for every piece sharing it; all the way on an edge - edges, its bits - meeting a
-// coarser neighbour, not at all on one meeting finer neighbours, whose edges lie on it.
-float MorphAt(MeshInstance instance, float4 position, uint edges)
-{
-    if (instance.morph.y <= instance.morph.x)
-    {
-        return 0.0f;
-    }
-
-    uint marked = uint(instance.morph.z);
-    if ((edges & marked) != 0u)
-    {
-        return 1.0f;
-    }
-
-    if ((edges & (marked >> 4)) != 0u)
-    {
-        return 0.0f;
-    }
-
-    float distance = length(mul(instance.Placed(position), view).xyz);
-    return saturate((distance - instance.morph.x) / (instance.morph.y - instance.morph.x));
-}
-
-// A vertex of a copy, at a position and with a normal and a tangent already in the mesh's own space; a morphing mesh's
-// moved by how far toward its coarser level its distance takes it - all the way on an edge of edges meeting a coarser
-// neighbour.
-LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float4 tangent, float2 uv, float3 morph,
-    uint edges)
+// A vertex of a copy, at a position and with a normal and a tangent already in the mesh's own space.
+LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float4 tangent, float2 uv)
 {
     LIT_PIXEL output;
-    float morphed = MorphAt(instance, position, edges);
-    position.xyz += morph * morphed;
-    output.coarsening = morphed;
     float4 placed = instance.Placed(position);
     output.position = mul(placed, viewProjection);
     output.viewPosition = mul(placed, view).xyz;
@@ -260,17 +172,14 @@ LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, 
     output.texture = instance.slots.z;
     output.alphaCutoff = instance.alphaCutoff;
     output.instance = at;
-    output.layerPosition = position.xyz;
     return output;
 }
 
 [shader("vertex")]
 LIT_PIXEL Lit_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
 {
-    // A morphing mesh carries how far each vertex moves in its second and third texture coordinates, and the edges it is
-    // on, as bits, last.
     return LitOf(InstanceOf(instanceId), InstanceBase + instanceId, float4(input.position.xyz, 1.0f), input.normal,
-        input.tan, input.uv0, float3(input.uv1, input.uv2.x), uint(input.uv2.y));
+        input.tan, input.uv0);
 }
 
 // The vertex goes where its joints carry it first, then the copy places it.
@@ -281,8 +190,7 @@ LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
     float4x4 skin = SkinOf(Palettes + instance.slots.x, instance.slots.y, input.jointIndices,
         input.jointWeights);
     return LitOf(instance, InstanceBase + instanceId, mul(float4(input.position.xyz, 1.0f), skin),
-        mul(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0,
-        float3(0.0f, 0.0f, 0.0f), 0u);
+        mul(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0);
 }
 
 // A see-through pixel, in any order with the others over it (weighted blended order-independent transparency, McGuire

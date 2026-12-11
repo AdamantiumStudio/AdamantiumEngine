@@ -37,8 +37,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private const float ColliderTowardEye = 0.002f;
     // How bright a collider's hidden lines are drawn, as a share of its color.
     private const float HiddenLineShare = 0.4f;
-    // How many of its broadest bumps a ground's finer relief repeats after, along each axis: the shaders' DetailCells.
-    private const int GroundDetailCells = 256;
 
     // A collider's lines drawn through whatever hides them, leaving the depth as it was.
     private static readonly RenderState HiddenLines = new(false, CullModeFlagBits.None, false, false, null);
@@ -99,11 +97,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private MeshInstance[] instances = new MeshInstance[256];
     private Matrix4x4F[] palettes = [];
     private int paletteMatrices;
-    // The grounds' colorings the frame's copies read, each once.
-    private readonly Dictionary<GroundColoring, uint> frameColorings = new(ReferenceEqualityComparer.Instance);
-    private readonly List<GroundColoringData> colorings = [];
-    // The air the sunlight of the view goes through.
-    private readonly List<SunlightAir> sunlightAirs = [];
     private readonly List<MeshWire> wires = [];
     private readonly List<MeshWire> wiresOverBlended = [];
     private readonly List<(Entity Entity, Collider Collider)> colliders = [];
@@ -185,7 +178,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         // The lines are opaque: their alpha is how much of the frame they cover, which a high dynamic range frame is laid
         // over the output by.
         basicEffect.Transparency.SetValue(1f);
-        effect = new ForwardPlusEffect(GraphicsDevice);
+        ReadyEffect();
         toneMapEffect = new ToneMapEffect(GraphicsDevice);
         geometryCache = new MeshGeometryCache(GraphicsDevice);
 
@@ -231,6 +224,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             return;
         }
+
+        ReadyEffect();
 
         // Held for the frame: whether it is drawn into a high dynamic range target is decided once, here.
         var environment = Scene?.Environment;
@@ -378,7 +373,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private int CollectLights(Camera camera, out int directional)
     {
         directional = 0;
-        sunlightAirs.Clear();
         if (Scene is not { } scene || !scene.Satellites.TryGet<LightManager>(out var lightManager))
         {
             return 0;
@@ -408,14 +402,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private static bool Lights(Light light) => light.IsEnabled && light.Owner is { Visible: true };
 
     // The first count of the frame's lights - the directional ones, in the order Append took them - as the world's filters
-    // say they reach the scene, and the air they go through; a filter that fails is said in the log.
+    // say they reach the scene; a filter that fails is said in the log.
     private void FilterSunlight(Scene scene, Camera camera, IReadOnlyList<Light> lights, int count)
     {
         foreach (var filter in EntityWorld.GetServices<ISunlightFilter>())
         {
             try
             {
-                filter.CollectAirs(GraphicsDevice, scene, camera, sunlightAirs);
                 var index = 0;
                 for (int i = 0; i < lights.Count && index < count; i++)
                 {
@@ -459,10 +452,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.ClusterW.SetValue(new Vector2F(projection.M34, projection.M44));
         effect.ViewportRect.SetValue(new Vector4F(viewport.X, viewport.Y, viewport.Width, viewport.Height));
         effect.Ambient.SetValue(Ambient);
-        effect.SunlightAirs.SetValue(sunlightAirs.Count > 0
-            ? GraphicsDevice.UploadFrameData<SunlightAir>(CollectionsMarshal.AsSpan(sunlightAirs))
-            : 0);
-        effect.SunlightAirCount.SetValue((uint)sunlightAirs.Count);
+        SetSceneShading(camera);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
         effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
         effect.ClampedSampleType.SetResource(SamplerStates.AnisotropicClampToEdge);
@@ -890,9 +880,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         // it.
         var seeThrough = alphaMode == AlphaMode.Blend;
         var physical = material?.Lighting == LightingModel.PBR;
-        var pass = physical
-            ? PBRPassOf(skinned, masked: alphaMode == AlphaMode.Mask, seeThrough)
-            : PassOf(skinned, textured, masked: alphaMode == AlphaMode.Mask, seeThrough);
+        var masked = alphaMode == AlphaMode.Mask;
+        var ownPass = ShadingPassOf(material?.Shading, skinned, masked, seeThrough);
+        var pass = ownPass ?? (physical
+            ? PBRPassOf(skinned, masked, seeThrough)
+            : PassOf(skinned, textured, masked, seeThrough));
         var geometry = geometryCache.GetOrCreate(meshData.Mesh, meshData.ResolveVertexType());
         var (first, count) = skinned ? PaletteOf(entity.GetComponent<Skin>(), world) : default;
         var textureIndex = IndexOf(texture);
@@ -907,24 +899,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var emission = material == null
             ? default
             : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
-        var morph = meshData.Morphs
-            ? new Vector4F(meshData.MorphStart, meshData.MorphEnd, meshData.CoarserEdges | meshData.FinerEdges << 4, 0)
-            : default;
-        // A ground colored pixel by pixel lays its layers by its own shares, not a map's.
-        var coloring = physical && maps.Normal != MeshInstance.NoMap ? ColoringOf(material.GroundColoring) : MeshInstance.NoMap;
-        var groundCenter = coloring != MeshInstance.NoMap && material.GroundCenter is { } center
-            ? new Vector4F(center.As<float>(), 1)
-            : default;
-        var groundDetailPlace = coloring != MeshInstance.NoMap ? GroundDetailPlaceOf(entity, material) : default;
-        var layers = physical ? material.Layers : null;
-        var weights = layers != null ? IndexOf(LiveTexture(material.LayerWeights)) : MeshInstance.NoMap;
-        var laid = layers != null && (weights != MeshInstance.NoMap || coloring != MeshInstance.NoMap);
-        var layerTiles = laid ? TilesOf(layers) : MeshInstance.NoLayerTiles;
-        // From the mesh's place in its parent, in double: a piece far out has its tiles run on from its neighbour's.
-        var layerOrigin = laid ? LayerOrigin.Of(entity.Transform.Position.ToVector(), layers.TileSize) : default;
+        var data = ownPass != null ? material.Shading.Upload(GraphicsDevice, entity) : 0;
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps,
-            morph, layerTiles, layerOrigin, layers?.TileSize ?? 0, weights, material?.TextureEdge == TextureEdge.Clamp,
-            coloring, groundCenter, groundDetailPlace);
+            data, material?.TextureEdge == TextureEdge.Clamp);
 
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);
@@ -948,48 +925,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         texture == null ? MeshInstance.NoMap : GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(texture);
 
     private static Texture LiveTexture(Texture texture) => texture is { IsDisposed: false } ? texture : null;
-
-    // A set's tiles by index, none past its last - or for one let go of.
-    private Vector4<uint> TilesOf(SurfaceLayers layers)
-    {
-        var tiles = layers.Tiles;
-        uint TileAt(int at) => at < tiles.Count ? IndexOf(LiveTexture(tiles[at])) : MeshInstance.NoMap;
-        return new Vector4<uint>(TileAt(0), TileAt(1), TileAt(2), TileAt(3));
-    }
-
-    // A ground's coloring by its place in the frame's colorings, added the first time a copy reads it; none for none.
-    private uint ColoringOf(GroundColoring coloring)
-    {
-        if (coloring == null)
-            return MeshInstance.NoMap;
-        if (frameColorings.TryGetValue(coloring, out var known))
-            return known;
-
-        var index = (uint)colorings.Count;
-        colorings.Add(new GroundColoringData(coloring));
-        frameColorings.Add(coloring, index);
-        return index;
-    }
-
-    // Where a ground's mesh origin falls in the span its finer relief repeats over: from its ball's centre, or from its
-    // parent's origin when it is flat; none without finer relief.
-    private static Vector4F GroundDetailPlaceOf(Entity entity, Material material)
-    {
-        var wavelength = material.GroundColoring.DetailWavelength;
-        if (!(wavelength > 0) || material.GroundColoring.DetailOctaves <= 0)
-            return default;
-
-        var origin = material.GroundCenter is { } center ? -center : entity.Transform.Position.ToVector();
-        return PlaceInSpan(origin, wavelength * GroundDetailCells);
-    }
-
-    // Where a point falls in a span that repeats along each axis, from 0 to the span - worked out in double, so the
-    // float the shaders take is as fine far away as near; w: the span.
-    private static Vector4F PlaceInSpan(Vector3<double> at, float span)
-    {
-        double InSpan(double along) => along - Math.Floor(along / span) * span;
-        return new Vector4F((float)InSpan(at.X), (float)InSpan(at.Y), (float)InSpan(at.Z), span);
-    }
 
     // A PBR pass reads a texture when it has one, so one pass serves a surface with or without.
     private IEffectPass PBRPassOf(bool skinned, bool masked, bool seeThrough)
@@ -1064,8 +999,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var instanceAddress = GraphicsDevice.UploadFrameData<MeshInstance>(instances.AsSpan(0, count));
         effect.Instances.SetValue(instanceAddress);
         effect.Palettes.SetValue(paletteAddress);
-        effect.GroundColorings.SetValue(GraphicsDevice.UploadFrameData<GroundColoringData>(
-            System.Runtime.InteropServices.CollectionsMarshal.AsSpan(colorings)));
     }
 
     // Where each group's copies start in the frame's instances, from first on; gives where the next group starts.
@@ -1280,8 +1213,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         groups.Clear();
         framePalettes.Clear();
         paletteMatrices = 0;
-        frameColorings.Clear();
-        colorings.Clear();
         wires.Clear();
         wiresOverBlended.Clear();
         colliders.Clear();

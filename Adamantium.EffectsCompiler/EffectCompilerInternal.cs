@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Adamantium.Vulkan.Spirv.Cross;
 using Adamantium.Vulkan.Spirv.Reflection;
 
@@ -11,6 +12,8 @@ namespace Adamantium.EffectsCompiler;
 
 internal sealed class EffectCompilerInternal : IDisposable
 {
+    private static readonly Regex IncludeLine = new(@"^[ \t]*#[ \t]*include[ \t]*""([^""\r\n]+)""", RegexOptions.Multiline);
+
     private readonly List<string> resolvedIncludes = [];
     private readonly Dictionary<(EffectStage Stage, string EntryPoint), int> compiledShaders = [];
     private readonly Dictionary<(EffectStage Stage, string EntryPoint), string> failedShaders = [];
@@ -111,7 +114,9 @@ internal sealed class EffectCompilerInternal : IDisposable
             logger.LogMessage(error);
         }
 
-        if (!logger.HasErrors && source.Techniques.Count == 0)
+        List<EffectTechniqueSource> techniques = [];
+        CollectTechniques(source, techniques);
+        if (!logger.HasErrors && techniques.Count == 0)
         {
             logger.Error("The effect has no technique: technique Name { pass Name { VertexShader = Main; ... } }", start);
         }
@@ -129,7 +134,7 @@ internal sealed class EffectCompilerInternal : IDisposable
             Description = new EffectData.Effect { Name = Path.GetFileNameWithoutExtension(fileName), Techniques = [] }
         };
 
-        foreach (var techniqueSource in source.Techniques)
+        foreach (var techniqueSource in techniques)
         {
             technique = new EffectData.Technique { Name = techniqueSource.Name, Passes = [] };
             effectData.Description.Techniques.Add(technique);
@@ -140,6 +145,41 @@ internal sealed class EffectCompilerInternal : IDisposable
         }
 
         PassResourcePlacement.Place(effectData);
+    }
+
+    // The techniques of the headers the file includes, at any depth, each before those of what includes it - once, however
+    // many include it - then the file's own.
+    private void CollectTechniques(EffectSource source, List<EffectTechniqueSource> techniques)
+    {
+        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var waiting = new Stack<(EffectSource Source, string Folder, Match Include)>();
+        waiting.Push((source, string.Empty, IncludeLine.Match(source.Code)));
+        while (waiting.Count > 0)
+        {
+            var (current, folder, include) = waiting.Pop();
+            if (!include.Success)
+            {
+                techniques.AddRange(current.Techniques);
+                continue;
+            }
+
+            waiting.Push((current, folder, include.NextMatch()));
+            // Beside what includes it first.
+            var named = include.Groups[1].Value;
+            if ((FindInclude(folder + named) ?? FindInclude(named)) is not { } header || !known.Add(header.Path))
+            {
+                continue;
+            }
+
+            var read = EffectSource.Read(header.Content, header.Path);
+            foreach (var error in read.Errors)
+            {
+                logger.LogMessage(error);
+            }
+
+            var beside = named.Substring(0, named.LastIndexOfAny(['/', '\\']) + 1);
+            waiting.Push((read, folder + beside, IncludeLine.Match(read.Code)));
+        }
     }
 
     private string Preamble(string fileName, SourceLocation start)
@@ -358,7 +398,23 @@ internal sealed class EffectCompilerInternal : IDisposable
         return new SourceLocation(place.Substring(0, lineAt), line, column);
     }
 
+    // A header for Slang, its techniques blanked out: they are the effect language's, read already.
     private string ResolveSlangInclude(string requestedPath)
+    {
+        if (FindInclude(requestedPath) is not { } header)
+        {
+            return null;
+        }
+
+        if (!resolvedIncludes.Contains(header.Path))
+        {
+            resolvedIncludes.Add(header.Path);
+        }
+
+        return EffectSource.Read(header.Content, header.Path).Code;
+    }
+
+    private (string Path, string Content)? FindInclude(string requestedPath)
     {
         if (string.IsNullOrEmpty(requestedPath))
         {
@@ -372,7 +428,7 @@ internal sealed class EffectCompilerInternal : IDisposable
             if (EndsWithPath(include.Path, includePath)
                 || string.Equals(include.FileName, fileName, StringComparison.OrdinalIgnoreCase))
             {
-                return Resolved(include.Path ?? include.FileName, include.Content);
+                return (include.Path ?? include.FileName, include.Content);
             }
         }
 
@@ -387,21 +443,11 @@ internal sealed class EffectCompilerInternal : IDisposable
             var onDisk = Path.Combine(sourceDirectory, string.Join(Path.DirectorySeparatorChar.ToString(), parts.Skip(skip)));
             if (File.Exists(onDisk))
             {
-                return Resolved(onDisk, File.ReadAllText(onDisk));
+                return (onDisk, File.ReadAllText(onDisk));
             }
         }
 
         return null;
-    }
-
-    private string Resolved(string path, string content)
-    {
-        if (!resolvedIncludes.Contains(path))
-        {
-            resolvedIncludes.Add(path);
-        }
-
-        return content;
     }
 
     private static bool EndsWithPath(string path, string request)
