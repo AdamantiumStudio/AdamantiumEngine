@@ -103,6 +103,9 @@ namespace Adamantium.ECS.Components
         /// <summary>How many times larger one wheel notch makes what a camera looks at, near or far, in either projection.</summary>
         public Double ZoomStep { get; set; } = 1.08;
 
+        /// <summary>How long, in milliseconds, the camera glides after a turn of the wheel; 0 zooms at once.</summary>
+        public int ZoomTime { get; set; } = 350;
+
         public Single RotationSpeed { get; set; }
 
         public Single MouseSensitivity { get; set; }
