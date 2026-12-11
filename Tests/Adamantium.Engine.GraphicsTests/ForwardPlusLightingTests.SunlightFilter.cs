@@ -4,7 +4,6 @@ using Adamantium.ECS.Components;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Mathematics;
 using NUnit.Framework;
-using engine::Adamantium.Engine.EntityServices;
 using engine::Adamantium.Engine.Managers;
 using engine::Adamantium.Engine.Templates;
 using engine::Adamantium.Engine.Templates.Lights;
@@ -47,23 +46,5 @@ public partial class ForwardPlusLightingTests
             Assert.That(pixels[top + 2], Is.LessThan(pixels[top] / 2), "the top's blue, mostly held back");
             Assert.That(sun.GetComponent<Light>().Color, Is.EqualTo(Vector3F.One), "the sun's own colour");
         });
-    }
-
-    /// <summary>A filter that lets all of a sun's red through and a fifth of its green and blue.</summary>
-    private sealed class RedSunlightService(EntityWorld world) : EntityService(world), ISunlightFilter
-    {
-        public int Asked { get; private set; }
-
-        public override bool IsUpdateService => true;
-
-        public override bool IsRenderingService => false;
-
-        public override EntityServiceType ServiceType => EntityServiceType.Update;
-
-        public Sunlight Reaching(Scene scene, Camera camera, Light light, Sunlight sunlight)
-        {
-            Asked++;
-            return sunlight with { Color = sunlight.Color * new Vector3F(1, 0.2f, 0.2f) };
-        }
     }
 }
