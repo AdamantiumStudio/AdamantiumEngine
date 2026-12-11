@@ -1,6 +1,6 @@
 // Clustered forward shading, whole: its shaders and its techniques, for the engine's own effect and for one built on it. An
-// effect that changes how sunlight reaches a place defines SUNLIGHT_SHARE (ClusteredLights.fxh) before it includes
-// this; one that adds lit surfaces of its own includes it, then adds their technique.
+// effect that changes how a directional light reaches a place defines DIRECTIONAL_LIGHT_REACH (ClusteredLights.fxh)
+// before it includes this; one that adds lit surfaces of its own includes it, then adds their technique.
 //
 // AssignLights lists, per cluster, the point and spot lights that reach it; the lit passes shade a pixel with its own
 // cluster's list - the ForwardPlus technique by the simple lighting model (SimpleLighting.fxh), the PBR technique by the
@@ -11,6 +11,9 @@
 #include "SimpleLighting.fxh"
 #include "PBRLighting.fxh"
 #include "FullscreenTriangle.fxh"
+
+// What the scene's shading - an effect built on this - reads of the view (ISceneShading); none for the engine's own.
+uint* SceneData;
 
 // The see-through layers' textures in meshTextures, resolved: the weighted sums and the coverage.
 uint AccumulatedTexture;

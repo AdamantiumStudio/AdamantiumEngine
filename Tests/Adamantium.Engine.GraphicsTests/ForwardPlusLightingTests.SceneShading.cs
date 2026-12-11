@@ -12,13 +12,13 @@ namespace Adamantium.Engine.GraphicsTests;
 
 public partial class ForwardPlusLightingTests
 {
-    // A module's effect says how much of a sun's light gets to a place: the cube's top is lit red, by the engine's own
-    // passes.
+    // A module's effect says how much of a directional light gets to a place, by what it uploads for the view: the
+    // cube's top is lit red, by the engine's own passes.
     [Test]
-    public void AModulesShading_SaysHowSunlightReachesEverySurface()
+    public void AModulesShading_SaysHowDirectionalLightReachesEverySurface()
     {
         var shading = _universe.EntityWorld.CreateService<SceneShadingService>(_universe.EntityWorld, "SceneShading.fx");
-        var top = TopOfTheCubeInTheSun(new Material(), "forward-plus-scene-shading.png");
+        var top = TopOfTheCubeInTheLight(new Material(), "forward-plus-scene-shading.png");
 
         Assert.Multiple(() =>
         {
@@ -33,7 +33,7 @@ public partial class ForwardPlusLightingTests
     public void AMaterialsOwnShading_ShadesItsSurface()
     {
         _universe.EntityWorld.CreateService<SceneShadingService>(_universe.EntityWorld, "SceneShading.fx");
-        var top = TopOfTheCubeInTheSun(new Material { Shading = new PlainShading(new Vector4F(0, 0, 1, 1)) },
+        var top = TopOfTheCubeInTheLight(new Material { Shading = new PlainShading(new Vector4F(0, 0, 1, 1)) },
             "forward-plus-material-shading.png");
 
         Assert.That(top, Is.EqualTo(new Vector3<int>(0, 0, 255)));
@@ -44,7 +44,7 @@ public partial class ForwardPlusLightingTests
     public void AMaterialsOwnShading_WithoutItsModule_IsItsLightingModels()
     {
         var shading = new PlainShading(new Vector4F(0, 0, 1, 1));
-        var top = TopOfTheCubeInTheSun(new Material { Shading = shading }, "forward-plus-no-module.png");
+        var top = TopOfTheCubeInTheLight(new Material { Shading = shading }, "forward-plus-no-module.png");
 
         Assert.Multiple(() =>
         {
@@ -58,7 +58,7 @@ public partial class ForwardPlusLightingTests
     public void AMaterialsOwnShading_FailingToUpload_IsItsLightingModels()
     {
         _universe.EntityWorld.CreateService<SceneShadingService>(_universe.EntityWorld, "SceneShading.fx");
-        var top = TopOfTheCubeInTheSun(new Material { Shading = new PlainShading(new Vector4F(0, 0, 1, 1)) { Fails = true } },
+        var top = TopOfTheCubeInTheLight(new Material { Shading = new PlainShading(new Vector4F(0, 0, 1, 1)) { Fails = true } },
             "forward-plus-failed-upload.png");
 
         Assert.That(top.X, Is.GreaterThan(150), "lit as any surface");
@@ -69,7 +69,7 @@ public partial class ForwardPlusLightingTests
     public void AModulesShading_WithoutTheEnginesPasses_IsRefused()
     {
         var shading = _universe.EntityWorld.CreateService<SceneShadingService>(_universe.EntityWorld, "AtomicAppend.fx");
-        var top = TopOfTheCubeInTheSun(new Material(), "forward-plus-refused-shading.png");
+        var top = TopOfTheCubeInTheLight(new Material(), "forward-plus-refused-shading.png");
 
         Assert.Multiple(() =>
         {
@@ -79,7 +79,7 @@ public partial class ForwardPlusLightingTests
         });
     }
 
-    private Vector3<int> TopOfTheCubeInTheSun(Material material, string savedAs)
+    private Vector3<int> TopOfTheCubeInTheLight(Material material, string savedAs)
     {
         var eye = _output.Camera;
         eye.Owner.Transform.Position = new WorldPosition(0, -12, -16);
@@ -87,9 +87,9 @@ public partial class ForwardPlusLightingTests
         var scene = _universe.EntityWorld.MainScene;
         var lights = new LightManager(_universe, scene);
         scene.Satellites.Add(lights);
-        var sun = new LightTemplate().BuildEntity(null, "Sun", LightType.Directional);
-        sun.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(150));
-        lights.AddLight(sun);
+        var light = new LightTemplate().BuildEntity(null, "Light", LightType.Directional);
+        light.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(150));
+        lights.AddLight(light);
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
         cube.AddComponent(material);
         _universe.EntityWorld.EntityManager.AddEntity(cube, scene);

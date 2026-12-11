@@ -93,21 +93,27 @@ public partial class ForwardPlusRenderingProcessor
         return null;
     }
 
-    // The module's own parameters for a view through camera; a failure is said in the log.
+    // What the module's effect reads of a view through camera; none without it, or when it fails - said in the log.
     private void SetSceneShading(Camera camera)
+    {
+        effect.SceneData.SetValue(SceneDataOf(camera));
+    }
+
+    private ulong SceneDataOf(Camera camera)
     {
         if (SceneShading is not { } shading || !ReferenceEquals(madeOf, shading.Effect))
         {
-            return;
+            return 0;
         }
 
         try
         {
-            shading.SetParameters(effect, GraphicsDevice, Scene, camera);
+            return shading.Upload(GraphicsDevice, Scene, camera);
         }
         catch (Exception exception)
         {
             Log.Logger.Error(exception, "{Shading} failed to ready the scene's shading", shading.GetType().Name);
+            return 0;
         }
     }
 

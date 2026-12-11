@@ -1,8 +1,18 @@
-// A module's scene shading: a sun's red let through and little of its green and blue, and surfaces of one color that
-// each copy's data says.
+// A module's scene shading: a directional light tinted as the view's data says, and surfaces of one color that each
+// copy's data says.
 
-#define SUNLIGHT_SHARE(position, toLight) float3(1.0f, 0.2f, 0.2f)
+#define DIRECTIONAL_LIGHT_REACH(index, position, reach) Tinted(reach)
 #include "Includes/ForwardPlus.fxh"
+
+LightReach Tinted(LightReach reach)
+{
+    if ((uint64_t)SceneData != 0)
+    {
+        reach.radiance *= (*(float4*)SceneData).rgb;
+    }
+
+    return reach;
+}
 
 [shader("fragment")]
 float4 Plain_PS(LIT_PIXEL input) : SV_TARGET

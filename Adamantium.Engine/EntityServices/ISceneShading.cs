@@ -2,7 +2,6 @@ using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Core.EffectsFramework;
 
 namespace Adamantium.Engine.EntityServices;
 
@@ -15,8 +14,8 @@ public interface ISceneShading
     /// <summary>The effect, compiled; it has every technique and pass of the engine's.</summary>
     EffectData Effect { get; }
 
-    /// <summary>Gives <paramref name="effect"/> - <see cref="Effect"/> made on <paramref name="device"/> - the values of
-    /// the module's own parameters for a view of <paramref name="scene"/> through <paramref name="camera"/>. Asked for
-    /// each view before it is drawn.</summary>
-    void SetParameters(Effect effect, IGraphicsDevice device, Scene scene, Camera camera);
+    /// <summary>What the effect reads of a view of <paramref name="scene"/> through <paramref name="camera"/>, uploaded to
+    /// <paramref name="device"/> for the frame: its address, which the shaders have as <c>SceneData</c>; nought for
+    /// nothing. Asked for each view before it is drawn.</summary>
+    ulong Upload(IGraphicsDevice device, Scene scene, Camera camera);
 }

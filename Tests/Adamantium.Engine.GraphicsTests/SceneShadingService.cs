@@ -4,12 +4,13 @@ using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Core.EffectsFramework;
+using Adamantium.Mathematics;
 using engine::Adamantium.Engine.EntityServices;
 
 namespace Adamantium.Engine.GraphicsTests;
 
-/// <summary>A module that shades its world's scenes by an effect of <c>EffectsData</c>.</summary>
+/// <summary>A module that shades its world's scenes by an effect of <c>EffectsData</c>, handing it a tint for a
+/// directional light: most of its red, little of its green and blue.</summary>
 internal sealed class SceneShadingService(EntityWorld world, string file) : EntityService(world), ISceneShading
 {
     /// <summary>How many views were readied.</summary>
@@ -23,5 +24,9 @@ internal sealed class SceneShadingService(EntityWorld world, string file) : Enti
 
     public override EntityServiceType ServiceType => EntityServiceType.Update;
 
-    public void SetParameters(Effect effect, IGraphicsDevice device, Scene scene, Camera camera) => Readied++;
+    public ulong Upload(IGraphicsDevice device, Scene scene, Camera camera)
+    {
+        Readied++;
+        return device.UploadFrameData<Vector4F>([new Vector4F(1, 0.2f, 0.2f, 1)]);
+    }
 }

@@ -9,10 +9,10 @@ static const uint ClusterZ = 24;
 static const uint ClusterCount = ClusterX * ClusterY * ClusterZ;
 static const uint MaxLightsPerCluster = 128;
 
-// The share of a directional light, coming from toLight, that gets to a position in view space: all of it, unless the
-// effect says otherwise.
-#ifndef SUNLIGHT_SHARE
-#define SUNLIGHT_SHARE(position, toLight) 1.0f
+// How the index-th directional light reaches a position in view space - reach, a LightReach, as the scene has it: so,
+// unless the effect says otherwise.
+#ifndef DIRECTIONAL_LIGHT_REACH
+#define DIRECTIONAL_LIGHT_REACH(index, position, reach) (reach)
 #endif
 
 ClusterLight* Lights;
@@ -98,15 +98,15 @@ uint ClusterAt(float2 pixel, float depth)
     return x + y * ClusterX + z * ClusterX * ClusterY;
 }
 
-// The light of every light that reaches a pixel at a position in view space: the directional ones, as much of each
-// as SUNLIGHT_SHARE lets through, then its cluster's.
+// The light of every light that reaches a pixel at a position in view space: the directional ones, as
+// DIRECTIONAL_LIGHT_REACH says each reaches it, then its cluster's.
 float3 DirectLight<T : ILightResponse>(T surface, float3 position, float2 pixel)
 {
     float3 lit = 0.0f;
     for (uint i = 0; i < DirectionalCount; i++)
     {
-        LightReach reach = Lights[i].ReachAt(position);
-        lit += surface.Respond(reach.toLight, reach.radiance * SUNLIGHT_SHARE(position, reach.toLight));
+        LightReach reach = DIRECTIONAL_LIGHT_REACH(i, position, Lights[i].ReachAt(position));
+        lit += surface.Respond(reach.toLight, reach.radiance);
     }
 
     uint cluster = ClusterAt(pixel, position.z);

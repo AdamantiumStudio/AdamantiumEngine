@@ -380,7 +380,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         var count = Append(lightManager.DirectionalLights, camera, 0);
         directional = count;
-        FilterSunlight(scene, camera, lightManager.DirectionalLights, directional);
         count = Append(lightManager.PointLights, camera, count);
         return Append(lightManager.SpotLights, camera, count);
     }
@@ -400,41 +399,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     }
 
     private static bool Lights(Light light) => light.IsEnabled && light.Owner is { Visible: true };
-
-    // The first count of the frame's lights - the directional ones, in the order Append took them - as the world's filters
-    // say they reach the scene; a filter that fails is said in the log.
-    private void FilterSunlight(Scene scene, Camera camera, IReadOnlyList<Light> lights, int count)
-    {
-        foreach (var filter in EntityWorld.GetServices<ISunlightFilter>())
-        {
-            try
-            {
-                var index = 0;
-                for (int i = 0; i < lights.Count && index < count; i++)
-                {
-                    if (Lights(lights[i]))
-                    {
-                        Filter(filter, scene, camera, lights[i], ref frameLights[index++]);
-                    }
-                }
-            }
-            catch (Exception exception)
-            {
-                Log.Logger.Error(exception, "{Filter} failed to say how the sunlight reaches the scene",
-                    filter.GetType().Name);
-            }
-        }
-    }
-
-    private static void Filter(ISunlightFilter filter, Scene scene, Camera camera, Light light, ref ClusterLight lit)
-    {
-        var color = lit.ColorCosOuter;
-        var sunlight = filter.Reaching(scene, camera, light,
-            new Sunlight(light.Direction, new Vector3F(color.X, color.Y, color.Z)));
-        var direction = Vector3F.Normalize(Vector3F.TransformNormal(sunlight.Direction, camera.ViewMatrix));
-        lit.ColorCosOuter = new Vector4F(sunlight.Color, color.W);
-        lit.DirectionCosInner = new Vector4F(direction, lit.DirectionCosInner.W);
-    }
 
     private void SetFrameParameters(Camera camera, Viewport viewport, int frame, int directional, int count, ulong lights)
     {
