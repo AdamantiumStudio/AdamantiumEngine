@@ -31,8 +31,9 @@ namespace Adamantium.Win32
       [DllImport("user32.dll")]
       public static extern uint RegisterWindowMessage(string message);
 
-      /// <summary>Any message in the thread's queue (QS_ALLINPUT).</summary>
-      public const uint AllInput = 0x04FF;
+      /// <summary>Any message in the thread's queue (QS_ALLINPUT), touch and pen input among them (Windows 8 and later).
+      /// </summary>
+      public const uint AllInput = 0x1CFF;
 
       /// <summary>A WM_TIMER due in the thread's queue (QS_TIMER).</summary>
       public const uint TimerInput = 0x0010;
