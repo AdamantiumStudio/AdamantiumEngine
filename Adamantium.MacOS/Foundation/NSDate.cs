@@ -15,4 +15,10 @@ public static class NSDate
 
     /// <summary>A date already gone: take an event only if one is waiting.</summary>
     public static IntPtr DistantPast => NSObject.Send(Class, DistantPastSelector);
+
+    private static readonly IntPtr SinceNowSelector = ObjCRuntime.RegisterSelector("dateWithTimeIntervalSinceNow:");
+
+    /// <summary>The date <paramref name="seconds"/> from now: wait for an event no longer than that.</summary>
+    public static unsafe IntPtr SinceNow(double seconds) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, double, IntPtr>)ObjCRuntime.MessageSend)(Class, SinceNowSelector, seconds);
 }
