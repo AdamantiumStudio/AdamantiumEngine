@@ -67,6 +67,7 @@ public static unsafe class NSWindow
     private static readonly IntPtr AddChildWindowSelector = ObjCRuntime.RegisterSelector("addChildWindow:ordered:");
     private static readonly IntPtr ParentWindowSelector = ObjCRuntime.RegisterSelector("parentWindow");
     private static readonly IntPtr RemoveChildWindowSelector = ObjCRuntime.RegisterSelector("removeChildWindow:");
+    private static readonly IntPtr LevelSelector = ObjCRuntime.RegisterSelector("level");
 
     /// <summary>NSNormalWindowLevel: where ordinary windows are.</summary>
     public const nint NormalLevel = 0;
@@ -224,6 +225,9 @@ public static unsafe class NSWindow
     /// <summary>Lets the mouse through the window to what is below it.</summary>
     public static void SetIgnoresMouseEvents(IntPtr window, bool ignores) =>
         NSObject.Send(window, SetIgnoresMouseEventsSelector, ignores);
+
+    /// <summary>How high the window floats among others (NSWindowLevel).</summary>
+    public static nint LevelOf(IntPtr window) => NSObject.SendForInteger(window, LevelSelector);
 
     /// <summary>Sets how high the window floats among others (NSWindowLevel).</summary>
     public static void SetLevel(IntPtr window, nint level) =>
