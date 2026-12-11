@@ -19,6 +19,9 @@ public class InputService : EntityService
     private const double ZoomNotchesPerMeter = 8;
     private const float PinchNotchesPerDoubling = 4;
 
+    // In how many steps to the middle of the view something is looked for, with nothing under the pointer.
+    private const int StepsToMiddle = 8;
+
     // Mouse look turns by the distance moved, not by time: the turn a pixel gave at a 120 Hz frame.
     private const float LookPerPixel = 1f / 120;
 
@@ -70,10 +73,22 @@ public class InputService : EntityService
     private Camera _steered;
     private EditedState _steeredBefore;
     private double _steeringQuietFor;
+    // The longest a frame counts for in a glide, in seconds: one after a pause makes no jump.
+    private const double LongestGlideFrame = 0.05;
+    private readonly ZoomGlide _zoomGlide = new();
+    private Camera _zoomCamera;
+    // Where the pointer was as the wheel was turned; none with no pointer to go by.
+    private Vector2F? _zoomPixel;
+    // What was under it, out in the world; none over nothing.
+    private WorldPosition? _zoomPoint;
+    private WorldPosition _zoomedTo;
+    // Asks a universe that draws only on change for frames.
+    private readonly IUniverseWatcher _frames;
 
     public InputService(EntityWorld world) : base(world)
     {
         observatory = EntityWorld.Satellites.Get<Observatory>();
+        EntityWorld.Satellites.TryGet(out _frames);
         EntityWorld.EntityManager.EntityRemoved += EntityManagerEntityRemoved;
         //audioManager = new AudioManager();
 
@@ -191,6 +206,7 @@ public class InputService : EntityService
             HandleOutputKeys();
         }
 
+        GlideZoom(appTime);
         var cameras = observatory.CurrentCameras;
         for (int i = 0; i < cameras.Count; i++)
         {
@@ -267,6 +283,11 @@ public class InputService : EntityService
                 || observatory.PointerInput is { CanLocatePointer: true } input && input.IsMouseButtonDown(MouseButton.Middle)))
         {
             return pointerCamera;
+        }
+
+        if (!_zoomGlide.IsOver && IsSceneCamera(_zoomCamera))
+        {
+            return _zoomCamera;
         }
 
         if (observatory.KeyboardOutput is { Camera: { } keyboardCamera } && observatory.Controls(keyboardCamera)
@@ -351,19 +372,9 @@ public class InputService : EntityService
                 -look.Vector.X * currentCamera.MouseSensitivity * LookPerPixel);
         }
 
-        // The wheel zooms toward what is under the pointer, as a canvas does - where the wheel was turned, when the host
-        // says; with no pointer to go by, the middle.
         if (zoom.Value != 0)
         {
-            if (observatory.PointerInput is { CanLocatePointer: true } input)
-            {
-                var pixel = input.WheelPosition ?? input.RelativePosition;
-                currentCamera.ZoomAt(zoom.Value, pixel, DepthUnder(currentCamera, pixel));
-            }
-            else
-            {
-                currentCamera.Zoom(zoom.Value);
-            }
+            StartZoom(currentCamera);
         }
 
         if (twist.Value != 0)
@@ -372,6 +383,106 @@ public class InputService : EntityService
         }
 
         Pan(currentCamera);
+    }
+
+    // The wheel zooms toward what is under the pointer, as a canvas does - where the wheel was turned, when the host says;
+    // with no pointer to go by, the middle. Its notches come out smoothly over the frames that follow; a pinch, which the
+    // camera follows as the fingers go, at once.
+    private void StartZoom(Camera camera)
+    {
+        if (camera != _zoomCamera)
+        {
+            _zoomGlide.Stop();
+            _zoomCamera = camera;
+        }
+
+        var input = observatory.PointerInput;
+        _zoomPixel = input is { CanLocatePointer: true } ? input.WheelPosition ?? input.RelativePosition : null;
+        FindZoomPoint();
+        if (input is { MouseWheelDelta: not 0 })
+        {
+            _zoomGlide.Add(zoom.Value);
+        }
+        else
+        {
+            Zoom(zoom.Value);
+        }
+    }
+
+    private void FindZoomPoint()
+    {
+        _zoomedTo = _zoomCamera.WorldPosition;
+        _zoomPoint = _zoomPixel is { } pixel && ZoomsToDepth(_zoomCamera) ? PointBeside(_zoomCamera, pixel) : null;
+    }
+
+    // What is under the pixel; over nothing, a place as far off as what is nearest it toward the middle of the view - the
+    // sky beside a planet is zoomed to as the planet is.
+    private WorldPosition? PointBeside(Camera camera, Vector2F pixel)
+    {
+        var middle = new Vector2F(camera.Width / 2f, camera.Height / 2f);
+        for (var step = 0; step <= StepsToMiddle; step++)
+        {
+            if (!HitUnder(camera, pixel + (middle - pixel) * (step / (float)StepsToMiddle), out var fromCamera))
+            {
+                continue;
+            }
+
+            if (step == 0)
+            {
+                return camera.WorldPosition + fromCamera;
+            }
+
+            var direction = PickRay.FromCamera(camera, pixel).Ray.Direction.As<double>();
+            var ahead = Vector3<double>.Dot(direction, camera.Forward);
+            return ahead > 1e-6
+                ? camera.WorldPosition + direction * (Vector3<double>.Dot(fromCamera.As<double>(), camera.Forward) / ahead)
+                : null;
+        }
+
+        return null;
+    }
+
+    private static bool ZoomsToDepth(Camera camera) =>
+        camera.Type == CameraType.Free && camera.ProjectionType != CameraProjectionType.Ortho;
+
+    private void GlideZoom(AppTime appTime)
+    {
+        if (_zoomGlide.IsOver)
+        {
+            return;
+        }
+
+        if (_zoomCamera.Owner == null || !observatory.Controls(_zoomCamera) || !Contains(observatory.CurrentCameras, _zoomCamera))
+        {
+            _zoomGlide.Stop();
+            return;
+        }
+
+        // Moved otherwise meanwhile - flown, sent elsewhere - it has something else under the pointer.
+        if (_zoomCamera.WorldPosition != _zoomedTo)
+        {
+            FindZoomPoint();
+        }
+
+        Zoom(_zoomGlide.Advance(Math.Min(appTime.FrameTime, LongestGlideFrame), _zoomCamera.ZoomTime / 1000.0));
+        _frames?.Watch();
+    }
+
+    private void Zoom(double notches)
+    {
+        if (_zoomPixel is { } pixel)
+        {
+            var depth = _zoomPoint is { } point
+                ? Vector3<double>.Dot(point - _zoomCamera.WorldPosition, _zoomCamera.Forward)
+                : _zoomCamera.FocusDistance;
+            _zoomCamera.ZoomAt(notches, pixel, depth);
+        }
+        else
+        {
+            _zoomCamera.Zoom(notches);
+        }
+
+        _zoomedTo = _zoomCamera.WorldPosition;
     }
 
     // Shift with two fingers slides the camera as the middle button drags it: what was under the pointer when a stroke of
