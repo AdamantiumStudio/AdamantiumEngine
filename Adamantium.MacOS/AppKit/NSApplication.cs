@@ -34,22 +34,15 @@ public static unsafe class NSApplication
     private static readonly IntPtr IsActiveSelector = ObjCRuntime.RegisterSelector("isActive");
     private static readonly IntPtr SetDelegateSelector = ObjCRuntime.RegisterSelector("setDelegate:");
     private static readonly IntPtr BeginModalSessionSelector = ObjCRuntime.RegisterSelector("beginModalSessionForWindow:");
-    private static readonly IntPtr RunModalSessionSelector = ObjCRuntime.RegisterSelector("runModalSession:");
     private static readonly IntPtr EndModalSessionSelector = ObjCRuntime.RegisterSelector("endModalSession:");
 
-    /// <summary>Makes <paramref name="window"/> the application's modal one: above its other windows, which take no
-    /// input until <see cref="EndModalSession"/>. The session is answered by <see cref="RunModalSession"/>.</summary>
+    /// <summary>Makes <paramref name="window"/> the application's modal one, above its other windows, until
+    /// <see cref="EndModalSession"/>; sessions end in the order opposite to the one they began in.</summary>
     public static IntPtr BeginModalSession(IntPtr window) =>
         ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr>)ObjCRuntime.MessageSend)(Shared, BeginModalSessionSelector,
             window);
 
-    /// <summary>Answers the events waiting for <paramref name="session"/>, without waiting for more; what the session
-    /// says (NSModalResponse) - continue while it is still on.</summary>
-    public static nint RunModalSession(IntPtr session) =>
-        ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, nint>)ObjCRuntime.MessageSend)(Shared, RunModalSessionSelector,
-            session);
-
-    /// <summary>Ends <paramref name="session"/>: the other windows take input again.</summary>
+    /// <summary>Ends <paramref name="session"/>.</summary>
     public static void EndModalSession(IntPtr session) => NSObject.Send(Shared, EndModalSessionSelector, session);
 
     /// <summary>The window that has the keyboard; zero when none has.</summary>
