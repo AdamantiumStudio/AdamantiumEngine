@@ -32,17 +32,4 @@ public class ServiceRemovalTests
             Assert.That(service.Processors, Is.Empty);
         });
     }
-
-    private sealed class DetachTellingProcessor : EntityProcessor<EntityService>
-    {
-        public bool Detached { get; private set; }
-
-        public override bool AllowsMultiple => true;
-
-        protected override void OnDetached()
-        {
-            Detached = true;
-            base.OnDetached();
-        }
-    }
 }
