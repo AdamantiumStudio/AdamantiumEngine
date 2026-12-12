@@ -157,6 +157,24 @@ namespace Adamantium.ECS
             Release(processor);
         }
 
+        /// <summary>Detaches every processor, the last first - one taking its helpers with it finds them still there; one
+        /// failing to detach is logged and the rest detach on.</summary>
+        public void DetachProcessors()
+        {
+            while (processors.Count > 0)
+            {
+                var processor = processors[^1];
+                try
+                {
+                    DetachProcessor(processor);
+                }
+                catch (Exception exception)
+                {
+                    Log.Logger.Error(exception, "Processor {Processor} failed to detach", processor.GetType().Name);
+                }
+            }
+        }
+
         /// <summary>Called when a processor was attached, in its place among the others: the place to set it going with
         /// what the service does now.</summary>
         protected virtual void OnProcessorAttached(IEntityProcessor processor)

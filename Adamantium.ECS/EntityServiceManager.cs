@@ -71,25 +71,6 @@ namespace Adamantium.ECS
             ServiceAdded?.Invoke(this, new EntityServiceEventArgs(service));
         }
 
-        // A service taken out ends its processors' part in it, as detaching each would: what they show or hold through it
-        // - an output's overlay, say - lets go. The last first, so one taking its helpers with it finds them still there.
-        private static void DetachProcessors(IEntityService service)
-        {
-            while (service.Processors.Count > 0)
-            {
-                var processor = service.Processors[^1];
-                try
-                {
-                    service.DetachProcessor(processor);
-                }
-                catch (Exception exception)
-                {
-                    Log.Logger.Error(exception, "Processor {Processor} failed to detach from the service taken out",
-                        processor.GetType().Name);
-                }
-            }
-        }
-
         private void OnServiceRemoved(IEntityService service)
         {
             service?.UnloadContent();
@@ -343,7 +324,8 @@ namespace Adamantium.ECS
                 }
                 if (!removed) continue;
                 service.UnloadContent();
-                DetachProcessors(service);
+                // Taken out, it ends its processors' part in it: what they show or hold through it lets go.
+                service.DetachProcessors();
                 OnServiceRemoved(service);
             }
 
