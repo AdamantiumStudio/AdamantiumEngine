@@ -187,15 +187,6 @@ float3 EnvironmentLight(CookTorrance surface, float3 position, float occlusion)
     return (diffuse + specular) * occlusion;
 }
 
-// The normal facing the eye where a map of the mesh's own normals says own: turned as the copy is, then as the view, and
-// blended with the mesh's by how much the map counts.
-float3 OwnNormalOf(LIT_PIXEL input, MeshInstance copy, float3 own)
-{
-    float3 mapped = mul(copy.Turned(own), (float3x3)view);
-    float3 blended = lerp(normalize(input.viewNormal), normalize(mapped), copy.surface.z);
-    return FacingNormal(blended, normalize(-input.viewPosition), input.viewPosition);
-}
-
 // The normal facing the eye, bent by the normal map when there is one, in the frame of the mesh's tangent - MikkTSpace's,
 // as glTF bakes its maps against: the bitangent the normal crossed with the tangent, its way the tangent's w, running
 // along v - which counts from the picture's top, so the map's green, pointing up the picture, bends against it. A mesh
@@ -205,7 +196,12 @@ float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
     float3 toEye = normalize(-input.viewPosition);
     if (copy.maps.y != NoMap && copy.emission.a > 0.5f)
     {
-        return OwnNormalOf(input, copy, MapOf(copy.maps.y, input, float4(0.5f, 0.5f, 1.0f, 1.0f)).xyz * 2.0f - 1.0f);
+        // A map of the mesh's own normals turned as the copy is, then as the view, and blended with the mesh's by how much
+        // the map counts.
+        float3 own = MapOf(copy.maps.y, input, float4(0.5f, 0.5f, 1.0f, 1.0f)).xyz * 2.0f - 1.0f;
+        float3 mapped = mul(copy.Turned(own), (float3x3)view);
+        float3 blended = lerp(normalize(input.viewNormal), normalize(mapped), copy.surface.z);
+        return FacingNormal(blended, toEye, input.viewPosition);
     }
 
     float3 n = FacingNormal(input.viewNormal, toEye, input.viewPosition);
@@ -240,13 +236,6 @@ float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
     return normalize(-t * scale * bent.x + b * scale * bent.y + n * bent.z);
 }
 
-// A surface lit at a pixel, in linear light: the environment's light, every light that reaches it, and its own.
-float3 LitSurface(CookTorrance surface, LIT_PIXEL input, float occlusion)
-{
-    return EnvironmentLight(surface, input.viewPosition, occlusion)
-           + DirectLight(surface, input.viewPosition, input.position.xy) + EmissionOf(input);
-}
-
 // A PBR pixel lit, in linear light, its alpha with it.
 float4 LitPBR(LIT_PIXEL input, float4 base)
 {
@@ -259,5 +248,7 @@ float4 LitPBR(LIT_PIXEL input, float4 base)
     surface.rough = saturate(copy.surface.y * metalRough.g);
     surface.n = NormalAt(input, copy);
     surface.toEye = normalize(-input.viewPosition);
-    return float4(LitSurface(surface, input, occlusion), base.a);
+    float3 lit = EnvironmentLight(surface, input.viewPosition, occlusion)
+                 + DirectLight(surface, input.viewPosition, input.position.xy);
+    return float4(lit + EmissionOf(input), base.a);
 }

@@ -36,10 +36,7 @@ namespace Adamantium.ECS.Components
       [Bindable]
       public partial String TexturePath { get; set; }
 
-      /// <summary>How <see cref="Texture"/> and the maps are read past their edges: repeated, or their edge texels going
-      /// on.</summary>
-      [Bindable]
-      public partial TextureEdge TextureEdge { get; set; }
+      //public SamplerState Sampler { get; set; }
 
       [Bindable]
       public partial Vector4F Emission { get; set; }
@@ -115,10 +112,6 @@ namespace Adamantium.ECS.Components
 
       /// <summary>Whether the surface is lit physically: its metalness and roughness count.</summary>
       public bool IsPhysicallyBased => Lighting == LightingModel.PBR;
-
-      /// <summary>How the surface is shaded in place of its lighting model's own shaders: null for those.</summary>
-      [Bindable]
-      public partial MaterialShading Shading { get; set; }
 
       /// <summary>The image of roughness (green) and metalness (blue); the physical model only.</summary>
       [Bindable]

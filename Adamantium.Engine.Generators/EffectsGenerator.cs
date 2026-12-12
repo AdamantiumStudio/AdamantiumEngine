@@ -167,19 +167,16 @@ public class EffectsGenerator : IIncrementalGenerator
         // literal: Base64 is ~1.33 source chars/byte vs ~4-5 for each "123, ", so the generated file shrinks ~3-4x (and
         // ToArray() gives exactly the written Length - GetBuffer() returned the whole zero-padded capacity).
         string base64 = System.Convert.ToBase64String(bytecodeStream.ToArray());
-        textGenerator.WriteLine("/// <summary>The effect as compiled.</summary>");
-        textGenerator.WriteLine(@$"public static EffectData Compiled {{ get; }} = EffectData.Load(System.Convert.FromBase64String(""{base64}""));");
+        textGenerator.WriteLine(@$"private static readonly EffectData bytecode = EffectData.Load(System.Convert.FromBase64String(""{base64}""));");
 
         textGenerator.NewLine();
 
-        textGenerator.WriteLine($"public {fxName}(IGraphicsDevice device) : this(device, Compiled)");
+        textGenerator.WriteLine($"public {fxName}(IGraphicsDevice device) : this(device, bytecode)");
         textGenerator.WriteOpenBraceAndIndent();
         textGenerator.UnindentAndWriteCloseBrace();
 
         textGenerator.NewLine();
-        textGenerator.WriteLine("/// <summary>The effect as <paramref name=\"data\"/> compiled it: itself, or another built on its shaders that has every");
-        textGenerator.WriteLine("/// technique and pass it has.</summary>");
-        textGenerator.WriteLine($"public {fxName}(IGraphicsDevice device, EffectData data) : base(device, data)");
+        textGenerator.WriteLine($"private {fxName}(IGraphicsDevice device, EffectData data) : base(device, data)");
         textGenerator.WriteOpenBraceAndIndent();
 
         var techniques = result.EffectData.Description.Techniques;
@@ -266,7 +263,7 @@ public class EffectsGenerator : IIncrementalGenerator
 
     private static string FindNameClash(EffectData data, List<string> parameterNames, string inherited, string className)
     {
-        var members = new Dictionary<string, string> { [className] = $"the class {className}", ["Compiled"] = "the generated member Compiled" };
+        var members = new Dictionary<string, string> { [className] = $"the class {className}" };
         foreach (var name in inherited.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries))
         {
             members[name] = $"the inherited member {name}";

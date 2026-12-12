@@ -37,24 +37,12 @@ public readonly struct MeshInstance
     /// <summary>Its maps' indices, <see cref="NoMap"/> where it has none.</summary>
     public readonly MaterialMapIndices Maps;
 
-    /// <summary>The address of what its material's own technique reads of it
-    /// (<see cref="Adamantium.ECS.Components.MaterialShading"/>); 0 for nothing.</summary>
-    public readonly ulong Data;
-
-    /// <summary>1 when its texture and maps are read with their edge texels going on
-    /// (<see cref="Adamantium.ECS.Components.TextureEdge.Clamp"/>), 0 when they repeat.</summary>
-    public readonly uint ClampsTextures;
-
-    private readonly uint reserved;
-
     /// <summary>An index that names no texture.</summary>
     public const uint NoMap = uint.MaxValue;
 
     public MeshInstance(Matrix4x4F world, Vector4F albedo, uint paletteFirst, uint paletteCount, uint texture,
-        float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps, ulong data, bool clampsTextures)
+        float alphaCutoff, Vector4F emission, Vector4F surface, MaterialMapIndices maps)
     {
-        Data = data;
-        ClampsTextures = clampsTextures ? 1u : 0u;
         World = world;
         Albedo = albedo;
         PaletteFirst = paletteFirst;
@@ -64,6 +52,5 @@ public readonly struct MeshInstance
         Emission = emission;
         Surface = surface;
         Maps = maps;
-        reserved = 0;
     }
 }

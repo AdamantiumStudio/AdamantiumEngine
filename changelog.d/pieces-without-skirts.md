@@ -2,8 +2,6 @@
 
 - `ISpacePartition.GetNeighbours`: the cells of a cell's level that share a side with it - across a face's edge too.
   `QuadTreePartition` gives up to four, fewer at the square's edge.
-- `Material.TextureEdge` (`TextureEdge.Repeat`, `TextureEdge.Clamp`): how a material's texture and maps are read past
-  their edges. A piece of a generated ground clamps them: past its edge lies its neighbour, not its own far side.
 
 ### Changed
 
@@ -23,6 +21,3 @@
 
 - `Camera.Level` stands the camera exactly upright: it stopped about a tenth of a degree short, and did nothing to a
   camera leaning less than that.
-- A material clamped to its edges no longer shows a thin line of its far edge's colour along its own: read at a
-  coarser level, from afar, a repeating texture's edge texels blended in the
-  opposite edge's.
