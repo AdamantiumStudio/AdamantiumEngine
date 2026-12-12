@@ -47,7 +47,7 @@ public class RecordingHostService : IUniverseHostService
     public void TakeKeyboardInput(KeyboardInput input) => Calls.Add($"Keyboard {input.Key} {input.InputType}");
 
     public void TakeMouseInput(MouseInput input) => Calls.Add(string.Create(CultureInfo.InvariantCulture,
-        $"Mouse {input.Button} {input.InputType} {input.WheelDelta} {input.ClickCount} {(input.Position is { } p ? $"{p.X},{p.Y}" : "none")}"));
+        $"Mouse {input.Button} {input.InputType} {input.WheelDelta} {input.ClickCount} {(input.Position is { } p ? $"{p.X},{p.Y}" : "none")} {input.Modifiers} {input.Timestamp}"));
 
     public void TakeGestureInput(GestureInput input) => Calls.Add(string.Create(CultureInfo.InvariantCulture,
         $"Gesture {input.Translation.X},{input.Translation.Y} {input.Scale} {input.Rotation}"));

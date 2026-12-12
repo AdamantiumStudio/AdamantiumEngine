@@ -1,3 +1,4 @@
+using System.Linq;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse.Input;
 using NUnit.Framework;
@@ -258,6 +259,101 @@ public class InputWormholeTests
         output.KeyboardFocused = false;
         output.Frame();
         Assert.That(output.Input.IsGamepadButtonDown(0, GamepadButton.A), Is.False);
+    }
+
+    // A UI shown in the universe reads them in order, each where it happened: a press, a drag and a release over a
+    // control are a drag, not a click where the pointer is by the frame.
+    [Test]
+    public void ThePointersEvents_ComeInOrder_EachWhereItHappened()
+    {
+        var output = new TestOutput { Pointer = new Vector2F(700, 500) };
+        MouseInput[] sent =
+        [
+            new() { InputType = InputType.Move, Position = new Vector2F(10, 10), Timestamp = 1 },
+            new()
+            {
+                InputType = InputType.Down, Button = MouseButton.Left, Position = new Vector2F(10, 10),
+                Modifiers = ModifierKeys.Shift, Timestamp = 2
+            },
+            new() { InputType = InputType.Move, Position = new Vector2F(30, 10), Timestamp = 3 },
+            new() { InputType = InputType.Up, Button = MouseButton.Left, Position = new Vector2F(30, 10), Timestamp = 4 },
+            new() { InputType = InputType.Leave, Timestamp = 5 }
+        ];
+
+        foreach (var input in sent)
+        {
+            output.Point(input);
+        }
+
+        output.Frame();
+
+        Assert.That(output.Input.PointerEvents, Is.EqualTo(sent));
+    }
+
+    [Test]
+    public void ThePointersEvents_LastOnlyTheirFrame()
+    {
+        var output = new TestOutput();
+        output.Point(new MouseInput { InputType = InputType.Move, Position = new Vector2F(1, 2) });
+        output.Frame();
+
+        output.Frame();
+
+        Assert.That(output.Input.PointerEvents, Is.Empty);
+    }
+
+    // A fast mouse sends hundreds of moves between two frames: of those in a row only where the last went is kept.
+    [Test]
+    public void MovesInARow_ComeAsTheLast()
+    {
+        var output = new TestOutput();
+        output.Point(new MouseInput { InputType = InputType.Move, Position = new Vector2F(1, 1), Timestamp = 1 });
+        output.Point(new MouseInput { InputType = InputType.Move, Position = new Vector2F(2, 2), Timestamp = 2 });
+        output.Point(new MouseInput { InputType = InputType.Down, Button = MouseButton.Left, Timestamp = 3 });
+        output.Point(new MouseInput { InputType = InputType.Move, Position = new Vector2F(3, 3), Timestamp = 4 });
+        output.Point(new MouseInput { InputType = InputType.Move, Position = new Vector2F(4, 4), Timestamp = 5 });
+        output.Frame();
+
+        Assert.That(output.Input.PointerEvents.Select(input => input.Timestamp), Is.EqualTo(new uint[] { 2, 3, 5 }));
+    }
+
+    // Mouse-look's relative motion has no place: it is RawMouseDelta, not an event of the pointer.
+    [Test]
+    public void ThePointersEvents_LeaveOutRelativeMotion()
+    {
+        var output = new TestOutput();
+        output.Move(5, 5);
+        output.Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(output.Input.PointerEvents, Is.Empty);
+            Assert.That(output.Input.RawMouseDelta, Is.EqualTo(new Vector2F(5, 5)));
+        });
+    }
+
+    // A button let go because the pointer is gone is let go in the events too: a UI reading them would hold it for ever.
+    [Test]
+    public void AButtonLetGoAsThePointerIsGone_IsReleasedInTheEvents()
+    {
+        var output = new TestOutput();
+        output.Point(new MouseInput { InputType = InputType.Down, Button = MouseButton.Right, Position = new Vector2F(1, 2) });
+        output.PointerOver = false;
+        output.Frame();
+
+        Assert.That(output.Input.PointerEvents.Select(input => (input.InputType, input.Button)),
+            Is.EqualTo(new[] { (InputType.Down, MouseButton.Right), (InputType.Up, MouseButton.Right) }));
+    }
+
+    [Test]
+    public void ThePointersEvents_AreEmpty_WhileThePointerIsOff()
+    {
+        var output = new TestOutput();
+        output.Input.IsMouseEnabled = false;
+        output.Point(new MouseInput { InputType = InputType.Move, Position = new Vector2F(1, 2) });
+        output.Frame();
+
+        Assert.That(output.Input.PointerEvents, Is.Empty);
     }
 
     [Test]

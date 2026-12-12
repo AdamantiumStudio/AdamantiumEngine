@@ -16,6 +16,7 @@ public class InputWormhole
     private readonly int[] clickCounts = new int[5];
 
     private readonly List<string> textInputs = [];
+    private readonly List<MouseInput> pointerEvents = [];
 
     private readonly UniverseOutput output;
     private readonly GamepadHub gamepads;
@@ -55,7 +56,15 @@ public class InputWormhole
     {
         lock (MouseInputs)
         {
-            MouseInputs.Add(e);
+            // Of moves in a row only where the last went matters: a fast mouse sends hundreds between two frames.
+            if (e.InputType == InputType.Move && MouseInputs.Count > 0 && MouseInputs[^1].InputType == InputType.Move)
+            {
+                MouseInputs[^1] = e;
+            }
+            else
+            {
+                MouseInputs.Add(e);
+            }
         }
         output.Invalidate();
     }
@@ -177,6 +186,11 @@ public class InputWormhole
     }
 
     public int MouseWheelDelta => IsMouseEnabled ? mouseWheelDelta : 0;
+
+    /// <summary>The pointer's events this frame, in the order they happened: presses, releases, moves, wheel turns and
+    /// its leaving, each with where it happened. Moves in a row come as the last of them. Empty while the pointer is off.
+    /// </summary>
+    public IReadOnlyList<MouseInput> PointerEvents => IsMouseEnabled ? pointerEvents : [];
 
     /// <summary>Where the wheel was last turned this frame, over the surface in its pixels - where the turn happened, not
     /// where the pointer has got to since; null when it was not turned, or the host did not say where.</summary>
@@ -334,10 +348,16 @@ public class InputWormhole
             clickCounts[i] = 0;
         }
 
+        pointerEvents.Clear();
         lock (MouseInputs)
         {
             foreach (var mouseInput in MouseInputs)
             {
+                if (mouseInput.InputType != InputType.RawDelta)
+                {
+                    pointerEvents.Add(mouseInput);
+                }
+
                 switch (mouseInput.InputType)
                 {
                     case InputType.Up when IsTracked(mouseInput.Button):
@@ -366,6 +386,7 @@ public class InputWormhole
                 if (mouseButtons[i].IsDown)
                 {
                     Release(ref mouseButtons[i]);
+                    pointerEvents.Add(new MouseInput { InputType = InputType.Up, Button = (MouseButton)i });
                 }
             }
         }

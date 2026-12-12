@@ -68,7 +68,13 @@ public class UniverseConnectionTests
         host.MovePointer(10.5f, 20.25f, true);
         host.Focus(true);
         host.TakeKeyboardInput(new KeyboardInput { Key = Keys.W, InputType = InputType.Down });
-        host.TakeMouseInput(new MouseInput { Button = MouseButton.Left, InputType = InputType.Down, ClickCount = 2 });
+        host.TakeMouseInput(new MouseInput
+        {
+            Button = MouseButton.Left, InputType = InputType.Down, ClickCount = 2, Position = new Vector2<float>(3, 4),
+            Modifiers = ModifierKeys.Shift | ModifierKeys.Control, Timestamp = 1234
+        });
+        host.TakeMouseInput(new MouseInput { Button = MouseButton.None, InputType = InputType.Move, Position = new Vector2<float>(7, 8) });
+        host.TakeMouseInput(new MouseInput { Button = MouseButton.None, InputType = InputType.Leave });
         host.TakeMouseInput(new MouseInput
         {
             Button = MouseButton.None, InputType = InputType.Wheel, WheelDelta = -120, Position = new Vector2<float>(5, 6)
@@ -79,7 +85,7 @@ public class UniverseConnectionTests
         host.DrawAtBreakpoint(false);
         await host.StopAsync(CancellationToken.None);
 
-        Assert.That(Take(_service.Calls, 13), Is.EqualTo((string[])
+        Assert.That(Take(_service.Calls, 15), Is.EqualTo((string[])
         [
             "Launch .tmp",
             "Resize 640x360 at 1.5",
@@ -87,8 +93,10 @@ public class UniverseConnectionTests
             "MovePointer 10.5,20.25 True",
             "Focus True",
             "Keyboard W Down",
-            "Mouse Left Down 0 2 none",
-            "Mouse None Wheel -120 0 5,6",
+            "Mouse Left Down 0 2 3,4 Control, Shift 1234",
+            "Mouse None Move 0 0 7,8 None 0",
+            "Mouse None Leave 0 0 none None 0",
+            "Mouse None Wheel -120 0 5,6 None 0",
             "Gesture 1,2 1.25 0.5",
             "Text привет",
             "DrawAtBreakpoint True",
