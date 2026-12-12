@@ -41,6 +41,12 @@
 
     <Import Project="..\Adamantium.Engine.Generators\build\Adamantium.Engine.Generators.targets" />
 
+    <!-- The headers ride in the package, so an effect of a project that references it can include them. -->
+    <ItemGroup>
+        <None Include="Includes\*.fxh" Pack="true" PackagePath="build\Includes;buildTransitive\Includes" Visible="false" />
+        <None Include="build\Adamantium.FX.props" Pack="true" PackagePath="build;buildTransitive" />
+    </ItemGroup>
+
     <ItemGroup>
         <AdditionalFiles Remove="obj\**" />
     </ItemGroup>

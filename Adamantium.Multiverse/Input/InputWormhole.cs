@@ -114,11 +114,23 @@ public class InputWormhole
     /// </summary>
     public bool IsGamepadEnabled { get; set; } = true;
 
+    /// <summary>Whether what is shown over the scene - its controls - has the pointer this frame: the buttons, clicks,
+    /// wheel, motion and gestures read as nothing, so the game, the camera and the tools leave it alone. The events
+    /// (<see cref="PointerEvents"/>) and where the pointer is stay as they are. Cleared as the frame's input comes in.
+    /// </summary>
+    public bool IsPointerTaken { get; private set; }
+
+    /// <summary>What is shown over the scene takes the pointer for this frame (<see cref="IsPointerTaken"/>).</summary>
+    public void TakePointer() => IsPointerTaken = true;
+
+    // Whether the pointer's buttons, wheel and motion are read: the mouse is on and nothing over the scene took it.
+    private bool ReadsPointer => IsMouseEnabled && !IsPointerTaken;
+
     /// <summary>Whether <see cref="RelativePosition"/> can answer at all: while the surface is off screen there is no
     /// point in its coordinates to answer with.</summary>
     public bool CanLocatePointer => output.IsVisible;
 
-    public Vector2F RawMouseDelta => IsMouseEnabled ? rawMouseDelta : Vector2F.Zero;
+    public Vector2F RawMouseDelta => ReadsPointer ? rawMouseDelta : Vector2F.Zero;
 
     /// <summary>
     /// The text typed into the output this frame, in the order it was typed - characters, not keys, so it follows the
@@ -143,7 +155,7 @@ public class InputWormhole
 
     public bool IsMouseButtonDown(MouseButton button)
     {
-        if (button == MouseButton.None || !IsMouseEnabled)
+        if (button == MouseButton.None || !ReadsPointer)
         {
             return false;
         }
@@ -153,7 +165,7 @@ public class InputWormhole
 
     public bool IsMouseButtonPressed(MouseButton button)
     {
-        if (button == MouseButton.None || !IsMouseEnabled)
+        if (button == MouseButton.None || !ReadsPointer)
         {
             return false;
         }
@@ -163,7 +175,7 @@ public class InputWormhole
 
     public bool IsMouseButtonReleased(MouseButton button)
     {
-        if (button == MouseButton.None || !IsMouseEnabled)
+        if (button == MouseButton.None || !ReadsPointer)
         {
             return false;
         }
@@ -177,7 +189,7 @@ public class InputWormhole
     /// </summary>
     public int MouseClickCount(MouseButton button)
     {
-        if (button == MouseButton.None || !IsMouseEnabled)
+        if (button == MouseButton.None || !ReadsPointer)
         {
             return 0;
         }
@@ -185,7 +197,7 @@ public class InputWormhole
         return clickCounts[(int)button];
     }
 
-    public int MouseWheelDelta => IsMouseEnabled ? mouseWheelDelta : 0;
+    public int MouseWheelDelta => ReadsPointer ? mouseWheelDelta : 0;
 
     /// <summary>The pointer's events this frame, in the order they happened: presses, releases, moves, wheel turns and
     /// its leaving, each with where it happened. Moves in a row come as the last of them. Empty while the pointer is off.
@@ -194,16 +206,16 @@ public class InputWormhole
 
     /// <summary>Where the wheel was last turned this frame, over the surface in its pixels - where the turn happened, not
     /// where the pointer has got to since; null when it was not turned, or the host did not say where.</summary>
-    public Vector2F? WheelPosition => IsMouseEnabled ? wheelPosition : null;
+    public Vector2F? WheelPosition => ReadsPointer ? wheelPosition : null;
 
     /// <summary>How far gestures of fingers moved this frame, in the output's units.</summary>
-    public Vector2F GesturePan => IsMouseEnabled ? gesturePan : Vector2F.Zero;
+    public Vector2F GesturePan => ReadsPointer ? gesturePan : Vector2F.Zero;
 
     /// <summary>How much gestures of fingers spread this frame, in doublings: 1 twice as far apart, -1 to half.</summary>
-    public float GesturePinch => IsMouseEnabled ? gesturePinch : 0;
+    public float GesturePinch => ReadsPointer ? gesturePinch : 0;
 
     /// <summary>How far gestures of fingers turned this frame, in degrees, clockwise on screen.</summary>
-    public float GestureRotation => IsMouseEnabled ? gestureRotation : 0;
+    public float GestureRotation => ReadsPointer ? gestureRotation : 0;
 
     public Vector2F AbsolutePosition => absolutePosition;
 
@@ -215,6 +227,10 @@ public class InputWormhole
         get => output.Cursor;
         set => output.Cursor = value;
     }
+
+    /// <summary>Whether the universe holds the pointer (<see cref="HoldPointer"/>): the cursor hidden and pinned, the
+    /// motion coming as <see cref="RawMouseDelta"/>.</summary>
+    public bool IsPointerHeld => isPointerHeld;
 
     /// <summary>Holds the pointer for a drag the universe runs - turning a gizmo, say: the cursor is hidden and pinned, and
     /// the motion arrives as <see cref="RawMouseDelta"/>. Released with false, which puts the cursor back.</summary>
@@ -337,6 +353,7 @@ public class InputWormhole
 
     private void UpdateMouse()
     {
+        IsPointerTaken = false;
         absolutePosition = output.PointerScreenPosition;
         mouseWheelDelta = 0;
         wheelPosition = null;

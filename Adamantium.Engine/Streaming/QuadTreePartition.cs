@@ -20,6 +20,9 @@ public sealed class QuadTreePartition : ISpacePartition
     private readonly Dictionary<CellKey, VerticalRange> heights = new();
     // The cells still to look at while choosing: kept, so choosing allocates nothing. From one thread at a time.
     private readonly Stack<CellKey> pending = new();
+    // The most a cell of each level was ever known to reach from its lowest to its highest: how far a cell reaches
+    // (ReachOf).
+    private readonly double[] spans = new double[MostDepth + 1];
 
     /// <summary>A tree over a square <paramref name="width"/> wide, cut <paramref name="depth"/> levels below its root.
     /// </summary>
@@ -61,8 +64,18 @@ public sealed class QuadTreePartition : ISpacePartition
 
     /// <summary>Records how low and how high <paramref name="cell"/>'s content reaches, along Y: its distance is measured
     /// to that box from then on, its children's too until theirs is known.</summary>
-    public void SetHeights(CellKey cell, double low, double high) =>
-        heights[cell] = new VerticalRange(Math.Min(low, high), Math.Max(low, high));
+    public void SetHeights(CellKey cell, double low, double high)
+    {
+        var range = new VerticalRange(Math.Min(low, high), Math.Max(low, high));
+        heights[cell] = range;
+        spans[cell.Level] = Math.Max(spans[cell.Level], range.High - range.Low);
+    }
+
+    /// <summary>How far apart two points of a cell of <paramref name="level"/> may be at the most: across its square,
+    /// corner to corner, and as far up as a cell of the level was ever known to reach. A cell is cut once an observer is
+    /// nearer to it than <see cref="RefineDistance"/> of its width: its content is no farther than that and its reach.
+    /// </summary>
+    public double ReachOf(int level) => Math.Sqrt(2) * WidthOf(level) + spans[level];
 
     /// <summary>Forgets <paramref name="cell"/>'s heights: its content let go.</summary>
     public void ForgetHeights(CellKey cell) => heights.Remove(cell);

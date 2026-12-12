@@ -356,6 +356,44 @@ public class InputWormholeTests
         Assert.That(output.Input.PointerEvents, Is.Empty);
     }
 
+    // What is shown over the scene has the pointer: the game reads no press, wheel, motion nor gesture, while the events and
+    // where the pointer is stay for what took it.
+    [Test]
+    public void APointerTaken_ReadsAsNothing_ButKeepsItsEvents_ForItsFrame()
+    {
+        var output = new TestOutput { Pointer = new Vector2F(5, 6) };
+        output.Point(new MouseInput { InputType = InputType.Down, Button = MouseButton.Left, ClickCount = 1, Position = new Vector2F(5, 6) });
+        output.Wheel(120, new Vector2F(5, 6));
+        output.Move(3, 4);
+        output.Gesture(new Vector2F(1, 1), 2, 10);
+        output.Frame();
+
+        output.Input.TakePointer();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(output.Input.IsPointerTaken, Is.True);
+            Assert.That(output.Input.IsMouseButtonPressed(MouseButton.Left), Is.False);
+            Assert.That(output.Input.IsMouseButtonDown(MouseButton.Left), Is.False);
+            Assert.That(output.Input.MouseClickCount(MouseButton.Left), Is.Zero);
+            Assert.That(output.Input.MouseWheelDelta, Is.Zero);
+            Assert.That(output.Input.WheelPosition, Is.Null);
+            Assert.That(output.Input.RawMouseDelta, Is.EqualTo(Vector2F.Zero));
+            Assert.That(output.Input.GesturePan, Is.EqualTo(Vector2F.Zero));
+            Assert.That(output.Input.GesturePinch, Is.Zero);
+            Assert.That(output.Input.PointerEvents.Select(input => input.InputType),
+                Is.EqualTo(new[] { InputType.Down, InputType.Wheel }), "the events stay for what took it");
+            Assert.That(output.Input.AbsolutePosition, Is.EqualTo(new Vector2F(5, 6)));
+        });
+
+        output.Frame();
+        Assert.Multiple(() =>
+        {
+            Assert.That(output.Input.IsPointerTaken, Is.False, "the next frame begins with it free");
+            Assert.That(output.Input.IsMouseButtonDown(MouseButton.Left), Is.True, "the button still held");
+        });
+    }
+
     [Test]
     public void InputsWithTheSameFields_AreEqual()
     {

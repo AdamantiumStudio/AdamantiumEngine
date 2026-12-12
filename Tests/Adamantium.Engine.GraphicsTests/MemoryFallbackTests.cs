@@ -100,6 +100,32 @@ public class MemoryFallbackTests
         Assert.That(given, Is.Not.Null);
     }
 
+    /// <summary>A scene's light target the GPU has no memory for - its own image, or one of its glow copies after the
+    /// first ones - is said as out of memory, not hidden behind another failure; made whole once the GPU gives memory
+    /// again.</summary>
+    [TestCase(0)]
+    [TestCase(3)]
+    public void AnHdrTargetTheGpuRefuses_IsOutOfDeviceMemory(int givenFirst)
+    {
+        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var main = device.MainDevice;
+        try
+        {
+            main.RefuseMemory(int.MaxValue, givenFirst);
+            Assert.Throws<OutOfDeviceMemoryException>(() =>
+            {
+                using var target = HdrRenderTarget.New(device, 256, 256, MSAALevel.None, "refused");
+            });
+        }
+        finally
+        {
+            main.RefuseMemory(0);
+        }
+
+        using var given = HdrRenderTarget.New(device, 256, 256, MSAALevel.None, "given");
+        Assert.That(given.GlowCopies, Has.Count.EqualTo(5), "from 128 down to 8");
+    }
+
     private static TextureDescription SmallImage() => new()
     {
         Width = 64,

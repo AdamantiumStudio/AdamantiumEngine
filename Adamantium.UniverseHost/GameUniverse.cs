@@ -83,9 +83,13 @@ public class GameUniverse : Universe
         _output = output;
         _rendering = CreateRenderService<RenderingService>(output);
         _attachedProcessorTypes.Clear();
-        _rendering.AttachProcessor(new ForwardPlusRenderingProcessor());
+        _rendering.AttachProcessor(CreateSceneProcessor());
         AttachSceneRenderingProcessors();
         if (_sceneCamera != null)
             output.Camera = _sceneCamera;
     }
+
+    /// <summary>The processor that draws the output's scene: a <see cref="ForwardPlusRenderingProcessor"/>. A universe
+    /// whose scenes hold more than meshes gives one derived from it that draws that too.</summary>
+    protected virtual ForwardPlusRenderingProcessor CreateSceneProcessor() => new();
 }

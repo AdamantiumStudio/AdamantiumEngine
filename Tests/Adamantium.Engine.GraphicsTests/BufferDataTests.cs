@@ -19,7 +19,7 @@ public class BufferDataTests
 
     private struct Marshaled
     {
-        public bool Flag;
+        public bool Flag { get; set; }
     }
 
     private IGraphicsDevice _device;

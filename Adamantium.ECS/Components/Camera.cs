@@ -85,8 +85,6 @@ namespace Adamantium.ECS.Components
         private QuaternionF lastView = QuaternionF.Identity;
         private bool initialized;
         private Vector3F zenith = -Vector3F.UnitY;
-        // Where the camera last stood over its ground, after it was held over it: none with no ground.
-        private WorldPosition? stoodOverGround;
 
         public Camera()
         {
@@ -179,9 +177,8 @@ namespace Adamantium.ECS.Components
         }
 
         /// <summary>The lowest the camera may stand, a point in the world under it - the ground there and a little over -
-        /// below which, along its <see cref="Zenith"/>, a camera standing on its own never goes: moved into it, it stays
-        /// where it stood, as against a wall - it never slides along it; found in it, it is lifted straight up. None, and
-        /// nothing holds it up.</summary>
+        /// below which, along its <see cref="Zenith"/>, a camera standing on its own never goes: moved into it or found
+        /// in it, it is lifted straight up onto it, so it slides along the ground. None, and nothing holds it up.</summary>
         public WorldPosition? Ground { get; set; }
 
         // Down for the horizon: what the view's axes are leveled against.
@@ -190,25 +187,15 @@ namespace Adamantium.ECS.Components
         private void KeepOverGround()
         {
             if (Ground is not { } ground || Owner is not { Owner: null } entity)
-            {
-                stoodOverGround = null;
                 return;
-            }
 
+            // Moved into the ground, or the ground risen over it: lifted straight up onto it - the move along the ground is
+            // kept, so the camera slides along it and climbs it.
             var up = zenith.As<double>();
             var position = entity.Transform.Position;
             var over = Vector3<double>.Dot(position - ground, up);
             if (over < 0)
-            {
-                // Moved into the ground: back where it stood, whatever way it was going - none of the move is kept, so it
-                // neither slides along the ground nor climbs it. Where it stood is under the ground now too - the ground
-                // rose under it - or it stood nowhere yet: straight up.
-                var stood = stoodOverGround ?? position;
-                var stoodOver = Vector3<double>.Dot(stood - ground, up);
-                entity.Transform.Position = stoodOver >= 0 ? stood : stood - up * stoodOver;
-            }
-
-            stoodOverGround = entity.Transform.Position;
+                entity.Transform.Position = position - up * over;
         }
 
         /// <summary>
