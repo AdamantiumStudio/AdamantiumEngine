@@ -324,6 +324,8 @@ namespace Adamantium.ECS
                 }
                 if (!removed) continue;
                 service.UnloadContent();
+                // Taken out, it ends its processors' part in it: what they show or hold through it lets go.
+                service.DetachProcessors();
                 OnServiceRemoved(service);
             }
 

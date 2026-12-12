@@ -52,4 +52,7 @@ public interface IEntityService : IUpdateService, IRenderService
     void AttachProcessor(IEntityProcessor processor);
 
     void DetachProcessor(IEntityProcessor processor);
+
+    /// <summary>Detaches every processor, the last first, as the service leaves the world.</summary>
+    void DetachProcessors();
 }
