@@ -139,12 +139,33 @@ public sealed class MeshGeometryCache : DisposableObject
             return shared.Geometry;
         }
 
-        var vertexBuffer = vertices.Length > 0 ? Buffer.Vertex.New(_device, vertices, BufferMemoryUsage.GpuOnly) : null;
-        var indexBuffer = indices.Length > 0 ? Buffer.Index.New(_device, indices, BufferMemoryUsage.GpuOnly) : null;
+        var vertexBuffer = vertices.Length > 0
+            ? Uploaded(Buffer.Vertex.New<T>(_device, (uint)vertices.Length, BufferMemoryUsage.GpuOnly),
+                vertices)
+            : null;
+        var indexBuffer = indices.Length > 0
+            ? Uploaded(Buffer.Index.New<int>(_device, (uint)indices.Length, BufferMemoryUsage.GpuOnly),
+                indices)
+            : null;
         var geometry = new RenderGeometry(vertexBuffer, indexBuffer, vertexType, mesh.MeshTopology);
         _contents.Add(content, (geometry, 1));
         _contentOf.Add(geometry, content);
         return geometry;
+    }
+
+    // Never waiting for the card: a world that streams its pieces in makes many a frame.
+    private static Buffer Uploaded<T>(Buffer buffer, T[] data) where T : struct
+    {
+        try
+        {
+            buffer.SetDataAside(data);
+            return buffer;
+        }
+        catch
+        {
+            buffer.Dispose();
+            throw;
+        }
     }
 
     private void Release(RenderGeometry geometry)
@@ -170,6 +191,12 @@ public sealed class MeshGeometryCache : DisposableObject
     {
         if (disposeManagedResources)
         {
+            if (_contents.Count > 0)
+            {
+                // The copies into them may still be running.
+                _device.DeviceWaitIdle();
+            }
+
             foreach (var (geometry, _) in _contents.Values)
             {
                 geometry.Dispose();

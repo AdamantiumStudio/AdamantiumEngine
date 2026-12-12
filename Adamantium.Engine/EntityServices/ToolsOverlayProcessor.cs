@@ -38,6 +38,8 @@ public class ToolsOverlayProcessor : RenderingProcessor
     private Matrix4x4<double> paletteMesh;
     private bool[] drawn = [];
     private uint outlineMark;
+    // Whether the parts are being added to an outline one entity at a time, not what an earlier drawing left.
+    private bool addingToOutline;
     private BasicEffect effect;
     private GridEffect gridEffect;
     private MeshGeometryCache geometry;
@@ -326,6 +328,39 @@ public class ToolsOverlayProcessor : RenderingProcessor
         parts.Clear();
         CollectInto(entity, descend: false, seenOnly: true);
         DrawCollectedOutline(color, points);
+    }
+
+    /// <summary>
+    /// Adds an entity's own meshes, without what is under it, to the outline <see cref="DrawAddedOutline"/> draws next.
+    /// One the scene has not placed for this camera yet - added this frame - is outlined from the next.
+    /// </summary>
+    public void AddToOutline(Entity entity)
+    {
+        if (!addingToOutline)
+        {
+            parts.Clear();
+            addingToOutline = true;
+        }
+
+        if (IsPlaced(entity))
+        {
+            CollectInto(entity, descend: false, seenOnly: true);
+        }
+    }
+
+    /// <summary>
+    /// Outlines what <see cref="AddToOutline"/> added since the last outline: a band <paramref name="points"/> wide round
+    /// its joint silhouette, in front of everything the scene drew. Nothing added, nothing is drawn.
+    /// </summary>
+    public void DrawAddedOutline(Vector4F color, float points)
+    {
+        if (addingToOutline)
+        {
+            DrawCollectedOutline(color, points);
+        }
+
+        parts.Clear();
+        addingToOutline = false;
     }
 
     private void DrawCollectedOutline(Vector4F color, float points)

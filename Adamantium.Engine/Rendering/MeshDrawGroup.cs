@@ -14,4 +14,12 @@ public sealed class MeshDrawGroup
 
     /// <summary>Where the first copy is in the frame's instance buffer.</summary>
     public uint First { get; set; }
+
+    /// <summary>The square of how far the nearest copy's origin is from the eye: opaque groups are drawn nearest first,
+    /// so what they hide is never shaded.</summary>
+    public float NearestSquared { get; set; } = float.MaxValue;
+
+    /// <summary>How many groups of its kind the frame had met before it: groups as near are drawn in the order they were
+    /// met, every frame alike.</summary>
+    public int Met { get; set; }
 }

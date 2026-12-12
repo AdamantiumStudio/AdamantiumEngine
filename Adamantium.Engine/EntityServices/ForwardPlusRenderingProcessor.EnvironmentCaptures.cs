@@ -299,24 +299,32 @@ public partial class ForwardPlusRenderingProcessor
                 var capture = capturesShown[i];
                 Await(capture);
                 captureVolumes.Add(VolumeOf(capture, camera));
-                effect.CaptureIrradiance.SetResource(i, capture.Irradiance);
-                effect.CaptureReflection.SetResource(i, capture.Reflection);
+                ViewEnvironment.SetCapture(i, capture.Irradiance, capture.Reflection);
             }
         }
 
         // The places no capture takes hold the skybox's cubes, never read.
         for (var i = captureVolumes.Count; i < MaxCaptures; i++)
         {
-            effect.CaptureIrradiance.SetResource(i, background.EnvironmentIrradiance);
-            effect.CaptureReflection.SetResource(i, background.EnvironmentReflection);
+            ViewEnvironment.SetCapture(i, background.EnvironmentIrradiance, background.EnvironmentReflection);
+        }
+
+        var environment = ViewEnvironment;
+        for (var i = 0; i < MaxCaptures; i++)
+        {
+            effect.CaptureIrradiance.SetResource(i, environment.CaptureIrradiance[i]);
+            effect.CaptureReflection.SetResource(i, environment.CaptureReflection[i]);
         }
 
         var cameraToWorld = Matrix4x4F.Invert(camera.ViewMatrix);
-        effect.CubeFromView.SetValue(cameraToWorld * SceneBackgroundProcessor.CubeFromSky);
-        effect.CaptureCount.SetValue((uint)captureVolumes.Count);
-        effect.Captures.SetValue(captureVolumes.Count > 0
+        environment.CubeFromView = cameraToWorld * SceneBackgroundProcessor.CubeFromSky;
+        environment.CaptureCount = (uint)captureVolumes.Count;
+        environment.Captures = captureVolumes.Count > 0
             ? GraphicsDevice.UploadFrameData<CaptureVolume>(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(captureVolumes))
-            : 0UL);
+            : 0UL;
+        effect.CubeFromView.SetValue(environment.CubeFromView);
+        effect.CaptureCount.SetValue(environment.CaptureCount);
+        effect.Captures.SetValue(environment.Captures);
     }
 
     private static float Volume(EnvironmentCapture capture) => capture.Size.X * capture.Size.Y * capture.Size.Z;

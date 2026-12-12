@@ -400,7 +400,7 @@ public sealed class CellStreamer
     }
 
     // A finer cell's edge can lie on its coarser neighbour's only a level apart - moved all the way into the next level
-    // there (MeshData.CoarserEdges). Beside one more than a level coarser - cells made before standing in, or a parent
+    // there. Beside one more than a level coarser - cells made before standing in, or a parent
     // for children still being made - the finer gives way to its ancestor a level finer than that, once it is made;
     // again until no two side by side are more than a level apart.
     private void MeetNeighbours()

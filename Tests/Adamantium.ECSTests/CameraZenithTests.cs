@@ -97,10 +97,10 @@ public class CameraZenithTests
         Assert.That(camera.Owner.Transform.Position, Is.EqualTo(new WorldPosition(0, -12, -10)));
     }
 
-    // Flown slantwise into the ground - a wheel's push going on - the camera stays where it stood, as against a wall: none
-    // of the move is kept, so it neither slides along the ground nor creeps on frame by frame.
+    // Flown slantwise into the ground, the camera slides along it: what of each push goes along the ground is kept, what
+    // goes into it is not.
     [Test]
-    public void ACameraMovedIntoItsGround_StaysWhereItStood()
+    public void ACameraMovedIntoItsGround_SlidesAlongIt()
     {
         var camera = NewCamera();
         // Up is minus Y: the ground ten metres over the camera's start; the camera stands five over it.
@@ -109,19 +109,18 @@ public class CameraZenithTests
         camera.Owner.Transform.Position = stood;
         Frames(camera, 20);
 
-        // Two pushes bring it a metre over the ground; every one after would take it in.
         for (var push = 0; push < 30; push++)
         {
             camera.Owner.Transform.Position += new Vector3<double>(0, 2, 2);
             Frames(camera, 20);
         }
 
-        Assert.That(camera.Owner.Transform.Position, Is.EqualTo(stood + new Vector3<double>(0, 4, 4)));
+        Assert.That(camera.Owner.Transform.Position, Is.EqualTo(new WorldPosition(0, -10, 50)));
     }
 
-    // The ground risen under where the camera stood - a crust remade - it is lifted straight up from there, not moved on.
+    // The ground risen over the camera - a crust remade - it is lifted straight up onto it, its own move kept.
     [Test]
-    public void TheGroundRisenOverWhereItStood_LiftsTheCameraStraightUp()
+    public void TheGroundRisenOverTheCamera_LiftsItStraightUp()
     {
         var camera = NewCamera();
         camera.Ground = new WorldPosition(0, 5, 0);
@@ -131,7 +130,7 @@ public class CameraZenithTests
         camera.Owner.Transform.Position += new Vector3<double>(4, 0, 0);
         Frames(camera, 20);
 
-        Assert.That(camera.Owner.Transform.Position, Is.EqualTo(new WorldPosition(0, -12, -10)));
+        Assert.That(camera.Owner.Transform.Position, Is.EqualTo(new WorldPosition(4, -12, -10)));
     }
 
     [Test]

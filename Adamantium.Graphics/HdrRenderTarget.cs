@@ -19,7 +19,16 @@ public sealed class HdrRenderTarget : RenderTarget
     private HdrRenderTarget(IGraphicsDevice device, TextureDescription description, string name)
         : base(device, description, name)
     {
-        glowCopies = MakeGlowCopies(device, description.Width, description.Height, name);
+        // Copies the GPU has no memory for: the target let go with them, none of it kept.
+        try
+        {
+            glowCopies = MakeGlowCopies(device, description.Width, description.Height, name);
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     /// <summary>The copies the glow is made in, from half the target's size down; none for a target too small.</summary>
@@ -51,7 +60,8 @@ public sealed class HdrRenderTarget : RenderTarget
 
     protected override void Dispose(bool disposeManaged)
     {
-        if (disposeManaged)
+        // None yet when the target itself, or a copy, could not be made.
+        if (disposeManaged && glowCopies != null)
         {
             foreach (var copy in glowCopies)
             {
@@ -68,12 +78,25 @@ public sealed class HdrRenderTarget : RenderTarget
         var copies = new List<IRenderTarget>();
         width /= 2;
         height /= 2;
-        while (copies.Count < MostGlowCopies && Math.Min(width, height) >= SmallestGlow)
+        try
         {
-            copies.Add(device.CreateRenderTarget(width, height, MSAALevel.None, Format.R16G16B16A16_SFLOAT,
-                ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, $"{name} glow {copies.Count + 1}"));
-            width /= 2;
-            height /= 2;
+            while (copies.Count < MostGlowCopies && Math.Min(width, height) >= SmallestGlow)
+            {
+                copies.Add(device.CreateRenderTarget(width, height, MSAALevel.None, Format.R16G16B16A16_SFLOAT,
+                    ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, $"{name} glow {copies.Count + 1}"));
+                width /= 2;
+                height /= 2;
+            }
+        }
+        catch
+        {
+            // Those made before the one the GPU had no memory for.
+            foreach (var copy in copies)
+            {
+                copy.Dispose();
+            }
+
+            throw;
         }
 
         return copies.ToArray();

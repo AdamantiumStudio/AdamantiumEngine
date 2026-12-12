@@ -4,8 +4,8 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.EntityServices;
 
-/// <summary>Drawing over the whole of the target a device draws into: what draws over a frame drawn
-/// (<see cref="IOverFrameDrawing"/>) and the scene's own drawing alike.</summary>
+/// <summary>Drawing over the whole of the target a device draws into: what draws over a frame drawn and the scene's own
+/// drawing alike.</summary>
 public static class OverTargetDrawing
 {
     /// <summary>One triangle over the whole target drawn into by <paramref name="pass"/>, blended so, neither tested

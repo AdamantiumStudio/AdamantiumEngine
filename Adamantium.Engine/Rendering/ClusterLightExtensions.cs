@@ -5,10 +5,13 @@ using Adamantium.Mathematics;
 
 namespace Adamantium.Engine.Rendering;
 
-internal static class ClusterLightExtensions
+/// <summary>A scene's light as the engine's shaders read it.</summary>
+public static class ClusterLightExtensions
 {
     private const float InnerConeShare = 0.8f;
 
+    /// <summary><paramref name="light"/> in <paramref name="camera"/>'s view space, its place taken from the camera in
+    /// double.</summary>
     public static ClusterLight ToClusterLight(this Light light, CameraBase camera)
     {
         var view = camera.ViewMatrix;

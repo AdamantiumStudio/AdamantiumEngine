@@ -372,6 +372,54 @@ namespace Adamantium.Graphics
             }
         }
 
+        /// <summary>As <see cref="SetData{TData}(TData[],uint,uint,uint)"/>, without waiting for the card: the copy goes ahead of
+        /// the frame being recorded, so what this device draws from now on reads the data. On the thread that records for
+        /// the device; a buffer disposed of early goes by <see cref="IGraphicsDevice.AddToDeferDisposeQueue"/>.</summary>
+        public void SetDataAside<TData>(TData[] fromData) where TData : struct
+        {
+            if (IsHostVisible || fromData.Length == 0)
+            {
+                SetData(fromData);
+                return;
+            }
+
+            var size = (ulong)fromData.Length * (ulong)Utilities.SizeOf<TData>();
+            if (size > TotalSize)
+                throw new ArgumentException("Size of data to upload is larger than size of buffer");
+
+            var staging = New(GraphicsDevice, fromData, BufferUsageFlags.TransferSrc,
+                MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
+            try
+            {
+                var submitted = GraphicsDevice.SubmitAside(commands => RecordCopy(commands, staging, size), [], []);
+                if (submitted != Result.Success)
+                    throw new GraphicsEngineException($"The copy into a buffer could not be submitted: {submitted}");
+            }
+            finally
+            {
+                GraphicsDevice.AddToDeferDisposeQueue(staging);
+            }
+        }
+
+        private void RecordCopy(CommandBuffer commands, Buffer source, ulong size)
+        {
+            commands.CopyBuffer(source.VulkanBuffer, VulkanBuffer, 1, new BufferCopy { Size = size });
+            commands.PipelineBarrier2(new DependencyInfo
+            {
+                MemoryBarrierCount = 1,
+                PMemoryBarriers = new[]
+                {
+                    new MemoryBarrier2
+                    {
+                        SrcStageMask = PipelineStageFlagBits2.AllTransferBit,
+                        SrcAccessMask = AccessFlagBits2.TransferWriteBit,
+                        DstStageMask = PipelineStageFlagBits2.AllCommandsBit,
+                        DstAccessMask = AccessFlagBits2.MemoryReadBit | AccessFlagBits2.MemoryWriteBit
+                    }
+                }
+            });
+        }
+
         /// <summary>
         /// Copies a span of data from CPU memory to this buffer into GPU memory. Pins the span in place (no
         /// intermediate array/copy), so callers can upload an exact sub-range (<c>array.AsSpan(0, count)</c>),
