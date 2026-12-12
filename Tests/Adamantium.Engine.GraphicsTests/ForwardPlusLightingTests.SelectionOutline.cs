@@ -89,12 +89,4 @@ public partial class ForwardPlusLightingTests
 
         return count;
     }
-
-    // Leaves out the entity of its name: what is under it is outlined all the same.
-    private sealed class LeavingOneOut : SelectionOutline
-    {
-        public const string Name = "Left out";
-
-        protected override bool IsOutlined(Entity entity) => entity.Name != Name;
-    }
 }
