@@ -234,6 +234,14 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// it needs again after. Gives the draw calls it made.</summary>
     protected virtual int DrawIntoScene() => 0;
 
+    /// <summary>The lights of the view being drawn - the frame's or an environment capture's face - as its meshes are lit
+    /// by them: for what <see cref="DrawIntoScene"/> lights its own way.</summary>
+    protected ViewLights ViewLights { get; private set; }
+
+    /// <summary>The environment the view being drawn lights its PBR surfaces by: for what <see cref="DrawIntoScene"/>
+    /// lights its own way. One object, written anew for each view: read it while the view is drawn.</summary>
+    protected ViewEnvironment ViewEnvironment { get; } = new(MaxCaptures);
+
     // The lights of the view seen through camera over viewport, listed for each of its clusters by the compute pass, and
     // the environment it is lit by; gives how many lights it has. Outside rendering.
     private int PrepareView(Camera camera, Viewport viewport)
@@ -373,15 +381,20 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var far = Math.Max(Math.Min(camera.ZFar, ClusterFar), near * 2);
         var projection = camera.ProjectionMatrix;
 
-        effect.Lights.SetValue(lights);
-        effect.ClusterCounts.SetValue(clusterCounts[frame].GetDeviceAddress());
-        effect.ClusterLights.SetValue(clusterLists[frame].GetDeviceAddress());
-        effect.LightCount.SetValue((uint)count);
-        effect.DirectionalCount.SetValue((uint)directional);
-        effect.ClusterDepth.SetValue(new Vector4F(near, far, ClusterSlices / MathF.Log(far / near), MathF.Log(near)));
-        effect.InverseScale.SetValue(new Vector2F(1f / projection.M11, 1f / projection.M22));
-        effect.ClusterW.SetValue(new Vector2F(projection.M34, projection.M44));
-        effect.ViewportRect.SetValue(new Vector4F(viewport.X, viewport.Y, viewport.Width, viewport.Height));
+        var view = ViewLights = new ViewLights(lights, (uint)count, (uint)directional,
+            clusterCounts[frame].GetDeviceAddress(), clusterLists[frame].GetDeviceAddress(),
+            new Vector4F(near, far, ClusterSlices / MathF.Log(far / near), MathF.Log(near)),
+            new Vector2F(1f / projection.M11, 1f / projection.M22), new Vector2F(projection.M34, projection.M44),
+            new Vector4F(viewport.X, viewport.Y, viewport.Width, viewport.Height));
+        effect.Lights.SetValue(view.Lights);
+        effect.ClusterCounts.SetValue(view.ClusterCounts);
+        effect.ClusterLights.SetValue(view.ClusterLights);
+        effect.LightCount.SetValue(view.Count);
+        effect.DirectionalCount.SetValue(view.DirectionalCount);
+        effect.ClusterDepth.SetValue(view.ClusterDepth);
+        effect.InverseScale.SetValue(view.InverseScale);
+        effect.ClusterW.SetValue(view.ClusterW);
+        effect.ViewportRect.SetValue(view.ViewportRect);
         effect.Ambient.SetValue(Ambient);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
         effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
@@ -391,10 +404,15 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     // color.
     private void SetEnvironment(Camera camera)
     {
-        effect.EnvironmentIntensity.SetValue(background.Skybox != null ? new Vector3F(background.SkyboxStrength) : Ambient);
-        effect.SkyFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix) * background.SkyFromWorld);
-        effect.EnvironmentIrradiance.SetResource(background.EnvironmentIrradiance);
-        effect.EnvironmentReflection.SetResource(background.EnvironmentReflection);
+        var environment = ViewEnvironment;
+        environment.Intensity = background.Skybox != null ? new Vector3F(background.SkyboxStrength) : Ambient;
+        environment.SkyFromView = Matrix4x4F.Invert(camera.ViewMatrix) * background.SkyFromWorld;
+        environment.Irradiance = background.EnvironmentIrradiance;
+        environment.Reflection = background.EnvironmentReflection;
+        effect.EnvironmentIntensity.SetValue(environment.Intensity);
+        effect.SkyFromView.SetValue(environment.SkyFromView);
+        effect.EnvironmentIrradiance.SetResource(environment.Irradiance);
+        effect.EnvironmentReflection.SetResource(environment.Reflection);
         effect.EnvironmentSampler.SetResource(SamplerStates.LinearClampToEdge);
         SetCaptures(camera);
     }
