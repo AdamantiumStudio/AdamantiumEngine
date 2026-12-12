@@ -342,7 +342,8 @@ public class ToolsService : EntityService, INotifyUniverse
             AttachProcessor(tool);
         }
 
-        IsPointerTaken = false;
+        // What is shown over the scene - its controls - may have taken the pointer of the output under it first.
+        IsPointerTaken = Observatory?.PointerInput is { IsPointerTaken: true };
         Hovered = null;
         Scene = WorkedIn();
         base.Update(appTime);
