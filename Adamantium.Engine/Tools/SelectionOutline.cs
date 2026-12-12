@@ -1,3 +1,4 @@
+using Adamantium.ECS;
 using Adamantium.Engine.EntityServices;
 using Adamantium.Mathematics;
 
@@ -20,6 +21,11 @@ public class SelectionOutline : ToolsProcessor
     /// <summary>How wide the outline is, in points: pixels at 100% scale.</summary>
     public float Pixels { get; set; } = 2;
 
+    /// <summary>Whether the meshes of <paramref name="entity"/> itself are outlined, when it or what it is under is
+    /// selected or under the pointer; every one's are here. A processor derived from it leaves out what its application
+    /// does not outline.</summary>
+    protected virtual bool IsOutlined(Entity entity) => true;
+
     // What is selected in the scene the output shows; what the pointer is over only in that scene.
     public override void DrawOverlay(ToolsOverlayProcessor overlay)
     {
@@ -31,17 +37,35 @@ public class SelectionOutline : ToolsProcessor
         var selection = scene.Selection;
         if (Tools.Hovered is { } hovered && hovered.Scene == scene && !selection.Contains(hovered))
         {
-            overlay.DrawOutline(hovered, HoverColor, Pixels);
+            AddToOutline(overlay, hovered);
+            overlay.DrawAddedOutline(HoverColor, Pixels);
             if (Find<EntityIcons>()?.IconOf(hovered) is { } icon)
             {
                 overlay.DrawOutlineAlone(icon, IconHoverColor, Pixels);
             }
         }
 
-        var selected = selection.Items;
-        if (selected.Count > 0)
+        foreach (var selected in selection.Items)
         {
-            overlay.DrawOutline(selected, Color, Pixels);
+            AddToOutline(overlay, selected);
         }
+
+        overlay.DrawAddedOutline(Color, Pixels);
     }
+
+    // What is under root and shown, each asked whether it is outlined, goes straight into the overlay's outline.
+    private void AddToOutline(ToolsOverlayProcessor overlay, Entity root) => root.VisitInDepth(current =>
+    {
+        if (!current.Visible)
+        {
+            return false;
+        }
+
+        if (IsOutlined(current))
+        {
+            overlay.AddToOutline(current);
+        }
+
+        return true;
+    });
 }
