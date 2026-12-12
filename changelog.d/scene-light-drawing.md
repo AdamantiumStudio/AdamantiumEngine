@@ -1,12 +1,5 @@
 ### Added
 
-- `ISceneLightDrawing`: an entity service of the world that draws something its own way into the scene's light - the
-  high-range target `ForwardPlusRenderingProcessor` lights its scene in - after the opaque surfaces and before the
-  see-through ones, ahead of the tone mapping. Every scene drawing of the world draws it, an editor's and a game's alike,
-  readying it first outside rendering (`PrepareSceneLight`). It is handed the depth the scene's opaque surfaces left,
-  one sample a pixel, for its shaders to read (`sceneDepth`) - without the editor's lines. Told to let go of what it
-  holds on a device once the scene's drawing there is over - the window closed, or its output moved to another device
-  (`ReleaseDevice`).
 - `DepthStencilBuffer.NewReadable`: a depth buffer of one sample made to be read - resolved or copied into, its depth
   alone sampled by shaders through `IDepthStencilBuffer.DepthTexture`.
 - `IGraphicsDevice.CopyDepthBuffer`: the depth drawn so far into a readable depth buffer, left for a shader to read.

@@ -133,16 +133,6 @@ namespace Adamantium.ECS.Components
       [Bindable]
       public partial Texture OcclusionTexture { get; set; }
 
-      /// <summary>The tiled surfaces laid over this one close up, where <see cref="LayerWeights"/> puts them; the
-      /// physical model only.</summary>
-      [Bindable]
-      public partial SurfaceLayers Layers { get; set; }
-
-      /// <summary>How much of each of <see cref="Layers"/> lies where, by the mesh's texture coordinates: the first
-      /// layer's share in red, then green, blue and alpha. Without it no layer is laid.</summary>
-      [Bindable]
-      public partial Texture LayerWeights { get; set; }
-
       /// <summary>The image of the light the surface gives off, times <see cref="Emission"/>.</summary>
       [Bindable]
       public partial Texture EmissiveTexture { get; set; }

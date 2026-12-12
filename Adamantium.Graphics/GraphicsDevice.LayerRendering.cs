@@ -15,7 +15,8 @@ public partial class GraphicsDevice
         if ((source.Usage & BufferUsageFlags.TransferSrc) == 0)
             throw new ArgumentException("The buffer is not made to be copied from (TransferSrc)", nameof(source));
 
-        var needed = (ulong)target.Width * target.Height * (ulong)target.SurfaceFormat.SizeInBytes;
+        var depth = Math.Max(1u, target.Depth);
+        var needed = (ulong)target.Width * target.Height * depth * (ulong)target.SurfaceFormat.SizeInBytes;
         if (source.TotalSize < needed)
             throw new ArgumentException($"The buffer holds {source.TotalSize} bytes; the texture's level takes {needed}",
                 nameof(source));
@@ -45,17 +46,18 @@ public partial class GraphicsDevice
         });
         RecordImageMemoryBarrier(commands, target, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.TransferWriteBit,
             ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
-            PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit, 0, levels, 0, 1);
+            PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit,
+            PipelineStageFlagBits2.AllTransferBit, 0, levels, 0, 1);
         var copy = new BufferImageCopy
         {
             ImageSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.ColorBit, LayerCount = 1 },
             ImageOffset = new Offset3D(),
-            ImageExtent = new Extent3D { Width = target.Width, Height = target.Height, Depth = 1 }
+            ImageExtent = new Extent3D { Width = target.Width, Height = target.Height, Depth = depth }
         };
         commands.CopyBufferToImage(source.GetBuffer(), target.GetImage(), ImageLayout.TransferDstOptimal, 1, copy);
         RecordImageMemoryBarrier(commands, target, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
-            ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
-            PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit, 0, levels, 0, 1);
+            ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
+            PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit, 0, levels, 0, 1);
         if (levels > 1)
             Texture.FillMipmaps(this, commands, target, levels, 1);
 

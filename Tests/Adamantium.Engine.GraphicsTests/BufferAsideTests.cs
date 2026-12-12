@@ -1,0 +1,47 @@
+using System.Linq;
+using Adamantium.Graphics;
+using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core.Extensions;
+using Adamantium.Vulkan.Core;
+using NUnit.Framework;
+using Buffer = Adamantium.Graphics.Buffer;
+
+namespace Adamantium.Engine.GraphicsTests;
+
+/// <summary>A buffer the CPU cannot see, filled without waiting for the card, holds its data for the work submitted after.</summary>
+[TestFixture]
+public class BufferAsideTests
+{
+    [TearDown]
+    public void ReleaseDevices() => GpuFixture.ReleaseRenderDevices();
+
+    [Test]
+    public void DataSetAside_IsThere_ForTheWorkSubmittedAfter()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        var data = Enumerable.Range(1, 4096).ToArray();
+        var size = (ulong)(data.Length * sizeof(int));
+        using var target = Buffer.New(device, size, BufferUsageFlags.StorageBuffer | BufferUsageFlags.TransferSrc);
+        using var read = Buffer.New(device, size, BufferUsageFlags.TransferDst, BufferMemoryUsage.ReadFromGpu);
+
+        target.SetDataAside(data);
+        var submitted = device.SubmitAside(
+            commands => commands.CopyBuffer(target.GetBuffer(), read.GetBuffer(), 1, new BufferCopy { Size = size }), [], []);
+        device.DeviceWaitIdle();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(submitted, Is.EqualTo(Result.Success));
+            Assert.That(read.GetData<int>(), Is.EqualTo(data));
+        });
+    }
+
+    [Test]
+    public void MoreDataThanTheBufferHolds_IsRefused()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        using var target = Buffer.New(device, 16, BufferUsageFlags.StorageBuffer);
+
+        Assert.That(() => target.SetDataAside(new int[5]), Throws.ArgumentException);
+    }
+}

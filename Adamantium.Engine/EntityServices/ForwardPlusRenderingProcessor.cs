@@ -44,6 +44,21 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private static readonly BufferUsageFlags StorageUsage =
         BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
 
+    // The opaque groups nearest first; as near, in the order they were met. After them those that leave the depth as it
+    // is or draw whatever it is, in that order too: theirs decides what is seen.
+    private static readonly Comparison<MeshDrawGroup> NearerFirst = (one, other) =>
+    {
+        var sorted = one.Key is { DepthTest: true, DepthWrite: true };
+        if (sorted != other.Key is { DepthTest: true, DepthWrite: true })
+            return sorted ? -1 : 1;
+
+        if (!sorted)
+            return one.Met.CompareTo(other.Met);
+
+        var nearer = one.NearestSquared.CompareTo(other.NearestSquared);
+        return nearer != 0 ? nearer : one.Met.CompareTo(other.Met);
+    };
+
     private readonly ClusterLight[] frameLights = new ClusterLight[MaxLights];
     private Buffer[] clusterCounts = [];
     private Buffer[] clusterLists = [];
@@ -55,8 +70,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private BasicEffect basicEffect;
     private MeshGeometryCache geometryCache;
     private bool prepared;
-    // The device the world's scene-light drawings were last readied on: told to let go of it when the drawing on it ends.
-    private IGraphicsDevice sceneLightDrawnOn;
     private readonly Dictionary<MeshDrawKey, MeshDrawGroup> groups = new();
     private readonly List<MeshDrawGroup> groupsDrawn = [];
     private readonly Stack<MeshDrawGroup> spareGroups = new();
@@ -67,7 +80,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private readonly IRenderTarget[] sceneLightTarget = new IRenderTarget[1];
     private RenderingService attachedTo;
     private SceneBackgroundProcessor background;
-    private FrameOverlayProcessor overlay;
     private bool highDynamicRange;
     private bool capturing;
     private float exposure;
@@ -108,7 +120,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// <summary>The lights of the last frame, directional ones included.</summary>
     public int LightCount { get; private set; }
 
-    /// <summary>The triangles of the meshes the last frame drew, those outside the view left out.</summary>
+    /// <summary>The triangles of the meshes the last frame drew, those outside the view left out, and those
+    /// <see cref="DrawIntoScene"/> counted as drawn.</summary>
     public long TrianglesDrawn { get; private set; }
 
     /// <summary>The triangles of every mesh the last frame would draw were it all in view: what
@@ -185,16 +198,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         attachedTo = AssociatedService;
         background = new SceneBackgroundProcessor(this);
         attachedTo.AttachProcessor(background);
-        overlay = new FrameOverlayProcessor(this);
-        attachedTo.AttachProcessor(overlay);
     }
 
     protected override void OnDetached()
     {
         attachedTo?.DetachProcessor(background);
-        attachedTo?.DetachProcessor(overlay);
         background = null;
-        overlay = null;
         attachedTo = null;
         ReleaseDeviceResources();
         base.OnDetached();
@@ -215,37 +224,32 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         highDynamicRange = environment?.HighDynamicRange == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
-        // Readied first: the captures draw them too.
-        PrepareSceneLightDrawings();
         TakeEnvironmentCaptures();
-        // After the captures, which draw into depth of their own.
-        ReadySceneDepthForDrawings();
         LightCount = PrepareView(camera, Window.Viewport);
         prepared = true;
     }
 
-    // What the world's services draw into the scene's light readied before the drawing begins; one that fails is said in
-    // the log and the rest still ready theirs.
-    private void PrepareSceneLightDrawings()
-    {
-        var drawings = EntityWorld.GetServices<ISceneLightDrawing>();
-        if (drawings.Length > 0)
-        {
-            sceneLightDrawnOn = GraphicsDevice;
-        }
+    /// <summary>What a derived processor draws of the scene its own way, after the opaque meshes and before the
+    /// see-through ones, in every drawing of the scene - the frame's and each environment capture's face - through
+    /// <see cref="RenderingProcessor.ActiveCamera"/>. The device's state is its own to set; the scene's drawing sets what
+    /// it needs again after. Gives the draw calls it made.</summary>
+    protected virtual int DrawIntoScene() => 0;
 
-        foreach (var drawing in drawings)
-        {
-            try
-            {
-                drawing.PrepareSceneLight(GraphicsDevice, Scene);
-            }
-            catch (Exception exception)
-            {
-                Log.Logger.Error(exception, "Readying {Drawing} for the scene's light failed", drawing.GetType().Name);
-            }
-        }
+    /// <summary>Adds what <see cref="DrawIntoScene"/> draws its own way to the counts: the triangles it holds,
+    /// <paramref name="inScene"/>, and those of them it drew, <paramref name="drawn"/>.</summary>
+    protected void CountTriangles(long inScene, long drawn)
+    {
+        trianglesInScene += inScene;
+        trianglesCounted += drawn;
     }
+
+    /// <summary>The lights of the view being drawn - the frame's or an environment capture's face - as its meshes are lit
+    /// by them: for what <see cref="DrawIntoScene"/> lights its own way.</summary>
+    protected ViewLights ViewLights { get; private set; }
+
+    /// <summary>The environment the view being drawn lights its PBR surfaces by: for what <see cref="DrawIntoScene"/>
+    /// lights its own way. One object, written anew for each view: read it while the view is drawn.</summary>
+    protected ViewEnvironment ViewEnvironment { get; } = new(MaxCaptures);
 
     // The lights of the view seen through camera over viewport, listed for each of its clusters by the compute pass, and
     // the environment it is lit by; gives how many lights it has. Outside rendering.
@@ -322,20 +326,22 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             }
 
             var paletteAddress = GraphicsDevice.UploadFrameData<Matrix4x4F>(palettes.AsSpan(0, paletteMatrices));
-            var calls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count + captureFrames.Count;
+            var drawCalls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count
+                            + captureFrames.Count;
+            // The opaque nearest first: the depth test then turns away every pixel they hide before it is shaded - a far
+            // hill behind a near one costs nothing. The see-through layers are weighted, in any order.
+            SortNearestFirst(groupsDrawn);
             UploadInstances(paletteAddress);
             DrawGroups(groupsDrawn);
-            // The surfaces' depth alone, without the lines: water read as meeting a wire would fade along it.
-            var depth = CopySceneDepthForDrawings();
             // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
             // see-through surface's own wire goes over it.
             DrawLines(paletteAddress);
-            calls += DrawSceneLightDrawings(depth);
-            calls += DrawSeeThrough();
+            drawCalls += DrawIntoScene();
+            drawCalls += DrawSeeThrough();
             DrawWires(wiresOverBlended, paletteAddress);
             if (!capturing)
             {
-                DrawCalls = calls;
+                DrawCalls = drawCalls;
             }
         }
         catch (Exception exception)
@@ -384,15 +390,20 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var far = Math.Max(Math.Min(camera.ZFar, ClusterFar), near * 2);
         var projection = camera.ProjectionMatrix;
 
-        effect.Lights.SetValue(lights);
-        effect.ClusterCounts.SetValue(clusterCounts[frame].GetDeviceAddress());
-        effect.ClusterLights.SetValue(clusterLists[frame].GetDeviceAddress());
-        effect.LightCount.SetValue((uint)count);
-        effect.DirectionalCount.SetValue((uint)directional);
-        effect.ClusterDepth.SetValue(new Vector4F(near, far, ClusterSlices / MathF.Log(far / near), MathF.Log(near)));
-        effect.InverseScale.SetValue(new Vector2F(1f / projection.M11, 1f / projection.M22));
-        effect.ClusterW.SetValue(new Vector2F(projection.M34, projection.M44));
-        effect.ViewportRect.SetValue(new Vector4F(viewport.X, viewport.Y, viewport.Width, viewport.Height));
+        var view = ViewLights = new ViewLights(lights, (uint)count, (uint)directional,
+            clusterCounts[frame].GetDeviceAddress(), clusterLists[frame].GetDeviceAddress(),
+            new Vector4F(near, far, ClusterSlices / MathF.Log(far / near), MathF.Log(near)),
+            new Vector2F(1f / projection.M11, 1f / projection.M22), new Vector2F(projection.M34, projection.M44),
+            new Vector4F(viewport.X, viewport.Y, viewport.Width, viewport.Height));
+        effect.Lights.SetValue(view.Lights);
+        effect.ClusterCounts.SetValue(view.ClusterCounts);
+        effect.ClusterLights.SetValue(view.ClusterLights);
+        effect.LightCount.SetValue(view.Count);
+        effect.DirectionalCount.SetValue(view.DirectionalCount);
+        effect.ClusterDepth.SetValue(view.ClusterDepth);
+        effect.InverseScale.SetValue(view.InverseScale);
+        effect.ClusterW.SetValue(view.ClusterW);
+        effect.ViewportRect.SetValue(view.ViewportRect);
         effect.Ambient.SetValue(Ambient);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
         effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
@@ -402,10 +413,15 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     // color.
     private void SetEnvironment(Camera camera)
     {
-        effect.EnvironmentIntensity.SetValue(background.Skybox != null ? new Vector3F(background.SkyboxStrength) : Ambient);
-        effect.SkyFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix) * background.SkyFromWorld);
-        effect.EnvironmentIrradiance.SetResource(background.EnvironmentIrradiance);
-        effect.EnvironmentReflection.SetResource(background.EnvironmentReflection);
+        var environment = ViewEnvironment;
+        environment.Intensity = background.Skybox != null ? new Vector3F(background.SkyboxStrength) : Ambient;
+        environment.SkyFromView = Matrix4x4F.Invert(camera.ViewMatrix) * background.SkyFromWorld;
+        environment.Irradiance = background.EnvironmentIrradiance;
+        environment.Reflection = background.EnvironmentReflection;
+        effect.EnvironmentIntensity.SetValue(environment.Intensity);
+        effect.SkyFromView.SetValue(environment.SkyFromView);
+        effect.EnvironmentIrradiance.SetResource(environment.Irradiance);
+        effect.EnvironmentReflection.SetResource(environment.Reflection);
         effect.EnvironmentSampler.SetResource(SamplerStates.LinearClampToEdge);
         SetCaptures(camera);
     }
@@ -429,17 +445,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         return true;
     }
 
-    /// <summary>The camera the scene was drawn with this frame, for its <see cref="FrameOverlayProcessor"/>; null for a
-    /// scene not drawn this frame.</summary>
-    internal Camera FrameCamera => IsEnabled && prepared ? ActiveCamera : null;
-
     // Leaves the output's frame for the scene's light, cleared to nothing: its alpha is how much the scene covers, which
     // the tone curve lays it over the output's frame by.
     private void EnterSceneLight()
     {
         EnsureSceneLight(GraphicsDevice.CurrentRenderTarget, GraphicsDevice.MSAALevel);
         sceneLightTarget[0] = sceneLight;
-        ResolveSceneDepthFromSceneLight();
         LeaveFrameFor(sceneLightTarget);
         sceneLightEntered = true;
     }
@@ -837,15 +848,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var emission = material == null
             ? default
             : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
-        var morph = meshData.Morphs
-            ? new Vector4F(meshData.MorphStart, meshData.MorphEnd, meshData.CoarserEdges, 0)
-            : default;
-        var layers = physical ? material.Layers : null;
-        var weights = layers != null ? IndexOf(LiveTexture(material.LayerWeights)) : MeshInstance.NoMap;
-        var layerTiles = weights != MeshInstance.NoMap ? TilesOf(layers) : MeshInstance.NoLayerTiles;
-        var layerPlace = weights != MeshInstance.NoMap ? PlaceInTile(entity, layers.TileSize) : default;
-        var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps,
-            morph, layerTiles, layerPlace, weights, layers?.FadeDistance ?? 0);
+        var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps);
 
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);
@@ -854,33 +857,21 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             group = spareGroups.Count > 0 ? spareGroups.Pop() : new MeshDrawGroup();
             group.Key = key;
             groups.Add(key, group);
-            (seeThrough ? weightedGroups : groupsDrawn).Add(group);
+            var kind = seeThrough ? weightedGroups : groupsDrawn;
+            group.Met = kind.Count;
+            kind.Add(group);
         }
 
         group.Instances.Add(instance);
+        // The world is the eye's own: its translation is how far the copy's origin is.
+        group.NearestSquared = Math.Min(group.NearestSquared,
+            world.M41 * world.M41 + world.M42 * world.M42 + world.M43 * world.M43);
     }
 
     private uint IndexOf(Texture texture) =>
         texture == null ? MeshInstance.NoMap : GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(texture);
 
     private static Texture LiveTexture(Texture texture) => texture is { IsDisposed: false } ? texture : null;
-
-    // A set's tiles by index, none past its last - or for one let go of.
-    private Vector4<uint> TilesOf(SurfaceLayers layers)
-    {
-        var tiles = layers.Tiles;
-        uint TileAt(int at) => at < tiles.Count ? IndexOf(LiveTexture(tiles[at])) : MeshInstance.NoMap;
-        return new Vector4<uint>(TileAt(0), TileAt(1), TileAt(2), TileAt(3));
-    }
-
-    // Where the mesh's origin falls in a tile, from its place in its parent, in double: a piece far out has its tiles
-    // run on from its neighbour's all the same; the tile's size in w.
-    private static Vector4F PlaceInTile(Entity entity, float tileSize)
-    {
-        var at = entity.Transform.Position;
-        double InTile(double along) => along - Math.Floor(along / tileSize) * tileSize;
-        return new Vector4F((float)InTile(at.X), (float)InTile(at.Y), (float)InTile(at.Z), tileSize);
-    }
 
     // A PBR pass reads a texture when it has one, so one pass serves a surface with or without.
     private IEffectPass PBRPassOf(bool skinned, bool masked, bool seeThrough)
@@ -977,6 +968,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
     }
 
+    /// <summary>The <paramref name="opaque"/> groups nearest first; as near, in the order they were met.</summary>
+    internal static void SortNearestFirst(List<MeshDrawGroup> opaque) => opaque.Sort(NearerFirst);
+
     private void DrawGroups(List<MeshDrawGroup> drawn)
     {
         foreach (var group in drawn)
@@ -986,82 +980,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             key.Pass.Apply();
             key.Geometry.Draw(GraphicsDevice, key.State, (uint)group.Instances.Count);
         }
-    }
-
-    // The scene's depth readied, before the frame's rendering begins, to be copied for the world's scene-light drawings;
-    // nothing when there are none. A failure is said in the log, and they draw without it.
-    private void ReadySceneDepthForDrawings()
-    {
-        if (EntityWorld.GetServices<ISceneLightDrawing>().Length == 0)
-        {
-            ReleaseSceneDepth();
-            return;
-        }
-
-        try
-        {
-            ReadySceneDepth();
-        }
-        catch (Exception exception)
-        {
-            Log.Logger.Error(exception, "Readying the scene's depth for what is drawn into its light failed");
-        }
-    }
-
-    // The scene's depth resolved from the scene's light, which the scene's surfaces are drawn in: not from the frame's
-    // own rendering, which it is entered from with nothing drawn. A failure is said in the log, and the drawings draw
-    // without it.
-    private void ResolveSceneDepthFromSceneLight()
-    {
-        if (!sceneDepthReady || sceneDepthResolving)
-        {
-            return;
-        }
-
-        try
-        {
-            ResolveSceneDepth();
-        }
-        catch (Exception exception)
-        {
-            Log.Logger.Error(exception, "Readying the scene's depth for what is drawn into its light failed");
-        }
-    }
-
-    // The depth drawn so far, copied for the world's scene-light drawings to read; null when there are none, or when the
-    // copy fails - said in the log, and they draw without it.
-    private ITexture CopySceneDepthForDrawings()
-    {
-        try
-        {
-            return CopySceneDepth();
-        }
-        catch (Exception exception)
-        {
-            Log.Logger.Error(exception, "Copying the scene's depth for what is drawn into its light failed");
-            return null;
-        }
-    }
-
-    // What the world's services draw into the scene's light their own way, in the services' order, reading depth - the
-    // scene's opaque surfaces' - when there is one; one that fails is said in the log and the rest still draw. Gives the
-    // calls made.
-    private int DrawSceneLightDrawings(ITexture depth)
-    {
-        var calls = 0;
-        foreach (var drawing in EntityWorld.GetServices<ISceneLightDrawing>())
-        {
-            try
-            {
-                calls += drawing.DrawInSceneLight(GraphicsDevice, ActiveCamera, Scene, depth);
-            }
-            catch (Exception exception)
-            {
-                Log.Logger.Error(exception, "Drawing {Drawing} into the scene's light failed", drawing.GetType().Name);
-            }
-        }
-
-        return calls;
     }
 
     // The see-through surfaces, in any order, into the weighted layers - beside the frame, tested against its depth -
@@ -1178,6 +1096,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             group.Instances.Clear();
             group.Key = default;
+            group.NearestSquared = float.MaxValue;
             spareGroups.Push(group);
         }
 
@@ -1227,48 +1146,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         return new Vector4F(color, alpha);
     }
 
-    // The window closed: what the world's drawings hold on its device let go of, and the scene's depth with it.
-    public override void UnloadContent()
-    {
-        ReleaseSceneLightDrawings();
-        ReleaseSceneDepth();
-        base.UnloadContent();
-    }
-
-    // The world's scene-light drawings told the device they were drawn on is done with; one that fails is said in the
-    // log and the rest still let go.
-    private void ReleaseSceneLightDrawings()
-    {
-        if (sceneLightDrawnOn is not { } device)
-        {
-            return;
-        }
-
-        sceneLightDrawnOn = null;
-        if (EntityWorld == null)
-        {
-            return;
-        }
-
-        foreach (var drawing in EntityWorld.GetServices<ISceneLightDrawing>())
-        {
-            try
-            {
-                drawing.ReleaseDevice(device);
-            }
-            catch (Exception exception)
-            {
-                Log.Logger.Error(exception, "{Drawing} failed to let go of a device", drawing.GetType().Name);
-            }
-        }
-    }
-
     private void ReleaseDeviceResources()
     {
-        // The device drawn on so far: the output may have moved to another, GraphicsDevice already the new one.
-        ReleaseSceneLightDrawings();
         ReleaseWeightedLayers();
-        ReleaseSceneDepth();
         ReleaseSceneLight();
         ReleaseCaptures();
         toneMapEffect?.Dispose();

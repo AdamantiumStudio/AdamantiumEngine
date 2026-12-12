@@ -14,6 +14,24 @@ public class QuadTreePartitionTests
 {
     private static StreamingObserver[] At(double x, double y, double z) => [new(new Vector3<double>(x, y, z))];
 
+    // A cell reaches across its square corner to corner, and as far up as a cell of its level was known to reach.
+    [Test]
+    public void ACellOfALevel_ReachesAcrossItsSquare_AndAsHighAsTheLevelIsKnownToRise()
+    {
+        var tree = new QuadTreePartition(1024, 6);
+        var flat = tree.ReachOf(3);
+
+        tree.SetHeights(new CellKey(3, 2, 5), -40, 260);
+        tree.SetHeights(new CellKey(3, 1, 1), 0, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(flat, Is.EqualTo(Math.Sqrt(2) * 128).Within(1e-9));
+            Assert.That(tree.ReachOf(3), Is.EqualTo(Math.Sqrt(2) * 128 + 300).Within(1e-9));
+            Assert.That(tree.ReachOf(2), Is.EqualTo(Math.Sqrt(2) * 256).Within(1e-9), "another level's own");
+        });
+    }
+
     [Test]
     public void NoObserver_ChoosesTheRootAlone()
     {
