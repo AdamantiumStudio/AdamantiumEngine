@@ -12,5 +12,8 @@
 
         /// <summary>The pointer is no longer over the output, nor held by it.</summary>
         Leave,
+
+        /// <summary>Text typed into the output: characters, as the keyboard layout and an input method made them.</summary>
+        Text,
     }
 }

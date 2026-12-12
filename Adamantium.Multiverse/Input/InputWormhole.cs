@@ -15,7 +15,7 @@ public class InputWormhole
     private readonly ButtonState[] mouseButtons = new ButtonState[5];
     private readonly int[] clickCounts = new int[5];
 
-    private readonly List<string> textInputs = [];
+    private readonly List<KeyboardInput> keyboardEvents = [];
     private readonly List<MouseInput> pointerEvents = [];
 
     private readonly UniverseOutput output;
@@ -78,14 +78,8 @@ public class InputWormhole
         output.Invalidate();
     }
 
-    internal void OnTextInput(string value)
-    {
-        lock (textInputs)
-        {
-            textInputs.Add(value);
-        }
-        output.Invalidate();
-    }
+    // In the keys' queue, so what was typed and what was pressed keep their order.
+    internal void OnTextInput(string value) => OnKeyboardInput(new KeyboardInput { InputType = InputType.Text, Text = value });
 
     internal List<KeyboardInput> KeyboardInputs { get; } = [];
 
@@ -146,21 +140,36 @@ public class InputWormhole
     /// The text typed into the output this frame, in the order it was typed - characters, not keys, so it follows the
     /// keyboard layout and takes what an input method composed. Empty when nothing was typed or the keyboard is off.
     /// </summary>
-    public string Text => IsKeyboardEnabled ? text : string.Empty;
+    public string Text => ReadsKeyboard ? text : string.Empty;
+
+    /// <summary>The keyboard's events this frame, in the order they happened: presses, releases and text typed, each with
+    /// the modifiers held and when. Empty while the keyboard is off.</summary>
+    public IReadOnlyList<KeyboardInput> KeyboardEvents => IsKeyboardEnabled ? keyboardEvents : [];
+
+    /// <summary>Whether what is shown over the scene - a field of its controls with the focus - has the keyboard this
+    /// frame: the keys and the text read as nothing, so the game and the camera leave them alone. The events
+    /// (<see cref="KeyboardEvents"/>) stay as they are. Cleared as the frame's input comes in.</summary>
+    public bool IsKeyboardTaken { get; private set; }
+
+    /// <summary>What is shown over the scene takes the keyboard for this frame (<see cref="IsKeyboardTaken"/>).</summary>
+    public void TakeKeyboard() => IsKeyboardTaken = true;
+
+    // Whether the keys and the text are read: the keyboard is on and nothing over the scene took it.
+    private bool ReadsKeyboard => IsKeyboardEnabled && !IsKeyboardTaken;
 
     public bool IsKeyDown(Keys key)
     {
-        return IsKeyboardEnabled && Holds(downKeys, key);
+        return ReadsKeyboard && Holds(downKeys, key);
     }
 
     public bool IsKeyPressed(Keys key)
     {
-        return IsKeyboardEnabled && Holds(pressedKeys, key);
+        return ReadsKeyboard && Holds(pressedKeys, key);
     }
 
     public bool IsKeyReleased(Keys key)
     {
-        return IsKeyboardEnabled && Holds(releasedKeys, key);
+        return ReadsKeyboard && Holds(releasedKeys, key);
     }
 
     public bool IsMouseButtonDown(MouseButton button)
@@ -283,7 +292,6 @@ public class InputWormhole
     public void Update(AppTime time)
     {
         UpdateKeyboard();
-        UpdateText();
         UpdateMouse();
         UpdateGestures();
     }
@@ -311,31 +319,33 @@ public class InputWormhole
         }
     }
 
-    private void UpdateText()
-    {
-        lock (textInputs)
-        {
-            text = textInputs.Count switch
-            {
-                0 => string.Empty,
-                1 => textInputs[0],
-                _ => string.Concat(textInputs)
-            };
-            textInputs.Clear();
-        }
-    }
-
     private void UpdateKeyboard()
     {
+        IsKeyboardTaken = false;
         pressedKeys.Clear();
         releasedKeys.Clear();
+        keyboardEvents.Clear();
+        string typed = null;
+        List<string> typedMore = null;
 
         lock (KeyboardInputs)
         {
             foreach (var keyboardInput in KeyboardInputs)
             {
+                keyboardEvents.Add(keyboardInput);
                 switch (keyboardInput.InputType)
                 {
+                    case InputType.Text when !string.IsNullOrEmpty(keyboardInput.Text):
+                        if (typed == null)
+                        {
+                            typed = keyboardInput.Text;
+                        }
+                        else
+                        {
+                            (typedMore ??= [typed]).Add(keyboardInput.Text);
+                        }
+                        break;
+
                     case InputType.Up:
                         if (downKeys.Remove(keyboardInput.Key))
                         {
@@ -354,9 +364,17 @@ public class InputWormhole
             KeyboardInputs.Clear();
         }
 
+        text = typedMore != null ? string.Concat(typedMore) : typed ?? string.Empty;
+
+        // The output lost the keyboard: what was held is let go - in the events too, so what reads them sees it go up.
         if (!output.IsKeyboardFocused)
         {
-            releasedKeys.UnionWith(downKeys);
+            foreach (var key in downKeys)
+            {
+                releasedKeys.Add(key);
+                keyboardEvents.Add(new KeyboardInput { Key = key, InputType = InputType.Up });
+            }
+
             downKeys.Clear();
         }
     }
