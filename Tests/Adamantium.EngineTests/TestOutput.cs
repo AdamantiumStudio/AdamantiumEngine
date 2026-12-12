@@ -61,6 +61,11 @@ public class TestOutput : UniverseOutput
         OnMouseInput(new MouseInput { InputType = InputType.Wheel, WheelDelta = delta, Position = at });
     }
 
+    public void Point(MouseInput input)
+    {
+        OnMouseInput(input);
+    }
+
     public void Gesture(Vector2F translation, float scale, float rotation)
     {
         OnGestureInput(new GestureInput { Translation = translation, Scale = scale, Rotation = rotation });
