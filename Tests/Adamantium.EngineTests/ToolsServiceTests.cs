@@ -68,6 +68,34 @@ public class ToolsServiceTests
         Assert.That(tools.Hovered, Is.Null);
     }
 
+    // The scene's controls took the pointer of the output under it: the tools leave it alone that frame - no hover, no
+    // click - and have it back the next.
+    [Test]
+    public void APointerTakenOverTheScene_IsTakenForTheTools_ForItsFrame()
+    {
+        var universe = new TestUniverse();
+        universe.Satellites.Add<IUniverse>(universe);
+        var output = new TestOutput();
+        universe.Add(output);
+        universe.Satellites.Add(new Observatory(universe, universe.EntityWorld));
+        var tools = new ToolsService(universe.EntityWorld);
+        tools.Initialize();
+        universe.Settle();
+
+        output.Frame();
+        output.Input.TakePointer();
+        tools.Update(new AppTime());
+        var taken = tools.IsPointerTaken;
+        output.Frame();
+        tools.Update(new AppTime());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(taken, Is.True);
+            Assert.That(tools.IsPointerTaken, Is.False);
+        });
+    }
+
     // A click on a model's part takes the model first - moved, it is the model that moves, and its handles stay on it -
     // and the parts once anything of the model is selected, a part next to the one selected too.
     [Test]

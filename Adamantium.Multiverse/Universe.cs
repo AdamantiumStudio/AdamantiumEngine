@@ -156,7 +156,8 @@ public class Universe : IUniverse
     public IGraphicsDeviceService GraphicsDeviceService { get; set; }
 
     /// <summary>
-    /// The actions of this universe, read each frame right after the input, through the <see cref="IInputRouting"/> in
+    /// The actions of this universe, read each frame right after the input - and after what is shown over the scene
+    /// (<see cref="IInputOverlay"/>) took the pointer it is over -, through the <see cref="IInputRouting"/> in
     /// <see cref="Satellites"/>; without one they stay idle.
     /// </summary>
     public InputActions InputActions { get; } = new();
@@ -1112,6 +1113,11 @@ public class Universe : IUniverse
     protected virtual void Update(AppTime time)
     {
         platform.UpdateInput(time);
+        if (Satellites.TryGet<IInputOverlay>(out var overlay))
+        {
+            overlay.ReadInput();
+        }
+
         if (Satellites.TryGet<IInputRouting>(out var routing))
         {
             InputActions.Update(routing.KeyboardInput, routing.PointerInput);
