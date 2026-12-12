@@ -356,8 +356,8 @@ public class InputWormholeTests
         Assert.That(output.Input.PointerEvents, Is.Empty);
     }
 
-    // What is shown over the scene has the pointer: the game reads no press, wheel, motion nor gesture, while the events and
-    // where the pointer is stay for what took it.
+    // What is shown over the scene has the pointer: the game reads no press nor motion, while the events and where the
+    // pointer is stay for what took it. The wheel and the fingers' gestures are not the pointer's to take: a zoom goes on.
     [Test]
     public void APointerTaken_ReadsAsNothing_ButKeepsItsEvents_ForItsFrame()
     {
@@ -376,11 +376,9 @@ public class InputWormholeTests
             Assert.That(output.Input.IsMouseButtonPressed(MouseButton.Left), Is.False);
             Assert.That(output.Input.IsMouseButtonDown(MouseButton.Left), Is.False);
             Assert.That(output.Input.MouseClickCount(MouseButton.Left), Is.Zero);
-            Assert.That(output.Input.MouseWheelDelta, Is.Zero);
-            Assert.That(output.Input.WheelPosition, Is.Null);
             Assert.That(output.Input.RawMouseDelta, Is.EqualTo(Vector2F.Zero));
-            Assert.That(output.Input.GesturePan, Is.EqualTo(Vector2F.Zero));
-            Assert.That(output.Input.GesturePinch, Is.Zero);
+            Assert.That(output.Input.MouseWheelDelta, Is.EqualTo(120), "the wheel is taken apart");
+            Assert.That(output.Input.GesturePan, Is.EqualTo(new Vector2F(1, 1)), "gestures are never taken");
             Assert.That(output.Input.PointerEvents.Select(input => input.InputType),
                 Is.EqualTo(new[] { InputType.Down, InputType.Wheel }), "the events stay for what took it");
             Assert.That(output.Input.AbsolutePosition, Is.EqualTo(new Vector2F(5, 6)));
@@ -391,6 +389,31 @@ public class InputWormholeTests
         {
             Assert.That(output.Input.IsPointerTaken, Is.False, "the next frame begins with it free");
             Assert.That(output.Input.IsMouseButtonDown(MouseButton.Left), Is.True, "the button still held");
+        });
+    }
+
+    // A list over the scene scrolled with the wheel: the wheel reads as nothing for its frame, the rest as it is.
+    [Test]
+    public void AWheelTaken_ReadsAsNothing_ForItsFrame_AndTheRestStays()
+    {
+        var output = new TestOutput { Pointer = new Vector2F(5, 6) };
+        output.Point(new MouseInput { InputType = InputType.Down, Button = MouseButton.Left, ClickCount = 1, Position = new Vector2F(5, 6) });
+        output.Wheel(120, new Vector2F(5, 6));
+        output.Frame();
+
+        output.Input.TakeWheel();
+        var takenDelta = output.Input.MouseWheelDelta;
+        var takenPosition = output.Input.WheelPosition;
+        var pressed = output.Input.IsMouseButtonPressed(MouseButton.Left);
+        output.Wheel(120, new Vector2F(5, 6));
+        output.Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(takenDelta, Is.Zero);
+            Assert.That(takenPosition, Is.Null);
+            Assert.That(pressed, Is.True, "the press is not the wheel's");
+            Assert.That(output.Input.MouseWheelDelta, Is.EqualTo(120), "the next frame begins with it free");
         });
     }
 
