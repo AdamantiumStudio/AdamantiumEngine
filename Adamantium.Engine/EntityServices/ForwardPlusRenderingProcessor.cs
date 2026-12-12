@@ -120,7 +120,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// <summary>The lights of the last frame, directional ones included.</summary>
     public int LightCount { get; private set; }
 
-    /// <summary>The triangles of the meshes the last frame drew, those outside the view left out.</summary>
+    /// <summary>The triangles of the meshes the last frame drew, those outside the view left out, and those
+    /// <see cref="DrawIntoScene"/> counted as drawn.</summary>
     public long TrianglesDrawn { get; private set; }
 
     /// <summary>The triangles of every mesh the last frame would draw were it all in view: what
@@ -233,6 +234,14 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// <see cref="RenderingProcessor.ActiveCamera"/>. The device's state is its own to set; the scene's drawing sets what
     /// it needs again after. Gives the draw calls it made.</summary>
     protected virtual int DrawIntoScene() => 0;
+
+    /// <summary>Adds what <see cref="DrawIntoScene"/> draws its own way to the counts: the triangles it holds,
+    /// <paramref name="inScene"/>, and those of them it drew, <paramref name="drawn"/>.</summary>
+    protected void CountTriangles(long inScene, long drawn)
+    {
+        trianglesInScene += inScene;
+        trianglesCounted += drawn;
+    }
 
     /// <summary>The lights of the view being drawn - the frame's or an environment capture's face - as its meshes are lit
     /// by them: for what <see cref="DrawIntoScene"/> lights its own way.</summary>
