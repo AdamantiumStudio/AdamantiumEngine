@@ -37,8 +37,7 @@ struct PSInput
     float2 UV : TEXCOORD0;
     float4 Color : COLOR;
     // The rounded ancestor clip's SHAPE, fetched from the transform table in the VERTEX stage like every other family
-    // (see ClipFromSlot). That fetch is a SECOND read of the table from this shader, which used to kill the shader
-    // compiler outright until the effect lost its two dead passes.
+    // (see ClipFromSlot).
     nointerpolation float4 ClipBox : TEXCOORD1;
     nointerpolation float4 ClipRadii : TEXCOORD2;
     // The atlas array slice, as a runtime value - see the note above for why it was a compile-time 0 for so long.
@@ -185,8 +184,28 @@ float ClipEdge(float d)
     return saturate(0.5 - d / max(length(float2(ddx(d), ddy(d))), 1e-5));
 }
 
+// Coverage under a clip whose owner is turned in depth, cut on the owner's plane (the UI's ClipMath.fxh, the same
+// slot): the fragment taken there by the slot's matrix - rows 2, 3 and Params.z - and measured against the clip's rounded
+// rectangle in the owner's units. Behind the eye, nothing.
+float PlaneClipCoverage(float2 fragment, NodeSlot clip)
+{
+    float3 p = float3(fragment + TargetOrigin, 1.0);
+    float3 q = float3(dot(float3(clip.World[2].x, clip.World[2].y, clip.World[2].z), p),
+                      dot(float3(clip.World[2].w, clip.World[3].x, clip.World[3].y), p),
+                      dot(float3(clip.World[3].z, clip.World[3].w, clip.Params.z), p));
+    if (q.z <= 0.0) return 0.0;
+
+    float2 halfSize = max(clip.World[0].zw * 0.5, float2(1e-3, 1e-3));
+    float2 local = q.xy / q.z - (clip.World[0].xy + halfSize);
+    float lim = min(halfSize.x, halfSize.y);
+    float d = TextClipDistance(local, halfSize, min(clip.World[1], float4(lim, lim, lim, lim)));
+    return ClipEdge(d);
+}
+
 float ClipCoverage(float2 fragment,float4 box, float4 radii)
 {
+    // A clip on its owner's plane, in slot x (see ClipFromSlot).
+    if (box.z < 0.0) return PlaneClipCoverage(fragment, Transforms[(uint)box.x]);
     if (box.z <= 0.0) return 1.0;
     float2 halfSize = max(box.zw * 0.5, float2(1.0, 1.0));
     float2 local = fragment + TargetOrigin - (box.xy + halfSize);
@@ -196,7 +215,8 @@ float ClipCoverage(float2 fragment,float4 box, float4 radii)
 }
 
 // The batch reads its clip from the transform table: row 0 of the slot's matrix is the box, row 1 the radii, and
-// Params.x marks the slot as carrying one. A slot below 0 means no clip.
+// Params.x marks the slot as carrying one. A slot below 0 means no clip. Params.y marks a clip cut on its owner's plane:
+// its box is handed on as (slot, 0, -1, 0), for the fragment stage to read the slot.
 void ClipFromSlot(float slotIndex, out float4 box, out float4 radii)
 {
     box = float4(0.0, 0.0, 0.0, 0.0);
@@ -204,7 +224,7 @@ void ClipFromSlot(float slotIndex, out float4 box, out float4 radii)
     if (slotIndex < 0.0) return;
     NodeSlot clip = Transforms[(uint)slotIndex];
     if (clip.Params.x < 0.5) return;
-    box = clip.World[0];
+    box = clip.Params.y > 0.5 ? float4(slotIndex, 0.0, -1.0, 0.0) : clip.World[0];
     radii = clip.World[1];
 }
 
