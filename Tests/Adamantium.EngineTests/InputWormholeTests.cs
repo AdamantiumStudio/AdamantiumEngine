@@ -417,6 +417,68 @@ public class InputWormholeTests
         });
     }
 
+    // Typed "a", then Backspace, in one frame: a field reading the events has them in that order.
+    [Test]
+    public void KeysAndText_ComeInOrder_ForOneFrame()
+    {
+        var output = new TestOutput();
+        output.Key(Keys.A, InputType.Down);
+        output.Type("a");
+        output.Key(Keys.A, InputType.Up);
+        output.Key(Keys.Back, InputType.Down);
+        output.Frame();
+
+        var events = output.Input.KeyboardEvents.ToArray();
+        output.Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(events.Select(input => input.InputType),
+                Is.EqualTo(new[] { InputType.Down, InputType.Text, InputType.Up, InputType.Down }));
+            Assert.That(events[1].Text, Is.EqualTo("a"));
+            Assert.That(events[3].Key, Is.EqualTo(Keys.Back));
+            Assert.That(output.Input.KeyboardEvents, Is.Empty, "the next frame has its own");
+        });
+    }
+
+    // A field over the scene has the focus: the game reads no key nor text, while the events stay for the field.
+    [Test]
+    public void AKeyboardTaken_ReadsAsNothing_ButKeepsItsEvents_ForItsFrame()
+    {
+        var output = new TestOutput();
+        output.Key(Keys.W, InputType.Down);
+        output.Type("w");
+        output.Frame();
+
+        output.Input.TakeKeyboard();
+        var down = output.Input.IsKeyDown(Keys.W);
+        var pressed = output.Input.IsKeyPressed(Keys.W);
+        var text = output.Input.Text;
+        var events = output.Input.KeyboardEvents.Count;
+        output.Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(down || pressed, Is.False);
+            Assert.That(text, Is.Empty);
+            Assert.That(events, Is.EqualTo(2), "the events stay for what took it");
+            Assert.That(output.Input.IsKeyboardTaken, Is.False, "the next frame begins with it free");
+            Assert.That(output.Input.IsKeyDown(Keys.W), Is.True, "the key still held");
+        });
+    }
+
+    [Test]
+    public void AKeyLetGoAsTheOutputLosesTheKeyboard_IsReleasedInTheEvents()
+    {
+        var output = new TestOutput();
+        output.Key(Keys.W, InputType.Down);
+        output.KeyboardFocused = false;
+        output.Frame();
+
+        Assert.That(output.Input.KeyboardEvents.Select(input => (input.InputType, input.Key)),
+            Is.EqualTo(new[] { (InputType.Down, Keys.W), (InputType.Up, Keys.W) }));
+    }
+
     [Test]
     public void InputsWithTheSameFields_AreEqual()
     {
