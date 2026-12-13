@@ -26,4 +26,8 @@ public interface IAudioService
     /// <summary>Whether the audio source of <paramref name="entity"/> plays: paused with the game, or waiting for its sound
     /// to be read, too.</summary>
     bool IsPlaying(Entity entity);
+
+    /// <summary>The voice of <see cref="Engine"/> the audio source of <paramref name="entity"/> plays in; none while it
+    /// does not play.</summary>
+    VoiceId VoiceOf(Entity entity);
 }
