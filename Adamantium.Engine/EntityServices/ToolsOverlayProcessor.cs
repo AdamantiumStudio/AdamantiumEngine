@@ -18,7 +18,8 @@ namespace Adamantium.Engine.EntityServices;
 /// <summary>
 /// Draws the <see cref="ToolsProcessor"/>s of a <see cref="ToolsService"/> into one output's frame, after its scene: in
 /// the scene, in front of what it drew, and on the screen. What they draw under the scene - the ground grid - goes first
-/// in the frame, through a <see cref="ToolsUnderlayProcessor"/> it attaches beside itself.
+/// in the frame, through a <see cref="ToolsUnderlayProcessor"/> it attaches beside itself; what goes over everything -
+/// the orientation cube - last, through a <see cref="ToolsTopProcessor"/>.
 /// </summary>
 public class ToolsOverlayProcessor : RenderingProcessor
 {
@@ -44,7 +45,12 @@ public class ToolsOverlayProcessor : RenderingProcessor
     private GridEffect gridEffect;
     private MeshGeometryCache geometry;
     private ToolsUnderlayProcessor underlay;
+    private ToolsTopProcessor top;
     private RenderingService attachedTo;
+
+    private static readonly Action<ToolsProcessor, ToolsOverlayProcessor> Under = static (tool, on) => tool.DrawUnderlay(on);
+    private static readonly Action<ToolsProcessor, ToolsOverlayProcessor> Over = static (tool, on) => tool.DrawOverlay(on);
+    private static readonly Action<ToolsProcessor, ToolsOverlayProcessor> OnTop = static (tool, on) => tool.DrawOnTop(on);
 
     public ToolsOverlayProcessor(ToolsService tools)
     {
@@ -77,13 +83,17 @@ public class ToolsOverlayProcessor : RenderingProcessor
         base.OnAttached();
         attachedTo = AssociatedService;
         underlay = new ToolsUnderlayProcessor(this);
+        top = new ToolsTopProcessor(this);
         attachedTo.AttachProcessor(underlay);
+        attachedTo.AttachProcessor(top);
     }
 
     protected override void OnDetached()
     {
         attachedTo?.DetachProcessor(underlay);
+        attachedTo?.DetachProcessor(top);
         underlay = null;
+        top = null;
         attachedTo = null;
         geometry?.Dispose();
         gridEffect?.Dispose();
@@ -97,7 +107,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
     public override void Draw(AppTime appTime)
     {
         geometry?.ReleaseUnused();
-        DrawTools(under: false);
+        DrawTools(Over);
     }
 
     /// <summary>Lets the tools draw under the scene, before it: its <see cref="ToolsUnderlayProcessor"/> calls it. Nothing
@@ -106,11 +116,21 @@ public class ToolsOverlayProcessor : RenderingProcessor
     {
         if (IsEnabled)
         {
-            DrawTools(under: true);
+            DrawTools(Under);
         }
     }
 
-    private void DrawTools(bool under)
+    /// <summary>Lets the tools draw over everything in the frame: its <see cref="ToolsTopProcessor"/> calls it. Nothing
+    /// while the overlay is off.</summary>
+    internal void DrawOnTop()
+    {
+        if (IsEnabled)
+        {
+            DrawTools(OnTop);
+        }
+    }
+
+    private void DrawTools(Action<ToolsProcessor, ToolsOverlayProcessor> draw)
     {
         ActiveCamera = Window.Camera;
         if (ActiveCamera == null)
@@ -126,10 +146,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
             if (!processors[i].IsEnabled || processors[i] is not ToolsProcessor processor)
                 continue;
 
-            if (under)
-                processor.DrawUnderlay(this);
-            else
-                processor.DrawOverlay(this);
+            draw(processor, this);
         }
     }
 

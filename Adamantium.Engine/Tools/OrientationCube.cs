@@ -112,7 +112,8 @@ public class OrientationCube : ToolsProcessor
         input.HoldPointer(true);
     }
 
-    public override void DrawOverlay(ToolsOverlayProcessor overlay)
+    // Over everything, the scene's controls too: it is the way back to a known view.
+    public override void DrawOnTop(ToolsOverlayProcessor overlay)
     {
         overlay.DrawOnScreen(cube);
     }

@@ -25,6 +25,11 @@ public abstract class ToolsProcessor : EntityProcessor<ToolsService>
     {
     }
 
+    /// <summary>Draws into one output's frame last, over everything in it - the scene's controls too.</summary>
+    public virtual void DrawOnTop(ToolsOverlayProcessor overlay)
+    {
+    }
+
     /// <summary>The scene entity a click along <paramref name="ray"/> would select through what this draws, if any.</summary>
     public virtual PickHit PickEntity(in PickRay ray)
     {
