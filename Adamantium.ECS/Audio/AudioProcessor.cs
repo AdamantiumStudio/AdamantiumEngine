@@ -174,6 +174,9 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         _engine != null && source != null && _sources.TryGetValue(source, out var played) && played.Voice != default
         && _engine.IsPlaying(played.Voice);
 
+    /// <summary>The voice <paramref name="source"/> plays in; none while it does not play.</summary>
+    internal VoiceId VoiceOf(AudioSource source) => IsPlaying(source) ? _sources[source].Voice : default;
+
     /// <summary>The scene's sources begun as the game starts: what a processor derived from this one adds to it - voices
     /// of its own.</summary>
     protected virtual void OnStarted()

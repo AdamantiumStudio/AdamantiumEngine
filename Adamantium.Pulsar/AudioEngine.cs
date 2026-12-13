@@ -299,6 +299,17 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         }
     }
 
+    /// <summary>The generator of a voice of a <see cref="GeneratedSound"/>, as its sound made it; null for a voice that
+    /// ended, of a sound that is read, or of a generator of another type.</summary>
+    public TGenerator GeneratorOf<TGenerator>(VoiceId voice) where TGenerator : class, ISoundGenerator
+    {
+        lock (_lock)
+        {
+            TakeReturns();
+            return _voices.Holds(voice.Slot, voice.Generation) ? _generators[voice.Slot] as TGenerator : null;
+        }
+    }
+
     /// <summary>Whether a voice of a streamed sound ran dry - its storage was slow - and waits in silence where it got to
     /// for its sound to be read. As of the last block mixed; false for one that ended, and for one yet to begin.
     /// </summary>

@@ -60,6 +60,28 @@ public partial class AudioEngineTests
         });
     }
 
+    // A voice's generator, as its sound made it, while the voice plays; none for a read sound or once it ended.
+    [Test]
+    public void AVoicesGenerator_IsFound_WhileItPlays()
+    {
+        var sound = new MadeSound(() => new SteadyGenerator(0.25f));
+        var voice = _engine.Play(_engine.AddSound(sound));
+        var read = _engine.Play(_engine.AddSound(new SoundData(AudioFormat.Default, new float[2000])));
+
+        var found = _engine.GeneratorOf<SteadyGenerator>(voice);
+        var ofRead = _engine.GeneratorOf<SteadyGenerator>(read);
+        _engine.Stop(voice);
+        Render(1000);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(found, Is.SameAs(sound.Started[0]));
+            Assert.That(ofRead, Is.Null);
+            Assert.That(_engine.GeneratorOf<SteadyGenerator>(voice), Is.Null, "ended");
+            Assert.That(_engine.GeneratorOf<SteadyGenerator>(default), Is.Null);
+        });
+    }
+
     // Unheard, it goes on in time all the same; paused, it waits.
     [Test]
     public void ASilentVoice_IsGenerated_APausedOneIsNot()

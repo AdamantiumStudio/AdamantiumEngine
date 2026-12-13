@@ -84,6 +84,27 @@ public class AudioServiceTests
         });
     }
 
+    // The game's code finds the voice a source plays in - and so its generator -, and none once it stopped.
+    [Test]
+    public void ASourcesVoice_IsFound_WhileItPlays()
+    {
+        _assets.Assets[Hum] = new HummingSound(0.5f);
+        var hum = AddSource("Hum", WorldPosition.Zero);
+        Play();
+        Frame();
+
+        var voice = _audio.VoiceOf(hum);
+        var generator = _audio.Engine.GeneratorOf<HumGenerator>(voice);
+        _audio.Stop(hum);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(voice, Is.Not.EqualTo(default(VoiceId)));
+            Assert.That(generator, Is.Not.Null);
+            Assert.That(_audio.VoiceOf(hum), Is.EqualTo(default(VoiceId)), "stopped");
+        });
+    }
+
     [Test]
     public void ASourceNotPlayingOnStart_IsSilentUntilTheGameAsks()
     {

@@ -84,6 +84,13 @@ public sealed class AudioService : GameService, IAudioService
         return FindProcessor() is { } processor && processor.IsPlaying(entity.GetComponent<AudioSource>());
     }
 
+    /// <inheritdoc/>
+    public VoiceId VoiceOf(Entity entity)
+    {
+        ArgumentNullException.ThrowIfNull(entity);
+        return FindProcessor() is { } processor ? processor.VoiceOf(entity.GetComponent<AudioSource>()) : default;
+    }
+
     /// <summary>Stops the game's sound too when the service leaves its world while a game plays.</summary>
     public override void UnloadContent()
     {
