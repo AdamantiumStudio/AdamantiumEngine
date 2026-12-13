@@ -19,7 +19,7 @@ namespace Adamantium.Engine.EntityServices;
 /// Draws the <see cref="ToolsProcessor"/>s of a <see cref="ToolsService"/> into one output's frame, after its scene: in
 /// the scene, in front of what it drew, and on the screen. What they draw under the scene - the ground grid - goes first
 /// in the frame, through a <see cref="ToolsUnderlayProcessor"/> it attaches beside itself; what goes over everything -
-/// the orientation cube - last, through a <see cref="ToolsTopProcessor"/>.
+/// the orientation cube, a dragged selection frame - last, through a <see cref="ToolsTopProcessor"/>.
 /// </summary>
 public class ToolsOverlayProcessor : RenderingProcessor
 {

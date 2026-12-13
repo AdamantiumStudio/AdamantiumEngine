@@ -7,6 +7,7 @@ using Adamantium.ECS.Components.Extensions;
 using Adamantium.Graphics.Core;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse;
+using Adamantium.Multiverse.Input;
 using Adamantium.Engine.Tools;
 
 namespace Adamantium.Engine.EntityServices;
@@ -16,7 +17,7 @@ namespace Adamantium.Engine.EntityServices;
 /// use. Only an editor or a viewer creates it; a universe without one has no tools. Its universe watches it: changing the
 /// tool draws a frame.
 /// </summary>
-public class ToolsService : EntityService, INotifyUniverse
+public class ToolsService : EntityService, INotifyUniverse, ITopLayer
 {
     private PointerTool tool;
     private volatile PointerTool requested;
@@ -69,6 +70,27 @@ public class ToolsService : EntityService, INotifyUniverse
     public void TakePointer()
     {
         IsPointerTaken = true;
+    }
+
+    /// <summary>Whether a tool's drawing on top covers <paramref name="pixel"/> of <paramref name="output"/>, through the
+    /// output's camera; on the world's thread, as the controls read the frame's input.</summary>
+    public bool Covers(UniverseOutput output, Vector2F pixel)
+    {
+        if (Observatory == null || output.Camera is not { } camera)
+        {
+            return false;
+        }
+
+        var processors = Processors;
+        for (int i = 0; i < processors.Count; i++)
+        {
+            if (processors[i].IsEnabled && processors[i] is ToolsProcessor processor && processor.IsOnTopAt(camera, pixel))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>What a click along <paramref name="ray"/> lands on: what the editor shows over the scene - drawn in front

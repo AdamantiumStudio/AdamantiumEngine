@@ -2,8 +2,8 @@ using Adamantium.Core;
 
 namespace Adamantium.Engine.EntityServices;
 
-/// <summary>The last thing in an output's frame: what the tools draw over everything, the scene's controls too, as the
-/// orientation cube. Its <see cref="ToolsOverlayProcessor"/> attaches it and draws through its own resources.</summary>
+/// <summary>Last in an output's frame: what tools draw over the scene's controls - the orientation cube, a dragged
+/// selection frame. Its <see cref="ToolsOverlayProcessor"/> attaches it and draws through its resources.</summary>
 public sealed class ToolsTopProcessor : RenderingProcessor
 {
     private readonly ToolsOverlayProcessor overlay;
@@ -13,7 +13,7 @@ public sealed class ToolsTopProcessor : RenderingProcessor
         this.overlay = overlay;
     }
 
-    /// <summary>After every other processor of the frame.</summary>
+    /// <summary>The highest order: after every processor but one of the same order attached later.</summary>
     public override int Order => int.MaxValue;
 
     public override void Draw(AppTime appTime) => overlay.DrawOnTop();

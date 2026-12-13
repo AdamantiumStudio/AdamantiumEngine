@@ -30,6 +30,13 @@ public abstract class ToolsProcessor : EntityProcessor<ToolsService>
     {
     }
 
+    /// <summary>Whether what it draws on top covers <paramref name="pixel"/> of <paramref name="camera"/>'s output and
+    /// takes a press there: the scene's controls under it then leave the pointer to the tools.</summary>
+    public virtual bool IsOnTopAt(Camera camera, Vector2F pixel)
+    {
+        return false;
+    }
+
     /// <summary>The scene entity a click along <paramref name="ray"/> would select through what this draws, if any.</summary>
     public virtual PickHit PickEntity(in PickRay ray)
     {
