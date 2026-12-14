@@ -17,7 +17,7 @@ public class CameraModeTests
     {
         var subject = new Entity(null, "Subject");
         subject.Transform.Position = new WorldPosition(30, -5, 12);
-        subject.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(0.7f, 0.2f, 0.1f);
+        subject.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(0.7f, 0.2f, 0.1f).As<double>();
         subject.Transform.ScaleFactor = new Vector3F(0.01f);
         var camera = new Camera(60, 800, 600, 0.1f, 10000f);
         new Entity(null, "Camera").AddComponent(camera);

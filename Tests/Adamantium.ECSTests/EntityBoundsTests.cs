@@ -21,7 +21,7 @@ public class EntityBoundsTests
         AddBox(near, 0.5);
         var far = new Entity(model, "Far");
         far.Transform.Position = new WorldPosition(4, 0, 0);
-        far.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, float.DegreesToRadians(90));
+        far.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, float.DegreesToRadians(90)).As<double>();
         AddBox(far, 1, new Vector3<double>(2, 0.5, 0.5));
 
         Assert.That(model.TryMeasureBounds(out var bounds), Is.True);

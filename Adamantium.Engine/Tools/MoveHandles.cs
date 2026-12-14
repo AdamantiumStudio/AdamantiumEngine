@@ -93,7 +93,7 @@ public class MoveHandles : Handles
             moved = hit - origin - startOffset;
         }
 
-        target.Transform.Position = startPosition + ToParent(target, moved).As<double>();
+        target.Transform.Position = startPosition + ToParent(target, moved.As<double>());
     }
 
     public override void Highlight(Entity handle)

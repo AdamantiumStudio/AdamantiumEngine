@@ -26,7 +26,7 @@ public class PivotHandles : Handles
     private readonly RingDrag ringDrag = new();
     private WorldPosition anchor;
     private WorldPosition startPivot;
-    private QuaternionF startPivotRotation;
+    private Quaternion<double> startPivotRotation;
     private Vector3F direction;
     private Vector3F startVector;
     private float startAlong;
@@ -125,7 +125,7 @@ public class PivotHandles : Handles
             {
                 if (AlongLine(ray.Ray, origin, direction, out var along))
                 {
-                    target.Transform.Pivot = startPivot + ToParent(target, direction * (along - startAlong)).As<double>();
+                    target.Transform.Pivot = startPivot + ToParent(target, (direction * (along - startAlong)).As<double>());
                 }
 
                 break;
@@ -134,16 +134,16 @@ public class PivotHandles : Handles
             {
                 if (OnPlane(ray.Ray, origin, direction, out var hit))
                 {
-                    target.Transform.Pivot = startPivot + ToParent(target, hit - origin - startVector).As<double>();
+                    target.Transform.Pivot = startPivot + ToParent(target, (hit - origin - startVector).As<double>());
                 }
 
                 break;
             }
             default:
             {
-                var inParent = Vector3F.Normalize(ToParent(target, direction));
-                var turn = Quaternion.CreateFromAxisAngle<float>(inParent, ringDrag.Angle(ray, origin));
-                target.Transform.PivotRotation = QuaternionF.Multiply(turn, startPivotRotation);
+                var inParent = Vector3<double>.Normalize(ToParent(target, direction.As<double>()));
+                var turn = Quaternion.CreateFromAxisAngle<double>(inParent, ringDrag.Angle(ray, origin));
+                target.Transform.PivotRotation = Quaternion<double>.Multiply(turn, startPivotRotation);
                 break;
             }
         }
@@ -168,7 +168,7 @@ public class PivotHandles : Handles
 
     private static QuaternionF AxesOf(Entity target)
     {
-        return RotationInWorld(target, target.Transform.PivotRotation);
+        return RotationInWorld(target, target.Transform.PivotRotation.As<float>());
     }
 
     private Entity AxisOf(Entity handle)

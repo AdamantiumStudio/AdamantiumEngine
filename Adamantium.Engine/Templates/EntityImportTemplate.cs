@@ -310,7 +310,7 @@ public class EntityImportTemplate : IEntityTemplate
     private static void SetTransformation(Entity entity, Vector3<double> pos, Vector3F scale, QuaternionF rot)
     {
         entity.Transform.Position = new WorldPosition(pos);
-        entity.Transform.Rotation = rot;
+        entity.Transform.Rotation = rot.As<double>();
         entity.Transform.BaseScale = scale;
     }
 

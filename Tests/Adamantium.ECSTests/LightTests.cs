@@ -13,9 +13,9 @@ public class LightTests
     public void Direction_IsTheEntitysDownAxis_AsTheEntityIsTurned()
     {
         var parent = new Entity(null, "Rig");
-        parent.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, float.DegreesToRadians(90));
+        parent.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, float.DegreesToRadians(90)).As<double>();
         var entity = new Entity(parent, "Light");
-        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(90));
+        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(90)).As<double>();
         entity.AddComponent(new Light(LightType.Spot));
 
         var expected = Vector3F.Normalize(Vector3F.TransformNormal(Vector3F.Down, entity.Transform.GetWorldMatrixF()));

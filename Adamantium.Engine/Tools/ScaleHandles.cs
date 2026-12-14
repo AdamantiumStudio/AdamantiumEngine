@@ -140,7 +140,7 @@ public class ScaleHandles : Handles
 
     private static QuaternionF AxesOf(Entity target)
     {
-        return RotationInWorld(target, target.Transform.Rotation);
+        return RotationInWorld(target, target.Transform.Rotation.As<float>());
     }
 
     private Entity AxisOf(Entity handle)

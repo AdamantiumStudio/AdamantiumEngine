@@ -27,7 +27,7 @@ public class SkinAndClipTests
         entity.Transform.Pivot = new WorldPosition(3, 2, 1);
         var turn = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 0.7f);
 
-        entity.Transform.SetPose(new WorldPosition(5, 6, 7), turn, new Vector3F(2, 1, 1));
+        entity.Transform.SetPose(new WorldPosition(5, 6, 7), turn.As<double>(), new Vector3F(2, 1, 1));
 
         var expected = Matrix4x4.CreateScale<float>(2, 1, 1) * Matrix4x4.CreateFromQuaternion<float>(turn) * Matrix4x4.CreateTranslation<float>(5, 6, 7);
         Assert.That(entity.Transform.GetLocalMatrixF(), Is.EqualTo(expected).Using<Matrix4x4F>(Near));
@@ -75,8 +75,8 @@ public class SkinAndClipTests
     {
         Import(SkinnedScene(), out var leg, out _, out var knee);
         leg.Transform.Position = new WorldPosition(5, 0, 0);
-        leg.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 0.5f);
-        knee.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, MathF.PI / 2);
+        leg.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 0.5f).As<double>();
+        knee.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, MathF.PI / 2).As<double>();
         var palette = new Matrix4x4F[4];
 
         leg.GetComponent<Skin>().FillPalette(palette);
@@ -102,8 +102,8 @@ public class SkinAndClipTests
         output.Camera = cameraEntity.GetComponent<Camera>();
         var model = Import(SkinnedScene(), out var leg, out _, out var knee);
         model.Transform.Position = new WorldPosition(2, 0, 5);
-        leg.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 0.5f);
-        knee.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, MathF.PI / 2);
+        leg.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 0.5f).As<double>();
+        knee.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, MathF.PI / 2).As<double>();
         universe.EntityWorld.EntityManager.AddEntity(cameraEntity);
         universe.EntityWorld.EntityManager.AddEntity(model);
         universe.EntityWorld.ForceUpdate();
@@ -300,7 +300,7 @@ public class SkinAndClipTests
     {
         var model = Import(SkinnedScene(), out _, out _, out var knee);
         model.Transform.Position = new WorldPosition(4, 0, 0);
-        knee.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, 0.5f);
+        knee.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, 0.5f).As<double>();
 
         var copy = model.Duplicate();
         var copiedKnee = copy.Dependencies.Single(e => e.Name.StartsWith("Hip")).Dependencies.Single();
@@ -462,7 +462,7 @@ public class SkinAndClipTests
     {
         var model = Import(SkinnedScene(), out var leg, out var hip, out var knee);
         hip.Transform.Position = new WorldPosition(0.3, 0.01, 0);
-        knee.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(0.4f, 0.2f, 0);
+        knee.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(0.4f, 0.2f, 0).As<double>();
         var skin = leg.GetComponent<Skin>();
         var near = new Matrix4x4F[skin.Joints.Count];
         skin.FillPalette(near);
@@ -504,7 +504,7 @@ public class SkinAndClipTests
         mesh.SetJointWeights([Vector4F.UnitX, new Vector4F(0.3f, 0.7f, 0, 0), Vector4F.Zero]);
         hip.Transform.Position = new WorldPosition(2, -1, 5);
         hip.Transform.BaseScale = new Vector3F(1, 3, 0.5f);
-        knee.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(0.7f, -0.4f, 1.1f);
+        knee.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(0.7f, -0.4f, 1.1f).As<double>();
         knee.Transform.Position += new Vector3<double>(1, 2, 0);
         var skin = leg.GetComponent<Skin>();
 

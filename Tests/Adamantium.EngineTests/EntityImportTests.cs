@@ -155,7 +155,7 @@ public class EntityImportTests
         scene.CreateMesh(scene.Models, "part", "Part").Meshes.Add(Box(1, 500));
 
         var model = Import(scene, new WorldPosition(0, 0, 5));
-        model.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(70));
+        model.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(70)).As<double>();
 
         Assert.Multiple(() =>
         {
@@ -176,7 +176,7 @@ public class EntityImportTests
         var entity = Find(model, part);
         var before = entity.GetCenterAbsolute().OffsetFrom(WorldPosition.Zero);
 
-        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(40));
+        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(40)).As<double>();
 
         Assert.That((entity.GetCenterAbsolute().OffsetFrom(WorldPosition.Zero) - before).Length(), Is.LessThan(1e-3f));
     }

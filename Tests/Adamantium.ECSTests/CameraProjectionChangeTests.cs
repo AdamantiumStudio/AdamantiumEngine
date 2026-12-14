@@ -294,7 +294,7 @@ public class CameraProjectionChangeTests
         var standing = camera.WorldPosition;
         var looking = camera.Forward;
 
-        host.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 0.8f);
+        host.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 0.8f).As<double>();
         Step(camera, 16);
 
         Assert.Multiple(() =>
@@ -322,7 +322,7 @@ public class CameraProjectionChangeTests
         Step(camera, 16);
         var standing = camera.WorldPosition;
 
-        host.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 0.8f);
+        host.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 0.8f).As<double>();
         var swung = camera.WorldPosition;
         camera.Reorbit();
 
@@ -348,7 +348,7 @@ public class CameraProjectionChangeTests
         Step(camera, 16);
         Step(camera, 16);
 
-        host.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 0.9f);
+        host.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 0.9f).As<double>();
         camera.Reorbit();
 
         var toHost = Vector3<double>.Normalize(host.GetCenterAbsolute() - camera.WorldPosition);
@@ -603,7 +603,7 @@ public class CameraProjectionChangeTests
         var camera = FreeCamera();
         var turn = Quaternion.CreateFromYawPitchRoll<float>(1.1f, -0.3f, 0);
 
-        camera.Owner.Transform.Rotation = turn;
+        camera.Owner.Transform.Rotation = turn.As<double>();
         Step(camera, 16);
         var viewAfterTool = camera.Rotation;
         camera.RotateRelativeXY(0, 20);
@@ -612,8 +612,30 @@ public class CameraProjectionChangeTests
         Assert.Multiple(() =>
         {
             Assert.That(QuaternionF.Dot(viewAfterTool, QuaternionF.Conjugate(turn)), Is.GreaterThan(0.9999f).Or.LessThan(-0.9999f));
-            Assert.That(QuaternionF.Dot(camera.Owner.Transform.Rotation, QuaternionF.Conjugate(camera.Rotation)),
+            Assert.That(QuaternionF.Dot(camera.Owner.Transform.Rotation.As<float>(), QuaternionF.Conjugate(camera.Rotation)),
                 Is.GreaterThan(0.9999f).Or.LessThan(-0.9999f));
+        });
+    }
+
+    [Test]
+    public void AFreeCamerasEntityTurnedInDouble_KeepsItsTurn_TheViewFollowingIt()
+    {
+        var camera = FreeCamera();
+        camera.Owner.Transform.Angles = new Vector3F(200, 0, 0);
+        var turn = camera.Owner.Transform.Rotation;
+        var changed = 0;
+        camera.Owner.Transform.PropertyChanged += (_, e) => changed += e.PropertyName == nameof(Transform.Rotation) ? 1 : 0;
+
+        Step(camera, 16);
+        Step(camera, 16);
+        Step(camera, 16);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(camera.Owner.Transform.Rotation, Is.EqualTo(turn));
+            Assert.That(camera.Owner.Transform.Angles, Is.EqualTo(new Vector3F(200, 0, 0)));
+            Assert.That(changed, Is.Zero);
+            Assert.That(camera.Rotation, Is.EqualTo(QuaternionF.Conjugate(turn.As<float>())));
         });
     }
 
@@ -641,7 +663,7 @@ public class CameraProjectionChangeTests
         Assert.Multiple(() =>
         {
             Assert.That(Math.Abs(QuaternionF.Dot(camera.Rotation, expected)), Is.GreaterThan(0.9999f));
-            Assert.That(camera.Owner.Transform.Rotation, Is.EqualTo(QuaternionF.Conjugate(camera.Rotation)));
+            Assert.That(camera.Owner.Transform.Rotation.As<float>(), Is.EqualTo(QuaternionF.Conjugate(camera.Rotation)));
         });
     }
 
@@ -650,7 +672,7 @@ public class CameraProjectionChangeTests
     {
         var camera = FreeCamera();
         var host = new Entity(null, "Host");
-        host.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.Up, MathF.PI / 2);
+        host.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.Up, MathF.PI / 2).As<double>();
         var world = new EntityWorld(new AdamantiumDependencyContainer(), new Satellites());
         world.EntityManager.AddEntity(host);
         world.EntityManager.AddEntity(camera.Owner);
@@ -660,7 +682,7 @@ public class CameraProjectionChangeTests
         camera.SetFirstPersonCamera(WorldPosition.Zero, QuaternionF.Identity, 0);
         Step(camera, 16);
 
-        var faces = Matrix4x4.CreateFromQuaternion<float>(host.Transform.Rotation).Forward;
+        var faces = Matrix4x4.CreateFromQuaternion<float>(host.Transform.Rotation.As<float>()).Forward;
         Assert.That(Vector3F.Dot(camera.Forward.As<float>(), faces), Is.GreaterThan(0.9999f));
     }
 

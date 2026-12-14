@@ -35,7 +35,7 @@ public abstract class ScenePlacement
 
     /// <summary>Which way it faces, relative to its parent.</summary>
     [XmlIgnore]
-    public QuaternionF Rotation { get; set; } = QuaternionF.Identity;
+    public Quaternion<double> Rotation { get; set; } = Quaternion<double>.Identity;
 
     [XmlAttribute("Parent"), EditorBrowsable(EditorBrowsableState.Never)]
     public string ParentText
@@ -55,7 +55,7 @@ public abstract class ScenePlacement
     public string RotationText
     {
         get => SceneText.Format(Rotation);
-        set => Rotation = QuaternionF.Parse(value);
+        set => Rotation = Quaternion<double>.Parse(value);
     }
 
     /// <summary>Its rigid body; null for none of its own. A light's and a camera's are not read.</summary>
@@ -84,5 +84,5 @@ public abstract class ScenePlacement
     public bool ShouldSerializeParentText() => Parent.HasValue;
 
     [EditorBrowsable(EditorBrowsableState.Never)]
-    public bool ShouldSerializeRotationText() => Rotation != QuaternionF.Identity;
+    public bool ShouldSerializeRotationText() => Rotation != Quaternion<double>.Identity;
 }

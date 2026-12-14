@@ -924,17 +924,20 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         var isAsRead = link.Parts.IsBodyAsRead();
         if (!hasParent)
         {
-            transform.SetPose(pose.Position, pose.Rotation, transform.BaseScale);
+            transform.SetPose(pose.Position, pose.Rotation.As<double>(), transform.BaseScale);
         }
         else
         {
-            if (!TurnAndScaleOf(parentWorld).Decompose(out _, out var parentRotation, out _))
+            var parentTurn = parentWorld;
+            parentTurn.TranslationVector = Vector3<double>.Zero;
+            if (!parentTurn.Decompose(out _, out var parentRotation, out _))
                 return;
 
             // Into the parent's axes in double: both may stand far out, the way between them small.
             var local = new WorldPosition(Vector3<double>.TransformCoordinate(pose.Position.ToVector(),
                 Matrix4x4<double>.Invert(parentWorld)));
-            transform.SetPose(local, QuaternionF.Conjugate(parentRotation) * pose.Rotation, transform.BaseScale);
+            transform.SetPose(local, Quaternion<double>.Conjugate(parentRotation) * pose.Rotation.As<double>(),
+                transform.BaseScale);
         }
 
         // The physics' own change, not one to make the body anew for.

@@ -29,7 +29,7 @@ public class SceneFileTests
         scene.Models.Add(new SceneModel
         {
             Uid = Robot, Name = "Robot", Asset = "Models/Robot/robot.glb",
-            Position = new Vector3<double>(4, 0, -2.5), Rotation = new QuaternionF(0, 0.7071f, 0, 0.7071f),
+            Position = new Vector3<double>(4, 0, -2.5), Rotation = new Quaternion<double>(0, 0.7071, 0, 0.7071),
             Scale = new Vector3F(2, 2, 2)
         });
         scene.Models.Add(new SceneModel { Uid = Hangar, Name = "Hangar", Asset = "Models/Hangar/hangar.fbx" });
@@ -360,12 +360,12 @@ public class SceneFileTests
             Assert.That(robot.Name, Is.EqualTo("Robot"));
             Assert.That(robot.Asset, Is.EqualTo("Models/Robot/robot.glb"));
             Assert.That(robot.Position, Is.EqualTo(new Vector3<double>(4, 0, -2.5)));
-            Assert.That(robot.Rotation, Is.EqualTo(new QuaternionF(0, 0.7071f, 0, 0.7071f)));
+            Assert.That(robot.Rotation, Is.EqualTo(new Quaternion<double>(0, 0.7071, 0, 0.7071)));
             Assert.That(robot.Scale, Is.EqualTo(new Vector3F(2, 2, 2)));
             Assert.That(robot.Parent, Is.Null);
 
             var hangar = read.Models[1];
-            Assert.That(hangar.Rotation, Is.EqualTo(QuaternionF.Identity));
+            Assert.That(hangar.Rotation, Is.EqualTo(Quaternion<double>.Identity));
             Assert.That(hangar.Scale, Is.EqualTo(Vector3F.One));
 
             var lamp = read.Lights[0];

@@ -169,7 +169,7 @@ public class OrientationCube : ToolsProcessor
         var relativePosition = new Vector3F(camera.Width - 120 * scale, 120 * scale, 150f);
         var orientation = IsStepArrow(current) ? QuaternionF.Identity : QuaternionF.Conjugate(camera.Rotation);
 
-        var world = Matrix4x4.CreateFromQuaternion<float>(current.Transform.Rotation) *
+        var world = Matrix4x4.CreateFromQuaternion<float>(current.Transform.Rotation.As<float>()) *
                     Matrix4x4.CreateTranslation<float>(current.Transform.Position.ToVector().As<float>()) *
                     Matrix4x4.CreateScale<float>(current.Transform.Scale) *
                     Matrix4x4.CreateFromQuaternion<float>(orientation) *

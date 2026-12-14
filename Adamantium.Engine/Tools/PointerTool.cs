@@ -205,7 +205,7 @@ public abstract class PointerTool : ToolsProcessor
             }
 
             group.Transform.Position = first + fromFirst / items.Count;
-            group.Transform.Rotation = QuaternionF.Identity;
+            group.Transform.Rotation = Quaternion<double>.Identity;
             group.Transform.ScaleFactor = Vector3F.One;
         }
 
@@ -243,7 +243,7 @@ public abstract class PointerTool : ToolsProcessor
             {
                 var transform = entity.Transform;
                 held.Add(new Held(entity, Handles.PivotOf(entity), transform.Position, transform.Rotation, transform.ScaleFactor,
-                    Matrix4x4.CreateFromQuaternion<float>(Handles.WorldRotationOf(entity, transform.Rotation))));
+                    Matrix4x4.CreateFromQuaternion<float>(Handles.WorldRotationOf(entity, transform.Rotation.As<float>()))));
             }
         }
     }
@@ -257,12 +257,14 @@ public abstract class PointerTool : ToolsProcessor
         for (int i = 0; i < held.Count; i++)
         {
             var item = held[i];
-            var fromCenter = (item.Pivot - groupStart).As<float>() * scale;
-            var pivot = groupStart + Vector3F.Transform(fromCenter, turn).As<double>() + moved;
+            var fromCenter = (item.Pivot - groupStart) * scale.As<double>();
+            var pivot = groupStart + Vector3.Transform(fromCenter, turn) + moved;
             var entity = item.Entity;
-            entity.Transform.Position = item.Position + Handles.ParentVector(entity, (pivot - item.Pivot).As<float>()).As<double>();
-            entity.Transform.Rotation = turn.Angle > 1e-6f
-                ? QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.Normalize(Handles.ParentVector(entity, turn.Axis)), turn.Angle), item.Rotation)
+            entity.Transform.Position = item.Position + Handles.ParentVector(entity, pivot - item.Pivot);
+            entity.Transform.Rotation = turn.Angle > 1e-6
+                ? Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(
+                    Vector3<double>.Normalize(Handles.ParentVector(entity, turn.Axis)), turn.Angle),
+                    item.Rotation)
                 : item.Rotation;
             entity.Transform.ScaleFactor = item.Scale * AlongOwnAxes(item.Axes, scale);
         }
@@ -281,7 +283,7 @@ public abstract class PointerTool : ToolsProcessor
         return false;
     }
 
-    private readonly record struct Held(Entity Entity, WorldPosition Pivot, WorldPosition Position, QuaternionF Rotation, Vector3F Scale,
+    private readonly record struct Held(Entity Entity, WorldPosition Pivot, WorldPosition Position, Quaternion<double> Rotation, Vector3F Scale,
         Matrix4x4F Axes);
 
     private static Vector3F AlongOwnAxes(in Matrix4x4F axes, Vector3F worldScale) => new(
