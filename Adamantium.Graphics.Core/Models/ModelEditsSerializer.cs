@@ -11,7 +11,8 @@ namespace Adamantium.Graphics.Core.Models;
 public static class ModelEditsSerializer
 {
     private static readonly MessagePackSerializerOptions Options =
-        MessagePackSerializerOptions.Standard.WithResolver(ContractlessStandardResolver.Instance);
+        MessagePackSerializerOptions.Standard.WithResolver(
+            CompositeResolver.Create([new WorldPositionFormatter()], [ContractlessStandardResolver.Instance]));
 
     public static byte[] Serialize(ModelEdits edits)
     {

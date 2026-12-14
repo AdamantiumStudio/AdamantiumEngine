@@ -15,7 +15,11 @@ public abstract partial class Joint : ActivatableComponent
     /// <summary>The entity whose rigid body - its own, or the one above it - this one is held to; none holds it to the
     /// world.</summary>
     [Bindable, DoNotClone]
+    [Affects(nameof(IsHeldToWorld))]
     public partial Entity ConnectedBody { get; set; }
+
+    /// <summary>Whether it is held to the world: no <see cref="ConnectedBody"/>.</summary>
+    public bool IsHeldToWorld => ConnectedBody == null;
 
     /// <summary>The joint's point, in its entity's own space.</summary>
     [Bindable]

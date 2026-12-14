@@ -128,4 +128,38 @@ public class WorldPositionTests
 
         Assert.That(position, Is.EqualTo(new WorldPosition(1e9, -7.5, 3)));
     }
+
+    // One axis replaced far out keeps the others to the nanometre, past what a double holds of them.
+    [Test]
+    public void AnAxisReplaced_KeepsTheOthersExactly()
+    {
+        var far = Int128.Parse("1000000000000000000000000000001");
+        var position = WorldPosition.FromNanometres(far, 5, -far);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(position.WithY(-2.5), Is.EqualTo(WorldPosition.FromNanometres(far, -2_500_000_000, -far)));
+            Assert.That(position.WithX(0), Is.EqualTo(WorldPosition.FromNanometres(0, 5, -far)));
+            Assert.That(position.WithZ(1), Is.EqualTo(WorldPosition.FromNanometres(far, 5, 1_000_000_000)));
+        });
+    }
+
+    // The way past the last whole period is taken in nanometres: as exact a light year out as at the origin, and never
+    // below nought.
+    [Test]
+    public void TheRemainder_IsExactFarOut_AndNeverBelowNought()
+    {
+        var far = Int128.Parse("1000000000000000000000000000000");
+        var position = WorldPosition.FromNanometres(far + 250_000_000, -far - 250_000_000, 30_000_000);
+
+        var rest = position.Remainder(0.1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(rest.X, Is.EqualTo(0.05).Within(1e-12));
+            Assert.That(rest.Y, Is.EqualTo(0.05).Within(1e-12));
+            Assert.That(rest.Z, Is.EqualTo(0.03).Within(1e-12));
+            Assert.Throws<ArgumentOutOfRangeException>(() => position.Remainder(0));
+        });
+    }
 }

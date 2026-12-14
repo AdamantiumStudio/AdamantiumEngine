@@ -1724,7 +1724,7 @@ public partial class PhysicsServiceTests
         ball.AddComponent(new RigidBody());
         ball.AddComponent(new DistanceJoint
         {
-            ConnectedAnchor = new Vector3<double>(0, -7, 0), UsesLimits = true, MinDistance = 0, MaxDistance = 2
+            WorldAnchor = new WorldPosition(0, -7, 0), UsesLimits = true, MinDistance = 0, MaxDistance = 2
         });
         _world.EntityManager.AddEntity(ball, _world.MainScene);
         Settle();

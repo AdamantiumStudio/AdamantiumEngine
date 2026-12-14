@@ -91,7 +91,12 @@ namespace Adamantium.ECS.Components
 
         public BoundingFrustum<float> Frustum { get; set; }
 
-        public Vector3<double>? LookAt { get; set; }
+        /// <summary>Which way a free or special camera was set to look.</summary>
+        public Vector3<double>? LookDirection { get; set; }
+
+        /// <summary>The point an orbiting camera looks at, in its host's frame; none looks at the host's center.
+        /// </summary>
+        public WorldPosition? LookPoint { get; set; }
 
         [Bindable]
         public partial Double Velocity { get; set; }
@@ -416,7 +421,7 @@ namespace Adamantium.ECS.Components
             Entity hostObject,
             Vector3F initialRelRotation,
             CameraType desiredType,
-            Vector3<double>? lookAt = null,
+            WorldPosition? lookAt = null,
             Double? distanceToObject = null);
 
         public abstract void SetSpecialCamera(Vector3<double> lookAt);
@@ -429,7 +434,7 @@ namespace Adamantium.ECS.Components
         ///<summary>
         ///Sets the LookAt of Third Person camera.
         ///</summary>
-        public abstract void SetThirdPersonLookAt(Vector3<double> lookAt);
+        public abstract void SetThirdPersonLookAt(WorldPosition lookAt);
 
         ///<summary>
         ///Sets the camera's rear view.

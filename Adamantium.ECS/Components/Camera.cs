@@ -102,7 +102,7 @@ namespace Adamantium.ECS.Components
         {
             Rotation = QuaternionF.Identity;
 
-            LookAt = Vector3<double>.ForwardLH;
+            LookDirection = Vector3<double>.ForwardLH;
             Up = -Vector3<double>.UnitY;
             Velocity = 1;
             CurrentVelocity = 0;
@@ -138,7 +138,7 @@ namespace Adamantium.ECS.Components
            Single znear, Single zfar)
         {
             Rotation = QuaternionF.Identity;
-            LookAt = lookAt;
+            LookDirection = lookAt;
             Up = up;
             Velocity = 1;
             CurrentVelocity = 0;
@@ -666,7 +666,7 @@ namespace Adamantium.ECS.Components
 
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
                     Vector3F.Zero,
-                    (LookAt is { } lookAt ? lookAt - Owner.Transform.Position.ToVector() : back).As<float>(),
+                    (LookPoint is { } lookAt ? lookAt - Owner.Transform.Position : back).As<float>(),
                     new Vector3F(rotMatrix.M12, rotMatrix.M22, rotMatrix.M32));
 
             }
@@ -696,7 +696,7 @@ namespace Adamantium.ECS.Components
             {
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
                     Vector3F.Zero,
-                    (LookAt is { } lookAt ? lookAt - Owner.Transform.Position.ToVector() : back).As<float>(),
+                    (LookPoint is { } lookAt ? lookAt - Owner.Transform.Position : back).As<float>(),
                     new Vector3F(rotMatrix.M12, rotMatrix.M22, rotMatrix.M32));
                 GetAxisFromViewMatrix();
                 UpdateFrustum();
@@ -1240,7 +1240,7 @@ namespace Adamantium.ECS.Components
         {
             DeleteThirdPersonConfig(); // sets camera type to Free here (inside method)
 
-            LookAt = lookAt;
+            LookDirection = lookAt;
             Up = up;
             ViewMatrix = Matrix4x4.CreateLookAtLH<float>(Vector3F.Zero, lookAt.As<float>(), up.As<float>());
 
@@ -1309,7 +1309,7 @@ namespace Adamantium.ECS.Components
 
         /// <inheritdoc />
         public override void SetThirdPersonCamera(Entity hostObject, Vector3F initialRelRotation, CameraType desiredType,
-           Vector3<double>? lookAt = null, Double? distanceToObject = null)
+           WorldPosition? lookAt = null, Double? distanceToObject = null)
         {
             if (!desiredType.IsThirdPerson() || hostObject == Owner)
             {
@@ -1321,7 +1321,7 @@ namespace Adamantium.ECS.Components
             {
                 HostUpVector = EntityRotationMatrix.Up;
 
-                LookAt = lookAt;
+                LookPoint = lookAt;
                 if (desiredType.IsThirdPerson())
                 {
                     if (distanceToObject != null)
@@ -1370,7 +1370,7 @@ namespace Adamantium.ECS.Components
         {
             Type = CameraType.Special;
 
-            LookAt = lookAt;
+            LookDirection = lookAt;
         }
 
         /// <inheritdoc />
@@ -1383,11 +1383,11 @@ namespace Adamantium.ECS.Components
         }
 
         /// <inheritdoc />
-        public override void SetThirdPersonLookAt(Vector3<double> lookAt)
+        public override void SetThirdPersonLookAt(WorldPosition lookAt)
         {
             if ((Type == CameraType.ThirdPersonFree) || (Type == CameraType.ThirdPersonFreeAlt))
             {
-                LookAt = lookAt;
+                LookPoint = lookAt;
             }
         }
 

@@ -107,6 +107,36 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// numbers.</summary>
     public readonly Vector3<float> OffsetFrom(WorldPosition origin) => (this - origin).As<float>();
 
+    /// <summary>The point with its meters along X set to <paramref name="meters"/>, the others kept exactly.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="meters"/> is not a number, endless, or beyond
+    /// <see cref="MaxMeters"/>.</exception>
+    public readonly WorldPosition WithX(double meters) => new(Nanometres(meters, nameof(meters)), y, z);
+
+    /// <summary>The point with its meters along Y set to <paramref name="meters"/>, the others kept exactly.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="meters"/> is not a number, endless, or beyond
+    /// <see cref="MaxMeters"/>.</exception>
+    public readonly WorldPosition WithY(double meters) => new(x, Nanometres(meters, nameof(meters)), z);
+
+    /// <summary>The point with its meters along Z set to <paramref name="meters"/>, the others kept exactly.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="meters"/> is not a number, endless, or beyond
+    /// <see cref="MaxMeters"/>.</exception>
+    public readonly WorldPosition WithZ(double meters) => new(x, y, Nanometres(meters, nameof(meters)));
+
+    /// <summary>How far past the last whole <paramref name="period"/> from the origin the point stands along each axis,
+    /// in [0, <paramref name="period"/>): taken exactly in nanometres, so it holds however far out the point is - the
+    /// period itself rounded to the nanometre.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="period"/> is not at least a nanometre.</exception>
+    public readonly Vector3<double> Remainder(double period)
+    {
+        var step = Nanometres(period, nameof(period));
+        if (step <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(period), period, "A period is at least a nanometre.");
+        }
+
+        return new Vector3<double>(Meters(Remainder(x, step)), Meters(Remainder(y, step)), Meters(Remainder(z, step)));
+    }
+
     /// <summary>The point <paramref name="amount"/> of the way from <paramref name="from"/> to
     /// <paramref name="to"/>.</summary>
     public static WorldPosition Lerp(WorldPosition from, WorldPosition to, double amount) =>
@@ -273,6 +303,12 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     }
 
     private static double Meters(Int128 nanometres) => (double)nanometres / NanometresAMeter;
+
+    private static Int128 Remainder(Int128 nanometres, Int128 step)
+    {
+        var rest = nanometres % step;
+        return rest < 0 ? rest + step : rest;
+    }
 
     private static Int128 Nanometres(double meters, string name)
     {

@@ -33,6 +33,9 @@ public sealed class SceneJoint
     [XmlIgnore]
     public Vector3F ConnectedAnchor { get; set; }
 
+    [XmlIgnore]
+    public WorldPosition WorldAnchor { get; set; }
+
     [XmlAttribute]
     public bool CollideConnected { get; set; }
 
@@ -99,6 +102,13 @@ public sealed class SceneJoint
         set => ConnectedAnchor = Vector3F.Parse(value);
     }
 
+    [XmlAttribute("WorldAnchor"), EditorBrowsable(EditorBrowsableState.Never)]
+    public string WorldAnchorText
+    {
+        get => SceneText.Format(WorldAnchor);
+        set => WorldAnchor = WorldPosition.Parse(value);
+    }
+
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool ShouldSerializeKindText() => Kind != Defaults.Kind;
 
@@ -113,6 +123,9 @@ public sealed class SceneJoint
 
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool ShouldSerializeConnectedAnchorText() => ConnectedAnchor != Vector3F.Zero;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool ShouldSerializeWorldAnchorText() => WorldAnchor != WorldPosition.Zero;
 
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool ShouldSerializeCollideConnected() => CollideConnected;
@@ -146,7 +159,7 @@ public sealed class SceneJoint
     public JointEdits ToEdits() => Kind is { } kind
         ? new JointEdits
         {
-            Kind = kind, Anchor = Anchor, Axis = Axis, ConnectedAnchor = ConnectedAnchor,
+            Kind = kind, Anchor = Anchor, Axis = Axis, ConnectedAnchor = ConnectedAnchor, WorldAnchor = WorldAnchor,
             CollideConnected = CollideConnected, UsesLimits = UsesLimits, LowerLimit = LowerLimit,
             UpperLimit = UpperLimit, UsesMotor = UsesMotor, MotorSpeed = MotorSpeed, MaxMotorForce = MaxMotorForce,
             SpringHertz = SpringHertz, SpringDampingRatio = SpringDampingRatio
@@ -158,7 +171,8 @@ public sealed class SceneJoint
     public static SceneJoint From(JointEdits edits, UInt128? connected) => new()
     {
         Kind = edits.Kind, Connected = connected, Anchor = edits.Anchor, Axis = edits.Axis,
-        ConnectedAnchor = edits.ConnectedAnchor, CollideConnected = edits.CollideConnected,
+        ConnectedAnchor = edits.ConnectedAnchor, WorldAnchor = edits.WorldAnchor,
+        CollideConnected = edits.CollideConnected,
         UsesLimits = edits.UsesLimits, LowerLimit = edits.LowerLimit, UpperLimit = edits.UpperLimit,
         UsesMotor = edits.UsesMotor, MotorSpeed = edits.MotorSpeed, MaxMotorForce = edits.MaxMotorForce,
         SpringHertz = edits.SpringHertz, SpringDampingRatio = edits.SpringDampingRatio
