@@ -441,6 +441,32 @@ public class InputWormholeTests
         });
     }
 
+    // An input method composes "ni", then commits "你": the composition comes among the events in order, for a field
+    // to show, while the game's text is only what was committed.
+    [Test]
+    public void AComposition_ComesInOrderWithTheText_AndIsNoTextItself()
+    {
+        var output = new TestOutput();
+        output.Compose(InputType.CompositionStarted, "", 0);
+        output.Compose(InputType.CompositionChanged, "ni", 2);
+        output.Compose(InputType.CompositionEnded, "", 0);
+        output.Type("你");
+        output.Frame();
+
+        var events = output.Input.KeyboardEvents.ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(events.Select(input => input.InputType), Is.EqualTo(new[]
+            {
+                InputType.CompositionStarted, InputType.CompositionChanged, InputType.CompositionEnded, InputType.Text
+            }));
+            Assert.That(events[1].Text, Is.EqualTo("ni"));
+            Assert.That(events[1].CursorPosition, Is.EqualTo(2));
+            Assert.That(output.Input.Text, Is.EqualTo("你"));
+        });
+    }
+
     // A field over the scene has the focus: the game reads no key nor text, while the events stay for the field.
     [Test]
     public void AKeyboardTaken_ReadsAsNothing_ButKeepsItsEvents_ForItsFrame()
