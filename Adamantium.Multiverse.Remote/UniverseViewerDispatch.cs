@@ -1,3 +1,4 @@
+using Adamantium.Mathematics;
 using MessagePack;
 
 namespace Adamantium.Multiverse.Remote;
@@ -29,6 +30,15 @@ internal sealed class UniverseViewerDispatch(IUniverseViewer viewer) : IRemoteHa
                 var hold = arguments.ReadBoolean();
                 var x = arguments.ReadSingle();
                 viewer.HoldPointer(hold, new Vector2F(x, arguments.ReadSingle()));
+                break;
+            case ViewerMethod.ShowInputMethodCaret:
+                var left = arguments.ReadSingle();
+                var top = arguments.ReadSingle();
+                var width = arguments.ReadSingle();
+                viewer.ShowInputMethodCaret(new Rectangle<float>(left, top, width, arguments.ReadSingle()));
+                break;
+            case ViewerMethod.EnableInputMethod:
+                viewer.EnableInputMethod(arguments.ReadBoolean());
                 break;
             default:
                 throw new InvalidOperationException($"{(ViewerMethod)method} is not a notice of the viewer.");

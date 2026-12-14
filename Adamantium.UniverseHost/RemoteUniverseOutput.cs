@@ -28,6 +28,8 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
     private SharedSurfaceDescriptor _descriptor;
     private ulong _announced;
     private OutputCursor _cursor;
+    private Rectangle<float> _inputMethodCaret;
+    private bool _inputMethodEnabled = true;
     private Vector2F _pointer;
     private volatile bool _pointerOver;
     private volatile bool _keyboardFocused;
@@ -70,6 +72,36 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
 
             _cursor = value;
             _viewer.ShowCursor(value);
+        }
+    }
+
+    public override Rectangle<float> InputMethodCaret
+    {
+        get => _inputMethodCaret;
+        set
+        {
+            if (value == _inputMethodCaret)
+            {
+                return;
+            }
+
+            _inputMethodCaret = value;
+            _viewer.ShowInputMethodCaret(value);
+        }
+    }
+
+    public override bool IsInputMethodEnabled
+    {
+        get => _inputMethodEnabled;
+        set
+        {
+            if (value == _inputMethodEnabled)
+            {
+                return;
+            }
+
+            _inputMethodEnabled = value;
+            _viewer.EnableInputMethod(value);
         }
     }
 

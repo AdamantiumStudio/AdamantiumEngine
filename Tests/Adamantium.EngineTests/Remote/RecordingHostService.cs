@@ -44,7 +44,12 @@ public class RecordingHostService : IUniverseHostService
 
     public void Focus(bool hasKeyboard) => Calls.Add($"Focus {hasKeyboard}");
 
-    public void TakeKeyboardInput(KeyboardInput input) => Calls.Add($"Keyboard {input.Key} {input.InputType}");
+    public void TakeKeyboardInput(KeyboardInput input) => Calls.Add(input.InputType switch
+    {
+        InputType.CompositionStarted or InputType.CompositionChanged or InputType.CompositionEnded =>
+            $"Keyboard {input.Key} {input.InputType} {input.Text} {input.CursorPosition} {input.IsShownBySystem}",
+        _ => $"Keyboard {input.Key} {input.InputType}"
+    });
 
     public void TakeMouseInput(MouseInput input) => Calls.Add(string.Create(CultureInfo.InvariantCulture,
         $"Mouse {input.Button} {input.InputType} {input.WheelDelta} {input.ClickCount} {(input.Position is { } p ? $"{p.X},{p.Y}" : "none")} {input.Modifiers} {input.Timestamp}"));

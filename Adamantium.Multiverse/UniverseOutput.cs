@@ -57,6 +57,13 @@ namespace Adamantium.Multiverse
         /// </summary>
         public abstract OutputCursor Cursor { get; set; }
 
+        /// <summary>The focused text's caret in the universe, in the output's pixels: where the input method puts its
+        /// windows. Set by what takes text in the universe - its controls - as the caret moves.</summary>
+        public abstract RectangleF InputMethodCaret { get; set; }
+
+        /// <summary>Whether the input method may compose for the universe: off while a field there takes a password.</summary>
+        public abstract bool IsInputMethodEnabled { get; set; }
+
         /// <summary>
         /// Underlying control for rendering
         /// </summary>
