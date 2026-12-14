@@ -144,6 +144,27 @@ public class WorldPositionTests
         });
     }
 
+    // Each axis as exact text - what an editor shows every digit of - read and written to the nanometre, the others kept.
+    [Test]
+    public void AnAxisAsText_IsExact_BothWays()
+    {
+        var far = Int128.Parse("1000000000000000000000000000001");
+        var position = WorldPosition.FromNanometres(far, -2_500_000_000, 0);
+        var texts = new[] { position.XText, position.YText, position.ZText };
+
+        position.ZText = "-1000000000000.000000007";
+        position.XText = "0.5";
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(texts, Is.EqualTo(new[] { "1000000000000000000000.000000001", "-2.5", "0" }));
+            Assert.That(position, Is.EqualTo(WorldPosition.FromNanometres(500_000_000, -2_500_000_000,
+                -Int128.Parse("1000000000000000000007"))));
+            Assert.Throws<FormatException>(() => position.YText = "a");
+            Assert.Throws<OverflowException>(() => position.YText = "1e30");
+        });
+    }
+
     // The way past the last whole period is taken in nanometres: as exact a light year out as at the origin, and never
     // below nought.
     [Test]

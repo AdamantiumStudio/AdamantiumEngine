@@ -99,6 +99,34 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <summary>Nanometres along Z from the origin, exactly.</summary>
     public readonly Int128 NanometresZ => z;
 
+    /// <summary>Meters along X from the origin as exact invariant text - "1000000000000.000000001" - what an editor
+    /// shows every digit of; set, read as <see cref="ParseMeters"/> reads it.</summary>
+    /// <exception cref="FormatException">Set to what is not a number.</exception>
+    /// <exception cref="OverflowException">Set beyond <see cref="MaxMeters"/>.</exception>
+    public string XText
+    {
+        readonly get => Exact(x, NumberFormatInfo.InvariantInfo);
+        set => x = ParseMeters(value);
+    }
+
+    /// <summary>Meters along Y from the origin as exact invariant text; see <see cref="XText"/>.</summary>
+    /// <exception cref="FormatException">Set to what is not a number.</exception>
+    /// <exception cref="OverflowException">Set beyond <see cref="MaxMeters"/>.</exception>
+    public string YText
+    {
+        readonly get => Exact(y, NumberFormatInfo.InvariantInfo);
+        set => y = ParseMeters(value);
+    }
+
+    /// <summary>Meters along Z from the origin as exact invariant text; see <see cref="XText"/>.</summary>
+    /// <exception cref="FormatException">Set to what is not a number.</exception>
+    /// <exception cref="OverflowException">Set beyond <see cref="MaxMeters"/>.</exception>
+    public string ZText
+    {
+        readonly get => Exact(z, NumberFormatInfo.InvariantInfo);
+        set => z = ParseMeters(value);
+    }
+
     /// <summary>The point as meters from the origin; far out, as closely as a double holds them - a way between two
     /// points is taken exactly by <see cref="op_Subtraction(WorldPosition, WorldPosition)"/>.</summary>
     public readonly Vector3<double> ToVector() => new(Meters(x), Meters(y), Meters(z));
