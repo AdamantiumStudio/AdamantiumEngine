@@ -200,18 +200,21 @@ public class TransformService : EntityService
             return;
         }
 
+        // The corners turned and scaled about the entity's origin, then moved to where it stands: the index is in double.
         var world = entity.Transform.GetMetadata(camera).World;
+        var linear = world.Linear;
         mesh.Bounds.ToBoundingBox().As<float>().GetCorners(corners);
-        var placed = world.Transform(corners[0].As<double>()).ToVector();
-        var box = new BoundingBox<double>(placed, placed);
+        var turned = Vector3<double>.TransformNormal(corners[0].As<double>(), linear);
+        var box = new BoundingBox<double>(turned, turned);
         for (int i = 1; i < corners.Length; i++)
         {
-            placed = world.Transform(corners[i].As<double>()).ToVector();
-            box.Minimum = Vector3<double>.Min(box.Minimum, placed);
-            box.Maximum = Vector3<double>.Max(box.Maximum, placed);
+            turned = Vector3<double>.TransformNormal(corners[i].As<double>(), linear);
+            box.Minimum = Vector3<double>.Min(box.Minimum, turned);
+            box.Maximum = Vector3<double>.Max(box.Maximum, turned);
         }
 
-        index.Place(entity, mesh, box);
+        var origin = world.Position.ToVector();
+        index.Place(entity, mesh, new BoundingBox<double>(box.Minimum + origin, box.Maximum + origin));
     }
 
     private void CollectViewpoints(Scene scene)

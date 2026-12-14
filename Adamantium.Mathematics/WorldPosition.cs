@@ -21,6 +21,9 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
 
     private static readonly BigInteger MaxNanometres = (BigInteger)Int128.MaxValue;
 
+    // Whole meters whose nanometres, with up to a meter more, fit in a long.
+    private const double LongMeters = 9e9;
+
     private Int128 x;
     private Int128 y;
     private Int128 z;
@@ -330,7 +333,10 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
         return negative ? -whole : whole;
     }
 
-    private static double Meters(Int128 nanometres) => (double)nanometres / NanometresAMeter;
+    // Within 64 bits - 9.2·10⁹ m - through long, which the processor converts itself: the same double, rounded alike.
+    private static double Meters(Int128 nanometres) =>
+        (nanometres >= long.MinValue && nanometres <= long.MaxValue ? (long)nanometres : (double)nanometres)
+        / NanometresAMeter;
 
     private static Int128 Remainder(Int128 nanometres, Int128 step)
     {
@@ -347,10 +353,15 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
         }
 
         // Whole meters exactly, the rest rounded to the nanometre: far out a product with a billion would round away
-        // what the double holds.
+        // what the double holds. Within 64 bits in long, the processor's own: the same nanometres.
         var whole = Math.Truncate(meters);
-        return checked((Int128)whole * 1_000_000_000 + (Int128)Math.Round((meters - whole) * NanometresAMeter,
-            MidpointRounding.AwayFromZero));
+        var part = (long)Math.Round((meters - whole) * NanometresAMeter, MidpointRounding.AwayFromZero);
+        if (Math.Abs(whole) < LongMeters)
+        {
+            return (long)whole * 1_000_000_000 + part;
+        }
+
+        return checked((Int128)whole * 1_000_000_000 + part);
     }
 
     // The exact meters: whole, then the nanometres past them with their trailing noughts left off.

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Adamantium.Mathematics;
 using NUnit.Framework;
 
@@ -21,6 +22,31 @@ public class WorldPositionTests
             Assert.That(moved - start, Is.EqualTo(new Vector3<double>(0.25, -0.5, 1)));
             Assert.That(moved - new Vector3F(0.25f, -0.5f, 1), Is.EqualTo(start));
             Assert.That(start + new Vector3<double>(1, 1, 1) - new Vector3<double>(1, 1, 1), Is.EqualTo(start));
+        });
+    }
+
+    // Meters made nanometres and back through 64 bits where they fit come out as through 128 everywhere: near the origin,
+    // either side of where a long ends, and far out.
+    [Test]
+    public void MetersAndNanometres_AreTheSame_WithinALongAndPastIt()
+    {
+        var random = new Random(7);
+        var meters = new List<double> { 0.1, -0.1, 0.5e-9, -0.5e-9, 1.0000000005, 123456789.123456789, 9e9, -9e9,
+            9e9 - 0.25, 9e9 + 0.75, -9e9 - 0.75, 9.2233720368e9, -9.2233720369e9, 1e12 + 0.3, -3.7e20 };
+        for (var i = 0; i < 2000; i++)
+            meters.Add((random.NextDouble() * 2 - 1) * Math.Pow(10, random.Next(-9, 22)));
+
+        Assert.Multiple(() =>
+        {
+            foreach (var at in meters)
+            {
+                var whole = Math.Truncate(at);
+                var nanometres = (Int128)whole * 1_000_000_000
+                                 + (Int128)Math.Round((at - whole) * 1e9, MidpointRounding.AwayFromZero);
+                var position = new WorldPosition(at, 0, 0);
+                Assert.That(position.NanometresX, Is.EqualTo(nanometres), $"{at:R} m in nanometres");
+                Assert.That(position.X, Is.EqualTo((double)nanometres / 1e9), $"{at:R} m back");
+            }
         });
     }
 
