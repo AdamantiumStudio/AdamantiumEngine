@@ -558,8 +558,7 @@ namespace Adamantium.ECS.Components
                 return true;
             }
 
-            // About the new owner's origin, in double: between owners far from the world's origin the entity keeps its
-            // own small place.
+            // The turn and scale between them about the new owner's origin, in double; where it stands, exactly.
             var origin = newParent.Position;
             var between = oldParent.RelativeTo(origin) * Matrix4x4<double>.Invert(newParent.RelativeTo(origin));
             if (between.Determinant() <= 1e-12 || !between.Decompose(out var scale, out var turn, out _))
@@ -567,11 +566,13 @@ namespace Adamantium.ECS.Components
                 return false;
             }
 
-            var target = (GetLocalMatrix() * between).TranslationVector;
+            var standing = GetWorldPose().Position;
             Rotation = QuaternionF.Multiply(turn.As<float>(), Rotation);
             ScaleFactor *= (float)((scale.X + scale.Y + scale.Z) / 3);
-            Position = WorldPosition.Zero;
-            Position = new WorldPosition(target - GetLocalMatrix().TranslationVector);
+            var pivot = ComposeLocalMatrix(Vector3<double>.Zero).TranslationVector;
+            Position = newOwner == null
+                ? standing - pivot
+                : new WorldPosition(newParent.ToLocal(standing) - pivot);
             return true;
         }
 

@@ -372,6 +372,34 @@ public class CameraProjectionChangeTests
         Assert.That(Math.Abs(QuaternionF.Dot(camera.Rotation, target)), Is.GreaterThan(0.9999f));
     }
 
+    // Turned by the orientation cube after a jump to an object, the camera goes round that object: it stays in the middle
+    // of the view, as far away as it was - wherever the object stands.
+    [TestCase(40, 5, 30)]
+    [TestCase(1e9, -3e8, 2e9)]
+    public void TurnedByTheOrientationCube_TheCameraGoesRoundTheObjectItJumpedTo(double x, double y, double z)
+    {
+        var camera = FreeCamera();
+        var subject = new Entity(null, "Subject");
+        subject.Transform.Position = new WorldPosition(x, y, z);
+        camera.JumpToObject(subject, 100);
+        Step(camera, 50);
+        Step(camera, 60);
+        var away = (subject.Transform.Position - camera.Owner.Transform.Position).Length();
+
+        camera.RotateAroundSelectedObject(Quaternion.CreateFromYawPitchRoll<float>(1.0f, 0.3f, 0), 200);
+        Step(camera, 100);
+        Step(camera, 150);
+        Step(camera, 16);
+
+        var toSubject = subject.Transform.Position - camera.Owner.Transform.Position;
+        Assert.Multiple(() =>
+        {
+            Assert.That(Vector3<double>.Dot(camera.Forward, Vector3<double>.Normalize(toSubject)), Is.GreaterThan(0.9999),
+                "in the middle of the view");
+            Assert.That(toSubject.Length(), Is.EqualTo(away).Within(away * 1e-4), "as far away");
+        });
+    }
+
     // Moved along its view, a free camera keeps looking at the same point: going flat and back then leaves it where it
     // stood; a focus left behind sent it far away, and made the flat view much smaller or larger than the perspective.
     [Test]

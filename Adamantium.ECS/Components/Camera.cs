@@ -26,8 +26,6 @@ namespace Adamantium.ECS.Components
         private double moveToDuration = 0;
         private WorldPosition startingOffset;
         private WorldPosition endingPosition;
-        private Vector3<double> distance;
-        private Vector3<double> diameter;
         private WorldPosition center;
 
         // How far a jump stands from an object with no bounds to frame: an empty entity, a group.
@@ -488,12 +486,10 @@ namespace Adamantium.ECS.Components
             startingOffset = Owner.Transform.Position;
             if (LookAtObject != null)
             {
+                // Round the middle of what it jumped to, as far away as it stands.
                 var measured = LookAtObject.TryMeasureBounds(out var bounds, Owner);
                 var localCenter = measured ? bounds.Center : Vector3<double>.Zero;
-                var size = measured ? Vector3<double>.Max(bounds.Size) : 0;
-                var absoluteCenter = LookAtObject.Transform.GetWorldPose().Transform(localCenter);
-                diameter = (Vector3<double>)Forward * size * Fov;
-                center = Owner.Transform.Position + (absoluteCenter.ToVector() + diameter - localCenter);
+                center = LookAtObject.Transform.GetWorldPose().Transform(localCenter);
             }
             Type = CameraType.Special;
             Owner.NotifyUpdated(TimeSpan.FromMilliseconds(time));
@@ -524,9 +520,25 @@ namespace Adamantium.ECS.Components
                     Rotation = rotationToSync;
                     rotationDone = true;
                     rotationDuration = 0;
+
+                    // The last of the turn round what it looks at, before the free camera takes over where it is.
+                    if (Type == CameraType.Special && LookAtObject != null)
+                    {
+                        GoRoundCenter();
+                    }
+
                     SetFreeCamera();
                 }
             }
+        }
+
+        // Stands back from the center along the turn, as far as it stood; the turn, for the view.
+        private Matrix4x4F GoRoundCenter()
+        {
+            var turn = Matrix4x4.CreateFromQuaternion<float>(Rotation);
+            var away = (center - Owner.Transform.Position).Length();
+            Owner.Transform.Position = center - new Vector3<double>(turn.M13, turn.M23, turn.M33) * away;
+            return turn;
         }
 
         /// <inheritdoc />
@@ -645,10 +657,7 @@ namespace Adamantium.ECS.Components
                 }
                 else
                 {
-                    Matrix4x4F rotMatrix = Matrix4x4.CreateFromQuaternion<float>(Rotation);
-                    distance = center - Owner.Transform.Position;
-                    Owner.Transform.Position = (center) - new Vector3<double>(rotMatrix.M13, rotMatrix.M23, rotMatrix.M33) * distance.Length();
-                    ViewMatrix = rotMatrix;
+                    ViewMatrix = GoRoundCenter();
                 }
             }
             else

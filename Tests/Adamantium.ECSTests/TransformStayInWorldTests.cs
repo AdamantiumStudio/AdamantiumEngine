@@ -43,11 +43,13 @@ public class TransformStayInWorldTests
         });
     }
 
-    // A billion meters out the entity and its group are put through each other in double: it stays to the micrometer.
-    [Test]
-    public void MovedIntoAGroupFarFromTheOrigin_TheEntityStaysWhereItStands()
+    // Far out the entity and its group are put through each other about the group: it stays to the micrometer, and out
+    // of the group again it is back exactly where it stood.
+    [TestCase(1e9)]
+    [TestCase(1e21)]
+    public void MovedIntoAGroupFarFromTheOrigin_TheEntityStaysWhereItStands(double meters)
     {
-        var far = new WorldPosition(1e9, 5e8, -1e9);
+        var far = new WorldPosition(meters, meters / 2, -meters);
         var world = new EntityWorld(new AdamantiumDependencyContainer(), new Satellites());
         var group = new Entity(null, "Group");
         group.Transform.Position = far + new Vector3<double>(5, -1, 2);
@@ -63,7 +65,15 @@ public class TransformStayInWorldTests
         world.EntityManager.SetOwner(entity, group);
         var inGroup = entity.Transform.WorldPosition;
 
-        Assert.That((inGroup - standing).Length(), Is.LessThan(1e-6), $"moved by {(inGroup - standing).Length()} m");
+        entity.Transform.StayInWorldUnder(null);
+        world.EntityManager.RemoveOwner(entity);
+        var outAgain = entity.Transform.Position;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((inGroup - standing).Length(), Is.LessThan(1e-6), $"moved by {(inGroup - standing).Length()} m");
+            Assert.That((outAgain - standing).Length(), Is.LessThan(1e-6), $"out again, moved by {(outAgain - standing).Length()} m");
+        });
     }
 
     // Its shape is its own: a pivot turned under an uneven scale, a mirror - kept as they are, only the group's turn and
