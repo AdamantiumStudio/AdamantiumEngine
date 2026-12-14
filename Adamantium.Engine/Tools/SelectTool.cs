@@ -141,9 +141,10 @@ public class SelectTool : PointerTool
         }
     }
 
-    public override void DrawOverlay(ToolsOverlayProcessor overlay)
+    // The frame being dragged over everything, the scene's controls too: the gesture in hand stays whole.
+    public override void DrawOnTop(ToolsOverlayProcessor overlay)
     {
-        base.DrawOverlay(overlay);
+        base.DrawOnTop(overlay);
         if (!framing || overlay.Camera != frameCamera)
         {
             return;

@@ -32,6 +32,8 @@ public class OrientationCube : ToolsProcessor
     private readonly Entity stepDown;
     private Entity grabbed;
     private float traveled;
+    // The cameras the cube was last placed for: on another it stands nowhere yet and covers nothing.
+    private readonly HashSet<Camera> placedFor = [];
 
     public OrientationCube()
     {
@@ -62,6 +64,8 @@ public class OrientationCube : ToolsProcessor
                 current.Transform.GetMetadata(cameras[i]).IsSelected = false;
             }
         }, true);
+        placedFor.Clear();
+        placedFor.UnionWith(cameras);
 
         if (observatory.PointerOutput is not { Camera: { } camera, Input: { CanLocatePointer: true } input })
         {
@@ -112,9 +116,21 @@ public class OrientationCube : ToolsProcessor
         input.HoldPointer(true);
     }
 
-    public override void DrawOverlay(ToolsOverlayProcessor overlay)
+    // Over everything, the scene's controls too: it is the way back to a known view.
+    public override void DrawOnTop(ToolsOverlayProcessor overlay)
     {
-        overlay.DrawOnScreen(cube);
+        // Drawn where it is picked: on a camera not placed for yet it would stand at the screen's origin.
+        if (placedFor.Contains(overlay.Camera))
+        {
+            overlay.DrawOnScreen(cube);
+        }
+    }
+
+    // As Update finds it under the pointer: on the camera the user steers, where it turns that camera.
+    public override bool IsOnTopAt(Camera camera, Vector2F pixel)
+    {
+        return placedFor.Contains(camera) && Tools.Observatory.Controls(camera) &&
+               cube.Pick(PickRay.FromViewProjection(camera, pixel, camera.UiProjection), PickMode.MeshColliders).IsHit;
     }
 
     private void Drag(Camera camera, InputWormhole input)
