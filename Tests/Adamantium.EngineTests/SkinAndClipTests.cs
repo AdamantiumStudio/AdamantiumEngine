@@ -80,7 +80,7 @@ public class SkinAndClipTests
         var palette = new Matrix4x4F[4];
 
         leg.GetComponent<Skin>().FillPalette(palette);
-        var drawn = Vector3F.TransformCoordinate(new Vector3F(1, -1, 0), palette[1] * leg.Transform.GetWorldMatrixF());
+        var drawn = Vector3F.TransformCoordinate(new Vector3F(1, -1, 0), palette[1] * leg.Transform.GetWorldMatrixF(WorldPosition.Zero));
 
         // One unit along X from the knee when bound; the knee's quarter turn carries it round the knee.
         var expected = Vector3F.TransformCoordinate(Vector3F.UnitX, Matrix4x4.CreateRotationZ<float>(MathF.PI / 2)) + new Vector3F(0, -1, 0);
@@ -508,7 +508,7 @@ public class SkinAndClipTests
         knee.Transform.Position += new Vector3<double>(1, 2, 0);
         var skin = leg.GetComponent<Skin>();
 
-        var world = leg.Transform.GetWorldMatrixF();
+        var world = leg.Transform.GetWorldMatrixF(WorldPosition.Zero);
         var posed = skin.PosePoints(mesh).Select(p => Vector3F.TransformCoordinate(p, world)).ToList();
         var box = skin.WorldBounds(mesh, null);
 

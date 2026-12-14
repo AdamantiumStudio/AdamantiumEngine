@@ -25,15 +25,15 @@ public class TransformStayInWorldTests
         world.EntityManager.AddEntity(group);
         world.EntityManager.AddEntity(entity);
         world.ForceUpdate();
-        var standing = entity.Transform.GetWorldMatrixF();
+        var standing = entity.Transform.GetWorldMatrixF(WorldPosition.Zero);
 
         entity.Transform.StayInWorldUnder(group);
         world.EntityManager.SetOwner(entity, group);
-        var inGroup = entity.Transform.GetWorldMatrixF();
+        var inGroup = entity.Transform.GetWorldMatrixF(WorldPosition.Zero);
 
         entity.Transform.StayInWorldUnder(null);
         world.EntityManager.RemoveOwner(entity);
-        var outAgain = entity.Transform.GetWorldMatrixF();
+        var outAgain = entity.Transform.GetWorldMatrixF(WorldPosition.Zero);
 
         Assert.Multiple(() =>
         {
@@ -84,13 +84,13 @@ public class TransformStayInWorldTests
         world.EntityManager.AddEntity(group);
         world.EntityManager.AddEntity(entity);
         world.ForceUpdate();
-        var standing = entity.Transform.GetWorldMatrixF();
+        var standing = entity.Transform.GetWorldMatrixF(WorldPosition.Zero);
 
         var kept = entity.Transform.StayInWorldUnder(group);
         world.EntityManager.SetOwner(entity, group);
 
         Assert.That(kept, Is.True);
-        AssertSame(entity.Transform.GetWorldMatrixF(), standing, mirrored ? "mirrored" : "pivot turned");
+        AssertSame(entity.Transform.GetWorldMatrixF(WorldPosition.Zero), standing, mirrored ? "mirrored" : "pivot turned");
     }
 
     [Test]

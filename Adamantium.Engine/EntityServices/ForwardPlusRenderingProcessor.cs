@@ -709,14 +709,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         return true;
     }
 
-    // Where the entity stands against the capture's camera: the way from it taken in double, as for a window's camera,
-    // from the world matrix the window's camera worked out this frame when it has one.
-    private Matrix4x4F WorldInCapture(Entity entity)
-    {
-        var world = entity.Transform.GetWorldMatrix(Window.Camera);
-        world.TranslationVector -= cameraPosition.ToVector();
-        return world.As<float>();
-    }
+    // Where the entity stands against the capture's camera: the way from it taken exactly, as for a window's camera,
+    // from the pose the window's camera worked out this frame when it has one.
+    private Matrix4x4F WorldInCapture(Entity entity) =>
+        entity.Transform.GetWorldPose(Window.Camera).RelativeTo(cameraPosition).As<float>();
 
     private bool InView(Entity entity, Collider collider)
     {

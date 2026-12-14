@@ -36,7 +36,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
     private readonly Vector4F[] gridPhases = new Vector4F[GroundGrid.Levels / 2];
     private Matrix4x4F[] palette = [];
     private Skeleton paletteSkeleton;
-    private Matrix4x4<double> paletteMesh;
+    private WorldPose paletteMesh;
     private bool[] drawn = [];
     private uint outlineMark;
     // Whether the parts are being added to an outline one entity at a time, not what an earlier drawing left.
@@ -560,8 +560,8 @@ public class ToolsOverlayProcessor : RenderingProcessor
 
     private void FillPalette(Skin skin)
     {
-        // In double, so a mesh far out moved by less than float's step still fills the palette anew.
-        var mesh = skin.Owner.Transform.GetWorldMatrix(ActiveCamera);
+        // Its exact pose, so a mesh far out moved by less than float's step still fills the palette anew.
+        var mesh = skin.Owner.Transform.GetWorldPose(ActiveCamera);
         if (ReferenceEquals(skin.Skeleton, paletteSkeleton) && mesh == paletteMesh)
         {
             return;

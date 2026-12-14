@@ -41,9 +41,7 @@ internal sealed class PickScene
     {
         root.TraverseByLayer(current =>
         {
-            var parentWorld = current.Owner != null
-                ? current.Owner.Transform.GetMetadata(Camera).AbsoluteWorld
-                : Matrix4x4<double>.Identity;
+            var parentWorld = current.Owner?.Transform.GetMetadata(Camera).World;
             current.Transform.CalculateFinalTransform(Camera, parentWorld);
         });
     }

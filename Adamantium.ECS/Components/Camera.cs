@@ -491,10 +491,9 @@ namespace Adamantium.ECS.Components
                 var measured = LookAtObject.TryMeasureBounds(out var bounds, Owner);
                 var localCenter = measured ? bounds.Center : Vector3<double>.Zero;
                 var size = measured ? Vector3<double>.Max(bounds.Size) : 0;
-                var absoluteCenter = Vector3<double>.TransformCoordinate(localCenter,
-                    LookAtObject.Transform.GetWorldMatrix());
+                var absoluteCenter = LookAtObject.Transform.GetWorldPose().Transform(localCenter);
                 diameter = (Vector3<double>)Forward * size * Fov;
-                center = Owner.Transform.Position + (absoluteCenter + diameter - localCenter);
+                center = Owner.Transform.Position + (absoluteCenter.ToVector() + diameter - localCenter);
             }
             Type = CameraType.Special;
             Owner.NotifyUpdated(TimeSpan.FromMilliseconds(time));
@@ -549,13 +548,14 @@ namespace Adamantium.ECS.Components
             moveTime = time;
             moveToDuration = 0;
             startingOffset = Owner.Transform.Position;
-            var world = lookAtObject.Transform.GetWorldMatrix();
+            var world = lookAtObject.Transform.GetWorldPose();
+            var axes = world.Linear;
             var measured = lookAtObject.TryMeasureBounds(out var bounds, Owner);
             var size = (measured ? Vector3<double>.Max(bounds.Size) : 0)
-                       * Math.Max(world.Right.Length(), Math.Max(world.Up.Length(), world.Backward.Length()));
+                       * Math.Max(axes.Right.Length(), Math.Max(axes.Up.Length(), axes.Backward.Length()));
             var away = size > 0 ? FramingDistance(size) : UnframedDistance;
             var localCenter = measured ? bounds.Center : Vector3<double>.Zero;
-            endingPosition = new WorldPosition(Vector3<double>.TransformCoordinate(localCenter, world) - (Vector3<double>)Forward * away);
+            endingPosition = world.Transform(localCenter) - (Vector3<double>)Forward * away;
             Type = CameraType.Free;
             FocusDistance = away;
             if (ProjectionType == CameraProjectionType.Ortho)
@@ -1157,7 +1157,7 @@ namespace Adamantium.ECS.Components
                 return Matrix4x4F.Identity;
             }
 
-            var world = host.Transform.GetWorldMatrixF();
+            var world = host.Transform.GetWorldPose().Linear.As<float>();
             var turn = Matrix4x4F.Identity;
             turn.Right = Vector3F.Normalize(world.Right);
             turn.Up = Vector3F.Normalize(world.Up);
@@ -1344,8 +1344,7 @@ namespace Adamantium.ECS.Components
                             // Nothing measurable to frame - a subject whose bounds have not been built yet. Keep the
                             // distance we already stand at rather than collapsing the orbit onto its center.
                             var localCenter = measured ? bounds.Center : Vector3<double>.Zero;
-                            Radius = (WorldPosition - new WorldPosition(Vector3<double>.TransformCoordinate(localCenter,
-                                hostObject.Transform.GetWorldMatrix()))).Length();
+                            Radius = (WorldPosition - hostObject.Transform.GetWorldPose().Transform(localCenter)).Length();
                         }
                     }
                 }

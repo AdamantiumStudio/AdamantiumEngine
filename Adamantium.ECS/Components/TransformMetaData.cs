@@ -8,7 +8,7 @@ public class TransformMetaData
     {
         Enabled = true;
         Scale = Vector3F.One;
-        AbsoluteWorld = Matrix4x4<double>.Identity;
+        World = WorldPose.Identity;
         WorldMatrixF = Matrix4x4F.Identity;
     }
 
@@ -22,9 +22,9 @@ public class TransformMetaData
 
     public Vector3F RelativePosition { get; set; }
 
-    // The camera-INDEPENDENT world (local * parent), used to compose this node's children; in double, so far from the
-    // origin it keeps the place float would round. WorldMatrixF below is this less the camera's position, made float.
-    public Matrix4x4<double> AbsoluteWorld { get; set; }
+    // The camera-INDEPENDENT world pose, used to compose this node's children: its origin exact however far out.
+    // WorldMatrixF below is this against the camera's position, made float.
+    public WorldPose World { get; set; }
 
     public Matrix4x4F WorldMatrixF { get; set; }
 

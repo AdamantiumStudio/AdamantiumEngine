@@ -137,7 +137,7 @@ namespace Adamantium.ECS.Components.Extensions
         {
             var transform = owner.Transform;
             return owner.TryMeasureBounds(out var bounds)
-                ? new WorldPosition(Vector3<double>.TransformCoordinate(bounds.Center, transform.GetWorldMatrix()))
+                ? transform.GetWorldPose().Transform(bounds.Center)
                 : transform.WorldPosition;
         }
 

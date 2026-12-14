@@ -71,7 +71,7 @@ public class PivotTests
 
     private static Vector3F[] Placed(Entity entity)
     {
-        var world = entity.Transform.GetWorldMatrixF();
+        var world = entity.Transform.GetWorldMatrixF(WorldPosition.Zero);
         var placed = new Vector3F[Probes.Length];
         for (int i = 0; i < Probes.Length; i++)
         {

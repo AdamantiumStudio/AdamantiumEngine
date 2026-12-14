@@ -374,9 +374,9 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         object hearer = null;
         if (FindActiveListener() is { } listener)
         {
-            var world = listener.Owner.Transform.GetWorldMatrix();
-            position = new WorldPosition(world.TranslationVector);
-            right = world.Right.As<float>();
+            var world = listener.Owner.Transform.GetWorldPose();
+            position = world.Position;
+            right = world.Linear.Right.As<float>();
             hearer = listener;
         }
         else if (FindActiveCamera() is { } camera)

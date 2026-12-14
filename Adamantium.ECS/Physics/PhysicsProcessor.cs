@@ -385,7 +385,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
     // Its body hung under another, or under none: followed anew from its new place, the same body of the simulation.
     private void Rehang(PhysicsBodyLink previous, RigidBody body, BodyParts parts, BodyLayout layout,
-        Matrix4x4<double> parentWorld, bool keepsPose)
+        WorldPose parentWorld, bool keepsPose)
     {
         var changesShape = !ShapeLikeness.AreAlike(previous.Parts.ShapeParts, parts.ShapeParts);
         var changesSettings = !HasSameSettings(previous.Made, layout);
@@ -435,7 +435,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     private void FollowParents(PhysicsBodyLink link, RigidBody body)
     {
         link.Parts.RereadAncestors();
-        if (link.Entity.Owner?.Transform.GetWorldMatrix() != link.ParentWorld)
+        if (link.Entity.Owner?.Transform.GetWorldPose() != link.ParentWorld)
             Refresh(link, body);
     }
 
@@ -606,7 +606,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
     // The body that body and its colliders ask for, its entities put in parts; null - logged - for one the physics
     // cannot make.
-    private BodyLayout LayOut(RigidBody body, BodyParts parts, out Matrix4x4<double> parentWorld)
+    private BodyLayout LayOut(RigidBody body, BodyParts parts, out WorldPose parentWorld)
     {
         var entity = body.Owner;
         parts.Add(entity);
@@ -629,7 +629,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             }
         }
 
-        var translation = world.TranslationVector;
+        var translation = world.Position;
         if (!LayOutParts(entity, body.Kind, translation, rotation, scale, parts))
         {
             Log.Logger.Warning("{Entity} has a rigid body but no collider on it or below it; the physics leaves it",
@@ -641,7 +641,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         {
             Kind = body.Kind,
             Parts = parts.ShapeParts,
-            Position = new WorldPosition(translation),
+            Position = translation,
             Rotation = rotation,
             Mass = body.Mass,
             Density = body.Density,
@@ -659,7 +659,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     /// turned by <paramref name="rotation"/>, the entity scaled by <paramref name="scale"/>, for a body of
     /// <paramref name="kind"/>; false when there are none. The entities below it it looks at, and the hull and mesh
     /// shapes it takes, go in <paramref name="parts"/> too.</summary>
-    private bool LayOutParts(Entity entity, BodyKind kind, Vector3<double> origin, QuaternionF rotation,
+    private bool LayOutParts(Entity entity, BodyKind kind, WorldPosition origin, QuaternionF rotation,
         Vector3F scale, BodyParts parts)
     {
         _shapeParts.Clear();
@@ -698,7 +698,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         return true;
     }
 
-    private void AddColliders(Entity body, BodyKind kind, Entity entity, Vector3<double> origin, QuaternionF unturn,
+    private void AddColliders(Entity body, BodyKind kind, Entity entity, WorldPosition origin, QuaternionF unturn,
         Vector3F bodyScale, List<CarriedShapeKey> carriedShapesTaken)
     {
         // The body's own colliders stand on it exactly, as their offsets say.
@@ -727,7 +727,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
             if (!placed)
             {
-                var placedWorld = entity.Transform.GetWorldMatrix();
+                var placedWorld = entity.Transform.GetWorldPose();
                 var world = TurnAndScaleOf(placedWorld);
                 isSkewed = world.Determinant() != 0 && IsSkewed(world);
                 if (!isSkewed && (world.Determinant() == 0 || !world.Decompose(out scale, out turn, out _)))
@@ -740,7 +740,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
                 if (isSkewed)
                     carry = CarryIntoBody(body, entity, bodyScale);
 
-                fromBody = (placedWorld.TranslationVector - origin).As<float>();
+                fromBody = placedWorld.Position.OffsetFrom(origin);
                 placed = true;
             }
 
@@ -894,7 +894,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         {
             var pose = _simulation.InterpolatedPoseOf(link.Id);
             var parent = link.Entity.Owner;
-            var parentWorld = parent?.Transform.GetWorldMatrix() ?? Matrix4x4<double>.Identity;
+            var parentWorld = parent?.Transform.GetWorldPose() ?? WorldPose.Identity;
             var stands = pose.Position == link.PlacedPose.Position && pose.Rotation == link.PlacedPose.Rotation;
             if (stands && parentWorld == link.ParentWorld && !link.MustPlace)
                 continue;
@@ -917,7 +917,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         }
     }
 
-    private void PlaceEntity(PhysicsBodyLink link, bool hasParent, in Matrix4x4<double> parentWorld, in Pose pose)
+    private void PlaceEntity(PhysicsBodyLink link, bool hasParent, in WorldPose parentWorld, in Pose pose)
     {
         var transform = link.Entity.Transform;
         // Changed by another since the last look: left for the next one to see, not taken as the physics' own.
@@ -931,9 +931,8 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             if (!TurnAndScaleOf(parentWorld).Decompose(out _, out var parentRotation, out _))
                 return;
 
-            // Into the parent's axes in double: both may stand far out, the way between them small.
-            var local = new WorldPosition(Vector3<double>.TransformCoordinate(pose.Position.ToVector(),
-                Matrix4x4<double>.Invert(parentWorld)));
+            // Into the parent's axes, the way from it taken exactly: both may stand far out, the way between them small.
+            var local = new WorldPosition(parentWorld.ToLocal(pose.Position));
             transform.SetPose(local, QuaternionF.Conjugate(parentRotation) * pose.Rotation, transform.BaseScale);
         }
 
@@ -1020,11 +1019,10 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
     // Whether the physics can stand entity: a body that moves needs a turn and an even scale above it and no mirror,
     // and none may be flattened or skewed.
-    private static bool CanStand(Entity entity, BodyKind kind, out Matrix4x4<double> parentWorld,
-        out Matrix4x4<double> world)
+    private static bool CanStand(Entity entity, BodyKind kind, out WorldPose parentWorld, out WorldPose world)
     {
-        parentWorld = entity.Owner?.Transform.GetWorldMatrix() ?? Matrix4x4<double>.Identity;
-        world = entity.Transform.GetWorldMatrix();
+        parentWorld = entity.Owner?.Transform.GetWorldPose() ?? WorldPose.Identity;
+        world = entity.Transform.GetWorldPose();
         var turnAndScale = TurnAndScaleOf(world);
         if (kind != BodyKind.Static && (turnAndScale.Determinant() <= 0 || !IsTurnAndEvenScale(parentWorld)))
             return false;
@@ -1033,16 +1031,11 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     }
 
     // A world's turn and scale in float, its place left out: what the checks of its shape look at.
-    private static Matrix4x4F TurnAndScaleOf(in Matrix4x4<double> world)
-    {
-        var turnAndScale = world;
-        turnAndScale.TranslationVector = Vector3<double>.Zero;
-        return turnAndScale.As<float>();
-    }
+    private static Matrix4x4F TurnAndScaleOf(in WorldPose world) => world.Linear.As<float>();
 
     private static bool IsSkewed(in Matrix4x4F world) => Matrix4x4.IsSkewed(world);
 
-    private static bool IsTurnAndEvenScale(in Matrix4x4<double> placedWorld)
+    private static bool IsTurnAndEvenScale(in WorldPose placedWorld)
     {
         var world = TurnAndScaleOf(placedWorld);
         if (world.Determinant() <= 0 || IsSkewed(world))

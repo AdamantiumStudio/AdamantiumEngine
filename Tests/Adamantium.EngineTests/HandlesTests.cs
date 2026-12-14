@@ -454,13 +454,13 @@ public class HandlesTests
         var scene = new ToolScene();
         var target = ToolScene.Target(At);
         target.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(30));
-        var before = Vector3F.TransformCoordinate(new Vector3F(1, 2, 3), target.Transform.GetWorldMatrixF());
+        var before = Vector3F.TransformCoordinate(new Vector3F(1, 2, 3), target.Transform.GetWorldMatrixF(WorldPosition.Zero));
         var handles = new PivotHandles();
 
         Drag(scene, handles, target, "MoveUp", At + new Vector3<double>(0, 0.6, 0), At + new Vector3<double>(0, 2.6, 0));
 
         AssertNear(target.Transform.Pivot, At + new Vector3<double>(0, 2, 0));
-        var after = Vector3F.TransformCoordinate(new Vector3F(1, 2, 3), target.Transform.GetWorldMatrixF());
+        var after = Vector3F.TransformCoordinate(new Vector3F(1, 2, 3), target.Transform.GetWorldMatrixF(WorldPosition.Zero));
         AssertNear(after.As<double>(), before.As<double>());
     }
 

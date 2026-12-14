@@ -22,7 +22,7 @@ public class WorldPlacementTests
         child.Transform.Position = new WorldPosition(1, 0, 0);
         scene.Place(parent);
 
-        var rendered = new WorldPosition(child.Transform.GetMetadata(scene.Camera).AbsoluteWorld.TranslationVector);
+        var rendered = child.Transform.GetMetadata(scene.Camera).World.Position;
 
         Assert.That((child.Transform.WorldPosition - rendered).Length(), Is.LessThan(1e-4));
     }
@@ -38,7 +38,7 @@ public class WorldPlacementTests
         model.Transform.Pivot = model.Transform.Position + new Vector3<double>(0, 5, 0);
         scene.Place(model);
 
-        var world = model.Transform.GetMetadata(scene.Camera).AbsoluteWorld.As<float>();
+        var world = model.Transform.GetMetadata(scene.Camera).World.RelativeTo(WorldPosition.Zero).As<float>();
         var rendered = Vector3F.TransformCoordinate(model.GetComponent<Collider>().Position, world);
 
         Assert.That((model.GetCenterAbsolute().OffsetFrom(WorldPosition.Zero) - rendered).Length(), Is.LessThan(1e-4f));

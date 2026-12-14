@@ -68,25 +68,26 @@ public class Skin : Component
     /// joints without composing every joint's parents again.</summary>
     public int FillPalette(Span<Matrix4x4F> palette, CameraBase camera)
     {
-        var toMesh = Matrix4x4<double>.Invert(Owner.Transform.GetWorldMatrix(camera));
+        var mesh = Owner.Transform.GetWorldPose(camera);
+        var toMesh = Matrix4x4<double>.Invert(mesh.RelativeTo(mesh.Position));
         var count = Math.Min(Joints.Count, palette.Length);
         for (int i = 0; i < count; i++)
         {
-            palette[i] = JointMatrix(i, camera, in toMesh);
+            palette[i] = JointMatrix(i, camera, mesh.Position, in toMesh);
         }
 
         return count;
     }
 
-    // The joint into the mesh's space in double - both stand far out together, and what is between them is small - and
-    // only that made float.
-    private Matrix4x4F JointMatrix(int index, CameraBase camera, in Matrix4x4<double> toMesh)
+    // The joint into the mesh's space, both taken from the mesh's origin - they stand far out together, and what is
+    // between them is small - and only that made float.
+    private Matrix4x4F JointMatrix(int index, CameraBase camera, WorldPosition meshOrigin, in Matrix4x4<double> toMesh)
     {
         var joint = Joints[index];
         var inverseBind = index < InverseBindMatrices.Count ? InverseBindMatrices[index] : Matrix4x4F.Identity;
         return joint == null
             ? Matrix4x4F.Identity
-            : inverseBind * (joint.Transform.GetWorldMatrix(camera) * toMesh).As<float>();
+            : inverseBind * (joint.Transform.GetWorldPose(camera).RelativeTo(meshOrigin) * toMesh).As<float>();
     }
 
     public override void CloneReferences(IComponent clone, IReadOnlyDictionary<Entity, Entity> copies)
@@ -119,12 +120,13 @@ public class Skin : Component
     {
         var bound = mesh.Bounds.ToBoundingBox().As<float>();
         var reach = bound;
-        var toMesh = Matrix4x4<double>.Invert(Owner.Transform.GetWorldMatrix(camera));
+        var placed = Owner.Transform.GetWorldPose(camera);
+        var toMesh = Matrix4x4<double>.Invert(placed.RelativeTo(placed.Position));
         bound.GetCorners(boxCorners);
         Analyze(mesh);
         foreach (var joint in usedJoints)
         {
-            var carry = JointMatrix(joint, camera, in toMesh);
+            var carry = JointMatrix(joint, camera, placed.Position, in toMesh);
             foreach (var corner in boxCorners)
             {
                 var carried = Vector3F.TransformCoordinate(corner, carry);
@@ -160,9 +162,9 @@ public class Skin : Component
                 continue;
             }
 
-            var world = joint.Transform.GetWorldMatrix(camera);
-            var at = world.TranslationVector;
-            var reach = new Vector3<double>(jointReach[k] * StretchBound(world.As<float>()));
+            var world = joint.Transform.GetWorldPose(camera);
+            var at = world.Position.ToVector();
+            var reach = new Vector3<double>(jointReach[k] * StretchBound(world.Linear.As<float>()));
             box.Minimum = Vector3<double>.Min(box.Minimum, at - reach);
             box.Maximum = Vector3<double>.Max(box.Maximum, at + reach);
         }
@@ -172,13 +174,13 @@ public class Skin : Component
 
     private BoundingBox<double> RestBounds(Mesh mesh, CameraBase camera)
     {
-        var world = Owner.Transform.GetWorldMatrix(camera);
+        var world = Owner.Transform.GetWorldPose(camera);
         mesh.Bounds.ToBoundingBox().As<float>().GetCorners(boxCorners);
-        var first = Vector3<double>.TransformCoordinate(boxCorners[0].As<double>(), world);
+        var first = world.Transform(boxCorners[0].As<double>()).ToVector();
         var box = new BoundingBox<double>(first, first);
         for (int i = 1; i < boxCorners.Length; i++)
         {
-            var corner = Vector3<double>.TransformCoordinate(boxCorners[i].As<double>(), world);
+            var corner = world.Transform(boxCorners[i].As<double>()).ToVector();
             box.Minimum = Vector3<double>.Min(box.Minimum, corner);
             box.Maximum = Vector3<double>.Max(box.Maximum, corner);
         }

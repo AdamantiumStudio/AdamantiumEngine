@@ -128,10 +128,8 @@ public class TransformService : EntityService
                 }
 
                 // The owner's world for THIS camera, computed already (the walk is top-down) - composed afresh for the
-                // camera's own entity, which its camera's walk passes by; identity for a root.
-                var parentWorld = current.Owner?.Transform != null
-                    ? current.Owner.Transform.GetWorldMatrix(camera)
-                    : Matrix4x4<double>.Identity;
+                // camera's own entity, which its camera's walk passes by; none for a root.
+                var parentWorld = current.Owner?.Transform?.GetWorldPose(camera);
                 transform.CalculateFinalTransform(camera, parentWorld, viewpoint.Position);
                 if (!dirty)
                 {
@@ -202,13 +200,13 @@ public class TransformService : EntityService
             return;
         }
 
-        var world = entity.Transform.GetMetadata(camera).AbsoluteWorld;
+        var world = entity.Transform.GetMetadata(camera).World;
         mesh.Bounds.ToBoundingBox().As<float>().GetCorners(corners);
-        var placed = Vector3<double>.TransformCoordinate(corners[0].As<double>(), world);
+        var placed = world.Transform(corners[0].As<double>()).ToVector();
         var box = new BoundingBox<double>(placed, placed);
         for (int i = 1; i < corners.Length; i++)
         {
-            placed = Vector3<double>.TransformCoordinate(corners[i].As<double>(), world);
+            placed = world.Transform(corners[i].As<double>()).ToVector();
             box.Minimum = Vector3<double>.Min(box.Minimum, placed);
             box.Maximum = Vector3<double>.Max(box.Maximum, placed);
         }

@@ -121,7 +121,7 @@ public partial class ForwardPlusRenderingProcessor
         }
     }
 
-    private WorldPosition PlaceOf(Entity entity) => new(entity.Transform.GetWorldMatrix(Window.Camera).TranslationVector);
+    private WorldPosition PlaceOf(Entity entity) => entity.Transform.GetWorldPose(Window.Camera).Position;
 
     private bool IsStale(EnvironmentCapture capture, WorldPosition place)
     {

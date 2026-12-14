@@ -223,7 +223,9 @@ public sealed class ScreenshotRenderingProcessor : RenderingProcessor
     private Camera Aim(Entity entity, in Bounds bounds)
     {
         bounds.GetCorners(_corners);
-        var world = entity.Transform.GetWorldMatrix();
+        // Around the entity's own origin, so one far out is aimed at as finely as one near.
+        var pose = entity.Transform.GetWorldPose();
+        var world = pose.RelativeTo(pose.Position);
         for (var i = 0; i < _corners.Length; i++)
         {
             _corners[i] = Vector3<double>.TransformCoordinate(_corners[i], world);
@@ -248,10 +250,10 @@ public sealed class ScreenshotRenderingProcessor : RenderingProcessor
             radius = Math.Max(radius, offset.Length());
         }
 
-        cameraEntity.Transform.Position = new WorldPosition(center + ViewDirection * distance);
+        cameraEntity.Transform.Position = pose.Position + (center + ViewDirection * distance);
         camera.ZNear = (float)Math.Max(distance - radius * 1.5, distance / 1000);
         camera.ZFar = (float)(distance + radius * 1.5);
-        camera.SetFreeLookAt(new WorldPosition(center));
+        camera.SetFreeLookAt(pose.Position + center);
         camera.Update(default);
         return camera;
     }
@@ -273,12 +275,12 @@ public sealed class ScreenshotRenderingProcessor : RenderingProcessor
     private static void Place(Entity root, Camera camera)
     {
         var cameraWorld = camera.WorldPosition;
-        var rootParent = root.Owner?.Transform?.GetWorldMatrix() ?? Matrix4x4<double>.Identity;
+        var rootParent = root.Owner?.Transform?.GetWorldPose();
         root.TraverseInDepth(current =>
         {
             var parentWorld = current == root || current.Owner?.Transform == null
                 ? rootParent
-                : current.Owner.Transform.GetWorldMatrix(camera);
+                : current.Owner.Transform.GetWorldPose(camera);
             current.Transform.CalculateFinalTransform(camera, parentWorld, cameraWorld);
             foreach (var collider in current.GetComponents<Collider>())
             {
