@@ -32,8 +32,8 @@ public class SceneSnapshotTests
         SceneCode.Replace(_world, [], [typeof(SceneSnapshotTests).Assembly]);
         _scene = _world.MainScene;
         var file = new SceneFile();
-        file.Markers.Add(new SceneMarker { Uid = 1, Name = "Group", Kind = SceneMarkerKind.Group, Position = new Vector3<double>(1, 0, 0) });
-        file.Markers.Add(new SceneMarker { Uid = 2, Name = "Body", Parent = 1, Position = new Vector3<double>(0, 2, 0) });
+        file.Markers.Add(new SceneMarker { Uid = 1, Name = "Group", Kind = SceneMarkerKind.Group, Position = new WorldPosition(1, 0, 0) });
+        file.Markers.Add(new SceneMarker { Uid = 2, Name = "Body", Parent = 1, Position = new WorldPosition(0, 2, 0) });
         file.Lights.Add(new SceneLight { Uid = 3, Name = "Lamp", Type = LightType.Point, Intensity = 3, Range = 10 });
         var pushed = new SceneComponent { On = 2, Type = typeof(Pushed).FullName };
         pushed.Values.Add(new SceneValue(nameof(Pushed.Speed), "2"));
@@ -103,7 +103,7 @@ public class SceneSnapshotTests
         file.Markers.Add(new SceneMarker { Uid = 20, Name = "Post" });
         var gateEntry = new SceneMarker
         {
-            Uid = 21, Name = "Gate", Position = new Vector3<double>(1, 0, 0),
+            Uid = 21, Name = "Gate", Position = new WorldPosition(1, 0, 0),
             Body = new SceneBody { Kind = Adamantium.DarkMatter.BodyKind.Dynamic },
             Joints =
             [

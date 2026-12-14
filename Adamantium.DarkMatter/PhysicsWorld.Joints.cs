@@ -248,8 +248,6 @@ internal sealed partial class PhysicsWorld
         if (!Enum.IsDefined(description.Kind))
             throw new ArgumentOutOfRangeException(nameof(description), description.Kind, "Unknown kind of joint.");
 
-        RequireFinite(description.Point, nameof(description));
-        RequireFinite(description.SecondPoint, nameof(description));
         RequireFinite(description.Axis, nameof(description));
         if (!(description.Axis.LengthSquared() > 1e-12f))
             throw new ArgumentException("A joint's axis needs a length.", nameof(description));

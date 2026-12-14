@@ -76,7 +76,6 @@ public sealed partial class PhysicsSimulation
     /// fading to none at the radius. One at the very center is struck by nothing.</summary>
     public void ApplyRadialImpulse(WorldPosition center, float radius, float strength)
     {
-        RequireFinite(center, nameof(center));
         if (!(radius > 0) || !float.IsFinite(radius))
             throw new ArgumentOutOfRangeException(nameof(radius), radius, "The radius must be finite, above zero.");
 

@@ -1,3 +1,4 @@
+using System;
 using Adamantium.Mathematics;
 using NUnit.Framework;
 
@@ -43,7 +44,7 @@ public class WorldPositionTests
     }
 
     [Test]
-    public void Positions_AreEqualByTheirPlace_AndFiniteOnlyWhenEveryCoordinateIs()
+    public void Positions_AreEqualByTheirPlace()
     {
         var position = new WorldPosition(new Vector3<double>(1, 2, 3));
 
@@ -52,14 +53,68 @@ public class WorldPositionTests
             Assert.That(position, Is.EqualTo(new WorldPosition(1, 2, 3)));
             Assert.That(position == new WorldPosition(new Vector3F(1, 2, 3)), Is.True);
             Assert.That(position != WorldPosition.Zero, Is.True);
+            Assert.That(position.GetHashCode(), Is.EqualTo(new WorldPosition(1, 2, 3).GetHashCode()));
             Assert.That(position.ToVector(), Is.EqualTo(new Vector3<double>(1, 2, 3)));
-            Assert.That(position.IsFinite, Is.True);
-            Assert.That(new WorldPosition(1, double.NaN, 3).IsFinite, Is.False);
-            Assert.That(new WorldPosition(double.PositiveInfinity, 0, 0).IsFinite, Is.False);
-            var nowhere = new WorldPosition(double.NaN, 0, 0);
-            var nowhereAgain = new WorldPosition(double.NaN, 0, 0);
-            Assert.That(nowhere.Equals(nowhereAgain), Is.True, "a key a dictionary finds again");
-            Assert.That(nowhere == nowhereAgain, Is.False, "as a NaN is to a NaN");
+        });
+    }
+
+    // A position is a place: no NaN, nothing endless, nothing past the world's reach - neither made nor moved to.
+    [Test]
+    public void APositionThatIsNoPlace_IsRefused()
+    {
+        var position = new WorldPosition(1, 2, 3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = new WorldPosition(1, double.NaN, 3));
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = new WorldPosition(double.PositiveInfinity, 0, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = new WorldPosition(2e29, 0, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => _ = position + new Vector3<double>(0, double.NaN, 0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => position.Z = double.NegativeInfinity);
+            Assert.Throws<OverflowException>(() =>
+                _ = new WorldPosition(1.6e29, 0, 0) + new Vector3<double>(1.6e29, 0, 0));
+        });
+    }
+
+    // Kept in whole nanometres: as exactly a light year off - and past a galaxy's width - as at the origin.
+    [Test]
+    public void FarOut_ANanometre_IsKept()
+    {
+        foreach (var far in new[] { 9.4607e15, 1e21, 1e26 })
+        {
+            var origin = new WorldPosition(far, -far, far);
+            var point = origin + new Vector3<double>(1e-9, -2.5e-6, 0.125);
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(point - origin, Is.EqualTo(new Vector3<double>(1e-9, -2.5e-6, 0.125)), $"{far:E0} m out");
+                Assert.That(point.NanometresX - origin.NanometresX, Is.EqualTo((Int128)1), $"{far:E0} m out");
+                Assert.That(point.OffsetFrom(origin), Is.EqualTo(new Vector3F(1e-9f, -2.5e-6f, 0.125f)), $"{far:E0} m out");
+                Assert.That(point - new Vector3<double>(1e-9, -2.5e-6, 0.125), Is.EqualTo(origin), $"{far:E0} m out");
+            });
+        }
+    }
+
+    // Written as exact meters, read back to the nanometre - past the digits a double holds - in the invariant culture.
+    [Test]
+    public void APosition_IsWrittenAndReadBack_Exactly()
+    {
+        var point = WorldPosition.FromNanometres(Int128.Parse("149597870700000000001"), -1_500_000_000, 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(point.ToString(), Is.EqualTo("149597870700.000000001, -1.5, 0"));
+            Assert.That(WorldPosition.Parse(point.ToString()), Is.EqualTo(point));
+            Assert.That(WorldPosition.Parse("149597870700.000000001 -1.5 0"), Is.EqualTo(point));
+            Assert.That(WorldPosition.Parse("1E+21, -2.5e-3, 0.0000000004"),
+                Is.EqualTo(WorldPosition.FromNanometres(Int128.Parse("1000000000000000000000000000000"), -2_500_000, 0)));
+            Assert.That(WorldPosition.Parse("0.0000000005, -0.0000000005, 0.00000000049"),
+                Is.EqualTo(WorldPosition.FromNanometres(1, -1, 0)), "rounded half away from nought");
+            Assert.That(point.ToString(null, new System.Globalization.CultureInfo("ru-RU")),
+                Is.EqualTo("149597870700,000000001; -1,5; 0"));
+            Assert.Throws<FormatException>(() => WorldPosition.Parse("1, 2"));
+            Assert.Throws<FormatException>(() => WorldPosition.Parse("1, x, 2"));
+            Assert.Throws<OverflowException>(() => WorldPosition.Parse("1e30, 0, 0"));
         });
     }
 

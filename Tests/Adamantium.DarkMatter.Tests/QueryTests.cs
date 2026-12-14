@@ -82,22 +82,4 @@ public class QueryTests
         Assert.That(found, Has.Count.EqualTo(1));
         Assert.That(found[0], Is.EqualTo(touched));
     }
-
-    [Test]
-    public void AQueryStartingNowhere_IsRefused()
-    {
-        var scene = new SceneBuilder();
-        var nowhere = new WorldPosition(double.NaN, 0, 0);
-        var ball = new SphereCollisionShape(0.5f);
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(() => scene.World.RayCast(nowhere, Vector3F.UnitX, 10, out _),
-                Throws.InstanceOf<ArgumentOutOfRangeException>());
-            Assert.That(() => scene.World.Overlap(ball, new Pose(nowhere), new List<BodyHandle>()),
-                Throws.InstanceOf<ArgumentOutOfRangeException>());
-            Assert.That(() => scene.World.CastShape(ball, new Pose(nowhere), Vector3F.UnitX, out _),
-                Throws.InstanceOf<ArgumentOutOfRangeException>());
-        });
-    }
 }

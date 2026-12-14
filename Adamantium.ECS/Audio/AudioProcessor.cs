@@ -272,9 +272,8 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
             played.Pitch = pitch;
         }
 
-        // One somewhere not finite - flung off by the physics, say - stays heard where it was last.
-        if (source.IsSpatial && PlaceOf(position, VelocityOf(played.Position, position, seconds)) is { } place)
-            _engine.SetPlace(played.Voice, place);
+        if (source.IsSpatial)
+            _engine.SetPlace(played.Voice, PlaceOf(position, VelocityOf(played.Position, position, seconds)));
 
         played.Position = position;
     }
@@ -297,7 +296,7 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
             Spatial = source.IsSpatial
                 ? new SpatialSettings
                 {
-                    Place = PlaceOf(played.Position, Vector3F.Zero) ?? default,
+                    Place = PlaceOf(played.Position, Vector3F.Zero),
                     Attenuation = AttenuationOf(source),
                 }
                 : null,
@@ -390,10 +389,7 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         if (!IsFinite(right) || right == Vector3F.Zero)
             right = Vector3F.UnitX;
 
-        // One somewhere not finite hears from where it was last; another taking over has not moved there.
-        if (!IsFinite(position.OffsetFrom(WorldPosition.Zero)))
-            position = _listenerPosition;
-
+        // Another taking over has not moved there.
         var velocity = _listenerPlaced && hearer == _hearer
             ? VelocityOf(_listenerPosition, position, seconds)
             : Vector3F.Zero;
@@ -426,12 +422,9 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         return null;
     }
 
-    // Where a voice is from the listener; none where that is not finite.
-    private VoicePlace? PlaceOf(WorldPosition position, Vector3F velocity)
-    {
-        var offset = position.OffsetFrom(_listenerPosition);
-        return IsFinite(offset) ? new VoicePlace { Position = offset, Velocity = velocity } : null;
-    }
+    // Where a voice is from the listener.
+    private VoicePlace PlaceOf(WorldPosition position, Vector3F velocity) =>
+        new() { Position = position.OffsetFrom(_listenerPosition), Velocity = velocity };
 
     // How fast it went from one place to the next over the frame: none over no time, or where it is not finite.
     private static Vector3F VelocityOf(WorldPosition from, WorldPosition to, double seconds)

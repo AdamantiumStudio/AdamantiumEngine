@@ -127,7 +127,7 @@ public static class ComponentFields
         Vector2<double> v => SceneText.Format(v),
         Vector3<float> v => SceneText.Format(v),
         Vector3<double> v => SceneText.Format(v),
-        WorldPosition point => SceneText.Format(point.ToVector()),
+        WorldPosition point => SceneText.Format(point),
         Vector4<float> v => SceneText.Format(v),
         Vector4<double> v => SceneText.Format(v),
         Quaternion<float> q => SceneText.Format(q),

@@ -209,7 +209,6 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
     public void SetPose(BodyHandle body, in Pose pose)
     {
         var index = Resolve(body);
-        RequireFinite(pose.Position, nameof(pose));
         var rotation = NormalizeRotation(pose.Rotation, nameof(pose));
         WakeNewSleepersNear(index);
         ref var state = ref _bodies[index];
@@ -278,7 +277,6 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
     public void ApplyImpulse(BodyHandle body, Vector3F impulse, WorldPosition point)
     {
         RequireFinite(impulse, nameof(impulse));
-        RequireFinite(point, nameof(point));
         var index = ResolveDynamic(body);
         ref var state = ref _bodies[index];
         var linear = state.LinearVelocity + impulse * state.InverseMass;
@@ -1486,7 +1484,6 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         if (!Enum.IsDefined(description.Kind))
             throw new ArgumentOutOfRangeException(nameof(description), description.Kind, "Unknown kind of body.");
 
-        RequireFinite(description.Position, nameof(description));
         RequireFinite(description.LinearVelocity, nameof(description));
         RequireFinite(description.AngularVelocity, nameof(description));
         PhysicsMaterial.RequireUsable(description.Material, nameof(description));
@@ -1552,12 +1549,6 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
 
     private static bool IsFinite(Vector3F vector) =>
         float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
-
-    private static void RequireFinite(WorldPosition position, string parameterName)
-    {
-        if (!position.IsFinite)
-            throw new ArgumentOutOfRangeException(parameterName, position, "The position must be finite.");
-    }
 
     // Weighed by the parts that are not triggers; by all of them when every one is.
     private static MassProperties ComputeMass(CollisionShape shape, PartTraits[] partTraits, float mass, float density)

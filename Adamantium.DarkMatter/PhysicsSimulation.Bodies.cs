@@ -192,7 +192,6 @@ public sealed partial class PhysicsSimulation
     public void ApplyImpulse(BodyId body, Vector3F impulse, WorldPosition point)
     {
         RequireFinite(impulse, nameof(impulse));
-        RequireFinite(point, nameof(point));
         FindKind(body, true, false);
         _commands.Add(new SimulationCommand
         {
@@ -247,7 +246,6 @@ public sealed partial class PhysicsSimulation
     /// motion: drawn there at once (<see cref="InterpolatedPoseOf"/>), read there once that step is read.</summary>
     public void SetPose(BodyId body, in Pose pose)
     {
-        RequireFinite(pose.Position, nameof(pose));
         RequireTurn(pose.Rotation, nameof(pose));
         var record = FindToActOn(body);
         // Drawn where it was put, not back where the steps under way leave it, until the step of the jump is read.
@@ -263,7 +261,6 @@ public sealed partial class PhysicsSimulation
     /// stops there unless moved again.</summary>
     public void MoveKinematic(BodyId body, in Pose pose)
     {
-        RequireFinite(pose.Position, nameof(pose));
         RequireTurn(pose.Rotation, nameof(pose));
         FindKind(body, false, true);
         _commands.Add(new SimulationCommand
@@ -604,7 +601,6 @@ public sealed partial class PhysicsSimulation
         if ((settings.Shape == null) == settings.Parts.IsEmpty)
             throw new ArgumentException("A body needs a shape, or parts, and not both.", nameof(settings));
 
-        RequireFinite(settings.Position, nameof(settings));
         RequireTurn(settings.Rotation, nameof(settings));
         RequireFinite(settings.LinearVelocity, nameof(settings));
         RequireFinite(settings.AngularVelocity, nameof(settings));

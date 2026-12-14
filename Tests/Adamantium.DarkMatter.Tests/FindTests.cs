@@ -309,8 +309,6 @@ public class FindTests
                 new BoundingBox<double>(new Vector3<double>(double.NaN), new Vector3<double>(1))).Count());
             Assert.Throws<ArgumentOutOfRangeException>(() => _simulation.Find().Within(
                 new BoundingSphere<double>(Vector3<double>.Zero, -1)).Count());
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                _simulation.Find().NearestTo(new WorldPosition(double.PositiveInfinity, 0, 0)).Count());
         });
     }
 

@@ -141,6 +141,13 @@ public sealed class PlacementTool : PointerTool
         }
 
         var ray = PickRay.FromCamera(camera, pointer);
+        // A degenerate view - no size, a ray of NaN for a frame - places nothing and leaves nothing behind it.
+        if (!IsFinite(ray.Ray.Position) || !IsFinite(ray.Ray.Direction))
+        {
+            onSurface = false;
+            return;
+        }
+
         // On what the output it is placed over shows.
         var scene = _guidedOutput?.Scene ?? Tools.Scene;
         Scene = scene;
@@ -164,13 +171,6 @@ public sealed class PlacementTool : PointerTool
             }
 
             point = Along(ray.Ray, camera, lastDepth ?? GroundBelowDepth(camera, pointer) ?? ViewDepth(camera));
-        }
-
-        // A degenerate view - no size, a ray of NaN for a frame - places nothing and leaves nothing behind it.
-        if (!point.IsFinite)
-        {
-            onSurface = false;
-            return;
         }
 
         if (onSurface)
@@ -301,6 +301,9 @@ public sealed class PlacementTool : PointerTool
         point = met;
         return true;
     }
+
+    private static bool IsFinite(Vector3F vector) =>
+        float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
 
     /// <summary>
     /// Where a ray in render space reaches <paramref name="depth"/> ahead of the eye along its view, in the world: the

@@ -1,106 +1,313 @@
 using System;
 using System.Globalization;
+using System.Numerics;
+using System.Text;
 
 namespace Adamantium.Mathematics;
 
 /// <summary>
-/// A point of the world: where a body, an entity or a camera stands, kept as closely far from the origin as near it.
-/// Two positions differ by a vector; a position moves by one. What it is kept in is its own: double for now. Its meters
-/// are set one by one as a field's are typed.
+/// A point of the world: where a body, an entity or a camera stands, kept as closely far from the origin as near it -
+/// whole nanometres along each axis, in 128 bits: ±1.7·10²⁹ m, more than the universe one sees. Two positions differ by
+/// a vector; a position moves by one. Written and read as exact decimal meters, nine places at most. Its meters are set
+/// one by one as a field's are typed.
 /// </summary>
 public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
 {
-    private Vector3<double> value;
+    /// <summary>How many nanometres make a meter: the step a position is kept in.</summary>
+    public const double NanometresAMeter = 1e9;
 
-    /// <summary>The point at <paramref name="x"/>, <paramref name="y"/> and <paramref name="z"/> meters.</summary>
+    /// <summary>How far from the origin a position reaches along an axis, in meters.</summary>
+    public static readonly double MaxMeters = (double)Int128.MaxValue / NanometresAMeter;
+
+    private static readonly BigInteger MaxNanometres = (BigInteger)Int128.MaxValue;
+
+    private Int128 x;
+    private Int128 y;
+    private Int128 z;
+
+    /// <summary>The point at <paramref name="x"/>, <paramref name="y"/> and <paramref name="z"/> meters, each rounded to
+    /// the nanometre.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">A coordinate is not a number, endless, or beyond
+    /// <see cref="MaxMeters"/>.</exception>
     public WorldPosition(double x, double y, double z)
     {
-        value = new Vector3<double>(x, y, z);
+        this.x = Nanometres(x, nameof(x));
+        this.y = Nanometres(y, nameof(y));
+        this.z = Nanometres(z, nameof(z));
     }
 
     /// <summary>The point <paramref name="position"/> meters from the origin.</summary>
-    public WorldPosition(Vector3<double> position)
+    /// <exception cref="ArgumentOutOfRangeException">A coordinate is not a number, endless, or beyond
+    /// <see cref="MaxMeters"/>.</exception>
+    public WorldPosition(Vector3<double> position) : this(position.X, position.Y, position.Z)
     {
-        value = position;
     }
 
     /// <summary>The point <paramref name="position"/> meters from the origin, given in float.</summary>
-    public WorldPosition(Vector3<float> position)
+    /// <exception cref="ArgumentOutOfRangeException">A coordinate is not a number or endless.</exception>
+    public WorldPosition(Vector3<float> position) : this(position.X, position.Y, position.Z)
     {
-        value = position.As<double>();
+    }
+
+    private WorldPosition(Int128 x, Int128 y, Int128 z)
+    {
+        this.x = x;
+        this.y = y;
+        this.z = z;
     }
 
     /// <summary>The world's origin.</summary>
     public static WorldPosition Zero => default;
 
-    /// <summary>The point written as its meters along X, Y and Z, as <see cref="Vector3{T}.Parse"/> reads them.</summary>
-    /// <exception cref="FormatException">The text does not hold three numbers.</exception>
-    public static WorldPosition Parse(string value) => new(Vector3<double>.Parse(value));
+    /// <summary>The point <paramref name="x"/>, <paramref name="y"/> and <paramref name="z"/> nanometres from the
+    /// origin, exactly.</summary>
+    public static WorldPosition FromNanometres(Int128 x, Int128 y, Int128 z) => new(x, y, z);
 
-    /// <summary>Meters along X from the origin.</summary>
+    /// <summary>Meters along X from the origin; far out, as closely as a double holds them.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to what is not a number, endless, or beyond
+    /// <see cref="MaxMeters"/>.</exception>
     public double X
     {
-        readonly get => value.X;
-        set => this.value.X = value;
+        readonly get => Meters(x);
+        set => x = Nanometres(value, nameof(X));
     }
 
-    /// <summary>Meters along Y from the origin.</summary>
+    /// <summary>Meters along Y from the origin; far out, as closely as a double holds them.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to what is not a number, endless, or beyond
+    /// <see cref="MaxMeters"/>.</exception>
     public double Y
     {
-        readonly get => value.Y;
-        set => this.value.Y = value;
+        readonly get => Meters(y);
+        set => y = Nanometres(value, nameof(Y));
     }
 
-    /// <summary>Meters along Z from the origin.</summary>
+    /// <summary>Meters along Z from the origin; far out, as closely as a double holds them.</summary>
+    /// <exception cref="ArgumentOutOfRangeException">Set to what is not a number, endless, or beyond
+    /// <see cref="MaxMeters"/>.</exception>
     public double Z
     {
-        readonly get => value.Z;
-        set => this.value.Z = value;
+        readonly get => Meters(z);
+        set => z = Nanometres(value, nameof(Z));
     }
 
-    /// <summary>Whether every coordinate is a number and not endless.</summary>
-    public readonly bool IsFinite => double.IsFinite(value.X) && double.IsFinite(value.Y) && double.IsFinite(value.Z);
+    /// <summary>Nanometres along X from the origin, exactly.</summary>
+    public readonly Int128 NanometresX => x;
 
-    /// <summary>The point as meters from the origin.</summary>
-    public readonly Vector3<double> ToVector() => value;
+    /// <summary>Nanometres along Y from the origin, exactly.</summary>
+    public readonly Int128 NanometresY => y;
+
+    /// <summary>Nanometres along Z from the origin, exactly.</summary>
+    public readonly Int128 NanometresZ => z;
+
+    /// <summary>The point as meters from the origin; far out, as closely as a double holds them - a way between two
+    /// points is taken exactly by <see cref="op_Subtraction(WorldPosition, WorldPosition)"/>.</summary>
+    public readonly Vector3<double> ToVector() => new(Meters(x), Meters(y), Meters(z));
 
     /// <summary>The way from <paramref name="origin"/> to this point in float, for a point near it: a frame's own
     /// numbers.</summary>
-    public readonly Vector3<float> OffsetFrom(WorldPosition origin) => (value - origin.value).As<float>();
+    public readonly Vector3<float> OffsetFrom(WorldPosition origin) => (this - origin).As<float>();
 
     /// <summary>The point <paramref name="amount"/> of the way from <paramref name="from"/> to
     /// <paramref name="to"/>.</summary>
     public static WorldPosition Lerp(WorldPosition from, WorldPosition to, double amount) =>
-        new(from.value + (to.value - from.value) * amount);
+        from + (to - from) * amount;
 
     public static WorldPosition operator +(WorldPosition position, Vector3<float> offset) =>
-        new(position.value + offset.As<double>());
+        position + offset.As<double>();
 
     public static WorldPosition operator -(WorldPosition position, Vector3<float> offset) =>
-        new(position.value - offset.As<double>());
+        position - offset.As<double>();
 
+    /// <exception cref="ArgumentOutOfRangeException">A coordinate of <paramref name="offset"/> is not a number or
+    /// endless, or the point it leads to lies beyond <see cref="MaxMeters"/>.</exception>
     public static WorldPosition operator +(WorldPosition position, Vector3<double> offset) =>
-        new(position.value + offset);
+        new(checked(position.x + Nanometres(offset.X, nameof(offset))),
+            checked(position.y + Nanometres(offset.Y, nameof(offset))),
+            checked(position.z + Nanometres(offset.Z, nameof(offset))));
 
+    /// <exception cref="ArgumentOutOfRangeException">A coordinate of <paramref name="offset"/> is not a number or
+    /// endless, or the point it leads to lies beyond <see cref="MaxMeters"/>.</exception>
     public static WorldPosition operator -(WorldPosition position, Vector3<double> offset) =>
-        new(position.value - offset);
+        new(checked(position.x - Nanometres(offset.X, nameof(offset))),
+            checked(position.y - Nanometres(offset.Y, nameof(offset))),
+            checked(position.z - Nanometres(offset.Z, nameof(offset))));
 
-    /// <summary>The way from <paramref name="from"/> to <paramref name="to"/>.</summary>
-    public static Vector3<double> operator -(WorldPosition to, WorldPosition from) => to.value - from.value;
+    /// <summary>The way from <paramref name="from"/> to <paramref name="to"/>: taken exactly, then made meters - as
+    /// closely near each other as far from the origin.</summary>
+    public static Vector3<double> operator -(WorldPosition to, WorldPosition from) =>
+        new(Meters(checked(to.x - from.x)), Meters(checked(to.y - from.y)), Meters(checked(to.z - from.z)));
 
-    public static bool operator ==(WorldPosition left, WorldPosition right) => left.value == right.value;
+    public static bool operator ==(WorldPosition left, WorldPosition right) => left.Equals(right);
 
-    public static bool operator !=(WorldPosition left, WorldPosition right) => left.value != right.value;
+    public static bool operator !=(WorldPosition left, WorldPosition right) => !left.Equals(right);
 
-    /// <summary>Whether both stand at the same point, a NaN at a NaN too, as a dictionary's key needs.</summary>
-    public readonly bool Equals(WorldPosition other) => value.Equals(other.value);
+    public readonly bool Equals(WorldPosition other) => x == other.x && y == other.y && z == other.z;
 
     public override readonly bool Equals(object obj) => obj is WorldPosition other && Equals(other);
 
-    public override readonly int GetHashCode() => value.GetHashCode();
+    public override readonly int GetHashCode() => HashCode.Combine(x, y, z);
 
-    public override readonly string ToString() => ToString(null, CultureInfo.CurrentCulture);
+    /// <summary>The point written as its exact meters along X, Y and Z, separated by ", ", in the invariant culture - as
+    /// <see cref="Parse"/> reads it back.</summary>
+    public override readonly string ToString() => ToString(null, CultureInfo.InvariantCulture);
 
-    public readonly string ToString(string format, IFormatProvider formatProvider) =>
-        value.ToString(format, formatProvider);
+    /// <summary>The point written for <paramref name="formatProvider"/>: with no <paramref name="format"/>, its exact
+    /// meters separated by ", " - with a list separator of a comma, by "; "; with one, each meter's double so
+    /// formatted.</summary>
+    public readonly string ToString(string format, IFormatProvider formatProvider)
+    {
+        var numbers = NumberFormatInfo.GetInstance(formatProvider);
+        var separator = numbers.NumberDecimalSeparator == "," ? "; " : ", ";
+        if (format != null)
+        {
+            return string.Join(separator, X.ToString(format, formatProvider), Y.ToString(format, formatProvider),
+                Z.ToString(format, formatProvider));
+        }
+
+        return string.Join(separator, Exact(x, numbers), Exact(y, numbers), Exact(z, numbers));
+    }
+
+    /// <summary>The point written as its meters along X, Y and Z - "x y z" or "x, y, z", each a decimal number in the
+    /// invariant culture, an exponent allowed - read exactly to the nanometre, past a double's digits; finer digits are
+    /// rounded half away from nought.</summary>
+    /// <exception cref="FormatException">The text does not hold three numbers.</exception>
+    /// <exception cref="OverflowException">A number lies beyond <see cref="MaxMeters"/>.</exception>
+    public static WorldPosition Parse(string value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        var parts = value.Split([',', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length != 3)
+        {
+            throw new FormatException($"A position is three numbers of meters, not \"{value}\".");
+        }
+
+        return new WorldPosition(ParseMeters(parts[0]), ParseMeters(parts[1]), ParseMeters(parts[2]));
+    }
+
+    /// <summary>A number of meters - a decimal number in the invariant culture, an exponent allowed - read exactly as
+    /// nanometres; finer digits are rounded half away from nought.</summary>
+    /// <exception cref="FormatException">The text is not a number.</exception>
+    /// <exception cref="OverflowException">The number lies beyond <see cref="MaxMeters"/>.</exception>
+    public static Int128 ParseMeters(ReadOnlySpan<char> text)
+    {
+        var at = 0;
+        var negative = false;
+        if (at < text.Length && (text[at] == '-' || text[at] == '+'))
+        {
+            negative = text[at] == '-';
+            at++;
+        }
+
+        var digits = BigInteger.Zero;
+        var digitCount = 0;
+        var placesAfterPoint = 0;
+        var afterPoint = false;
+        for (; at < text.Length; at++)
+        {
+            var c = text[at];
+            if (c >= '0' && c <= '9')
+            {
+                digits = digits * 10 + (c - '0');
+                digitCount++;
+                if (afterPoint)
+                {
+                    placesAfterPoint++;
+                }
+            }
+            else if (c == '.' && !afterPoint)
+            {
+                afterPoint = true;
+            }
+            else
+            {
+                break;
+            }
+        }
+
+        if (digitCount == 0)
+        {
+            throw new FormatException($"\"{text}\" is not a number of meters.");
+        }
+
+        var exponent = 0;
+        if (at < text.Length && (text[at] == 'e' || text[at] == 'E'))
+        {
+            if (!int.TryParse(text[(at + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent)
+                || Math.Abs(exponent) > 1000)
+            {
+                throw new FormatException($"\"{text}\" is not a number of meters.");
+            }
+
+            at = text.Length;
+        }
+
+        if (at != text.Length)
+        {
+            throw new FormatException($"\"{text}\" is not a number of meters.");
+        }
+
+        // Nanometres: nine places past the point.
+        var shift = exponent - placesAfterPoint + 9;
+        BigInteger nanometres;
+        if (shift >= 0)
+        {
+            nanometres = digits * BigInteger.Pow(10, shift);
+        }
+        else
+        {
+            var divisor = BigInteger.Pow(10, -shift);
+            nanometres = BigInteger.DivRem(digits, divisor, out var left);
+            if (left * 2 >= divisor)
+            {
+                nanometres++;
+            }
+        }
+
+        if (nanometres > MaxNanometres)
+        {
+            throw new OverflowException($"{text} m lies beyond the world's {MaxMeters:E3} m.");
+        }
+
+        var whole = (Int128)nanometres;
+        return negative ? -whole : whole;
+    }
+
+    private static double Meters(Int128 nanometres) => (double)nanometres / NanometresAMeter;
+
+    private static Int128 Nanometres(double meters, string name)
+    {
+        if (!double.IsFinite(meters) || Math.Abs(meters) > MaxMeters)
+        {
+            throw new ArgumentOutOfRangeException(name, meters,
+                "A position's meters are a number within the world's reach.");
+        }
+
+        // Whole meters exactly, the rest rounded to the nanometre: far out a product with a billion would round away
+        // what the double holds.
+        var whole = Math.Truncate(meters);
+        return checked((Int128)whole * 1_000_000_000 + (Int128)Math.Round((meters - whole) * NanometresAMeter,
+            MidpointRounding.AwayFromZero));
+    }
+
+    // The exact meters: whole, then the nanometres past them with their trailing noughts left off.
+    private static string Exact(Int128 nanometres, NumberFormatInfo numbers)
+    {
+        var negative = nanometres < 0;
+        var magnitude = negative ? -(BigInteger)nanometres : (BigInteger)nanometres;
+        var whole = BigInteger.DivRem(magnitude, 1_000_000_000, out var part);
+        var text = new StringBuilder();
+        if (negative)
+        {
+            text.Append(numbers.NegativeSign);
+        }
+
+        text.Append(whole.ToString(CultureInfo.InvariantCulture));
+        if (!part.IsZero)
+        {
+            text.Append(numbers.NumberDecimalSeparator);
+            text.Append(part.ToString("D9", CultureInfo.InvariantCulture).TrimEnd('0'));
+        }
+
+        return text.ToString();
+    }
 }

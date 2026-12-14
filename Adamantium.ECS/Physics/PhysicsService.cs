@@ -140,9 +140,6 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
     public void ApplyImpulse(Entity entity, Vector3F impulse, WorldPosition point)
     {
         RequireFinite(impulse, nameof(impulse));
-        if (!point.IsFinite)
-            throw new ArgumentOutOfRangeException(nameof(point), point, "The point must be finite.");
-
         _simulation.ApplyImpulse(RequireProcessor(entity).FindDynamicBody(entity), impulse, point);
     }
 

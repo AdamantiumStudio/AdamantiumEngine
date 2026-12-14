@@ -133,7 +133,7 @@ public static class SceneCapture
 
             var placedCamera = new SceneCamera
             {
-                Uid = entity.Uid, Name = entity.Name ?? "", Position = entity.Transform.Position.ToVector(),
+                Uid = entity.Uid, Name = entity.Name ?? "", Position = entity.Transform.Position,
                 // A camera's own rotation is its view, the opposite turn of the way it faces.
                 Rotation = QuaternionF.Conjugate(camera.Rotation),
                 Type = camera.Type, Projection = camera.ProjectionType, FieldOfView = camera.Fov,
@@ -198,7 +198,7 @@ public static class SceneCapture
 
         entry.Uid = entity.Uid;
         entry.Name = entity.Name ?? "";
-        entry.Position = entity.Transform.Position.ToVector();
+        entry.Position = entity.Transform.Position;
         entry.Rotation = entity.Transform.Rotation;
         entry.IsEnabled = entity.IsEnabled;
         if (withPhysics && entry is not SceneLight && entity.GetComponent<UnloadedShape>() == null)
@@ -249,8 +249,9 @@ public static class SceneCapture
         for (var each = entity.Owner; each != null && each != placed; each = each.Owner)
         {
             var transform = each.Transform;
-            var scaled = position * transform.Scale.As<double>();
-            position = (transform.Position + Vector3.Transform(scaled, transform.Rotation.As<double>())).ToVector();
+            // A place in the entity's own frame, turned and scaled into its parent's: in double, as near its origin.
+            var scaled = position.ToVector() * transform.Scale.As<double>();
+            position = transform.Position + Vector3.Transform(scaled, transform.Rotation.As<double>());
             rotation = transform.Rotation * rotation;
         }
 
