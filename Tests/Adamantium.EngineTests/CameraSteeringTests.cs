@@ -266,6 +266,37 @@ public class CameraSteeringTests
         Assert.That((camera.Owner.Transform.Position - start).Length(), Is.EqualTo(speed / 60).Within(speed * 1e-9));
     }
 
+    // An orbiting camera's keys are notches of its zoom, an ortho one's scale its view: however far the nearest surface,
+    // they go by the camera's own speed - a surface's way would send them off past any number.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheMovementKeys_OfAnOrbitingOrOrthoCamera_GoByItsOwnSpeed(bool ortho)
+    {
+        if (ortho)
+        {
+            camera.ProjectionType = Adamantium.ECS.Components.CameraProjectionType.Ortho;
+        }
+        else
+        {
+            var subject = new Entity(null, "Subject");
+            universe.EntityWorld.EntityManager.AddEntity(subject);
+            Frame();
+            camera.HostChangeTime = 0;
+            universe.EntityWorld.EntityManager.SetOwner(camera.Owner, subject);
+            camera.SetThirdPersonCamera(subject, Vector3F.Zero, CameraType.ThirdPersonFree, distanceToObject: 10);
+        }
+
+        Frame();
+        FrameTelling(1e7);
+        var start = camera.Owner.Transform.Position;
+        output.Key(Keys.W, InputType.Down);
+        FrameTelling(1e7);
+        output.Key(Keys.W, InputType.Up);
+
+        var moved = (camera.Owner.Transform.Position - start).Length();
+        Assert.That(double.IsFinite(moved) && moved < camera.Velocity, Is.True, $"moved {moved} m in a frame, {camera.Type}");
+    }
+
     // A frame as Frame makes it, a surface told of first - the camera updated once, by the input, as the universe does.
     private void FrameTelling(double surface)
     {
