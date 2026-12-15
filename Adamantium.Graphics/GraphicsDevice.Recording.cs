@@ -236,6 +236,10 @@ public partial class GraphicsDevice
         }
 
         CurrentCommandBuffer.ExecuteCommands(1, recording.Buffer);
+        // What is drawn next goes into a rendering of its own, loading what is there: AMD drops inline draws that follow
+        // an execute in the same rendering, though maintenance7 allows them.
+        SuspendRendering();
+        ResumeRendering();
         UnbindGraphicsShaders(CurrentCommandBuffer);
         ForgetCommandState();
         DescriptorManager.BindTo(this);
