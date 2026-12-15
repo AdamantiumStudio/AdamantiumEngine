@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Adamantium.Core;
@@ -212,6 +213,100 @@ public class CameraSteeringTests
 
         var ahead = Vector3<double>.Dot(camera.Owner.Transform.Position - start, camera.Forward);
         Assert.That(ahead, Is.EqualTo(499.5 * (1 - 1 / camera.ZoomStep)).Within(0.1));
+    }
+
+    // The nearest surface told of in a frame is the camera's the next; a frame that tells of none leaves it none.
+    [Test]
+    public void TheNearestSurfaceToldOf_IsTheCamerasForAFrame()
+    {
+        camera.TellSurface(300);
+        camera.TellSurface(40);
+        camera.TellSurface(double.NaN);
+        camera.TellSurface(900);
+        camera.Update(new AppTime());
+        var told = camera.SurfaceDistance;
+        camera.Update(new AppTime());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(told, Is.EqualTo(40));
+            Assert.That(camera.SurfaceDistance, Is.EqualTo(double.PositiveInfinity));
+        });
+    }
+
+    // Far out in space with nothing under the pointer, a notch takes a share of the way to the nearest surface - not of
+    // the way to where the camera last looked, a world away.
+    [Test]
+    public void TheWheelOverNothing_ReachesForTheNearestSurface()
+    {
+        camera.ZoomTime = 0;
+        camera.FocusDistance = 1e9;
+        FrameTelling(1000);
+        var start = camera.Owner.Transform.Position;
+        output.Wheel(120, new Vector2F(400, 300));
+        FrameTelling(1000);
+
+        Assert.That((camera.Owner.Transform.Position - start).Length(),
+            Is.EqualTo(1000 * (1 - 1 / camera.ZoomStep)).Within(1e-6));
+    }
+
+    // The movement keys cross the way to the nearest surface in two seconds, however far it is; near it, they go at the
+    // camera's own speed.
+    [TestCase(1e9)]
+    [TestCase(0.5)]
+    public void TheMovementKeys_GoByTheNearestSurface(double surface)
+    {
+        FrameTelling(surface);
+        var start = camera.Owner.Transform.Position;
+        output.Key(Keys.W, InputType.Down);
+        FrameTelling(surface);
+        output.Key(Keys.W, InputType.Up);
+
+        var speed = Math.Max(camera.Velocity, surface / 2);
+        Assert.That((camera.Owner.Transform.Position - start).Length(), Is.EqualTo(speed / 60).Within(speed * 1e-9));
+    }
+
+    // An orbiting camera's keys are notches of its zoom, an ortho one's scale its view: however far the nearest surface,
+    // they go by the camera's own speed - a surface's way would send them off past any number.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TheMovementKeys_OfAnOrbitingOrOrthoCamera_GoByItsOwnSpeed(bool ortho)
+    {
+        if (ortho)
+        {
+            camera.ProjectionType = Adamantium.ECS.Components.CameraProjectionType.Ortho;
+        }
+        else
+        {
+            var subject = new Entity(null, "Subject");
+            universe.EntityWorld.EntityManager.AddEntity(subject);
+            Frame();
+            camera.HostChangeTime = 0;
+            universe.EntityWorld.EntityManager.SetOwner(camera.Owner, subject);
+            camera.SetThirdPersonCamera(subject, Vector3F.Zero, CameraType.ThirdPersonFree, distanceToObject: 10);
+        }
+
+        Frame();
+        FrameTelling(1e7);
+        var start = camera.Owner.Transform.Position;
+        output.Key(Keys.W, InputType.Down);
+        FrameTelling(1e7);
+        output.Key(Keys.W, InputType.Up);
+
+        var moved = (camera.Owner.Transform.Position - start).Length();
+        Assert.That(double.IsFinite(moved) && moved < camera.Velocity, Is.True, $"moved {moved} m in a frame, {camera.Type}");
+    }
+
+    // A frame as Frame makes it, a surface told of first - the camera updated once, by the input, as the universe does.
+    private void FrameTelling(double surface)
+    {
+        camera.TellSurface(surface);
+        universe.EntityWorld.ForceUpdate();
+        universe.Settle();
+        output.Frame();
+        universe.Satellites.Get<InputActions>().Update(output.Input, output.Input);
+        input.Update(new AppTime { FrameTime = 1.0 / 60 });
+        transforms.Update(new AppTime());
     }
 
     private void Frame()

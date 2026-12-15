@@ -26,9 +26,13 @@ namespace Adamantium.ECS.Components
         private double moveToDuration = 0;
         private WorldPosition startingOffset;
         private WorldPosition endingPosition;
+        // What a jump flies to: its distance from it shrinks by the same share each moment; null for a plain move.
+        private WorldPosition? flightTarget;
         private Vector3<double> distance;
         private Vector3<double> diameter;
         private WorldPosition center;
+        // The nearest surface told of since the last update; infinite while none was.
+        private double surfaceTold = double.PositiveInfinity;
 
         // How far a jump stands from an object with no bounds to frame: an empty entity, a group.
         private const double UnframedDistance = 5;
@@ -180,6 +184,21 @@ namespace Adamantium.ECS.Components
         /// below which, along its <see cref="Zenith"/>, a camera standing on its own never goes: moved into it or found
         /// in it, it is lifted straight up onto it, so it slides along the ground. None, and nothing holds it up.</summary>
         public WorldPosition? Ground { get; set; }
+
+        /// <summary>How far, in metres, the nearest surface the world's modules told of (<see cref="TellSurface"/>) in the
+        /// last frame stands from the camera - a planet's ground, a star's; infinite while none was. The wheel over nothing
+        /// and the movement keys go by it, so the camera crosses space as it crosses a room.</summary>
+        public double SurfaceDistance { get; private set; } = double.PositiveInfinity;
+
+        /// <summary>Tells the camera a surface stands <paramref name="distance"/> metres from it this frame - none below 0;
+        /// the nearest told becomes <see cref="SurfaceDistance"/> as the camera updates.</summary>
+        public void TellSurface(double distance)
+        {
+            if (distance < surfaceTold)
+            {
+                surfaceTold = Math.Max(distance, 0);
+            }
+        }
 
         // Down for the horizon: what the view's axes are leveled against.
         private Vector3F Down => -zenith;
@@ -539,6 +558,7 @@ namespace Adamantium.ECS.Components
             moveToDuration = 0;
             startingOffset = Owner.Transform.Position;
             endingPosition = position;
+            flightTarget = null;
             Owner.NotifyUpdated(TimeSpan.FromMilliseconds(time));
         }
 
@@ -555,7 +575,9 @@ namespace Adamantium.ECS.Components
                        * Math.Max(world.Right.Length(), Math.Max(world.Up.Length(), world.Backward.Length()));
             var away = size > 0 ? FramingDistance(size) : UnframedDistance;
             var localCenter = measured ? bounds.Center : Vector3<double>.Zero;
-            endingPosition = new WorldPosition(Vector3<double>.TransformCoordinate(localCenter, world) - (Vector3<double>)Forward * away);
+            var target = new WorldPosition(Vector3<double>.TransformCoordinate(localCenter, world));
+            flightTarget = target;
+            endingPosition = target - (Vector3<double>)Forward * away;
             Type = CameraType.Free;
             FocusDistance = away;
             if (ProjectionType == CameraProjectionType.Ortho)
@@ -577,8 +599,10 @@ namespace Adamantium.ECS.Components
             if (!moveToObjectDone)
             {
                 moveToDuration += appTime.FrameTime * 1000;
-                var weight = (float)moveToDuration / moveTime;
-                Owner.Transform.Position = WorldPosition.Lerp(startingOffset, endingPosition, weight);
+                var weight = Math.Min(moveToDuration / moveTime, 1);
+                Owner.Transform.Position = flightTarget is { } target
+                    ? FlightPoint(target, weight)
+                    : WorldPosition.Lerp(startingOffset, endingPosition, weight);
                 if (moveToDuration >= moveTime)
                 {
                     Owner.Transform.Position = endingPosition;
@@ -587,6 +611,42 @@ namespace Adamantium.ECS.Components
                     SetFreeCamera();
                 }
             }
+        }
+
+        // Where a jump's camera is a share of the way through its flight, eased in and out: round the target, its distance
+        // from it shrinking by the same share each moment - so from far out the body grows all the way rather than
+        // appearing at the end - while it swings round to the side it ends on.
+        private WorldPosition FlightPoint(WorldPosition target, double weight)
+        {
+            var from = startingOffset - target;
+            var to = endingPosition - target;
+            var fromLength = from.Length();
+            var toLength = to.Length();
+            if (!(fromLength > 0) || !(toLength > 0))
+            {
+                return WorldPosition.Lerp(startingOffset, endingPosition, weight);
+            }
+
+            var eased = weight * weight * (3 - 2 * weight);
+            var length = fromLength * Math.Pow(toLength / fromLength, eased);
+            var start = from / fromLength;
+            var end = to / toLength;
+            var cosine = Math.Clamp(Vector3<double>.Dot(start, end), -1, 1);
+            // The way round toward the end's side; any way round when it is straight across the target.
+            var across = end - start * cosine;
+            if (across.LengthSquared() < 1e-12)
+            {
+                across = Vector3<double>.Cross(start, Up);
+            }
+
+            if (across.LengthSquared() < 1e-12)
+            {
+                across = Vector3<double>.Cross(start, Right);
+            }
+
+            var angle = Math.Acos(cosine) * eased;
+            var side = start * Math.Cos(angle) + Vector3<double>.Normalize(across) * Math.Sin(angle);
+            return target + side * length;
         }
 
         public override void Update(AppTime appTime)
@@ -600,6 +660,10 @@ namespace Adamantium.ECS.Components
                 BuildOrthoProjection();
                 BuildUiProjection();
             }
+
+            // What was told since the last update is this frame's; the next is told anew.
+            SurfaceDistance = surfaceTold;
+            surfaceTold = double.PositiveInfinity;
 
             FollowEntityTurn();
             FollowProjection(appTime);
