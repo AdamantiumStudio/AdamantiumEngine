@@ -118,6 +118,20 @@ public class RecordedCommandsProbe
         });
         Frame(device, presenter, target, effect, vertices, "empty, the after draw opaque without depth", empty, d =>
             Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", flat: false));
+        Frame(device, presenter, target, effect, vertices, "empty, the after draw blended without depth", empty, d =>
+            Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", blend: true, depth: false, (uint)Corners.Length));
+        Frame(device, presenter, target, effect, vertices, "empty, the after draw opaque with depth", empty, d =>
+            Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", blend: false, depth: true, (uint)Corners.Length));
+        Frame(device, presenter, target, effect, vertices, "empty, a draw of no vertices without depth first", empty, d =>
+        {
+            Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", blend: false, depth: false, 0);
+            Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", flat: true);
+        });
+        Frame(device, presenter, target, effect, vertices, "empty, a draw of no vertices blended with depth first", empty, d =>
+        {
+            Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", blend: true, depth: true, 0);
+            Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", flat: true);
+        });
         Frame(device, presenter, target, effect, vertices, "empty, depth compare flipped", d =>
             AfterEmpty(d, c => c.SetDepthCompareOp(CompareOp.Never)));
 
@@ -205,12 +219,16 @@ public class RecordedCommandsProbe
 
     // A flat draw is blended and depth-tested, as a tool's; a lit one opaque with no depth, as the recording's.
     private static void Draw(GraphicsDevice device, Effect effect, Adamantium.Graphics.Buffer vertices, float x, float y,
-        Vector4F color, string pass, bool flat)
+        Vector4F color, string pass, bool flat) =>
+        Draw(device, effect, vertices, x, y, color, pass, blend: flat, depth: flat, (uint)Corners.Length);
+
+    private static void Draw(GraphicsDevice device, Effect effect, Adamantium.Graphics.Buffer vertices, float x, float y,
+        Vector4F color, string pass, bool blend, bool depth, uint vertexCount)
     {
-        device.ColorBlendEnabled = flat;
+        device.ColorBlendEnabled = blend;
         device.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
-        device.DepthTestEnabled = flat;
-        device.DepthWriteEnable = flat;
+        device.DepthTestEnabled = depth;
+        device.DepthWriteEnable = depth;
 
         var instance = new float[FloatsPerInstance];
         var world = Matrix4x4.CreateScale<float>(0.2f) * Matrix4x4.CreateTranslation<float>(x, y, 0.5f);
@@ -222,7 +240,7 @@ public class RecordedCommandsProbe
         device.VertexType = typeof(MeshVertex);
         device.PrimitiveTopology = PrimitiveTopology.TriangleList;
         effect.Techniques["Basic"].Passes[pass].Apply();
-        device.Draw(vertices, (uint)Corners.Length, 1);
+        device.Draw(vertices, vertexCount, 1);
     }
 
     private static MeshVertex[] Quad()
