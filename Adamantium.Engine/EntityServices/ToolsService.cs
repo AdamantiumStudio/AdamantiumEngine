@@ -72,8 +72,8 @@ public class ToolsService : EntityService, INotifyUniverse, ITopLayer
         IsPointerTaken = true;
     }
 
-    /// <summary>Whether a tool's drawing on top covers <paramref name="pixel"/> of <paramref name="output"/>, through the
-    /// output's camera; on the world's thread, as the controls read the frame's input.</summary>
+    /// <summary>Whether a tool's drawing on top, or a plate to select, covers <paramref name="pixel"/> of
+    /// <paramref name="output"/>; on the world's thread, as the controls read the frame's input.</summary>
     public bool Covers(UniverseOutput output, Vector2F pixel)
     {
         if (Observatory == null || output.Camera is not { } camera)
@@ -90,7 +90,9 @@ public class ToolsService : EntityService, INotifyUniverse, ITopLayer
             }
         }
 
-        return false;
+        // A plate is selected as an entity in an editor's view: its controls are pressed with Alt held.
+        return !Observatory.IsKeyHeld(Keys.Alt) && EntityWorld.Satellites.TryGet(out IControlsPicking plates)
+            && plates.TryPickAt(camera, pixel, out _);
     }
 
     /// <summary>What a click along <paramref name="ray"/> lands on: what the editor shows over the scene - drawn in front
@@ -111,6 +113,12 @@ public class ToolsService : EntityService, INotifyUniverse, ITopLayer
         if (shown.IsHit)
         {
             return shown.Entity;
+        }
+
+        // A plate stands over the scene, under what the editor shows: it is chosen as it is, its place or its entity.
+        if (EntityWorld.Satellites.TryGet(out IControlsPicking plates) && plates.TryPickAt(ray.Camera, ray.Pixel, out var plate))
+        {
+            return plate;
         }
 
         var form = PickForm(ray);
@@ -200,6 +208,11 @@ public class ToolsService : EntityService, INotifyUniverse, ITopLayer
             {
                 processor.PickEntities(camera, in frame, into);
             }
+        }
+
+        if (EntityWorld.Satellites.TryGet(out IControlsPicking plates))
+        {
+            plates.PickIn(camera, frame.Min, frame.Max, frame.Crossing, into);
         }
     }
 

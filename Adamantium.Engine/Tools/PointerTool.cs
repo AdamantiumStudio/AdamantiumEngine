@@ -318,8 +318,7 @@ public abstract class PointerTool : ToolsProcessor
 
     /// <summary>Whether the key is held on the output taking the keyboard: Shift adds a click's entity to the selection,
     /// Control takes it out.</summary>
-    protected bool Modifier(Keys key) =>
-        Tools.Observatory.PointerInput?.IsKeyDown(key) == true || Tools.Observatory.KeyboardInput?.IsKeyDown(key) == true;
+    protected bool Modifier(Keys key) => Tools.Observatory.IsKeyHeld(key);
 
     // The handles stand on what is selected in the scene worked in: only its outputs show them.
     public override void DrawOverlay(ToolsOverlayProcessor overlay)

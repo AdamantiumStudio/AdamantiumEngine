@@ -244,6 +244,29 @@ public class EntityImportTests
     }
 
     [Test]
+    public void EditsOfTheModel_StandItsPlatesUnderTheirParts()
+    {
+        var scene = NewScene();
+        scene.CreateMesh(scene.Models, "ball", "Ball").Meshes.Add(Box(1));
+        var kept = new ControlsPlaceEdits
+        {
+            Position = new Vector3F(0, -2, 0), Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, 0.5f)
+        };
+        scene.Edits = new ModelEdits();
+        scene.Edits.Parts["Ball"] = new PartEdits { ControlsPlaces = new() { ["Game.SpeedPlate"] = kept } };
+
+        var model = Import(scene, WorldPosition.Zero);
+
+        var place = ControlsPlace.Find(model.Dependencies.First(part => part.Name == "Ball"), "Game.SpeedPlate");
+        Assert.Multiple(() =>
+        {
+            Assert.That(place, Is.Not.Null);
+            Assert.That(ControlsPlace.EditsOf(place), Is.EqualTo(kept));
+            Assert.That(ModelPartPath.Find(model, "Ball"), Is.SameAs(place.Owner), "the part keeps its path");
+        });
+    }
+
+    [Test]
     public void EditsAskingForACylinderOrAHull_GiveThePartThatCollider()
     {
         var scene = NewScene();

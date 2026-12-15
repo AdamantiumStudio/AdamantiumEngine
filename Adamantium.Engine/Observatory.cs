@@ -99,6 +99,9 @@ public class Observatory : IInputRouting
 
     public InputWormhole PointerInput => PointerOutput?.Input;
 
+    /// <summary>Whether the key is held on the output under the pointer or the one taking the keyboard.</summary>
+    public bool IsKeyHeld(Keys key) => PointerInput?.IsKeyDown(key) == true || KeyboardInput?.IsKeyDown(key) == true;
+
     public IReadOnlyList<UniverseOutput> VisibleOutputs => GetOutputs(OutputState.Shown);
 
     /// <summary>
