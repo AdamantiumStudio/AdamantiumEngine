@@ -19,6 +19,7 @@ internal sealed class Mixer
     // 50 ms: how fast a Doppler shift follows a place, not stepping a block at a time.
     private const int DopplerFrames = 2400;
     private const float DegreesPerRadian = 180 / MathF.PI;
+    private static readonly float LevelFall = MathF.Pow(10, -60f / 20 * BlockFrames / AudioFormat.Default.SampleRate);
 
     private readonly int _sampleRate = AudioFormat.Default.SampleRate;
     private readonly float _speedOfSound;
@@ -33,6 +34,7 @@ internal sealed class Mixer
     private readonly bool[] _waiting;
     // Parents before their children.
     private readonly int[] _busOrder;
+    private readonly float[] _levels;
     private readonly float[] _read = new float[BlockFrames * AudioFormat.MostChannels];
     private readonly float[] _mixed = new float[BlockFrames * Channels];
     private int _mixedTaken = BlockFrames * Channels;
@@ -60,6 +62,7 @@ internal sealed class Mixer
         _waiting = new bool[settings.Voices];
         _buses = new Bus[settings.Buses];
         _busOrder = new int[settings.Buses];
+        _levels = new float[settings.Buses * Channels];
         _endedVoices = endedVoices;
         _removedBuses = removedBuses;
         _droppedSets = new int[settings.Buses];
@@ -79,6 +82,9 @@ internal sealed class Mixer
     public int StreamGaps => Volatile.Read(ref _streamGaps);
 
     public string ProcessorProblem => Volatile.Read(ref _processorProblem);
+
+    /// <summary>A bus channel's loudest sample after its volume, falling 60 dB a second.</summary>
+    public float LevelOf(int bus, int channel) => Volatile.Read(ref _levels[bus * Channels + channel]);
 
     /// <summary>The frame of its sound a voice got to.</summary>
     public int PositionOf(int voice) => Volatile.Read(ref _positions[voice]);
@@ -310,6 +316,8 @@ internal sealed class Mixer
     {
         _buses[slot] = new Bus { Parent = parent, Volume = new Ramp(1), Samples = _buses[slot].Samples };
         _busOrder[_busCount++] = slot;
+        Volatile.Write(ref _levels[slot * Channels], 0);
+        Volatile.Write(ref _levels[slot * Channels + 1], 0);
     }
 
     private void ReadBuses()
@@ -630,6 +638,7 @@ internal sealed class Mixer
                 bus.Gain = gain;
             }
 
+            Measure(_busOrder[index], bus.HasSamples ? bus.Samples : default, Math.Max(bus.Gain, gain));
             if (bus.HasSamples && (gain != 0 || bus.Gain != 0))
             {
                 var target = block;
@@ -648,6 +657,34 @@ internal sealed class Mixer
             bus.HasSamples = false;
             bus.Gain = gain;
         }
+    }
+
+    private void Measure(int slot, ReadOnlySpan<float> samples, float gain)
+    {
+        var loudest = Vector<float>.Zero;
+        var vectors = MemoryMarshal.Cast<float, Vector<float>>(samples);
+        foreach (var vector in vectors)
+        {
+            loudest = Vector.Max(loudest, Vector.Abs(vector));
+        }
+
+        float left = 0, right = 0;
+        for (var lane = 0; lane < Vector<float>.Count; lane += Channels)
+        {
+            left = Math.Max(left, loudest[lane]);
+            right = Math.Max(right, loudest[lane + 1]);
+        }
+
+        for (var index = vectors.Length * Vector<float>.Count; index + 1 < samples.Length; index += Channels)
+        {
+            left = Math.Max(left, Math.Abs(samples[index]));
+            right = Math.Max(right, Math.Abs(samples[index + 1]));
+        }
+
+        ref var leftLevel = ref _levels[slot * Channels];
+        ref var rightLevel = ref _levels[slot * Channels + 1];
+        Volatile.Write(ref leftLevel, Math.Max(left * gain, leftLevel * LevelFall));
+        Volatile.Write(ref rightLevel, Math.Max(right * gain, rightLevel * LevelFall));
     }
 
     // The game's code: one that throws is taken off, and the bus and the output go on without it.

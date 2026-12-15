@@ -48,6 +48,28 @@ public class AudioServiceTests
         _run?.Stop();
     }
 
+    // The mix's own level of everything goes with the player's, neither undoing the other.
+    [Test]
+    public void TheMixVolume_GoesWithThePlayersVolume()
+    {
+        AddSource("Hum", WorldPosition.Zero, isSpatial: false);
+        Play();
+        Frame();
+        var whole = Loudness();
+        _audio.Volume = 0.5f;
+        _audio.MixVolume = 0.5f;
+        var quarter = Loudness();
+        _audio.Volume = 1;
+        var half = Loudness();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(quarter, Is.EqualTo(whole / 4).Within(whole * 0.02));
+            Assert.That(half, Is.EqualTo(whole / 2).Within(whole * 0.02));
+            Assert.Throws<ArgumentOutOfRangeException>(() => _audio.MixVolume = -1);
+        });
+    }
+
     [Test]
     public void ASourcePlayingOnStart_IsHeard()
     {
