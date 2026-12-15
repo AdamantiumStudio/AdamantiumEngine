@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Effects;
 using Adamantium.Vulkan.Core;
@@ -15,6 +16,8 @@ public partial class GraphicsDevice
     private bool _hashing;
     private bool _swallowing;
     private ulong _issueHash;
+    private ShaderStageFlagBits[] _graphicsStages = [];
+    private ShaderEXT[] _noShaders = [];
 
     public bool SupportsRecordedCommands => EnableDynamicRendering && MainDevice.SupportsRecordedCommands;
 
@@ -233,8 +236,39 @@ public partial class GraphicsDevice
         }
 
         CurrentCommandBuffer.ExecuteCommands(1, recording.Buffer);
+        UnbindGraphicsShaders(CurrentCommandBuffer);
         ForgetCommandState();
         DescriptorManager.BindTo(this);
+    }
+
+    // What was bound before an execute is still taken as bound after it, and a bind of the same shaders is dropped:
+    // with every graphics stage unbound, the next pass's bind is a change that reaches the GPU.
+    private void UnbindGraphicsShaders(CommandBuffer commandBuffer)
+    {
+        if (_graphicsStages.Length == 0)
+        {
+            var stages = new List<ShaderStageFlagBits> { ShaderStageFlagBits.VertexBit, ShaderStageFlagBits.FragmentBit };
+            if (MainDevice.IsTessellationEnabled)
+            {
+                stages.Add(ShaderStageFlagBits.TessellationControlBit);
+                stages.Add(ShaderStageFlagBits.TessellationEvaluationBit);
+            }
+
+            if (MainDevice.IsMeshShaderEnabled)
+            {
+                stages.Add(ShaderStageFlagBits.MeshBitExt);
+            }
+
+            if (MainDevice.IsTaskShaderEnabled)
+            {
+                stages.Add(ShaderStageFlagBits.TaskBitExt);
+            }
+
+            _graphicsStages = [.. stages];
+            _noShaders = new ShaderEXT[stages.Count];
+        }
+
+        BindShaders(commandBuffer, _graphicsStages, _noShaders);
     }
 
     private int TargetSignature()
