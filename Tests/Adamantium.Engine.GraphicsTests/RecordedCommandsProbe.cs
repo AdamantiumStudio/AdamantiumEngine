@@ -104,6 +104,23 @@ public class RecordedCommandsProbe
                     Array.Empty<VertexInputAttributeDescription2EXT>());
             }));
 
+        // What the draw after an empty execute needs: a draw before it, another pass before it, no blend or depth.
+        var empty = (Action<GraphicsDevice>)(d => AfterEmpty(d, _ => { }));
+        Frame(device, presenter, target, effect, vertices, "empty, the after draw twice", empty, d =>
+        {
+            Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", flat: true);
+            Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", flat: true);
+        });
+        Frame(device, presenter, target, effect, vertices, "empty, a lit draw first", empty, d =>
+        {
+            Draw(d, effect, vertices, -0.5f, 0, Red, "LitInstanced", flat: false);
+            Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", flat: true);
+        });
+        Frame(device, presenter, target, effect, vertices, "empty, the after draw opaque without depth", empty, d =>
+            Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", flat: false));
+        Frame(device, presenter, target, effect, vertices, "empty, depth compare flipped", d =>
+            AfterEmpty(d, c => c.SetDepthCompareOp(CompareOp.Never)));
+
         Frame(device, presenter, target, effect, vertices, "a flat draw recorded and executed", d =>
         {
             var recording = d.BeginRecording(null);
@@ -130,9 +147,15 @@ public class RecordedCommandsProbe
     }
 
     private static void Frame(GraphicsDevice device, GraphicsPresenter presenter, Texture target, Effect effect,
-        Adamantium.Graphics.Buffer vertices, string way, Action<GraphicsDevice> between)
+        Adamantium.Graphics.Buffer vertices, string way, Action<GraphicsDevice> between) =>
+        Frame(device, presenter, target, effect, vertices, way, between,
+            d => Draw(d, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", flat: true));
+
+    private static void Frame(GraphicsDevice device, GraphicsPresenter presenter, Texture target, Effect effect,
+        Adamantium.Graphics.Buffer vertices, string way, Action<GraphicsDevice> between, Action<GraphicsDevice> after)
     {
-        device.ClearColor = Colors.Black;
+        // Magenta, so nothing drawn tells apart from a draw that wrote black.
+        device.ClearColor = Colors.Magenta;
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;
@@ -150,7 +173,7 @@ public class RecordedCommandsProbe
 
         Draw(device, effect, vertices, 0.5f, -0.5f, Green, "FlatInstanced", flat: true);
         between(device);
-        Draw(device, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", flat: true);
+        after(device);
 
         device.EndDraw();
         device.Submit();
