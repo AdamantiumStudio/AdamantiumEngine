@@ -639,10 +639,9 @@ public class InputService : EntityService
         var hit = Picking.Pick(roots, ray, PickMode.Triangles);
         fromCamera = hit.Point;
         var ahead = hit.IsHit && Vector3F.Dot(hit.Point, camera.Forward.As<float>()) > camera.ZNear;
-        // Murky water, fog: what lies past the camera's sight is taken as standing where it ends.
         var sight = (float)camera.SightDistance;
         var direction = ray.Ray.Direction;
-        if (float.IsFinite(sight) && (!ahead || Vector3F.Dot(hit.Point, direction) > sight))
+        if (float.IsFinite(sight) && sight > camera.ZNear && (!ahead || Vector3F.Dot(hit.Point, direction) > sight))
         {
             fromCamera = ray.Ray.Position + direction * (sight - Vector3F.Dot(ray.Ray.Position, direction));
             return true;
