@@ -24,6 +24,7 @@ public sealed class AudioService : GameService, IAudioService
     private BusId _gameBus;
     private BusId _pausedBus;
     private float _volume = 1f;
+    private float _mixVolume = 1f;
 
     public AudioService(EntityWorld world) : this(world, true)
     {
@@ -59,7 +60,20 @@ public sealed class AudioService : GameService, IAudioService
                 throw new ArgumentOutOfRangeException(nameof(value), value, "A volume is finite, and 0 or more.");
 
             _volume = value;
-            _engine?.SetVolume(BusId.Master, value);
+            _engine?.SetVolume(BusId.Master, value * _mixVolume);
+        }
+    }
+
+    public float MixVolume
+    {
+        get => _mixVolume;
+        set
+        {
+            if (!float.IsFinite(value) || value < 0)
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A volume is finite, and 0 or more.");
+
+            _mixVolume = value;
+            _engine?.SetVolume(BusId.Master, _volume * value);
         }
     }
 
@@ -107,7 +121,7 @@ public sealed class AudioService : GameService, IAudioService
         {
             _gameBus = _engine.AddBus(BusId.Master);
             _pausedBus = _engine.AddBus(BusId.Master);
-            _engine.SetVolume(BusId.Master, _volume);
+            _engine.SetVolume(BusId.Master, _volume * _mixVolume);
             if (_opensDevice)
                 _output = OpenDevice(_engine);
         }

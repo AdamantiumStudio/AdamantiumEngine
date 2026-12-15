@@ -149,6 +149,68 @@ public partial class AudioEngineTests
         Assert.That(Last(Render(1000)), Is.EqualTo((1 + 0.25f + 0.25f) * Middle).Within(Exact));
     }
 
+    // A bus's level is what it sends on, after its volume: muted it is silence, and the master's is everything.
+    [Test]
+    public void ABusLevel_IsWhatItSendsOn_AfterItsVolume()
+    {
+        var sound = Add(Constant(48000));
+        var bus = _engine.AddBus(BusId.Master);
+        var quiet = _engine.AddBus(BusId.Master);
+        _engine.SetVolume(bus, 0.5f);
+        _engine.SetMuted(quiet, true);
+        _engine.Play(sound, new VoiceSettings { Bus = bus });
+        _engine.Play(sound, new VoiceSettings { Bus = quiet });
+        Render(4800);
+
+        var level = _engine.LevelOf(bus);
+        var master = _engine.LevelOf(BusId.Master);
+        Assert.Multiple(() =>
+        {
+            Assert.That(level.Left, Is.EqualTo(0.5f * Middle).Within(Exact));
+            Assert.That(level.Right, Is.EqualTo(0.5f * Middle).Within(Exact));
+            Assert.That(level.LeftDecibels, Is.EqualTo(20 * Math.Log10(0.5 * Middle)).Within(0.001));
+            Assert.That(_engine.LevelOf(quiet), Is.EqualTo(default(BusLevel)));
+            Assert.That(master.Left, Is.EqualTo(0.5f * Middle).Within(Exact));
+        });
+    }
+
+    // Gone quiet, a level falls 60 dB a second rather than dropping at once; a bus taken away reads as silence.
+    [Test]
+    public void ABusLevel_FallsAfterTheSound_AndIsSilenceOnceTheBusIsGone()
+    {
+        var bus = _engine.AddBus(BusId.Master);
+        var voice = _engine.Play(Add(Constant(48000)), new VoiceSettings { Bus = bus });
+        Render(4800);
+        var loud = 20 * Math.Log10(_engine.LevelOf(bus).Left);
+        _engine.Stop(voice);
+        Render(4800 + 2048);
+        var fallen = _engine.LevelOf(bus).LeftDecibels;
+        _engine.RemoveBus(bus);
+        Render(512);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(fallen, Is.LessThan(loud - 3), "it did not fall");
+            Assert.That(fallen, Is.GreaterThan(loud - 12), "it dropped at once");
+            Assert.That(_engine.LevelOf(bus), Is.EqualTo(default(BusLevel)));
+            Assert.That(_engine.LevelOf(bus).LeftDecibels, Is.EqualTo(-120));
+        });
+    }
+
+    // A meter may read once more after its game stopped and the engine went with it: silence, not a failure.
+    [Test]
+    public void ABusLevel_IsSilence_OnceTheEngineIsDisposed()
+    {
+        using var engine = new AudioEngine();
+        engine.Play(engine.AddSound(new SoundData(AudioFormat.Default, Enumerable.Repeat(0.5f, 9600).ToArray())));
+        engine.Render(new float[4800 * 2], AudioFormat.Default);
+        Assume.That(engine.LevelOf(BusId.Master).Left, Is.GreaterThan(0));
+
+        engine.Dispose();
+
+        Assert.That(engine.LevelOf(BusId.Master), Is.EqualTo(default(BusLevel)));
+    }
+
     [TestCase(0.5f)]
     [TestCase(2f)]
     [TestCase(1.5f)]

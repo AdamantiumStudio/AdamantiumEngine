@@ -452,6 +452,21 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         }
     }
 
+    /// <summary>How loud the bus goes out after its volume; silence for a bus that is gone, or an engine disposed.</summary>
+    public BusLevel LevelOf(BusId bus)
+    {
+        lock (_lock)
+        {
+            if (_disposed)
+                return default;
+
+            TakeReturns();
+            return bus == BusId.Master || _buses.Holds(bus.Slot, bus.Generation)
+                ? new BusLevel(_mixer.LevelOf(bus.Slot, 0), _mixer.LevelOf(bus.Slot, 1))
+                : default;
+        }
+    }
+
     /// <summary>For the output. <paramref name="format"/> is <see cref="AudioFormat.Default"/>.</summary>
     public void Render(Span<float> samples, AudioFormat format)
     {
