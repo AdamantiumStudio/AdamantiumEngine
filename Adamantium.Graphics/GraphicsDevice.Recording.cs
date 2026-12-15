@@ -238,6 +238,7 @@ public partial class GraphicsDevice
         CurrentCommandBuffer.ExecuteCommands(1, recording.Buffer);
         UnbindGraphicsShaders(CurrentCommandBuffer);
         ForgetCommandState();
+        _blendLostByExecute = true;
         DescriptorManager.BindTo(this);
     }
 
