@@ -64,6 +64,14 @@
       /// <summary>
       /// Hourglass
       /// </summary>
-      Wait
+      Wait,
+      /// <summary>
+      /// Open hand: a press here picks something up to drag it
+      /// </summary>
+      Grab,
+      /// <summary>
+      /// Closed hand: something is carried, and a drop here moves it
+      /// </summary>
+      Grabbing
    }
 }
