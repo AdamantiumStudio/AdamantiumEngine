@@ -186,9 +186,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         return value;
     }
         
-    private SyncObject _submissionSync;
-    private static string SyncGuid = Guid.NewGuid().ToString();
-
     private readonly HashSet<GraphicsResource> _graphicsResources = new HashSet<GraphicsResource>();
     private readonly object _graphicsResourcesLock = new();
 
@@ -208,7 +205,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     {
         MainDevice = mainDevice;
         DeviceType = GraphicsDeviceType.ResourceLoader;
-        InitializeSyncObject();
         DeviceId = Guid.NewGuid();
         MaxFramesInFlight = 1;
         InitializeResourceLoadingDevice();
@@ -219,7 +215,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     {
         MainDevice = mainDevice;
         DeviceType = GraphicsDeviceType.Rendering;
-        InitializeSyncObject();
         DeviceId = Guid.NewGuid();
 
         EnableDynamicRendering = mainDevice.EnableDynamicRendering;
@@ -663,13 +658,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     public Rect2D[] Scissors => scissorsArray.ToArray();
 
     public bool CommandBufferStarted { get; private set; }
-
-    private void InitializeSyncObject()
-    {
-        // Always on: devices submit and record from different threads, and a shared queue and command pools need external
-        // sync whatever the queue families.
-        _submissionSync = new SyncObject(SyncGuid, true);
-    }
 
     public CommandBuffer CurrentCommandBuffer => _swallowing
         ? throw new InvalidOperationException("Nothing may be sent to a command buffer while a fingerprint is taken.")
@@ -1841,7 +1829,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     {
         if (!CommandBufferStarted) return;
 
-        _submissionSync?.Wait();
+        MainDevice.SubmissionLock.Enter();
 
         //Log.Logger.Debug($"Enter Submit for device {DeviceId}");
 
@@ -1947,7 +1935,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
         CanPresent = !FrameWithheld && HasSwapchainImage;
 
-        _submissionSync?.Release();
+        MainDevice.SubmissionLock.Exit();
         MainDevice.Observe(result);
     }
 
@@ -2727,8 +2715,9 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     public CommandBuffer BeginSingleTimeCommand()
     {
         // Held across the whole single-time scope (until EndSingleTimeCommand): serializes command-pool access AND the
-        // queue submit in EndSingleTimeCommand against the main render submit and other uploads (see _submissionSync).
-        _submissionSync?.Wait();
+        // queue submit in EndSingleTimeCommand against the main render submit and other uploads
+        // (see MainGraphicsDevice.SubmissionLock).
+        MainDevice.SubmissionLock.Enter();
         try
         {
             return LogicalDevice.BeginSingleTimeCommand(TransferCommandPool);
@@ -2736,7 +2725,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         catch
         {
             // No command buffer, no scope to end: the lock is not left held against every other submit.
-            _submissionSync?.Release();
+            MainDevice.SubmissionLock.Exit();
             throw;
         }
     }
@@ -2751,7 +2740,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         }
         finally
         {
-            _submissionSync?.Release();
+            MainDevice.SubmissionLock.Exit();
         }
     }
 
@@ -2796,7 +2785,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
                 LogicalDevice.DestroyFence(fence);
             }
 
-            _submissionSync?.Release();
+            MainDevice.SubmissionLock.Exit();
         }
 
         MainDevice.Observe(submitted);
@@ -2931,7 +2920,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
         // The device-memory allocator is SHARED and owned by the main device (disposed with it) - a render/resource
         // device must not dispose it here.
-        _submissionSync?.Dispose();
         lock (_graphicsResourcesLock)
         {
             _graphicsResources.Clear();

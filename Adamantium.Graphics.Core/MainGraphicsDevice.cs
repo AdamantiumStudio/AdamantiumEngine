@@ -21,6 +21,10 @@ public class MainGraphicsDevice : DisposableBase
 
     private readonly object _queueLeaseLock = new();
 
+    /// <summary>Held by each device made from this one around its frame's submit and its single-time scopes: they record
+    /// and submit from different threads, on shared queues.</summary>
+    public Lock SubmissionLock { get; } = new();
+
     private int _lost;
 
     private readonly List<IGraphicsDevice> graphicsDevices;
