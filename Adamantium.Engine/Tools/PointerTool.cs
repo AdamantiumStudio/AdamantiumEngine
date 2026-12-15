@@ -72,6 +72,13 @@ public abstract class PointerTool : ToolsProcessor
 
         if (Tools.Observatory.PointerOutput is not { Camera: { } camera, Input: { CanLocatePointer: true } input })
         {
+            // Held, the pointer stays over its output: gone, it was let go - in the frame it left in, too.
+            if (dragged != null)
+            {
+                dragged = null;
+                EndEdit();
+            }
+
             Highlight(null, null);
             return;
         }
