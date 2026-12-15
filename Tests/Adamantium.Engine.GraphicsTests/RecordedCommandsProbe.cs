@@ -1,0 +1,159 @@
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using Adamantium.Graphics;
+using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core.EffectsFramework;
+using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Graphics.Core.Vertices;
+using Adamantium.Mathematics;
+using Adamantium.Vulkan.Core;
+using NUnit.Framework;
+
+namespace Adamantium.Engine.GraphicsTests;
+
+/// <summary>A probe, not a test: draws a flat quad before and after a recording in several ways, one frame each, and
+/// prints the pixels, to find which step loses the draw after the recording on a given GPU.</summary>
+[TestFixture]
+[Explicit("A probe for one GPU's behaviour; prints, asserts nothing.")]
+public class RecordedCommandsProbe
+{
+    private const int Size = 100;
+    private const int FloatsPerInstance = 20;
+
+    private static readonly Vector3F[] Corners =
+        [new(-1, -1, 0), new(1, -1, 0), new(-1, 1, 0), new(-1, 1, 0), new(1, -1, 0), new(1, 1, 0)];
+
+    private static readonly Vector4F Red = new(1, 0, 0, 1);
+    private static readonly Vector4F Green = new(0, 1, 0, 1);
+    private static readonly Vector4F Blue = new(0, 0, 1, 1);
+
+    [TearDown]
+    public void ReleaseDevices() => GpuFixture.ReleaseRenderDevices();
+
+    [Test]
+    public void PrintWhatEachWayDraws()
+    {
+        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        Assume.That(device.SupportsRecordedCommands, "the device cannot record secondary command buffers");
+
+        using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "BasicEffect.fx"), device);
+        effect.Parameters["viewProjection"].SetValue(Matrix4x4F.Identity);
+        effect.Parameters["view"].SetValue(Matrix4x4F.Identity);
+        effect.Parameters["JointCount"].SetValue(0u);
+
+        using var vertices = Adamantium.Graphics.Buffer.Vertex.New(device, Quad());
+        var presentation = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
+        using var presenter = GraphicsPresenter.Create(device, presentation, "recorded_commands_probe");
+        var target = (Texture)presenter.RenderTarget.ResolveTexture;
+
+        TestContext.Out.WriteLine("pixels: before (75,25) | after (75,75) | inside the recording (25,50)");
+
+        Frame(device, presenter, target, effect, vertices, "no recording", _ => { });
+        Frame(device, presenter, target, effect, vertices, "a second draw, no recording", d => Draw(d, effect, vertices, -0.5f, 0, Blue, "FlatInstanced", flat: true));
+        Frame(device, presenter, target, effect, vertices, "an empty recording executed", d =>
+        {
+            var recording = d.BeginRecording(null);
+            d.EndRecording();
+            d.ExecuteRecorded(recording);
+            recording.Dispose();
+        });
+        Frame(device, presenter, target, effect, vertices, "a flat draw recorded and executed", d =>
+        {
+            var recording = d.BeginRecording(null);
+            Draw(d, effect, vertices, -0.5f, 0, Blue, "FlatInstanced", flat: true);
+            d.EndRecording();
+            d.ExecuteRecorded(recording);
+            recording.Dispose();
+        });
+        Frame(device, presenter, target, effect, vertices, "a lit draw recorded and executed", d =>
+        {
+            var recording = d.BeginRecording(null);
+            Draw(d, effect, vertices, -0.5f, 0, Red, "LitInstanced", flat: false);
+            d.EndRecording();
+            d.ExecuteRecorded(recording);
+            recording.Dispose();
+        });
+        Frame(device, presenter, target, effect, vertices, "a lit draw recorded, not executed", d =>
+        {
+            var recording = d.BeginRecording(null);
+            Draw(d, effect, vertices, -0.5f, 0, Red, "LitInstanced", flat: false);
+            d.EndRecording();
+            recording.Dispose();
+        });
+    }
+
+    private static void Frame(GraphicsDevice device, GraphicsPresenter presenter, Texture target, Effect effect,
+        Adamantium.Graphics.Buffer vertices, string way, Action<GraphicsDevice> between)
+    {
+        device.ClearColor = Colors.Black;
+        device.SetRenderTargets(presenter.RenderTarget);
+        device.SetDepthBuffer(presenter.DepthBuffer);
+        device.MSAALevel = presenter.MSAALevel;
+        device.Presenter = presenter;
+        device.CullMode = CullModeFlagBits.None;
+
+        if (!device.BeginDraw())
+        {
+            TestContext.Out.WriteLine($"{way}: BeginDraw refused");
+            return;
+        }
+
+        device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
+        device.SetScissors(new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = Size, Height = Size } });
+
+        Draw(device, effect, vertices, 0.5f, -0.5f, Green, "FlatInstanced", flat: true);
+        between(device);
+        Draw(device, effect, vertices, 0.5f, 0.5f, Green, "FlatInstanced", flat: true);
+
+        device.EndDraw();
+        device.Submit();
+        presenter.Present();
+        device.FrameEnded();
+        device.DeviceWaitIdle();
+
+        using var image = target.ToImage();
+        var pixels = new byte[Size * Size * 4];
+        Marshal.Copy(image.DataPointer, pixels, 0, pixels.Length);
+        TestContext.Out.WriteLine($"{way}: {PixelAt(pixels, 75, 25)} | {PixelAt(pixels, 75, 75)} | {PixelAt(pixels, 25, 50)}");
+    }
+
+    // A flat draw is blended and depth-tested, as a tool's; a lit one opaque with no depth, as the recording's.
+    private static void Draw(GraphicsDevice device, Effect effect, Adamantium.Graphics.Buffer vertices, float x, float y,
+        Vector4F color, string pass, bool flat)
+    {
+        device.ColorBlendEnabled = flat;
+        device.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
+        device.DepthTestEnabled = flat;
+        device.DepthWriteEnable = flat;
+
+        var instance = new float[FloatsPerInstance];
+        var world = Matrix4x4.CreateScale<float>(0.2f) * Matrix4x4.CreateTranslation<float>(x, y, 0.5f);
+        MemoryMarshal.Write(MemoryMarshal.AsBytes(instance.AsSpan(0, 16)), in world);
+        MemoryMarshal.Write(MemoryMarshal.AsBytes(instance.AsSpan(16)), in color);
+
+        effect.Parameters["Joints"].SetValue(device.UploadFrameData<Matrix4x4F>([]));
+        effect.Parameters["Instances"].SetValue(device.UploadFrameData<float>(instance));
+        device.VertexType = typeof(MeshVertex);
+        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+        effect.Techniques["Basic"].Passes[pass].Apply();
+        device.Draw(vertices, (uint)Corners.Length, 1);
+    }
+
+    private static MeshVertex[] Quad()
+    {
+        var quad = new MeshVertex[Corners.Length];
+        for (var i = 0; i < Corners.Length; i++)
+        {
+            quad[i].Position = Corners[i];
+        }
+
+        return quad;
+    }
+
+    private static Vector4F PixelAt(byte[] pixels, int x, int y)
+    {
+        var at = (y * Size + x) * 4;
+        return new Vector4F(pixels[at + 2] / 255f, pixels[at + 1] / 255f, pixels[at] / 255f, pixels[at + 3] / 255f);
+    }
+}
