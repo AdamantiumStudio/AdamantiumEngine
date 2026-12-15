@@ -62,7 +62,7 @@ public abstract class Handles
 
     internal static WorldPosition PivotOf(Entity target) => PivotInWorld(target);
 
-    internal static Vector3F ParentVector(Entity target, Vector3F worldVector) => ToParent(target, worldVector);
+    internal static Vector3<double> ParentVector(Entity target, Vector3<double> worldVector) => ToParent(target, worldVector);
 
     internal static QuaternionF WorldRotationOf(Entity target, QuaternionF local) => RotationInWorld(target, local);
 
@@ -92,7 +92,7 @@ public abstract class Handles
         return Quaternion.CreateFromRotationMatrix<float>(Matrix4x4.CreateFromQuaternion<float>(local) * basis);
     }
 
-    protected static Vector3F ToParent(Entity target, Vector3F worldVector)
+    protected static Vector3<double> ToParent(Entity target, Vector3<double> worldVector)
     {
         if (target.Owner == null)
         {
@@ -100,7 +100,7 @@ public abstract class Handles
         }
 
         var inverse = Matrix4x4<double>.Invert(target.Owner.Transform.GetWorldMatrix());
-        return Vector3<double>.TransformNormal(worldVector.As<double>(), inverse).As<float>();
+        return Vector3<double>.TransformNormal(worldVector, inverse);
     }
 
     protected static float UnitsPerPixel(CameraBase camera, WorldPosition worldPoint)

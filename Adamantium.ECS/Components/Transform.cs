@@ -12,8 +12,8 @@ namespace Adamantium.ECS.Components
         {
             InitialPosition = WorldPosition.Zero;
             Position = WorldPosition.Zero;
-            Rotation = QuaternionF.Identity;
-            PivotRotation = QuaternionF.Identity;
+            Rotation = Quaternion<double>.Identity;
+            PivotRotation = Quaternion<double>.Identity;
             baseScale = Vector3F.One;
             scaleFactor = Vector3F.One;
             TransformData = new Dictionary<CameraBase, TransformMetaData>();
@@ -21,11 +21,13 @@ namespace Adamantium.ECS.Components
 
         [Bindable] private WorldPosition initialPosition;
         [Bindable] private WorldPosition position;
-        [Bindable, Affects(nameof(Angles))] private QuaternionF rotation;
+        // Turns in double: a parent's turn moves what stands far out on it - a planet's ground, spinning - by the turn's
+        // rounding times how far out it stands, 0.5 m a frame on the Earth's in float.
+        [Bindable, Affects(nameof(Angles))] private Quaternion<double> rotation;
         [Bindable, Affects(nameof(Scale))] private Vector3F baseScale;
         [Bindable, Affects(nameof(Scale))] private Vector3F scaleFactor;
         private Vector3<double> pivot;
-        [Bindable] private QuaternionF pivotRotation;
+        [Bindable] private Quaternion<double> pivotRotation;
 
         private readonly Dictionary<CameraBase, TransformMetaData> TransformData;
 
@@ -131,11 +133,11 @@ namespace Adamantium.ECS.Components
         }
 
         // Every input of the world matrix marks it to be computed again.
-        partial void OnPivotRotationChanged(QuaternionF value) => Turn(Owner);
+        partial void OnPivotRotationChanged(Quaternion<double> value) => Turn(Owner);
 
         partial void OnPositionChanged(WorldPosition value) => IsWorldDirty = true;
 
-        partial void OnRotationChanged(QuaternionF value) => Turn(Owner?.Owner);
+        partial void OnRotationChanged(Quaternion<double> value) => Turn(Owner?.Owner);
 
         partial void OnBaseScaleChanged(Vector3F value) => Rescale();
 
@@ -166,7 +168,7 @@ namespace Adamantium.ECS.Components
 
         public Vector3F Scale => baseScale * scaleFactor;
 
-        private TypedAngles angles;
+        private TypedAngles<double> angles;
 
         /// <summary><see cref="Rotation"/> in degrees about X, Y and Z (pitch, yaw, roll), as people type a turn. The angles
         /// set are given back as they were, 200 staying 200, until something else turns the entity.</summary>
@@ -221,7 +223,7 @@ namespace Adamantium.ECS.Components
         {
             lock (this)
             {
-                var distanceVector = Vector3<double>.Multiply(GetRotationMatrixF().Right.As<double>(), distance);
+                var distanceVector = Vector3<double>.Multiply(GetRotationMatrix().Right, distance);
                 if (IsEnabled)
                 {
                     Position += distanceVector;
@@ -233,7 +235,7 @@ namespace Adamantium.ECS.Components
         {
             lock (this)
             {
-                var distanceVector = Vector3<double>.Multiply(GetRotationMatrixF().Up.As<double>(), distance);
+                var distanceVector = Vector3<double>.Multiply(GetRotationMatrix().Up, distance);
                 if (IsEnabled)
                 {
                     Position += distanceVector;
@@ -245,7 +247,7 @@ namespace Adamantium.ECS.Components
         {
             lock (this)
             {
-                var distanceVector = Vector3<double>.Multiply(GetRotationMatrixF().Forward.As<double>(), distance);
+                var distanceVector = Vector3<double>.Multiply(GetRotationMatrix().Forward, distance);
                 if (IsEnabled)
                 {
                     Position += distanceVector;
@@ -289,33 +291,33 @@ namespace Adamantium.ECS.Components
             }
         }
 
-        private float EnsureAngle(float angle, RotationUnits units)
+        private static double EnsureAngle(double angle, RotationUnits units)
         {
             if (units == RotationUnits.Degrees)
             {
-                angle = float.DegreesToRadians(angle);
+                angle = double.DegreesToRadians(angle);
             }
             return angle;
         }
 
         public Matrix4x4F GetRotationMatrixF()
         {
-            return Matrix4x4.CreateFromQuaternion<float>(Rotation);
+            return Matrix4x4.CreateFromQuaternion<float>(Rotation.As<float>());
         }
 
         public Matrix4x4F GetPivotRotationMatrixF()
         {
-            return Matrix4x4.CreateFromQuaternion<float>(PivotRotation);
+            return Matrix4x4.CreateFromQuaternion<float>(PivotRotation.As<float>());
         }
-        
+
         public Matrix4x4<double> GetRotationMatrix()
         {
-            return Matrix4x4.CreateFromQuaternion<double>(Rotation.As<double>());
+            return Matrix4x4.CreateFromQuaternion<double>(Rotation);
         }
 
         public Matrix4x4<double> GetPivotRotationMatrix()
         {
-            return Matrix4x4.CreateFromQuaternion<double>(PivotRotation.As<double>());
+            return Matrix4x4.CreateFromQuaternion<double>(PivotRotation);
         }
 
         public void ResetPosition()
@@ -338,7 +340,7 @@ namespace Adamantium.ECS.Components
         {
             if (IsEnabled)
             {
-                Rotation = QuaternionF.Identity;
+                Rotation = Quaternion<double>.Identity;
             }
         }
 
@@ -354,79 +356,79 @@ namespace Adamantium.ECS.Components
         {
             if (IsEnabled)
             {
-                PivotRotation = QuaternionF.Identity;
+                PivotRotation = Quaternion<double>.Identity;
             }
         }
 
-        public void Rotate(Vector3F axis, float angle, RotationUnits units = RotationUnits.Radians)
+        public void Rotate(Vector3F axis, double angle, RotationUnits units = RotationUnits.Radians)
         {
             angle = EnsureAngle(angle, units);
             if (IsEnabled)
             {
-                Rotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(axis, angle), Rotation);
+                Rotation = Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(axis.As<double>(), angle), Rotation);
             }
         }
 
-        public void RotateRight(float angle, RotationUnits units = RotationUnits.Radians)
+        public void RotateRight(double angle, RotationUnits units = RotationUnits.Radians)
         {
             angle = EnsureAngle(angle, units);
             if (IsEnabled)
             {
-                Rotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(GetRotationMatrixF().Right, angle), Rotation);
+                Rotation = Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(GetRotationMatrix().Right, angle), Rotation);
             }
         }
 
-        public void RotateUp(float angle, RotationUnits units = RotationUnits.Radians)
+        public void RotateUp(double angle, RotationUnits units = RotationUnits.Radians)
         {
             angle = EnsureAngle(angle, units);
             if (IsEnabled)
             {
-                Rotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(GetRotationMatrixF().Up, angle), Rotation);
+                Rotation = Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(GetRotationMatrix().Up, angle), Rotation);
             }
         }
 
-        public void RotateForward(float angle, RotationUnits units = RotationUnits.Radians)
+        public void RotateForward(double angle, RotationUnits units = RotationUnits.Radians)
         {
             angle = EnsureAngle(angle, units);
             if (IsEnabled)
             {
-                Rotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(GetRotationMatrixF().Forward, angle), Rotation);
+                Rotation = Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(GetRotationMatrix().Forward, angle), Rotation);
             }
         }
 
-        public void RotatePivot(Vector3F axis, float angle, RotationUnits units = RotationUnits.Radians)
+        public void RotatePivot(Vector3F axis, double angle, RotationUnits units = RotationUnits.Radians)
         {
             angle = EnsureAngle(angle, units);
             if (IsEnabled)
             {
-                PivotRotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(axis, angle), PivotRotation);
+                PivotRotation = Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(axis.As<double>(), angle), PivotRotation);
             }
         }
 
-        public void RotatePivotRight(float angle, RotationUnits units = RotationUnits.Radians)
+        public void RotatePivotRight(double angle, RotationUnits units = RotationUnits.Radians)
         {
             angle = EnsureAngle(angle, units);
             if (IsEnabled)
             {
-                PivotRotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(GetPivotRotationMatrixF().Right, angle), PivotRotation);
+                PivotRotation = Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(GetPivotRotationMatrix().Right, angle), PivotRotation);
             }
         }
 
-        public void RotatePivotUp(float angle, RotationUnits units = RotationUnits.Radians)
+        public void RotatePivotUp(double angle, RotationUnits units = RotationUnits.Radians)
         {
             angle = EnsureAngle(angle, units);
             if (IsEnabled)
             {
-                PivotRotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(GetPivotRotationMatrixF().Up, angle), PivotRotation);
+                PivotRotation = Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(GetPivotRotationMatrix().Up, angle), PivotRotation);
             }
         }
 
-        public void RotatePivotForward(float angle, RotationUnits units = RotationUnits.Radians)
+        public void RotatePivotForward(double angle, RotationUnits units = RotationUnits.Radians)
         {
             angle = EnsureAngle(angle, units);
             if (IsEnabled)
             {
-                PivotRotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(GetPivotRotationMatrixF().Forward, angle), PivotRotation);
+                PivotRotation = Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(GetPivotRotationMatrix().Forward, angle), PivotRotation);
             }
         }
 
@@ -437,7 +439,7 @@ namespace Adamantium.ECS.Components
         {
             var rotMatr = camera.RotationMatrix;
             var quat = Quaternion.CreateLookToLH<float>(rotMatr.Forward, rotMatr.Up);
-            Owner.Transform.Rotation = quat;
+            Owner.Transform.Rotation = quat.As<double>();
         }
 
         ///<summary>
@@ -447,7 +449,7 @@ namespace Adamantium.ECS.Components
         {
             var rotMatr = camera.RotationMatrix;
             var quat = Quaternion.CreateLookToLH<float>(rotMatr.Backward, rotMatr.Up);
-            Owner.Transform.Rotation = quat;
+            Owner.Transform.Rotation = quat.As<double>();
         }
 
         public void SetScaleFactor(float factor)
@@ -506,15 +508,13 @@ namespace Adamantium.ECS.Components
         /// <summary>Stands the entity in its parent as a model's node is posed - an animation's key, say: scaled by
         /// <paramref name="baseScale"/> (the user's <see cref="ScaleFactor"/> on top) and turned about its own origin, then
         /// moved to <paramref name="position"/>. Its pivot stays where it is on it, and only moves the position kept.</summary>
-        public void SetPose(WorldPosition position, QuaternionF rotation, Vector3F baseScale)
+        public void SetPose(WorldPosition position, Quaternion<double> rotation, Vector3F baseScale)
         {
             Rotation = rotation;
             BaseScale = baseScale;
-            var scaling = Scale;
-            var center = pivot.As<float>();
-            var unmoved = Vector3F.Zero;
-            var aboutPivot = Matrix4x4.CreateTransformation(center, pivotRotation, scaling, center, this.rotation, unmoved);
-            Position = position - aboutPivot.TranslationVector.As<double>();
+            var aboutPivot = Matrix4x4.CreateTransformation(pivot, pivotRotation, Scale.As<double>(), pivot, this.rotation,
+                Vector3<double>.Zero);
+            Position = position - aboutPivot.TranslationVector;
         }
 
         /// <summary>Where this entity stands in its parent: scaled and turned about its pivot, then moved to its position.</summary>
@@ -555,7 +555,7 @@ namespace Adamantium.ECS.Components
             }
 
             var target = (GetLocalMatrix() * between).TranslationVector;
-            Rotation = QuaternionF.Multiply(turn.As<float>(), Rotation);
+            Rotation = Quaternion<double>.Multiply(turn, Rotation);
             ScaleFactor *= (float)((scale.X + scale.Y + scale.Z) / 3);
             Position = WorldPosition.Zero;
             Position = new WorldPosition(target - GetLocalMatrix().TranslationVector);
@@ -617,7 +617,7 @@ namespace Adamantium.ECS.Components
             metadata.RelativePosition = renderWorld.TranslationVector.As<float>();
             metadata.Pivot = pivot.As<float>();
             metadata.WorldMatrixF = renderWorld.As<float>();
-            metadata.Rotation = Rotation;
+            metadata.Rotation = Rotation.As<float>();
             metadata.Scale = Scale;
             // Record the inputs so TransformService can skip this (camera, node) next frame if none of them changed.
             metadata.LastCameraPosition = cameraWorld;

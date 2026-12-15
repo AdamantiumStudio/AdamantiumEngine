@@ -199,7 +199,7 @@ namespace Adamantium.ECS.Components.Extensions
             return component.Owner.Transform.WorldPosition;
         }
 
-        public static QuaternionF GetOwnerRotation(this IEntityOwner component)
+        public static Quaternion<double> GetOwnerRotation(this IEntityOwner component)
         {
             return component.Owner.Transform.Rotation;
         }

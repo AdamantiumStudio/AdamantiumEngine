@@ -86,7 +86,7 @@ public partial class ForwardPlusLightingTests
         scene.Satellites.Add(lights);
         var sun = new LightTemplate().BuildEntity(null, "Sun", LightType.Directional);
         sun.Transform.Position = new WorldPosition(0, -7, 8);
-        sun.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(150));
+        sun.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(150)).As<double>();
         lights.AddLight(sun);
         var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
         cube.AddComponent(new Material());
@@ -126,7 +126,7 @@ public partial class ForwardPlusLightingTests
         var lights = new LightManager(_universe, scene);
         scene.Satellites.Add(lights);
         var sun = new LightTemplate().BuildEntity(null, "Sun", LightType.Directional);
-        sun.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(150));
+        sun.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(150)).As<double>();
         lights.AddLight(sun);
 
         var simple = TopOf(LightingModel.BlinnPhong, "forward-plus-metal-simple.png");
@@ -230,7 +230,7 @@ public partial class ForwardPlusLightingTests
     public void ACubeUnderAStudioSkyboxTurnedOver_HasItsTopDarkerThanItsFront(float metal, float rough)
     {
         var skybox = AddSkybox(StudioSkybox());
-        skybox.Owner.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, MathF.PI);
+        skybox.Owner.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, MathF.PI).As<double>();
         var top = StudioCubeTop(metal, rough, $"forward-plus-studio-cube-turned-{metal}-{rough}.png", out var front);
 
         Assert.That(top, Is.LessThan(front - 30), $"the top {top} over the floor turned up, the front {front}");
@@ -549,7 +549,7 @@ public partial class ForwardPlusLightingTests
         var sun = new LightTemplate().BuildEntity(null, "Sun", LightType.Directional);
         // Towards the sun: up and towards the camera, at 45 degrees to the quad.
         sun.Transform.Rotation =
-            Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(behind ? 135 : -135));
+            Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(behind ? 135 : -135)).As<double>();
         lights.AddLight(sun);
         var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
         // Every normal leant halfway up the picture, (0, 0.71, 0.71), or along its right, (0.71, 0, 0.71).
@@ -613,7 +613,7 @@ public partial class ForwardPlusLightingTests
     public void AStudioSkyboxTurnedOver_IsDrawnWithItsLightBelow(double yawDegrees)
     {
         var skybox = AddSkybox(StudioSkybox());
-        skybox.Owner.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, MathF.PI);
+        skybox.Owner.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, MathF.PI).As<double>();
         var top = StudioBackgroundTop(yawDegrees, 1e9f, $"forward-plus-studio-skybox-turned-{yawDegrees}.png",
             out var bottom);
 
@@ -897,7 +897,7 @@ public partial class ForwardPlusLightingTests
             var lights = new LightManager(_universe, scene);
             scene.Satellites.Add(lights);
             var sun = new LightTemplate().BuildEntity(null, "Sun", LightType.Directional);
-            sun.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(-90));
+            sun.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(-90)).As<double>();
             lights.AddLight(sun);
         }
 

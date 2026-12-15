@@ -135,7 +135,7 @@ public class ComputedMassTests
         entity.AddComponent(body);
         entity.Transform.BaseScale = new Vector3F(1, 3, 1);
         var part = new Entity(entity, "Part");
-        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 2);
+        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 2).As<double>();
         part.AddComponent(new CapsuleCollider { Radius = 0.4f, Height = 2 });
 
         const double radius = 1.2;
@@ -152,7 +152,7 @@ public class ComputedMassTests
         var body = Body(out _);
         body.Owner.Transform.BaseScale = new Vector3F(1, 3, 1);
         var part = Part(body.Owner, new Vector3F(1));
-        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 4);
+        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 4).As<double>();
         part.AddComponent(new SphereCollider { Radius = 1 });
 
         Assert.That(body.ComputedMass, Is.EqualTo(6000).Within(1e-1));

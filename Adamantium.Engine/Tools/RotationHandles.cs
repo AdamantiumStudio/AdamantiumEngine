@@ -24,7 +24,7 @@ public class RotationHandles : Handles
     private readonly Entity ball;
     private readonly RingDrag ringDrag = new();
     private WorldPosition anchor;
-    private QuaternionF startRotation;
+    private Quaternion<double> startRotation;
     private Vector3F axis;
     private Vector3F startVector;
     private Vector3F viewForward;
@@ -123,8 +123,9 @@ public class RotationHandles : Handles
             angle = ringDrag.Angle(ray, origin);
         }
 
-        var inParent = Vector3F.Normalize(ToParent(target, turnAxis));
-        target.Transform.Rotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(inParent, angle), startRotation);
+        var inParent = Vector3<double>.Normalize(ToParent(target, turnAxis.As<double>()));
+        target.Transform.Rotation = Quaternion<double>.Multiply(
+            Quaternion.CreateFromAxisAngle<double>(inParent, angle), startRotation);
     }
 
     public override void Draw(ToolsOverlayProcessor overlay)

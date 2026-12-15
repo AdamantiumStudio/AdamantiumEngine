@@ -183,7 +183,7 @@ public class HandlesTests
         var turned = Vector3F.TransformNormal(Vector3F.UnitX, target.Transform.GetLocalMatrixF());
         var expected = float.DegreesToRadians(240f);
         Assert.That(Math.Abs(Math.Atan2(turned.Y, turned.X)), Is.EqualTo(Math.PI * 2 - expected).Within(1e-2));
-        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation, Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, expected))),
+        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation.As<float>(), Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, expected))),
             Is.EqualTo(1).Within(1e-3));
     }
 
@@ -243,7 +243,7 @@ public class HandlesTests
         }
 
         var turn = float.DegreesToRadians(270f);
-        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation, Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, turn))),
+        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation.As<float>(), Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, turn))),
             Is.EqualTo(1).Within(1e-3));
     }
 
@@ -269,7 +269,7 @@ public class HandlesTests
         var back = float.DegreesToRadians(150f);
         handles.Drag(target, scene.RayAt(scene.PixelOf(At + new Vector3<double>(radius * Math.Cos(back), radius * Math.Sin(back), 0))));
 
-        var lurch = 2 * Math.Acos(Math.Clamp(Math.Abs(QuaternionF.Dot(before, target.Transform.Rotation)), 0, 1));
+        var lurch = 2 * Math.Acos(Math.Clamp(Math.Abs(Quaternion<double>.Dot(before, target.Transform.Rotation)), 0, 1));
         Assert.That(lurch, Is.LessThan(0.05));
     }
 
@@ -289,7 +289,7 @@ public class HandlesTests
 
         handles.Drag(target, scene.RayAt(center + new Vector2F(0, -0.3f)));
 
-        var spin = 2 * Math.Acos(Math.Clamp(Math.Abs(QuaternionF.Dot(before, target.Transform.Rotation)), 0, 1));
+        var spin = 2 * Math.Acos(Math.Clamp(Math.Abs(Quaternion<double>.Dot(before, target.Transform.Rotation)), 0, 1));
         Assert.That(spin, Is.LessThan(0.01));
     }
 
@@ -311,7 +311,7 @@ public class HandlesTests
         }
 
         var expected = float.DegreesToRadians(-240f);
-        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation, Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, expected))),
+        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation.As<float>(), Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, expected))),
             Is.EqualTo(1).Within(1e-3));
     }
 
@@ -430,7 +430,7 @@ public class HandlesTests
         handles.BeginDrag(target, handles.Shape.Get("RightOrbit"), scene.RayAt(grab));
         handles.Drag(target, scene.RayAt(grab + along * 20));
 
-        var turned = Vector3F.Transform(Vector3F.UnitY, target.Transform.PivotRotation);
+        var turned = Vector3F.Transform(Vector3F.UnitY, target.Transform.PivotRotation.As<float>());
         Assert.That(Math.Abs(Math.Atan2(turned.Z, turned.Y)), Is.EqualTo(20.0 / radiusPixels).Within(1).Percent);
         Assert.That(turned.X, Is.EqualTo(0).Within(1e-4));
         AssertNear(target.Transform.Pivot, At);
@@ -453,7 +453,7 @@ public class HandlesTests
     {
         var scene = new ToolScene();
         var target = ToolScene.Target(At);
-        target.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(30));
+        target.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(30)).As<double>();
         var before = Vector3F.TransformCoordinate(new Vector3F(1, 2, 3), target.Transform.GetWorldMatrixF());
         var handles = new PivotHandles();
 
@@ -500,7 +500,7 @@ public class HandlesTests
     {
         var scene = new ToolScene();
         var entity = ToolScene.Target(At);
-        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(180));
+        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(180)).As<double>();
         entity.AddComponent(new Light(LightType.Spot));
         var light = entity.GetComponent<Light>();
         var axis = light.Direction.As<double>();

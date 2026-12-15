@@ -407,7 +407,7 @@ public sealed class SceneBuilder
         camera.ProjectionType = entry.Projection;
         camera.OrthoScale = entry.OrthoScale;
         // A camera's own rotation is its view, the opposite turn of the way it faces.
-        camera.Rotation = QuaternionF.Conjugate(Rotation(entry));
+        camera.Rotation = QuaternionF.Conjugate(Rotation(entry).As<float>());
     }
 
     private static Entity MakeSpawnPoint(SceneSpawnPoint entry)
@@ -630,18 +630,18 @@ public sealed class SceneBuilder
     }
 
     // The entry's rotation made unit; none for one that is no rotation - zero, or not numbers.
-    private static QuaternionF Rotation(ScenePlacement entry)
+    private static Quaternion<double> Rotation(ScenePlacement entry)
     {
         var rotation = entry.Rotation;
         var lengthSquared = rotation.LengthSquared();
-        if (!float.IsFinite(lengthSquared) || lengthSquared < 1e-12f)
+        if (!double.IsFinite(lengthSquared) || lengthSquared < 1e-12)
         {
             Log.Logger.Warning("Scene: {Name} has the rotation {Rotation}, which is none; it faces as it is",
                 entry.Name, entry.RotationText);
-            return QuaternionF.Identity;
+            return Quaternion<double>.Identity;
         }
 
-        return rotation.IsNormalized ? rotation : QuaternionF.Normalize(rotation);
+        return rotation.IsNormalized ? rotation : Quaternion<double>.Normalize(rotation);
     }
 
     // Whether owner is entity or stands in it: a file whose parents go round in a circle puts no entity in itself.

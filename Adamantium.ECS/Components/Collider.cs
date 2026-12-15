@@ -16,7 +16,7 @@ namespace Adamantium.ECS.Components
         private bool outlineIsStale;
         private int fitDepth;
         private bool isShaped;
-        private TypedAngles angles;
+        private TypedAngles<float> angles;
 
         // A collider's own shape is not built here: it is not made yet. Its constructor sets its defaults between
         // BeginFit and EndFit.

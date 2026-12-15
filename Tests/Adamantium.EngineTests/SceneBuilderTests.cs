@@ -55,7 +55,7 @@ public class SceneBuilderTests
         scene.Models.Add(new SceneModel
         {
             Uid = 1, Name = "Robot A", Asset = RobotAsset, Position = new Vector3<double>(4, 0, -2),
-            Rotation = new QuaternionF(0, 0.7071068f, 0, 0.7071068f), Scale = new Vector3F(2, 2, 2)
+            Rotation = new Quaternion<double>(0, 0.7071068, 0, 0.7071068), Scale = new Vector3F(2, 2, 2)
         });
         scene.Models.Add(new SceneModel { Uid = 2, Name = "Robot B", Asset = RobotAsset, Position = new Vector3<double>(-4, 0, 0) });
         scene.Lights.Add(new SceneLight
@@ -67,7 +67,7 @@ public class SceneBuilderTests
         scene.Cameras.Add(new SceneCamera
         {
             Uid = 20, Name = "Intro", Position = new Vector3<double>(10, 4, 10), FieldOfView = 50, Near = 0.5f,
-            Far = 900, Type = CameraType.ThirdPersonFree, Rotation = new QuaternionF(0, 0.47942555f, 0, 0.87758255f)
+            Far = 900, Type = CameraType.ThirdPersonFree, Rotation = new Quaternion<double>(0, 0.47942555, 0, 0.87758255)
         });
         scene.Markers.Add(new SceneMarker { Uid = 40, Name = "Props", Kind = SceneMarkerKind.Group, Position = new Vector3<double>(100, 0, 0) });
         var crate = new SceneShape
@@ -131,7 +131,7 @@ public class SceneBuilderTests
         var entity = new Entity(null, "Sky");
         entity.AddComponent(new Marker());
         entity.AddComponent(new Skybox { TexturePath = "Skyboxes/Studio.dds", Strength = 2 });
-        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 1f);
+        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitY, 1);
         universe.EntityWorld.EntityManager.AddEntity(entity, universe.EntityWorld.MainScene);
         universe.EntityWorld.ForceUpdate();
         var file = SceneCapture.Capture(universe.EntityWorld.MainScene);
@@ -367,7 +367,7 @@ public class SceneBuilderTests
                 Is.EqualTo(new[] { ((UInt128)1, "Robot A", RobotAsset), ((UInt128)2, "Robot B", RobotAsset) }));
             var robot = back.Models[0];
             Assert.That(robot.Position, Is.EqualTo(new Vector3<double>(4, 0, -2)));
-            Assert.That(robot.Rotation, Is.EqualTo(new QuaternionF(0, 0.7071068f, 0, 0.7071068f)));
+            Assert.That(robot.Rotation, Is.EqualTo(Quaternion<double>.Normalize(new Quaternion<double>(0, 0.7071068, 0, 0.7071068))));
             Assert.That(robot.Scale, Is.EqualTo(new Vector3F(2, 2, 2)));
 
             var lamp = back.Lights.Single();
@@ -380,7 +380,7 @@ public class SceneBuilderTests
 
             var intro = back.Cameras.Single();
             Assert.That((intro.Uid, intro.Name, intro.Type), Is.EqualTo(((UInt128)20, "Intro", CameraType.ThirdPersonFree)));
-            Assert.That(intro.Rotation, Is.EqualTo(new QuaternionF(0, 0.47942555f, 0, 0.87758255f)));
+            Assert.That(intro.Rotation, Is.EqualTo(new QuaternionF(0, 0.47942555f, 0, 0.87758255f).As<double>()), "a camera turns in float");
 
             var props = back.Markers.Single();
             Assert.That((props.Uid, props.Kind, props.Position), Is.EqualTo(((UInt128)40, SceneMarkerKind.Group, new Vector3<double>(100, 0, 0))));
@@ -687,7 +687,7 @@ public class SceneBuilderTests
     {
         var facing = new QuaternionF(0, 0.47942555f, 0, 0.87758255f);
         var scene = new SceneFile();
-        scene.Cameras.Add(new SceneCamera { Uid = 1, Name = "Intro", Rotation = facing });
+        scene.Cameras.Add(new SceneCamera { Uid = 1, Name = "Intro", Rotation = facing.As<double>() });
 
         var entities = await Build(scene);
 
@@ -713,14 +713,14 @@ public class SceneBuilderTests
     public async Task ARotationThatIsNone_IsTakenAsNone()
     {
         var scene = new SceneFile();
-        scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = 1, Name = "Start", Rotation = new QuaternionF(0, 0, 0, 0) });
-        scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = 2, Name = "Turned", Rotation = new QuaternionF(0, 1, 0, 1) });
+        scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = 1, Name = "Start", Rotation = new Quaternion<double>(0, 0, 0, 0) });
+        scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = 2, Name = "Turned", Rotation = new Quaternion<double>(0, 1, 0, 1) });
 
         var entities = await Build(scene);
 
         Assert.Multiple(() =>
         {
-            Assert.That(entities[0].Transform.Rotation, Is.EqualTo(QuaternionF.Identity));
+            Assert.That(entities[0].Transform.Rotation, Is.EqualTo(Quaternion<double>.Identity));
             Assert.That(entities[1].Transform.Rotation.IsNormalized, Is.True);
         });
     }

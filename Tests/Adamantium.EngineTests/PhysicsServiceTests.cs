@@ -98,14 +98,14 @@ public partial class PhysicsServiceTests
         AddGround();
         var box = MakeBox("Turned", new WorldPosition(0, -0.5, 0), 0.5);
         var turn = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, 0.6f);
-        box.Transform.Rotation = turn;
+        box.Transform.Rotation = turn.As<double>();
         _world.EntityManager.AddEntity(box, _world.MainScene);
         Settle();
 
         Play();
         Frames(1);
 
-        Assert.That(MathF.Abs(QuaternionF.Dot(box.Transform.Rotation, turn)), Is.GreaterThan(0.9999f));
+        Assert.That(MathF.Abs(QuaternionF.Dot(box.Transform.Rotation.As<float>(), turn)), Is.GreaterThan(0.9999f));
     }
 
     [Test]
@@ -197,7 +197,7 @@ public partial class PhysicsServiceTests
 
         var log = new Entity(null, "Log");
         log.Transform.Position = new WorldPosition(0, -2, 0);
-        log.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, 0.4f);
+        log.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, 0.4f).As<double>();
         log.AddComponent(new MeshData { Mesh = new Mesh(PrimitiveType.TriangleList).SetPoints(corners.ToArray()) });
         log.AddComponent(new CylinderCollider());
         log.AddComponent(new RigidBody());
@@ -209,7 +209,7 @@ public partial class PhysicsServiceTests
 
         Assert.That(_physics.Moves(log), Is.True);
         Assert.That(log.Transform.Position.Y, Is.EqualTo(-0.4).Within(0.02), "a radius above the ground");
-        var axis = Vector3<float>.Transform(Vector3<float>.UnitZ, log.Transform.Rotation);
+        var axis = Vector3<float>.Transform(Vector3<float>.UnitZ, log.Transform.Rotation.As<float>());
         Assert.That(MathF.Abs(axis.Y), Is.LessThan(0.01f), "its axis level");
     }
 
@@ -313,7 +313,7 @@ public partial class PhysicsServiceTests
         {
             Frame(1.0 / 240);
             var weight = spinner.Transform.Position
-                         + Vector3<float>.Transform(new Vector3<float>(2, 0, 0), spinner.Transform.Rotation).As<double>();
+                         + Vector3<float>.Transform(new Vector3<float>(2, 0, 0), spinner.Transform.Rotation.As<float>()).As<double>();
             farthest = Math.Max(farthest, (weight - new WorldPosition(2, 0, 0)).Length());
         }
 
@@ -861,7 +861,7 @@ public partial class PhysicsServiceTests
         UseSteppedPhysics();
         AddGround();
         var box = MakeBox("Box", new WorldPosition(0, -2, 0), 0.5);
-        box.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.Normalize(new Vector3F(1, 0.3f, 0.7f)), 0.8f);
+        box.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.Normalize(new Vector3F(1, 0.3f, 0.7f)), 0.8f).As<double>();
         AddPart(box, "Side", new WorldPosition(0.8, 0.2, 0.1), new Vector3<double>(0.3));
         _world.EntityManager.AddEntity(box, _world.MainScene);
         Settle();
@@ -1227,7 +1227,7 @@ public partial class PhysicsServiceTests
         parent.Transform.ScaleFactor = new Vector3F(4, 1, 1);
         _world.EntityManager.AddEntity(parent, _world.MainScene);
         var box = MakeBox("Skewed", WorldPosition.Zero, 0.5, parent);
-        box.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 4);
+        box.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 4).As<double>();
         Settle();
 
         Play();
@@ -1479,7 +1479,7 @@ public partial class PhysicsServiceTests
         var box = MakeBox("Box", new WorldPosition(0, -4, 0), 0.5);
         box.Transform.BaseScale = new Vector3F(2, 1, 1);
         var part = AddPart(box, "Leg", new WorldPosition(0, 1, 0), new Vector3<double>(0.5));
-        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, float.DegreesToRadians(45));
+        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, float.DegreesToRadians(45)).As<double>();
         _world.EntityManager.AddEntity(box, _world.MainScene);
         Settle();
         Play();
@@ -1497,7 +1497,7 @@ public partial class PhysicsServiceTests
         var box = MakeBox("Box", new WorldPosition(0, -4, 0), 0.5);
         box.Transform.BaseScale = new Vector3F(2, 1, 1);
         var part = AddPart(box, "Leg", new WorldPosition(0, 1, 0), new Vector3<double>(0.5));
-        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, float.DegreesToRadians(30));
+        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, float.DegreesToRadians(30)).As<double>();
         part.Transform.BaseScale = new Vector3F(-1, 1, 1);
         _world.EntityManager.AddEntity(box, _world.MainScene);
         Settle();
@@ -1630,7 +1630,7 @@ public partial class PhysicsServiceTests
         var door = MakeBox("Door", new WorldPosition(0.5, -3, 0), 0.5);
         var hinges = new Entity(door, "Hinges");
         hinges.Transform.Position = new WorldPosition(-0.5, 0, 0);
-        hinges.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 2);
+        hinges.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 2).As<double>();
         hinges.AddComponent(new HingeJoint { Axis = Vector3F.UnitX });
         _world.EntityManager.AddEntity(door, _world.MainScene);
         Settle();

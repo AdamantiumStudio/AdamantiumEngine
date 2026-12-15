@@ -135,7 +135,7 @@ public static class SceneCapture
             {
                 Uid = entity.Uid, Name = entity.Name ?? "", Position = entity.Transform.Position.ToVector(),
                 // A camera's own rotation is its view, the opposite turn of the way it faces.
-                Rotation = QuaternionF.Conjugate(camera.Rotation),
+                Rotation = QuaternionF.Conjugate(camera.Rotation).As<double>(),
                 Type = camera.Type, Projection = camera.ProjectionType, FieldOfView = camera.Fov,
                 Near = camera.ZNear, Far = camera.ZFar, OrthoScale = camera.OrthoScale,
                 IsEnabled = entity.IsEnabled
@@ -250,7 +250,7 @@ public static class SceneCapture
         {
             var transform = each.Transform;
             var scaled = position * transform.Scale.As<double>();
-            position = (transform.Position + Vector3.Transform(scaled, transform.Rotation.As<double>())).ToVector();
+            position = (transform.Position + Vector3.Transform(scaled, transform.Rotation)).ToVector();
             rotation = transform.Rotation * rotation;
         }
 

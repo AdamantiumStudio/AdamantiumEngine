@@ -81,7 +81,7 @@ namespace Adamantium.ECS.Components
         private QuaternionF travelViewFrom;
         private WorldPosition lastStanding;
         private bool entityTurnKnown;
-        private QuaternionF knownEntityTurn;
+        private Quaternion<double> knownEntityTurn;
         private QuaternionF lastView = QuaternionF.Identity;
         private bool initialized;
         private Vector3F zenith = -Vector3F.UnitY;
@@ -726,7 +726,10 @@ namespace Adamantium.ECS.Components
         {
             if (Type == CameraType.Special && Owner.Owner == null && entityTurnKnown)
             {
-                Owner.Transform.Rotation = QuaternionF.Conjugate(Rotation);
+                var turning = QuaternionF.Conjugate(Rotation);
+                if (Owner.Transform.Rotation.As<float>() != turning)
+                    Owner.Transform.Rotation = turning.As<double>();
+
                 knownEntityTurn = Owner.Transform.Rotation;
                 return;
             }
@@ -738,14 +741,16 @@ namespace Adamantium.ECS.Components
             }
 
             var turn = Owner.Transform.Rotation;
-            var turnedByOthers = entityTurnKnown ? turn != knownEntityTurn : !Same(turn, QuaternionF.Identity);
+            var turnedByOthers = entityTurnKnown ? turn != knownEntityTurn : !Same(turn.As<float>(), QuaternionF.Identity);
+            // The camera turns in float: the entity's double turn is the camera's if it rounds to it.
+            var cameraTurn = QuaternionF.Conjugate(Rotation);
             if (turnedByOthers)
             {
-                Rotation = QuaternionF.Conjugate(turn);
+                Rotation = QuaternionF.Conjugate(turn.As<float>());
             }
-            else if (turn != QuaternionF.Conjugate(Rotation))
+            else if (turn.As<float>() != cameraTurn)
             {
-                Owner.Transform.Rotation = QuaternionF.Conjugate(Rotation);
+                Owner.Transform.Rotation = cameraTurn.As<double>();
             }
 
             knownEntityTurn = Owner.Transform.Rotation;
