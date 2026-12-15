@@ -811,6 +811,9 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     // of it.
     private object _boundShaderPass;
 
+    // An execute left the blend lost on drivers that need a draw without it first (DrawUnblendedOnce).
+    private bool _blendLostByExecute;
+
     /// <summary>Are these shaders of a pass already bound to the current command buffer?</summary>
     public bool ShadersBoundFor(object shaders) => _stateInitialized && ReferenceEquals(_boundShaderPass, shaders);
 
@@ -1560,6 +1563,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         _depthBiasKnown = false;
         _isTessellationKnown = false;
         _boundShaderPass = null;
+        _blendLostByExecute = false;
         _originX = 0;
         _originY = 0;
 
@@ -2352,7 +2356,38 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             _cBlendKnown = true;
         }
 
+        if (_blendLostByExecute && _recording == null)
+        {
+            DrawUnblendedOnce(commandBuffer, targets);
+        }
+
         _stateInitialized = true;
+    }
+
+    // WORKAROUND, remove once AMD fixes it: on an RX 5700 XT (driver 26.11.2) a blended draw after vkCmdExecuteCommands draws
+    // nothing until a draw without blending has run, and setting the blend again does not help. A draw of no vertices does.
+    private void DrawUnblendedOnce(CommandBuffer commandBuffer, int targets)
+    {
+        _blendLostByExecute = false;
+        var off = new Adamantium.Vulkan.Core.Interop.VkBool32[targets];
+        commandBuffer.SetColorBlendEnableEXT(0, (uint)targets, off);
+        if (_isMeshShaderBound)
+        {
+            commandBuffer.DrawMeshTasksEXT(0, 1, 1);
+        }
+        else
+        {
+            commandBuffer.Draw(0, 1, 0, 0);
+        }
+
+        if (targets > 1 || TargetBlendEquations != null)
+        {
+            SendTargetsBlend(commandBuffer, targets);
+        }
+        else
+        {
+            commandBuffer.SetColorBlendEnableEXT(0, 1, ColorBlendEnabled);
+        }
     }
 
     // Every target of the pass gets its blend - a target left without one blends undefined. Sent whole each draw, so the
