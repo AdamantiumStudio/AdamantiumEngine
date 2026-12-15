@@ -215,6 +215,42 @@ public class CameraSteeringTests
         Assert.That(ahead, Is.EqualTo(499.5 * (1 - 1 / camera.ZoomStep)).Within(0.1));
     }
 
+    // In murky water a notch takes a share of the way to where the camera's sight ends, not to a wall far past it.
+    [Test]
+    public void ACameraThatSeesOnlySoFar_ZoomsByItsSight()
+    {
+        var wall = new Entity(null, "Wall");
+        wall.Transform.Position = new WorldPosition(0, 0, 500);
+        wall.AddComponent(new MeshData { Mesh = Shapes.Cube.GenerateGeometry(GeometryType.Solid, 100.0, 100.0, 1.0) });
+        universe.EntityWorld.EntityManager.AddEntity(wall);
+        camera.ZoomTime = 0;
+        FrameTelling(double.PositiveInfinity, 20);
+        var start = camera.Owner.Transform.Position;
+        output.Wheel(120, new Vector2F(400, 300));
+        FrameTelling(double.PositiveInfinity, 20);
+
+        var ahead = Vector3<double>.Dot(camera.Owner.Transform.Position - start, camera.Forward);
+        Assert.That(ahead, Is.EqualTo(20 * (1 - 1 / camera.ZoomStep)).Within(0.01));
+    }
+
+    // The nearest sight told of in a frame is the camera's the next; a frame that tells of none leaves it unbounded.
+    [Test]
+    public void TheNearestSightToldOf_IsTheCamerasForAFrame()
+    {
+        camera.TellSight(300);
+        camera.TellSight(40);
+        camera.TellSight(double.NaN);
+        camera.Update(new AppTime());
+        var told = camera.SightDistance;
+        camera.Update(new AppTime());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(told, Is.EqualTo(40));
+            Assert.That(camera.SightDistance, Is.EqualTo(double.PositiveInfinity));
+        });
+    }
+
     // The nearest surface told of in a frame is the camera's the next; a frame that tells of none leaves it none.
     [Test]
     public void TheNearestSurfaceToldOf_IsTheCamerasForAFrame()
@@ -298,9 +334,10 @@ public class CameraSteeringTests
     }
 
     // A frame as Frame makes it, a surface told of first - the camera updated once, by the input, as the universe does.
-    private void FrameTelling(double surface)
+    private void FrameTelling(double surface, double sight = double.PositiveInfinity)
     {
         camera.TellSurface(surface);
+        camera.TellSight(sight);
         universe.EntityWorld.ForceUpdate();
         universe.Settle();
         output.Frame();

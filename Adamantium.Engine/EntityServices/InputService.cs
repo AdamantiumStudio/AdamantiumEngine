@@ -635,9 +635,19 @@ public class InputService : EntityService
     private bool HitUnder(Camera camera, Vector2F pixel, out Vector3F fromCamera)
     {
         var roots = (observatory.PointerScene ?? EntityWorld.MainScene).RootEntities;
-        var hit = Picking.Pick(roots, PickRay.FromCamera(camera, pixel), PickMode.Triangles);
+        var ray = PickRay.FromCamera(camera, pixel);
+        var hit = Picking.Pick(roots, ray, PickMode.Triangles);
         fromCamera = hit.Point;
-        return hit.IsHit && Vector3F.Dot(hit.Point, camera.Forward.As<float>()) > camera.ZNear;
+        var ahead = hit.IsHit && Vector3F.Dot(hit.Point, camera.Forward.As<float>()) > camera.ZNear;
+        var sight = (float)camera.SightDistance;
+        var direction = ray.Ray.Direction;
+        if (float.IsFinite(sight) && sight > camera.ZNear && (!ahead || Vector3F.Dot(hit.Point, direction) > sight))
+        {
+            fromCamera = ray.Ray.Position + direction * (sight - Vector3F.Dot(ray.Ray.Position, direction));
+            return true;
+        }
+
+        return ahead;
     }
 
     private void HandleKeyboard(UniverseOutput output, Camera currentCamera, AppTime appTime)

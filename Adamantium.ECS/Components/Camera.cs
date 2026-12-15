@@ -33,6 +33,7 @@ namespace Adamantium.ECS.Components
         private WorldPosition center;
         // The nearest surface told of since the last update; infinite while none was.
         private double surfaceTold = double.PositiveInfinity;
+        private double sightTold = double.PositiveInfinity;
 
         // How far a jump stands from an object with no bounds to frame: an empty entity, a group.
         private const double UnframedDistance = 5;
@@ -197,6 +198,17 @@ namespace Adamantium.ECS.Components
             if (distance < surfaceTold)
             {
                 surfaceTold = Math.Max(distance, 0);
+            }
+        }
+
+        public double SightDistance { get; private set; } = double.PositiveInfinity;
+
+        /// <summary>Tells the camera it sees no farther than <paramref name="distance"/> metres this frame.</summary>
+        public void TellSight(double distance)
+        {
+            if (distance < sightTold)
+            {
+                sightTold = Math.Max(distance, 0);
             }
         }
 
@@ -664,6 +676,8 @@ namespace Adamantium.ECS.Components
             // What was told since the last update is this frame's; the next is told anew.
             SurfaceDistance = surfaceTold;
             surfaceTold = double.PositiveInfinity;
+            SightDistance = sightTold;
+            sightTold = double.PositiveInfinity;
 
             FollowEntityTurn();
             FollowProjection(appTime);
