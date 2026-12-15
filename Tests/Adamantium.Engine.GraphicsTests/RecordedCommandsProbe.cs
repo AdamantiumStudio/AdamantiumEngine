@@ -58,6 +58,17 @@ public class RecordedCommandsProbe
             d.ExecuteRecorded(recording);
             recording.Dispose();
         });
+        Frame(device, presenter, target, effect, vertices, "vertex and fragment unbound, no recording", d =>
+            Unbind(d, [ShaderStageFlagBits.VertexBit, ShaderStageFlagBits.FragmentBit]));
+        if (device.MainDevice.IsTessellationEnabled)
+        {
+            Frame(device, presenter, target, effect, vertices, "tessellation stages unbound, no recording", d =>
+                Unbind(d, [ShaderStageFlagBits.TessellationControlBit, ShaderStageFlagBits.TessellationEvaluationBit]));
+            Frame(device, presenter, target, effect, vertices, "all four unbound, no recording", d =>
+                Unbind(d, [ShaderStageFlagBits.VertexBit, ShaderStageFlagBits.FragmentBit,
+                    ShaderStageFlagBits.TessellationControlBit, ShaderStageFlagBits.TessellationEvaluationBit]));
+        }
+
         Frame(device, presenter, target, effect, vertices, "a flat draw recorded and executed", d =>
         {
             var recording = d.BeginRecording(null);
@@ -116,6 +127,13 @@ public class RecordedCommandsProbe
         var pixels = new byte[Size * Size * 4];
         Marshal.Copy(image.DataPointer, pixels, 0, pixels.Length);
         TestContext.Out.WriteLine($"{way}: {PixelAt(pixels, 75, 25)} | {PixelAt(pixels, 75, 75)} | {PixelAt(pixels, 25, 50)}");
+    }
+
+    // Binds nothing to the stages, as an execute's aftermath does, and has the next pass bind its shaders afresh.
+    private static void Unbind(GraphicsDevice device, ShaderStageFlagBits[] stages)
+    {
+        device.BindShaders(device.CurrentCommandBuffer, stages, new ShaderEXT[stages.Length]);
+        device.ShadersBound(new object());
     }
 
     // A flat draw is blended and depth-tested, as a tool's; a lit one opaque with no depth, as the recording's.
