@@ -119,6 +119,8 @@ namespace Adamantium.ECS
                 OnOwnerChanged(owner, value);
                 owner = value;
                 rootUid = GetRoot().rootUid;
+                // Told as its other properties are, for a binding to follow; counted as changed above already.
+                base.RaisePropertyChanged(nameof(Owner));
                 (World ?? before)?.EntityManager.NoteOwnerChanged(this, previousScene);
                 before?.Changed(UniverseChangedEventArgs.OneFrame);
                 if (World != before)
