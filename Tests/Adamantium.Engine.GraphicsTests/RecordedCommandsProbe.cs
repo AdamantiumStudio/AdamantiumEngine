@@ -69,6 +69,41 @@ public class RecordedCommandsProbe
                     ShaderStageFlagBits.TessellationControlBit, ShaderStageFlagBits.TessellationEvaluationBit]));
         }
 
+        // An empty recording executed, then one state set to another value: the engine sets the real one after, so a
+        // driver that drops a set equal to what it had before the execute gets a change it cannot drop.
+        Frame(device, presenter, target, effect, vertices, "empty, topology flipped", d =>
+            AfterEmpty(d, c => c.SetPrimitiveTopology(PrimitiveTopology.PointList)));
+        Frame(device, presenter, target, effect, vertices, "empty, cull flipped", d =>
+            AfterEmpty(d, c => c.SetCullMode(CullModeFlagBits.FrontAndBack)));
+        Frame(device, presenter, target, effect, vertices, "empty, front face flipped", d =>
+            AfterEmpty(d, c => c.SetFrontFace(d.FrontFace == FrontFace.Clockwise ? FrontFace.CounterClockwise : FrontFace.Clockwise)));
+        Frame(device, presenter, target, effect, vertices, "empty, polygon mode flipped", d =>
+            AfterEmpty(d, c => c.SetPolygonModeEXT(PolygonMode.Point)));
+        Frame(device, presenter, target, effect, vertices, "empty, rasterizer discard flipped", d =>
+            AfterEmpty(d, c => c.SetRasterizerDiscardEnable(true)));
+        Frame(device, presenter, target, effect, vertices, "empty, depth test and write flipped", d =>
+            AfterEmpty(d, c =>
+            {
+                c.SetDepthTestEnable(false);
+                c.SetDepthWriteEnable(false);
+            }));
+        Frame(device, presenter, target, effect, vertices, "empty, vertex input flipped", d =>
+            AfterEmpty(d, c => c.SetVertexInputEXT(0, default(VertexInputBindingDescription2EXT), 0,
+                Array.Empty<VertexInputAttributeDescription2EXT>())));
+        Frame(device, presenter, target, effect, vertices, "empty, all of these flipped", d =>
+            AfterEmpty(d, c =>
+            {
+                c.SetPrimitiveTopology(PrimitiveTopology.PointList);
+                c.SetCullMode(CullModeFlagBits.FrontAndBack);
+                c.SetFrontFace(d.FrontFace == FrontFace.Clockwise ? FrontFace.CounterClockwise : FrontFace.Clockwise);
+                c.SetPolygonModeEXT(PolygonMode.Point);
+                c.SetRasterizerDiscardEnable(true);
+                c.SetDepthTestEnable(false);
+                c.SetDepthWriteEnable(false);
+                c.SetVertexInputEXT(0, default(VertexInputBindingDescription2EXT), 0,
+                    Array.Empty<VertexInputAttributeDescription2EXT>());
+            }));
+
         Frame(device, presenter, target, effect, vertices, "a flat draw recorded and executed", d =>
         {
             var recording = d.BeginRecording(null);
@@ -127,6 +162,15 @@ public class RecordedCommandsProbe
         var pixels = new byte[Size * Size * 4];
         Marshal.Copy(image.DataPointer, pixels, 0, pixels.Length);
         TestContext.Out.WriteLine($"{way}: {PixelAt(pixels, 75, 25)} | {PixelAt(pixels, 75, 75)} | {PixelAt(pixels, 25, 50)}");
+    }
+
+    private static void AfterEmpty(GraphicsDevice device, Action<CommandBuffer> flip)
+    {
+        var recording = device.BeginRecording(null);
+        device.EndRecording();
+        device.ExecuteRecorded(recording);
+        flip(device.CurrentCommandBuffer);
+        recording.Dispose();
     }
 
     // Binds nothing to the stages, as an execute's aftermath does, and has the next pass bind its shaders afresh.
