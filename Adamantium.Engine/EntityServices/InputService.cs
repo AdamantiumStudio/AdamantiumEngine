@@ -19,6 +19,9 @@ public class InputService : EntityService
     private const double ZoomNotchesPerMeter = 8;
     private const float PinchNotchesPerDoubling = 4;
 
+    // Far from every surface the keys reach the nearest in this many seconds.
+    private const double SecondsToSurface = 2;
+
     // In how many steps to the middle of the view something is looked for, with nothing under the pointer.
     private const int StepsToMiddle = 8;
 
@@ -442,6 +445,18 @@ public class InputService : EntityService
         return null;
     }
 
+    // How far the wheel reaches over nothing: to the nearest surface told of - a step in space a share of the way to the
+    // nearest world, not of where the camera last looked - else the focus distance.
+    private static double DepthOverNothing(Camera camera) =>
+        double.IsFinite(camera.SurfaceDistance) ? camera.SurfaceDistance : camera.FocusDistance;
+
+    // Metres a second the movement keys take the camera: its own speed, or, farther out, the way to the nearest surface
+    // in SecondsToSurface - so space is crossed as a room is.
+    private static double SpeedOf(Camera camera) =>
+        double.IsFinite(camera.SurfaceDistance)
+            ? Math.Max(camera.Velocity, camera.SurfaceDistance / SecondsToSurface)
+            : camera.Velocity;
+
     private static bool ZoomsToDepth(Camera camera) =>
         camera.Type == CameraType.Free && camera.ProjectionType != CameraProjectionType.Ortho;
 
@@ -474,7 +489,7 @@ public class InputService : EntityService
         {
             var depth = _zoomPoint is { } point
                 ? Vector3<double>.Dot(point - _zoomCamera.WorldPosition, _zoomCamera.Forward)
-                : _zoomCamera.FocusDistance;
+                : DepthOverNothing(_zoomCamera);
             _zoomCamera.ZoomAt(notches, pixel, depth);
         }
         else
@@ -626,7 +641,7 @@ public class InputService : EntityService
 
     private void HandleKeyboard(UniverseOutput output, Camera currentCamera, AppTime appTime)
     {
-        Double cameraMovementSpeed = currentCamera.Velocity * appTime.FrameTime;
+        Double cameraMovementSpeed = SpeedOf(currentCamera) * appTime.FrameTime;
         float rotationAngle = currentCamera.RotationSpeed * (float)appTime.FrameTime;
 
         if (slowerTurn.IsPressed)
