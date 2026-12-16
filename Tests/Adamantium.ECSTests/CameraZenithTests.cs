@@ -16,9 +16,21 @@ public class CameraZenithTests
     private static readonly Vector3F Tilted = Vector3F.Normalize(new Vector3F(0.6f, -1f, 0.3f));
 
     [Test]
-    public void TheZenith_IsTheWorldsUp_UntilSaidOtherwise()
+    public void WithNoZenith_LevelIsByTheWorldsUp()
     {
-        Assert.That(NewCamera().Zenith, Is.EqualTo(-Vector3F.UnitY));
+        var camera = LeveledOn(Vector3F.UnitX);
+        LetGo(camera);
+        Assume.That(MathF.Abs(RightOf(camera).Y), Is.GreaterThan(0.5f), "gone from a planet's side, it keeps that side's up");
+
+        camera.Level();
+        Frames(camera, camera.ProjectionTransitionTime * 2);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(camera.Zenith, Is.Null);
+            Assert.That(RightOf(camera).Y, Is.EqualTo(0).Within(1e-4f));
+            Assert.That(ViewDownOf(camera).Y, Is.GreaterThan(0));
+        });
     }
 
     [Test]
@@ -83,6 +95,68 @@ public class CameraZenithTests
         Frames(camera, camera.ProjectionTransitionTime * 2);
 
         Assert.That(Vector3F.Dot(RightOf(camera), Tilted), Is.EqualTo(0).Within(1e-4));
+    }
+
+    private static readonly Vector3F[] PlacesOnAPlanet =
+    [
+        Vector3F.UnitY, Vector3F.UnitX, -Vector3F.UnitZ, Vector3F.Normalize(new Vector3F(0.5f, 0.8f, -0.2f)), Tilted
+    ];
+
+    // Leveled on a planet - at its bottom, its side - and flown off it, the camera turns just as it turned there.
+    [TestCaseSource(nameof(PlacesOnAPlanet))]
+    public void ACameraGoneFromAPlanet_TurnsAsItDidOnIt(Vector3F up)
+    {
+        var staying = LeveledOn(up);
+        var gone = LeveledOn(up);
+        LetGo(gone);
+
+        for (var i = 0; i < 40; i++)
+        {
+            staying.RotateRelativeXY(i < 20 ? 2 : -3, 7);
+            gone.RotateRelativeXY(i < 20 ? 2 : -3, 7);
+            Frames(staying, 10);
+            Frames(gone, 10);
+        }
+
+        Assert.That(MathF.Abs(QuaternionF.Dot(gone.Rotation, staying.Rotation)), Is.EqualTo(1).Within(1e-5));
+    }
+
+    // Set to look some other way in space, by the orientation gizmo or a file, the camera turns toward its own right.
+    [Test]
+    public void ACameraTurnedElsewhereInSpace_TurnsTowardItsOwnRight([Values(0f, 30f, 90f, 180f)] float roll)
+    {
+        var camera = NewCamera();
+        camera.TellSurface(1e9);
+        camera.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, float.DegreesToRadians(roll));
+        camera.Update(new AppTime { FrameTime = 1.0 / 60 });
+        var right = RightOf(camera);
+        var down = ViewDownOf(camera);
+
+        camera.RotateRelativeXY(0, -5);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Vector3F.Dot(ForwardOf(camera), right), Is.EqualTo(MathF.Sin(float.DegreesToRadians(5))).Within(1e-4));
+            Assert.That(Vector3F.Dot(ForwardOf(camera), down), Is.EqualTo(0).Within(1e-4));
+        });
+    }
+
+    private static Camera LeveledOn(Vector3F up)
+    {
+        var camera = NewCamera();
+        camera.Zenith = up;
+        camera.RotateForward(1);
+        camera.RotateRight(10);
+        camera.Level();
+        Frames(camera, camera.ProjectionTransitionTime * 2);
+        return camera;
+    }
+
+    private static void LetGo(Camera camera)
+    {
+        camera.Zenith = null;
+        camera.TellSurface(1e6);
+        Frames(camera, 10);
     }
 
     [Test]

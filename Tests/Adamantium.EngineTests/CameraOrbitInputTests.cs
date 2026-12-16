@@ -176,6 +176,26 @@ public class CameraOrbitInputTests
         });
     }
 
+    // The free mode frees the plain look as it frees the orbit: it goes on over the top, where the other stops short.
+    [TestCase(CameraOrbitStyle.Turntable, false)]
+    [TestCase(CameraOrbitStyle.Trackball, true)]
+    public void TheRightButtonAlone_GoesOverTheTop_InTheFreeModeOnly(CameraOrbitStyle style, bool over)
+    {
+        output.OrbitStyle = style;
+        output.Pointer = new Vector2F(400, 300);
+        output.Button(MouseButton.Right, InputType.Down);
+        Frame();
+        var turned = 0f;
+        for (var i = 0; i < 2000 && turned < 120; i++)
+        {
+            output.Move(0, 40);
+            turned += 40 * camera.MouseSensitivity / 120;
+            Frame();
+        }
+
+        Assert.That(Matrix4x4.CreateFromQuaternion<float>(camera.Rotation).M22 < 0, Is.EqualTo(over));
+    }
+
     // A trackpad has no right button to drag with: two fingers with Alt do it, about what is under the pointer.
     [Test]
     public void FingersPanningWithAlt_OrbitWhatIsUnderThePointer()

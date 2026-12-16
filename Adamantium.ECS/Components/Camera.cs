@@ -93,7 +93,9 @@ namespace Adamantium.ECS.Components
         private Quaternion<double> knownEntityTurn;
         private QuaternionF lastView = QuaternionF.Identity;
         private bool initialized;
-        private Vector3F zenith = -Vector3F.UnitY;
+        private static readonly Vector3F WorldUp = -Vector3F.UnitY;
+        private Vector3F? _zenith;
+        private Vector3F _vertical = WorldUp;
 
         public Camera()
         {
@@ -168,20 +170,25 @@ namespace Adamantium.ECS.Components
             Initialize();
         }
 
-        /// <summary>Which way is up for the camera's horizon, a unit vector in the world: the world's up - minus Y - unless
-        /// something says otherwise, as a planet under the camera does. Turning by hand keeps the horizon level by it;
-        /// a new one never turns the camera itself - it looks on as it looked. A vector of no length, or not a number, is
-        /// refused with <see cref="ArgumentException"/>.</summary>
-        public Vector3F Zenith
+        public Vector3F? Zenith
         {
-            get => zenith;
+            get => _zenith;
             set
             {
-                var length = value.Length();
+                if (value is not { } up)
+                {
+                    if (_zenith is { } left && !IsRolledOver(left))
+                        _vertical = left;
+
+                    _zenith = null;
+                    return;
+                }
+
+                var length = up.Length();
                 if (!float.IsFinite(length) || length < 1e-6f)
                     throw new ArgumentException("A zenith is a direction.", nameof(value));
 
-                zenith = value / length;
+                _zenith = up / length;
             }
         }
 
@@ -233,7 +240,7 @@ namespace Adamantium.ECS.Components
         }
 
         // Down for the horizon: what the view's axes are leveled against.
-        private Vector3F Down => -zenith;
+        private Vector3F Down => -(_zenith ?? WorldUp);
 
         private void KeepOverGround()
         {
@@ -242,7 +249,7 @@ namespace Adamantium.ECS.Components
 
             // Moved into the ground, or the ground risen over it: lifted straight up onto it - the move along the ground is
             // kept, so the camera slides along it and climbs it.
-            var up = zenith.As<double>();
+            var up = (_zenith ?? WorldUp).As<double>();
             var position = entity.Transform.Position;
             var over = Vector3<double>.Dot(position - ground, up);
             if (over < 0)
@@ -1127,9 +1134,73 @@ namespace Adamantium.ECS.Components
             }
         }
 
+        /// <summary>Turns a free camera about itself as <see cref="Orbit"/> turns it about a point, in the same style.</summary>
+        public void Look(float pitchDegrees, float yawDegrees, CameraOrbitStyle style)
+        {
+            if (Type == CameraType.Free)
+                Turn(pitchDegrees, yawDegrees, style);
+        }
+
+        private void Turn(float pitchDegrees, float yawDegrees, CameraOrbitStyle style)
+        {
+            if (style == CameraOrbitStyle.Turntable || HoldsIsometric())
+            {
+                TurnLevel(pitchDegrees, yawDegrees);
+                return;
+            }
+
+            StopLeveling();
+            Rotation = QuaternionF.Multiply(
+                Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(yawDegrees)),
+                Pitched(Rotation, pitchDegrees));
+        }
+
+        private Vector3F FindVertical()
+        {
+            if (_leveling || HoldsIsometric())
+                return _vertical = -Down;
+
+            if (_zenith is { } up && !IsRolledOver(up))
+                return _vertical = up;
+
+            // Gone from a planet, the camera keeps the planet's up: by the world's it would turn askew.
+            if (IsLevelBy(_vertical))
+                return _vertical;
+
+            // Turned to the world's axes meanwhile: by the orientation gizmo, say.
+            if (IsLevelBy(WorldUp))
+                return _vertical = WorldUp;
+
+            // With no planet about, the world has a horizon: a camera rolled by hand turns along it.
+            if (_zenith == null && double.IsInfinity(SurfaceDistance) && !IsRolledOver(_vertical))
+                return _vertical;
+
+            // The camera's own up, at the pitch it has: it is upright by it, and turns the way it is pulled.
+            var view = Matrix4x4.CreateFromQuaternion<float>(Rotation);
+            var forward = new Vector3F(view.M13, view.M23, view.M33);
+            var viewUp = -new Vector3F(view.M12, view.M22, view.M32);
+            var climb = Vector3F.Dot(forward, _vertical);
+            return _vertical = Vector3F.Normalize(forward * climb + viewUp * MathF.Sqrt(Math.Max(1 - climb * climb, 0)));
+        }
+
+        private bool IsLevelBy(Vector3F up)
+        {
+            var view = Matrix4x4.CreateFromQuaternion<float>(Rotation);
+            return MathF.Abs(AlongAxis(view, 1, up)) < LevelTolerance && AlongAxis(view, 2, up) <= LevelTolerance;
+        }
+
+        private bool IsRolledOver(Vector3F up)
+        {
+            // By more than 45 degrees either way; never looking straight up or down, where no way is level.
+            var view = Matrix4x4.CreateFromQuaternion<float>(Rotation);
+            return MathF.Abs(AlongAxis(view, 3, up)) < MaxLevelPitchSine
+                   && -AlongAxis(view, 2, up) < MathF.Abs(AlongAxis(view, 1, up));
+        }
+
         private void TurnLevel(float pitchDegrees, float yawDegrees)
         {
-            var yaw = Quaternion.CreateFromAxisAngle<float>(Down, float.DegreesToRadians(yawDegrees));
+            var down = -FindVertical();
+            var yaw = Quaternion.CreateFromAxisAngle<float>(down, float.DegreesToRadians(yawDegrees));
             if (HoldsIsometric())
             {
                 if (yawDegrees == 0)
@@ -1153,15 +1224,15 @@ namespace Adamantium.ECS.Components
             }
 
             var before = Matrix4x4.CreateFromQuaternion<float>(turned);
-            var upright = DownAlong(before, 2) >= -UprightTolerance;
+            var steepness = MathF.Abs(AlongAxis(before, 3, down));
+            var upright = AlongAxis(before, 2, down) >= -UprightTolerance;
             var share = 1f;
             for (var i = 0; i < 12; i++)
             {
                 var pitched = Pitched(turned, pitchDegrees * share);
                 var view = Matrix4x4.CreateFromQuaternion<float>(pitched);
-                var steepEnough = Math.Abs(DownAlong(view, 3)) < MaxLevelPitchSine
-                                  || Math.Abs(DownAlong(view, 3)) < Math.Abs(DownAlong(before, 3));
-                if (steepEnough && (!upright || DownAlong(view, 2) >= 0))
+                var steep = MathF.Abs(AlongAxis(view, 3, down));
+                if ((steep < MaxLevelPitchSine || steep < steepness) && (!upright || AlongAxis(view, 2, down) >= 0))
                 {
                     Rotation = pitched;
                     return;
@@ -1212,22 +1283,18 @@ namespace Adamantium.ECS.Components
             return Quaternion.CreateLookToLH<float>(forward, Down);
         }
 
-        private float MeasureLean(QuaternionF rotation) => DownAlong(Matrix4x4.CreateFromQuaternion<float>(rotation), 1);
+        private float MeasureLean(QuaternionF rotation) =>
+            AlongAxis(Matrix4x4.CreateFromQuaternion<float>(rotation), 1, Down);
 
         private QuaternionF StraightenUp(QuaternionF rotation) => UprightOf(rotation) ?? rotation;
 
-        // How far down for the horizon a view's axis points: its first column the right, its second the view's down, its
-        // third the way it looks.
-        private float DownAlong(Matrix4x4F view, int axis)
+        private static float AlongAxis(Matrix4x4F view, int axis, Vector3F way) => axis switch
         {
-            var down = Down;
-            return axis switch
-            {
-                1 => view.M11 * down.X + view.M21 * down.Y + view.M31 * down.Z,
-                2 => view.M12 * down.X + view.M22 * down.Y + view.M32 * down.Z,
-                _ => view.M13 * down.X + view.M23 * down.Y + view.M33 * down.Z
-            };
-        }
+            // A view's first column is its right, its second its down, its third the way it looks.
+            1 => view.M11 * way.X + view.M21 * way.Y + view.M31 * way.Z,
+            2 => view.M12 * way.X + view.M22 * way.Y + view.M32 * way.Z,
+            _ => view.M13 * way.X + view.M23 * way.Y + view.M33 * way.Z
+        };
 
         private bool IsTurningOnItsOwn() => turning || !rotationDone;
 
@@ -1289,17 +1356,7 @@ namespace Adamantium.ECS.Components
             // pivot may be far off, and a long drag would wear a float offset down frame by frame.
             var fromPivot = WorldPosition - pivot;
             var inView = Vector3<double>.TransformNormal(fromPivot, Matrix4x4.CreateFromQuaternion<float>(Rotation).As<double>());
-            if (style == CameraOrbitStyle.Trackball && !HoldsIsometric())
-            {
-                StopLeveling();
-                Rotation = QuaternionF.Multiply(
-                    Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(yawDegrees)),
-                    Pitched(Rotation, pitchDegrees));
-            }
-            else
-            {
-                TurnLevel(pitchDegrees, yawDegrees);
-            }
+            Turn(pitchDegrees, yawDegrees, style);
 
             var turned = Matrix4x4F.Transpose(Matrix4x4.CreateFromQuaternion<float>(Rotation)).As<double>();
             entity.Transform.Position = pivot + Vector3<double>.TransformNormal(inView, turned) - TravelOffset;
@@ -1333,6 +1390,7 @@ namespace Adamantium.ECS.Components
 
         private static readonly float MaxLevelPitchSine = MathF.Sin(float.DegreesToRadians(89f));
         private const float UprightTolerance = 1e-6f;
+        private const float LevelTolerance = 0.01f;
 
 
         /// <inheritdoc />
@@ -1407,6 +1465,9 @@ namespace Adamantium.ECS.Components
             QuaternionF decomposedRotation;
             ViewMatrix.Decompose(out scale, out decomposedRotation, out translation);
             Rotation = decomposedRotation;
+            if (up.LengthSquared() > 0)
+                _vertical = -Vector3<double>.Normalize(up).As<float>();
+
             Type = CameraType.Free;
         }
 
