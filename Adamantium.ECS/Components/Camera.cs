@@ -595,6 +595,47 @@ namespace Adamantium.ECS.Components
             SetFreeCamera();
         }
 
+        /// <summary>Takes the camera, with its flights and turns under way, along with a thing whose middle went <paramref name="from"/> here <paramref name="to"/> there as it made <paramref name="turn"/>.</summary>
+        public void Carry(WorldPosition from, WorldPosition to, Quaternion<double> turn)
+        {
+            // What it is hung on carries it.
+            if (Owner is not { Owner: null } entity)
+                return;
+
+            WorldPosition Carried(WorldPosition point) =>
+                to + (turn.IsIdentity ? point - from : Vector3<double>.Transform(point - from, turn));
+
+            entity.Transform.Position = Carried(entity.Transform.Position);
+            startingOffset = Carried(startingOffset);
+            endingPosition = Carried(endingPosition);
+            turnPivot = Carried(turnPivot);
+            flightTarget = flightTarget is { } target ? Carried(target) : null;
+            center = center is { } middle ? Carried(middle) : null;
+            Ground = Ground is { } ground ? Carried(ground) : null;
+            if (turn.IsIdentity)
+                return;
+
+            var back = Quaternion<double>.Conjugate(turn);
+            QuaternionF Turned(QuaternionF view) =>
+                Quaternion<double>.Normalize(Quaternion<double>.Multiply(view.As<double>(), back)).As<float>();
+            Vector3F TurnedUp(Vector3F up) =>
+                Vector3<double>.Normalize(Vector3<double>.Transform(up.As<double>(), turn)).As<float>();
+
+            var holdsVertical = Same(Rotation, _verticalFor);
+            Rotation = Turned(Rotation);
+            startingRotation = Turned(startingRotation);
+            rotationToSync = Turned(rotationToSync);
+            flightTurnFrom = Turned(flightTurnFrom);
+            flightTurnTo = Turned(flightTurnTo);
+            turnFrom = Turned(turnFrom);
+            turnTo = Turned(turnTo);
+            rotationBeforeIsometric = Turned(rotationBeforeIsometric);
+            isometricRotation = Turned(isometricRotation);
+            _zenith = _zenith is { } zenith ? TurnedUp(zenith) : null;
+            if (holdsVertical)
+                KeepVertical(TurnedUp(_vertical));
+        }
+
         private void ContiniousRotation(AppTime appTime)
         {
             if (!rotationDone)
