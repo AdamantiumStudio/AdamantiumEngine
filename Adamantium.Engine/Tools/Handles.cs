@@ -27,6 +27,10 @@ public abstract class Handles
     /// <summary>How big the handles look, in points: pixels at 100% scale.</summary>
     public float Pixels { get; set; } = 110;
 
+    /// <summary>Along which axes handles that follow the choice stand (<see cref="AxesFor"/>); the world's by default.
+    /// </summary>
+    public HandleAxes Axes { get; set; }
+
     /// <summary>Whether these handles work on <paramref name="target"/>.</summary>
     public virtual bool AppliesTo(Entity target)
     {
@@ -117,6 +121,15 @@ public abstract class Handles
     {
         return ScreenSpace.InRender(worldPoint, camera);
     }
+
+    /// <summary>The axes the handles stand along at <paramref name="target"/> as <paramref name="camera"/> sees it, as
+    /// <see cref="Axes"/> says.</summary>
+    protected QuaternionF AxesFor(Entity target, CameraBase camera) => Axes switch
+    {
+        HandleAxes.Own => RotationInWorld(target, target.Transform.Rotation.As<float>()),
+        HandleAxes.View => FacingCamera(camera),
+        _ => QuaternionF.Identity
+    };
 
     protected static Vector3F Axis(QuaternionF axes, Vector3F unit)
     {

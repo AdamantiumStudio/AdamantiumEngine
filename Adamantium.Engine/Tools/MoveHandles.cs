@@ -8,7 +8,7 @@ namespace Adamantium.Engine.Tools;
 
 /// <summary>
 /// Arrows that move a target along an axis, squares that move it across a plane, and a center that moves it across the
-/// view. The world's axes. Each square sits between its two arrows.
+/// view. Along the axes chosen (<see cref="Handles.Axes"/>). Each square sits between its two arrows.
 /// </summary>
 public class MoveHandles : Handles
 {
@@ -43,9 +43,10 @@ public class MoveHandles : Handles
     public override void Place(Entity target, Camera camera)
     {
         var at = PivotInWorld(target);
-        PlaceShape(camera, at, QuaternionF.Identity, Pixels * UnitsPerPoint(camera, at) / Length);
-        HideArmsFacingEye(right, up, forward, QuaternionF.Identity, at, camera);
-        HideSquaresEdgeOn(rightUp, rightForward, upForward, QuaternionF.Identity, at, camera);
+        var axes = AxesFor(target, camera);
+        PlaceShape(camera, at, axes, Pixels * UnitsPerPoint(camera, at) / Length);
+        HideArmsFacingEye(right, up, forward, axes, at, camera);
+        HideSquaresEdgeOn(rightUp, rightForward, upForward, axes, at, camera);
     }
 
     public override void BeginDrag(Entity target, Entity handle, in PickRay ray)
@@ -53,18 +54,21 @@ public class MoveHandles : Handles
         anchor = PivotInWorld(target);
         startPosition = target.Transform.Position;
         var origin = InRender(anchor, ray.Camera);
+        var axes = AxesFor(target, ray.Camera);
 
         alongAxis = IsPartOf(handle, right) || IsPartOf(handle, up) || IsPartOf(handle, forward);
         if (alongAxis)
         {
-            direction = IsPartOf(handle, right) ? Vector3F.UnitX : IsPartOf(handle, up) ? Vector3F.UnitY : Vector3F.UnitZ;
+            direction = Axis(axes, IsPartOf(handle, right) ? Vector3F.UnitX
+                : IsPartOf(handle, up) ? Vector3F.UnitY
+                : Vector3F.UnitZ);
             AlongLine(ray.Ray, origin, direction, out startAlong);
             return;
         }
 
-        direction = IsPartOf(handle, rightUp) ? Vector3F.UnitZ
-            : IsPartOf(handle, rightForward) ? Vector3F.UnitY
-            : IsPartOf(handle, upForward) ? Vector3F.UnitX
+        direction = IsPartOf(handle, rightUp) ? Axis(axes, Vector3F.UnitZ)
+            : IsPartOf(handle, rightForward) ? Axis(axes, Vector3F.UnitY)
+            : IsPartOf(handle, upForward) ? Axis(axes, Vector3F.UnitX)
             : Vector3F.Normalize(ray.Camera.Forward.As<float>());
         OnPlane(ray.Ray, origin, direction, out var hit);
         startOffset = hit - origin;

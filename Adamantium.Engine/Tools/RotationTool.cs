@@ -12,4 +12,6 @@ public class RotationTool : PointerTool
     }
 
     protected override bool WorksGroups => true;
+
+    public override bool Transforms => true;
 }

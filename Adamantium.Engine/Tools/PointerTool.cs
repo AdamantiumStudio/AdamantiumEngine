@@ -55,6 +55,13 @@ public abstract class PointerTool : ToolsProcessor
     /// leaves them out.</summary>
     protected virtual bool ShowsLightHandles => true;
 
+    /// <summary>Whether it moves, turns or scales what it chooses: a plate under the pointer is then chosen to change, not
+    /// pressed.</summary>
+    public virtual bool Transforms => false;
+
+    /// <summary>Along which axes its handles stand; set on the world's thread, it shows from the next frame.</summary>
+    public HandleAxes HandleAxes { get; set; }
+
     public override void Update(AppTime appTime)
     {
         targetScene = Tools.Scene;
@@ -318,11 +325,11 @@ public abstract class PointerTool : ToolsProcessor
 
     /// <summary>Whether the key is held on the output taking the keyboard: Shift adds a click's entity to the selection,
     /// Control takes it out.</summary>
-    protected bool Modifier(Keys key) =>
-        Tools.Observatory.PointerInput?.IsKeyDown(key) == true || Tools.Observatory.KeyboardInput?.IsKeyDown(key) == true;
+    protected bool Modifier(Keys key) => Tools.Observatory.IsKeyHeld(key);
 
-    // The handles stand on what is selected in the scene worked in: only its outputs show them.
-    public override void DrawOverlay(ToolsOverlayProcessor overlay)
+    // The handles stand on what is selected in the scene worked in: only its outputs show them, over the scene's
+    // controls too, so a plate never hides the handle that moves it.
+    public override void DrawOnTop(ToolsOverlayProcessor overlay)
     {
         if (overlay.Scene != targetScene)
         {
@@ -333,6 +340,13 @@ public abstract class PointerTool : ToolsProcessor
         {
             active[i].Draw(overlay);
         }
+    }
+
+    // As Update finds them under the pointer: a handle drawn over a plate takes the press, not the plate's controls.
+    public override bool IsOnTopAt(Camera camera, Vector2F pixel)
+    {
+        return camera.Owner?.Scene == targetScene
+               && PickHandles(PickRay.FromCamera(camera, pixel), PickAperture * camera.PixelsPerPoint, out _).IsHit;
     }
 
     protected override void OnDetached()
@@ -406,6 +420,7 @@ public abstract class PointerTool : ToolsProcessor
         {
             if (handles[i].AppliesTo(target))
             {
+                handles[i].Axes = HandleAxes;
                 active.Add(handles[i]);
             }
         }

@@ -304,6 +304,14 @@ public class EntityImportTemplate : IEntityTemplate
                     ApplyJoint(model, part, path, joint);
                 }
             }
+
+            foreach (var (plate, place) in edits.ControlsPlaces ?? [])
+            {
+                if (place != null)
+                {
+                    ControlsPlace.Stand(part, plate, place);
+                }
+            }
         }
     }
 
