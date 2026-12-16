@@ -3,10 +3,18 @@ using Adamantium.ECS;
 
 namespace Adamantium.Engine.Scenes;
 
-/// <summary>How the scene's frame is brought to the screen, as its file keeps it; a file without the section has the
-/// defaults.</summary>
-public sealed class SceneEnvironmentEntry
+/// <summary>The scene's time and how its frame is brought to the screen, as its file keeps them; a file without the
+/// section has the defaults.</summary>
+public sealed record SceneEnvironmentEntry
 {
+    private static readonly SceneEnvironmentEntry Default = new();
+
+    [XmlAttribute]
+    public double Time { get; set; }
+
+    [XmlAttribute]
+    public double TimeSpeed { get; set; } = SceneEnvironment.DefaultTimeSpeed;
+
     [XmlAttribute]
     public bool HighDynamicRange { get; set; }
 
@@ -22,20 +30,22 @@ public sealed class SceneEnvironmentEntry
     {
         var entry = new SceneEnvironmentEntry
         {
+            Time = environment.Time,
+            TimeSpeed = environment.TimeSpeed,
             HighDynamicRange = environment.HighDynamicRange,
             Exposure = environment.Exposure,
             Glow = environment.Glow
         };
-        return entry.IsDefault ? null : entry;
+        return entry == Default ? null : entry;
     }
 
     /// <summary>Gives <paramref name="environment"/> the entry's settings.</summary>
     public void ApplyTo(SceneEnvironment environment)
     {
+        environment.Time = Time;
+        environment.TimeSpeed = TimeSpeed;
         environment.HighDynamicRange = HighDynamicRange;
         environment.Exposure = Exposure;
         environment.Glow = Glow;
     }
-
-    private bool IsDefault => !HighDynamicRange && Exposure == 0 && Glow == SceneEnvironment.DefaultGlow;
 }
