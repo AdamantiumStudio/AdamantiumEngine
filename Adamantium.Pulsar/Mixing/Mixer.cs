@@ -8,7 +8,7 @@ namespace Adamantium.Pulsar.Mixing;
 internal sealed class Mixer
 {
     // 5 ms: how finely a gain moves, and how fast one with no time of its own does.
-    private const int BlockFrames = 256;
+    private const int BlockFrames = AudioEngine.BlockFrames;
     // The rank of a voice mixed only to be shown: below every one heard, whatever its priority.
     private const long NotHeard = long.MinValue;
     private const int Channels = 2;
@@ -38,6 +38,11 @@ internal sealed class Mixer
     private readonly float[] _read = new float[BlockFrames * AudioFormat.MostChannels];
     private readonly float[] _mixed = new float[BlockFrames * Channels];
     private int _mixedTaken = BlockFrames * Channels;
+    private readonly float[] _placed = new float[BlockFrames];
+    private readonly float[] _placedOutput = new float[BlockFrames * Channels];
+    private ISpatializer _spatializer;
+    private int _spatializerSet;
+    private int _droppedSpatializerSet;
     private readonly SlotReturns _endedVoices;
     private readonly SlotReturns _removedBuses;
     // Of each bus slot, the setting of the processor last taken off for throwing, until the game takes it; 0 for none.
@@ -82,6 +87,8 @@ internal sealed class Mixer
     public int StreamGaps => Volatile.Read(ref _streamGaps);
 
     public string ProcessorProblem => Volatile.Read(ref _processorProblem);
+
+    public int DroppedSpatializerSet => Volatile.Read(ref _droppedSpatializerSet);
 
     /// <summary>A bus channel's loudest sample after its volume, falling 60 dB a second.</summary>
     public float LevelOf(int bus, int channel) => Volatile.Read(ref _levels[bus * Channels + channel]);
@@ -164,6 +171,9 @@ internal sealed class Mixer
                 _buses[command.Slot].Processor = command.Processor;
                 _buses[command.Slot].ProcessorSet = command.ProcessorSet;
                 break;
+            case CommandKind.SetSpatializer:
+                SetSpatializer(command.Spatializer, command.SpatializerSet);
+                break;
         }
     }
 
@@ -194,7 +204,7 @@ internal sealed class Mixer
         {
             var slot = _active[index];
             ref var voice = ref _voices[slot];
-            MixVoice(ref voice);
+            MixVoice(ref voice, slot);
             Volatile.Write(ref _positions[slot], PositionOf(voice));
             Volatile.Write(ref _waiting[slot], IsWaiting(voice));
             streamsWantMore |= voice.Stream is { WantsMore: true };
@@ -307,7 +317,7 @@ internal sealed class Mixer
             Place = settings.Spatial?.Place ?? default,
         };
         // Its first block at its place's pitch.
-        voice.Doppler = new Ramp(voice.IsSpatial ? Locate(ref voice, _spaces[command.Slot]) : 1);
+        voice.Doppler = new Ramp(voice.IsSpatial ? Locate(ref voice, ref _spaces[command.Slot]) : 1);
         voice.Fade.Set(1, command.Frames);
         _active[_activeCount++] = command.Slot;
     }
@@ -374,7 +384,7 @@ internal sealed class Mixer
             ref var bus = ref _buses[voice.Bus];
             if (voice.IsSpatial)
             {
-                var doppler = Locate(ref voice, _spaces[_active[index]]);
+                var doppler = Locate(ref voice, ref _spaces[_active[index]]);
                 if (doppler != voice.Doppler.Target)
                 {
                     voice.Doppler.Set(doppler, DopplerFrames);
@@ -387,7 +397,7 @@ internal sealed class Mixer
             // Of a bus whose frames are kept, mixed however quiet, to be shown; ranked by how loud it is heard, so a
             // silent one is the first to give its place up.
             voice.Selected = (loudness > LeastHeard || bus.IsKept && !bus.Removing) && bus.IsSolo && !voice.Paused &&
-                !bus.IsPaused &&
+                !bus.IsPaused && !voice.IsRingingOut &&
                 (voice.Started || (voice.StartFrame < _frame + BlockFrames && voice.IsReady));
             if (voice.Selected)
             {
@@ -407,10 +417,17 @@ internal sealed class Mixer
         Volatile.Write(ref _heard, _loudest.CountAbove(NotHeard));
     }
 
-    private void MixVoice(ref Voice voice)
+    private void MixVoice(ref Voice voice, int slot)
     {
         var frames = BlockFrames;
         ref var bus = ref _buses[voice.Bus];
+        if (voice.IsRingingOut)
+        {
+            RingOut(ref voice, slot, ref bus);
+            voice.Ended = true;
+            return;
+        }
+
         var paused = voice.Paused || bus.IsPaused;
         var offset = 0;
         if (!voice.Started)
@@ -435,6 +452,7 @@ internal sealed class Mixer
 
         if (paused && voice.Left == 0 && voice.Right == 0)
         {
+            RingOut(ref voice, slot, ref bus);
             voice.Ended = voice.Stopping;
             return;
         }
@@ -450,17 +468,19 @@ internal sealed class Mixer
         SetGains(ref voice);
         if (voice.Generator != null)
         {
-            MixGenerated(ref voice, ref bus, offset, frames, left, right);
+            MixGenerated(ref voice, slot, ref bus, offset, frames, left, right);
             return;
         }
 
+        bool goesOn;
         var step = SoundReader.StepOf(voice, _sampleRate);
         if (left == 0 && right == 0 && voice.Left == 0 && voice.Right == 0)
         {
+            RingOut(ref voice, slot, ref bus);
             var starved = false;
-            voice.Ended = !(voice.Stretch != null ? voice.Stretch.Skip(ref voice, step, frames, out starved)
+            goesOn = voice.Stretch != null ? voice.Stretch.Skip(ref voice, step, frames, out starved)
                 : voice.Stream == null ? SoundReader.Skip(ref voice, step, frames)
-                : StreamReader.Skip(ref voice, step, frames, out starved));
+                : StreamReader.Skip(ref voice, step, frames, out starved);
             SetStarved(ref voice, starved);
         }
         else
@@ -481,29 +501,118 @@ internal sealed class Mixer
                 SetStarved(ref voice, starved);
             }
 
-            if (voice.IsSpatial && channels > 1)
-            {
-                Downmix.ApplyToOne(read, got, channels, voice.Downmix);
-                channels = 1;
-            }
-            else if (voice.Downmix is { } downmix)
-            {
-                Downmix.Apply(read, got, channels, downmix);
-                channels = Channels;
-            }
-
-            PrepareBus(ref bus);
-            AddRamped(read, bus.Samples.AsSpan(offset * Channels, got * Channels), channels, left, right,
-                (voice.Left - left) / frames, (voice.Right - right) / frames);
-            voice.Ended = got < frames;
+            AddVoice(ref voice, slot, ref bus, read, got, offset, left, right);
+            goesOn = got == frames;
         }
 
-        voice.Ended |= voice.Stopping && !voice.Fade.IsMoving;
+        EndUnless(ref voice, goesOn);
+    }
+
+    private void AddVoice(ref Voice voice, int slot, ref Bus bus, Span<float> read, int got, int offset, float left, float right)
+    {
+        var channels = voice.Format.Channels;
+        var frames = read.Length / channels;
+        if (voice.IsSpatial && channels > 1)
+        {
+            Downmix.ApplyToOne(read, got, channels, voice.Downmix);
+            channels = 1;
+        }
+        else if (voice.Downmix is { } downmix)
+        {
+            Downmix.Apply(read, got, channels, downmix);
+            channels = Channels;
+        }
+
+        if (voice.IsSpatial && _spatializer != null)
+        {
+            var gain = PannedGain(left, right);
+            var step = (PannedGain(voice.Left, voice.Right) - gain) / frames;
+            _placed.AsSpan().Clear();
+            for (var frame = 0; frame < got; frame++)
+            {
+                gain += step;
+                _placed[offset + frame] = read[frame] * gain;
+            }
+
+            if (Spatialize(ref voice, slot, ref bus))
+            {
+                if (voice.IsPanned)
+                {
+                    // Played before the spatializer was set: its pan goes as what is made of it comes.
+                    AddRamped(read, bus.Samples.AsSpan(offset * Channels, got * Channels), channels, left, right,
+                        -left / frames, -right / frames);
+                    voice.IsPanned = false;
+                }
+
+                return;
+            }
+        }
+
+        voice.IsPanned = true;
+        PrepareBus(ref bus);
+        AddRamped(read, bus.Samples.AsSpan(offset * Channels, got * Channels), channels, left, right,
+            (voice.Left - left) / frames, (voice.Right - right) / frames);
+    }
+
+    private static float PannedGain(float left, float right) => MathF.Sqrt(left * left + right * right);
+
+    private static void EndUnless(ref Voice voice, bool goesOn)
+    {
+        var ends = !goesOn || voice.Stopping && !voice.Fade.IsMoving;
+        voice.IsRingingOut = ends && voice.IsSpatialized;
+        voice.Ended = ends && !voice.IsSpatialized;
+    }
+
+    private void RingOut(ref Voice voice, int slot, ref Bus bus)
+    {
+        if (voice.IsSpatialized)
+        {
+            _placed.AsSpan().Clear();
+            Spatialize(ref voice, slot, ref bus);
+            voice.IsSpatialized = false;
+        }
+    }
+
+    private bool Spatialize(ref Voice voice, int slot, ref Bus bus)
+    {
+        _placedOutput.AsSpan().Clear();
+        try
+        {
+            _spatializer.Process(new SpatialBlock(_placed, _placedOutput, slot, !voice.IsSpatialized,
+                _spaces[slot].Direction, _spaces[slot].Distance));
+        }
+        catch (Exception e)
+        {
+            DropSpatializer(e.Message);
+            return false;
+        }
+
+        voice.IsSpatialized = true;
+        PrepareBus(ref bus);
+        AddBlock(_placedOutput, bus.Samples, voice.IsPanned ? 0 : 1, 1);
+        return true;
+    }
+
+    private void DropSpatializer(string problem)
+    {
+        SetSpatializer(null, _spatializerSet);
+        Volatile.Write(ref _droppedSpatializerSet, _spatializerSet);
+        Volatile.Write(ref _processorProblem, problem);
+    }
+
+    private void SetSpatializer(ISpatializer spatializer, int set)
+    {
+        _spatializer = spatializer;
+        _spatializerSet = set;
+        for (var index = 0; index < _activeCount; index++)
+        {
+            _voices[_active[index]].IsSpatialized = false;
+        }
     }
 
     // Made every block it plays, heard or not: what makes it goes on in time. The game's code: one that throws ends its
     // voice, the output going on without it.
-    private void MixGenerated(ref Voice voice, ref Bus bus, int offset, int frames, float left, float right)
+    private void MixGenerated(ref Voice voice, int slot, ref Bus bus, int offset, int frames, float left, float right)
     {
         var channels = voice.Format.Channels;
         var read = _read.AsSpan(0, frames * channels);
@@ -522,40 +631,35 @@ internal sealed class Mixer
 
         if (left != 0 || right != 0 || voice.Left != 0 || voice.Right != 0)
         {
-            if (voice.IsSpatial && channels > 1)
-            {
-                Downmix.ApplyToOne(read, frames, channels, voice.Downmix);
-                channels = 1;
-            }
-            else if (voice.Downmix is { } downmix)
-            {
-                Downmix.Apply(read, frames, channels, downmix);
-                channels = Channels;
-            }
-
-            PrepareBus(ref bus);
-            AddRamped(read, bus.Samples.AsSpan(offset * Channels, frames * Channels), channels, left, right,
-                (voice.Left - left) / frames, (voice.Right - right) / frames);
+            AddVoice(ref voice, slot, ref bus, read, frames, offset, left, right);
+        }
+        else
+        {
+            RingOut(ref voice, slot, ref bus);
         }
 
-        voice.Ended = !goesOn || voice.Stopping && !voice.Fade.IsMoving;
+        EndUnless(ref voice, goesOn);
     }
 
     // Where it is from the listener: how loud, where across, and the Doppler shift.
-    private float Locate(ref Voice voice, in VoiceSpace space)
+    private float Locate(ref Voice voice, ref VoiceSpace space)
     {
         var position = space.Place.Position;
         var distance = position.Length();
         voice.SpaceGain = space.Settings.Attenuation.GainAt(distance);
         voice.SpacePan = 0;
+        space.Distance = distance;
+        space.Direction = Vector3F.Zero;
         if (!(distance > 1e-6f))
         {
             return 1;
         }
 
         var toVoice = position / distance;
-        // The listener's right and the facing are of length 1, or the facing none.
-        voice.SpacePan = Math.Clamp(Vector3F.Dot(toVoice, _listener.Right), -1, 1);
+        // The listener's axes and the facing are of length 1, or the facing none.
+        space.Direction = new Vector3F(Vector3F.Dot(toVoice, _listener.Right), Vector3F.Dot(toVoice, _listener.Up),
+            Vector3F.Dot(toVoice, _listener.Forward));
+        voice.SpacePan = Math.Clamp(space.Direction.X, -1, 1);
         var facing = space.Place.Facing;
         if (facing != Vector3F.Zero)
         {
