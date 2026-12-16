@@ -9,4 +9,6 @@ public class PivotTool : PointerTool
         : base(new PivotHandles())
     {
     }
+
+    public override bool Transforms => true;
 }
