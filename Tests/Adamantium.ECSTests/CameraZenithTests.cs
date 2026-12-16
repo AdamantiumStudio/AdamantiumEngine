@@ -217,12 +217,15 @@ public class CameraZenithTests
 
     // Sent from near the ground to a place high over another: it turns about that place's up, not the one it left.
     [Test]
-    public void SentFarOverAnotherPlace_ItTurnsAboutThatPlacesUp()
+    public void SentFarOverAnotherPlace_ItTurnsAboutThatPlacesUp([Values] bool north)
     {
         var camera = LeveledOn(Vector3F.UnitX);
         var up = Vector3F.Normalize(new Vector3F(1, 0, 0.6f));
-        var forward = Vector3F.Normalize(Vector3F.Cross(up, Vector3F.Normalize(new Vector3F(0.2f, 1, 0.1f))));
+        var forward = north
+            ? -Vector3F.UnitY
+            : Vector3F.Normalize(Vector3F.Cross(up, Vector3F.Normalize(new Vector3F(0.2f, 1, 0.1f))));
         camera.SetFreeCamera(default, forward.As<double>(), -up.As<double>());
+        camera.KeepVertical(up);
         LetGo(camera);
 
         camera.RotateRelativeXY(0, 70);
@@ -232,6 +235,40 @@ public class CameraZenithTests
             Assert.That(Vector3F.Dot(RightOf(camera), up), Is.EqualTo(0).Within(1e-4));
             Assert.That(Vector3F.Dot(ForwardOf(camera), up), Is.EqualTo(0).Within(1e-4));
         });
+    }
+
+    // Rolled in space little by little with the look held, at a high frame rate: it turns toward its own right all along.
+    [Test]
+    public void RolledWhileItTurns_ItTurnsTowardItsOwnRight()
+    {
+        var camera = LeveledOn(Vector3F.UnitX);
+        LetGo(camera);
+        for (var i = 0; i < 300; i++)
+        {
+            camera.RotateRelativeXY(0, 0);
+            camera.RotateForward(0.2f);
+            camera.TellSurface(1e6);
+            Frames(camera, 10);
+        }
+
+        var down = ViewDownOf(camera);
+        camera.RotateRelativeXY(0, 20);
+
+        Assert.That(Vector3F.Dot(ForwardOf(camera), down), Is.EqualTo(0).Within(1e-4));
+    }
+
+    // Seen from the top in a scene with a planet: the sideways drag spins the map, the horizon stays level.
+    [Test]
+    public void SeenFromTheTop_WithAPlanetAbout_ItTurnsAboutTheWorldsVertical()
+    {
+        var camera = NewCamera();
+        camera.SetFreeCamera(default, Vector3<double>.UnitY, -Vector3<double>.UnitZ);
+        camera.TellSurface(1e6);
+        Frames(camera, 10);
+
+        camera.RotateRelativeXY(0, 35);
+
+        Assert.That(RightOf(camera).Y, Is.EqualTo(0).Within(1e-4));
     }
 
     private static Camera LeveledOn(Vector3F up)

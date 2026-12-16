@@ -1151,6 +1151,7 @@ namespace Adamantium.ECS.Components
             }
 
             StopLeveling();
+            DropVertical();
             Rotation = QuaternionF.Multiply(
                 Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(yawDegrees)),
                 Pitched(Rotation, pitchDegrees));
@@ -1171,16 +1172,19 @@ namespace Adamantium.ECS.Components
 
             // Turned by the orientation gizmo, say, or by a file: by the world's up, or else its own.
             var view = Matrix4x4.CreateFromQuaternion<float>(Rotation);
-            var isLevel = MathF.Abs(AlongAxis(view, 1, WorldUp)) < LevelTolerance
-                          && AlongAxis(view, 2, WorldUp) <= LevelTolerance;
+            var isLevel = _zenith == null && MathF.Abs(AlongAxis(view, 1, WorldUp)) < LevelTolerance
+                                          && AlongAxis(view, 2, WorldUp) <= LevelTolerance;
             return isLevel ? WorldUp : -new Vector3F(view.M12, view.M22, view.M32);
         }
 
-        private void KeepVertical(Vector3F vertical)
+        /// <summary>Has the camera, as it looks now, turn by hand about <paramref name="vertical"/> in space, until something else turns it.</summary>
+        public void KeepVertical(Vector3F vertical)
         {
             _vertical = vertical;
             _verticalFor = Rotation;
         }
+
+        private void DropVertical() => _verticalFor = default;
 
         private bool IsRolledOver(Vector3F up)
         {
@@ -1440,6 +1444,7 @@ namespace Adamantium.ECS.Components
             if (Type != CameraType.ThirdPersonLocked && !HoldsIsometric())
             {
                 StopLeveling();
+                DropVertical();
                 Rotation =
                    QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, float.DegreesToRadians(angle)),
                       Rotation);
@@ -1460,16 +1465,9 @@ namespace Adamantium.ECS.Components
             QuaternionF decomposedRotation;
             ViewMatrix.Decompose(out scale, out decomposedRotation, out translation);
             Rotation = decomposedRotation;
-            // Stood by the up given, a planet held it over before no longer does. Looking straight down, as from the top,
-            // the up says only which way the picture stands.
+            // Stood anew, it is held over no planet until one says so again.
             _zenith = null;
             Ground = null;
-            if (up.LengthSquared() > 0)
-            {
-                var isSteep = MathF.Abs(AlongAxis(Matrix4x4.CreateFromQuaternion<float>(Rotation), 3, WorldUp)) > 0.9999f;
-                KeepVertical(isSteep ? WorldUp : -Vector3<double>.Normalize(up).As<float>());
-            }
-
             Type = CameraType.Free;
         }
 
