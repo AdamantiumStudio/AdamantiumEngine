@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
@@ -73,6 +74,42 @@ public class SceneCodeTests
             Assert.That(patrol.GetType().GetProperty("Speed").GetValue(patrol), Is.EqualTo(2.5));
             Assert.That(StartPoint().ContainsComponent<UnloadedComponents>(), Is.False);
         });
+    }
+
+    // The scene keeps its components by type: the type of a build that is gone holds all of its code.
+    [Test]
+    public void ABuildThatLeft_IsLetGo_WhileItsSceneStays()
+    {
+        var code = TakeInAndOut();
+
+        for (var attempt = 0; attempt < 10 && code.IsAlive; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code.IsAlive, Is.False);
+            Assert.That(StartPoint().ContainsComponent<UnloadedComponents>(), Is.True);
+        });
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private WeakReference TakeInAndOut()
+    {
+        var code = Code("Game.First", new TestGameField("Speed", typeof(double))).Assembly;
+        _code.Replace([], [code]);
+        Build(PatrolAtStart(new SceneValue("Speed", "2.5"))).GetAwaiter().GetResult();
+        Assert.That(_world.MainScene.Components.CountOf<GameComponent>(), Is.EqualTo(1));
+
+        SceneCode.Replace(_world, [code], []);
+
+        Assert.That(_world.MainScene.Components.CountOf<GameComponent>(), Is.Zero);
+        // The game asking, as it leaves, for its own components - none are left.
+        var ask = _world.MainScene.Components.GetType().GetMethod("CountOf").MakeGenericMethod(code.GetType(PatrolType));
+        Assert.That(ask.Invoke(_world.MainScene.Components, null), Is.Zero);
+        return new WeakReference(code);
     }
 
     [Test]

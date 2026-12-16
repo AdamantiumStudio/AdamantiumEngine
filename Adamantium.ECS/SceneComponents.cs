@@ -211,12 +211,20 @@ public sealed class SceneComponents
 
     private void Remove(IComponent component)
     {
-        if (!_pools.TryGetValue(component.GetType(), out var pool))
+        var type = component.GetType();
+        if (!_pools.TryGetValue(type, out var pool))
             return;
 
         var hadGaps = pool.HasGaps;
         if (pool.Remove(component, _walks > 0) && _walks > 0 && !hadGaps)
             _gapped.Add(pool);
+
+        // A type of code that can be unloaded - the game's, in the editor - is not held past its last component.
+        if (pool.Live == 0 && type.IsCollectible)
+        {
+            _pools.Remove(type);
+            _poolsOf.Clear();
+        }
     }
 
     private ComponentPool[] GetPoolsOf(Type type)
@@ -232,7 +240,10 @@ public sealed class SceneComponents
         }
 
         pools = [.. found];
-        _poolsOf[type] = pools;
+        // Nor is such a type remembered for being asked about while the scene has none of it.
+        if (pools.Length > 0 || !type.IsCollectible)
+            _poolsOf[type] = pools;
+
         return pools;
     }
 
