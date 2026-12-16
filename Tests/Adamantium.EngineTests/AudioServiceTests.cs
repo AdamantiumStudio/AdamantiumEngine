@@ -4,6 +4,7 @@ using Adamantium.Core;
 using Adamantium.ECS;
 using Adamantium.ECS.Audio;
 using Adamantium.ECS.Components;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Assets;
 using Adamantium.Mathematics;
 using Adamantium.Pulsar;
@@ -176,18 +177,71 @@ public class AudioServiceTests
         Assert.That(right, Is.GreaterThan(left * 2));
     }
 
-    // The source at +5 is on the left of a listener at +10.
-    [Test]
-    public void TheActiveListener_IsWhoHears()
+    // Facing -Z, the source at +5 is on the right of a listener at +10, and on the left of one at 0.
+    [TestCase(10, true)]
+    [TestCase(0, false)]
+    public void TheActiveListener_IsWhoHears(double across, bool onTheRight)
     {
         AddSource("Hum", new WorldPosition(5, 0, 0));
-        AddListener("Ears", new WorldPosition(10, 0, 0));
+        AddListener("Ears", new WorldPosition(across, 0, 0));
 
         Play();
         Frame();
         var (left, right) = Sides();
 
-        Assert.That(left, Is.GreaterThan(right * 2));
+        Assert.That(onTheRight ? right : left, Is.GreaterThan((onTheRight ? left : right) * 2));
+    }
+
+    // A camera behind a hero looks where the hero does: what the player hears from either is on the same side.
+    [Test]
+    public void AHerosEars_HearASideAsTheCameraBehindDoes()
+    {
+        var hero = AddSource("Hero", WorldPosition.Zero, isSpatial: false);
+        hero.GetComponent<AudioSource>().PlaysOnStart = false;
+        hero.AddComponent(new BoxCollider { Size = new Vector3F(1) });
+        var camera = AddCamera(hero);
+        camera.SetThirdPersonCamera(hero, Vector3F.Zero, CameraType.ThirdPersonFree, distanceToObject: 1);
+        camera.Update(new AppTime());
+        AddSource("Hum", new WorldPosition(5, 0, 0));
+        Play();
+        Frame();
+        var (cameraLeft, cameraRight) = Sides();
+
+        hero.AddComponent(new AudioListener());
+        Settle();
+        Frame();
+        var (left, right) = Sides();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cameraLeft > cameraRight * 2 || cameraRight > cameraLeft * 2, $"{cameraLeft} and {cameraRight}");
+            Assert.That(left > right, Is.EqualTo(cameraLeft > cameraRight), $"{left} and {right}");
+        });
+    }
+
+    // On the camera's own entity, it hears as the camera without it would.
+    [Test]
+    public void ACamerasEars_HearAsTheCameraDoes()
+    {
+        var camera = AddCamera(null);
+        camera.SetFreeCamera(WorldPosition.Zero, new Vector3<double>(3, 0, 1), -Vector3<double>.UnitY);
+        camera.Update(new AppTime());
+        AddSource("Hum", new WorldPosition(1, 0, 4));
+        Play();
+        Frame();
+        var (cameraLeft, cameraRight) = Sides();
+
+        camera.Owner.AddComponent(new AudioListener());
+        Settle();
+        Frame();
+        var (left, right) = Sides();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(cameraLeft > cameraRight * 2 || cameraRight > cameraLeft * 2, $"{cameraLeft} and {cameraRight}");
+            Assert.That(left, Is.EqualTo(cameraLeft).Within(1e-3f));
+            Assert.That(right, Is.EqualTo(cameraRight).Within(1e-3f));
+        });
     }
 
     [Test]
@@ -668,6 +722,19 @@ public class AudioServiceTests
         _world.EntityManager.AddEntity(entity, _world.MainScene);
         Settle();
         return entity;
+    }
+
+    private Camera AddCamera(Entity host)
+    {
+        var camera = new Camera(60, 800, 600, 0.1f, 1000f) { IsActive = true };
+        var entity = new Entity(host, "Camera");
+        entity.AddComponent(camera);
+        if (host == null)
+            _world.EntityManager.AddEntity(entity, _world.MainScene);
+
+        Settle();
+        camera.Update(new AppTime());
+        return camera;
     }
 
     // As the editor adds one: to an entity in the scene already.

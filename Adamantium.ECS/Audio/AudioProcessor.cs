@@ -371,24 +371,25 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
     private void PlaceListener(double seconds)
     {
         var position = WorldPosition.Zero;
-        var right = Vector3F.UnitX;
+        var ears = new Listener();
         object hearer = null;
         if (FindActiveListener() is { } listener)
         {
             var world = listener.Owner.Transform.GetWorldMatrix();
             position = new WorldPosition(world.TranslationVector);
-            right = world.Right.As<float>();
+            var carrier = listener.GetComponent<CameraBase>() ?? listener.GetComponentInParents<CameraBase>();
+            ears = carrier != null ? EarsOf(carrier) : EarsOf(world);
             hearer = listener;
         }
         else if (FindActiveCamera() is { } camera)
         {
             position = camera.WorldPosition;
-            right = camera.Right.As<float>();
+            ears = EarsOf(camera);
             hearer = camera;
         }
 
-        if (!IsFinite(right) || right == Vector3F.Zero)
-            right = Vector3F.UnitX;
+        if (!IsAxis(ears.Right) || !IsAxis(ears.Up) || !IsAxis(ears.Forward))
+            ears = new Listener();
 
         // One somewhere not finite hears from where it was last; another taking over has not moved there.
         if (!IsFinite(position.OffsetFrom(WorldPosition.Zero)))
@@ -400,8 +401,26 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         _listenerPosition = position;
         _hearer = hearer;
         _listenerPlaced = true;
-        _engine.SetListener(new Listener { Right = right, Velocity = velocity });
+        _engine.SetListener(ears with { Velocity = velocity });
     }
+
+    private static Listener EarsOf(CameraBase camera) => new()
+    {
+        Right = camera.Right.As<float>(),
+        // The view's Y runs down the screen.
+        Up = -camera.Up.As<float>(),
+        Forward = camera.Forward.As<float>(),
+    };
+
+    private static Listener EarsOf(Matrix4x4<double> world) => new()
+    {
+        // An entity faces -Z, the world's down is +Y: its +X is on its left, as a camera behind it shows.
+        Right = -world.Right.As<float>(),
+        Up = -world.Up.As<float>(),
+        Forward = world.Forward.As<float>(),
+    };
+
+    private static bool IsAxis(Vector3F vector) => IsFinite(vector) && vector != Vector3F.Zero;
 
     // Turning one on turns the others off; of several on all the same - an entity copied with its listener -, the first.
     private AudioListener FindActiveListener()

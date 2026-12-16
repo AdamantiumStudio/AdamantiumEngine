@@ -53,6 +53,10 @@ internal struct Voice
 
     public float SpacePan;
 
+    public bool IsSpatialized;
+
+    public bool IsRingingOut;
+
     /// <summary>What its pitch is shifted by; 1 for one not in space.</summary>
     public Ramp Doppler;
 

@@ -32,7 +32,12 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     private readonly int[] _voiceChannels;
     // Of each voice slot of a generated sound, what makes its samples: disposed here once the voice is done.
     private readonly ISoundGenerator[] _generators;
+    private ISpatializer _spatializer;
+    private int _spatializerSet;
     private bool _disposed;
+
+    /// <summary>How many frames are mixed at a time.</summary>
+    public const int BlockFrames = 256;
 
     public AudioEngine()
         : this(new AudioEngineSettings())
@@ -51,6 +56,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
             throw new ArgumentOutOfRangeException(nameof(settings), settings.SpeedOfSound, "A speed of sound is more than 0.");
         }
 
+        Settings = settings;
         _voices = new SlotTable(settings.Voices);
         _buses = new SlotTable(settings.Buses);
         _busParents = new int[settings.Buses];
@@ -68,6 +74,8 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         // The master, slot 0.
         _buses.TryTake(out _);
     }
+
+    public AudioEngineSettings Settings { get; }
 
     /// <summary>The frames mixed so far, a block at a time: the time <see cref="VoiceSettings.StartFrame"/> is in.</summary>
     public long Frame => _mixer.Frame;
@@ -94,7 +102,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     /// <summary>Why a streamed sound was last cut off; null for none yet.</summary>
     public string StreamProblem => _streamer.Problem;
 
-    /// <summary>Why a bus processor last threw, and was taken off its bus; null for none yet.</summary>
+    /// <summary>Why a bus processor, a generator or a spatializer last threw, and was taken off; null for none yet.</summary>
     public string ProcessorProblem => _mixer.ProcessorProblem;
 
     public SoundId AddSound(Sound sound)
@@ -256,16 +264,45 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     /// <summary>Who hears the voices placed in space; until said, one with +X on the right, still.</summary>
     public void SetListener(in Listener listener)
     {
-        if (!IsFinite(listener.Right) || !IsFinite(listener.Velocity) || listener.Right == Vector3F.Zero)
+        if (!IsAxis(listener.Right) || !IsAxis(listener.Up) || !IsAxis(listener.Forward) || !IsFinite(listener.Velocity))
         {
-            throw new ArgumentOutOfRangeException(nameof(listener), listener, "A listener has a right, and moves finitely.");
+            throw new ArgumentOutOfRangeException(nameof(listener), listener,
+                "A listener has a right, an up and a forward, and moves finitely.");
         }
 
         lock (_lock)
         {
             Post(new Command
             {
-                Kind = CommandKind.SetListener, Listener = listener with { Right = UnitOf(listener.Right) },
+                Kind = CommandKind.SetListener,
+                Listener = listener with
+                {
+                    Right = UnitOf(listener.Right), Up = UnitOf(listener.Up), Forward = UnitOf(listener.Forward),
+                },
+            });
+        }
+    }
+
+    public ISpatializer Spatializer
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _mixer.DroppedSpatializerSet == _spatializerSet ? null : _spatializer;
+            }
+        }
+    }
+
+    /// <summary>What makes, from the next block on, what is heard of the voices in space in place of their pan; null for the pan.</summary>
+    public void SetSpatializer(ISpatializer spatializer)
+    {
+        lock (_lock)
+        {
+            _spatializer = spatializer;
+            Post(new Command
+            {
+                Kind = CommandKind.SetSpatializer, Spatializer = spatializer, SpatializerSet = ++_spatializerSet,
             });
         }
     }
@@ -618,6 +655,8 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
 
     private static bool IsFinite(Vector3F vector) =>
         float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
+
+    private static bool IsAxis(Vector3F vector) => IsFinite(vector) && vector != Vector3F.Zero;
 
     private static void CheckPan(float pan)
     {

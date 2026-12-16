@@ -46,6 +46,10 @@ internal struct Command
     /// <summary>Which setting of a processor on its bus it is: told back with one taken off for throwing.</summary>
     public int ProcessorSet;
 
+    public ISpatializer Spatializer;
+
+    public int SpatializerSet;
+
     /// <summary>What plays the voice at its speed: its slot's, made off the output's thread.</summary>
     public TimeStretch Stretch;
 }
