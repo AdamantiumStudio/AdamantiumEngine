@@ -394,6 +394,57 @@ public class MultipleSelectionTests
         });
     }
 
+    // A planet goes on spinning while it is moved along with others, and has the numbers it spins by back with the step.
+    [Test]
+    public void ADragOfSeveral_LeavesWhatTurnsThemTurning_AndUndoneGivesItsNumbersBack()
+    {
+        var turning = new Turning();
+        left.AddComponent(turning);
+        selection.Select([left, right]);
+        tools.Tool = new MoveTool();
+        Frame();
+        EntityEdit edit = null;
+        tools.Edited += (_, e) => edit = e.Edit;
+        var grab = PixelOf(left.Transform.Position + (right.Transform.Position - left.Transform.Position) / 2)
+                   + new Vector2F(60, 0);
+        output.Pointer = grab;
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        output.Pointer = grab + new Vector2F(40, 0);
+        Frame();
+        var turned = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitY, 0.5);
+        left.Transform.Rotation = turned;
+        turning.Degrees = 30;
+        output.Pointer = grab + new Vector2F(50, 0);
+        Frame();
+        var whileDragged = left.Transform.Rotation;
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+
+        edit.ApplyBefore();
+        var before = turning.Degrees;
+        edit.ApplyAfter();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(whileDragged, Is.EqualTo(turned));
+            Assert.That(before, Is.Zero);
+            Assert.That(turning.Degrees, Is.EqualTo(30));
+        });
+    }
+
+    private sealed class Turning : Component, IPlacesEntity
+    {
+        public double Degrees { get; set; }
+
+        object IPlacesEntity.Placement
+        {
+            get => Degrees;
+            set => Degrees = (double)value;
+        }
+    }
+
     private void Frame()
     {
         universe.EntityWorld.ForceUpdate();

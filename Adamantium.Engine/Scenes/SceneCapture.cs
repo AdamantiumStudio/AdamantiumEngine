@@ -45,12 +45,13 @@ public static class SceneCapture
         return false;
     }
 
-    public static SceneFile Capture(Scene source)
+    /// <summary>Writes all the scene keeps, each entity where it stands - or where <paramref name="stands"/> has it.</summary>
+    public static SceneFile Capture(Scene source, IReadOnlyDictionary<Entity, TransformState> stands = null)
     {
         ArgumentNullException.ThrowIfNull(source);
 
         var scene = new SceneFile { Uid = source.Uid, Environment = SceneEnvironmentEntry.Of(source.Environment) };
-        Write(scene, source.World, source.RootEntities);
+        Write(scene, source.World, source.RootEntities, stands);
         return scene;
     }
 
@@ -68,7 +69,7 @@ public static class SceneCapture
         }
 
         if (tops.Count > 0)
-            Write(scene, tops[0].Scene.World, tops);
+            Write(scene, tops[0].Scene.World, tops, null);
 
         return scene;
     }
@@ -87,7 +88,8 @@ public static class SceneCapture
         return false;
     }
 
-    private static void Write(SceneFile scene, EntityWorld world, IReadOnlyList<Entity> tops)
+    private static void Write(SceneFile scene, EntityWorld world, IReadOnlyList<Entity> tops,
+        IReadOnlyDictionary<Entity, TransformState> stands)
     {
         var ownCameras = new HashSet<Camera>();
         if (world.Satellites.TryGet(out IUniverse universe))
@@ -122,6 +124,14 @@ public static class SceneCapture
             if (entry != null)
             {
                 entry.Parent = placed?.Uid;
+                if (stands != null && stands.TryGetValue(entity, out var stood))
+                {
+                    entry.Position = stood.Position.ToVector();
+                    // A camera's entry holds its view, not its entity's turn.
+                    if (entry is not SceneCamera)
+                        entry.Rotation = stood.Rotation;
+                }
+
                 if (entity.Owner != placed)
                 {
                     PlaceIn(entry, entity, placed);

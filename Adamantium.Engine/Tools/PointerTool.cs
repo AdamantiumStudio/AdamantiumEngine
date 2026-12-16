@@ -33,6 +33,7 @@ public abstract class PointerTool : ToolsProcessor
     private readonly List<Held> held = [];
     private IReadOnlyList<Entity> groupItems;
     private WorldPosition groupStart;
+    private bool groupTurned;
     private Scene targetScene;
     private readonly List<Entity> _edited = [];
     private readonly List<EditedState> _editedBefore = [];
@@ -249,6 +250,7 @@ public abstract class PointerTool : ToolsProcessor
     {
         groupItems = Tools.Selection.Items;
         groupStart = group.Transform.Position;
+        groupTurned = false;
         held.Clear();
         for (int i = 0; i < groupItems.Count; i++)
         {
@@ -268,6 +270,9 @@ public abstract class PointerTool : ToolsProcessor
         var turn = transform.Rotation;
         var scale = transform.ScaleFactor;
         var moved = transform.Position - groupStart;
+        var turns = turn.Angle > 1e-6;
+        // Only moved, an entity keeps its own turn, which something else may be turning on - a planet's spin.
+        groupTurned |= turns;
         for (int i = 0; i < held.Count; i++)
         {
             var item = held[i];
@@ -275,11 +280,15 @@ public abstract class PointerTool : ToolsProcessor
             var pivot = groupStart + Vector3.Transform(fromCenter, turn) + moved;
             var entity = item.Entity;
             entity.Transform.Position = item.Position + Handles.ParentVector(entity, pivot - item.Pivot);
-            entity.Transform.Rotation = turn.Angle > 1e-6
-                ? Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(
-                    Vector3<double>.Normalize(Handles.ParentVector(entity, turn.Axis)), turn.Angle),
-                    item.Rotation)
-                : item.Rotation;
+            if (groupTurned)
+            {
+                entity.Transform.Rotation = turns
+                    ? Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(
+                        Vector3<double>.Normalize(Handles.ParentVector(entity, turn.Axis)), turn.Angle),
+                        item.Rotation)
+                    : item.Rotation;
+            }
+
             entity.Transform.ScaleFactor = item.Scale * AlongOwnAxes(item.Axes, scale);
         }
     }
