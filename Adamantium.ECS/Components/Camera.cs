@@ -28,9 +28,10 @@ namespace Adamantium.ECS.Components
         private WorldPosition endingPosition;
         // What a jump flies to: its distance from it shrinks by the same share each moment; null for a plain move.
         private WorldPosition? flightTarget;
-        private Vector3<double> distance;
-        private Vector3<double> diameter;
-        private WorldPosition center;
+        private QuaternionF flightTurnFrom;
+        private QuaternionF flightTurnTo;
+        private WorldPosition? center;
+        private double centerDistance;
         // The nearest surface told of since the last update; infinite while none was.
         private double surfaceTold = double.PositiveInfinity;
         private double sightTold = double.PositiveInfinity;
@@ -511,24 +512,47 @@ namespace Adamantium.ECS.Components
         /// <inheritdoc />
         public void RotateAroundSelectedObject(QuaternionF newRotation, int time)
         {
+            // A jump still under way is done at once: the turn is about what it flies to.
+            if (!moveToObjectDone && flightTarget != null)
+            {
+                Owner.Transform.Position = endingPosition;
+                Rotation = flightTurnTo;
+                moveToObjectDone = true;
+                moveToDuration = 0;
+            }
+
             rotationDuration = 0;
             rotationToSync = newRotation;
             rotationTime = time;
             rotationDone = false;
             startingRotation = Rotation;
             startingOffset = Owner.Transform.Position;
-            if (LookAtObject != null)
-            {
-                var measured = LookAtObject.TryMeasureBounds(out var bounds, Owner);
-                var localCenter = measured ? bounds.Center : Vector3<double>.Zero;
-                var size = measured ? Vector3<double>.Max(bounds.Size) : 0;
-                var absoluteCenter = Vector3<double>.TransformCoordinate(localCenter,
-                    LookAtObject.Transform.GetWorldMatrix());
-                diameter = (Vector3<double>)Forward * size * Fov;
-                center = Owner.Transform.Position + (absoluteCenter + diameter - localCenter);
-            }
+            centerDistance = FocusDepth();
+            var focus = Owner.Transform.Position + ForwardOf(Rotation) * centerDistance;
+            center = IsAtLookedAt(focus, centerDistance) ? focus : null;
             Type = CameraType.Special;
             Owner.NotifyUpdated(TimeSpan.FromMilliseconds(time));
+        }
+
+        private bool IsAtLookedAt(WorldPosition focus, double depth)
+        {
+            if (LookAtObject is not { } entity)
+                return false;
+
+            // Sent elsewhere or turned away since the jump, the camera has the focus off the object.
+            MeasureInWorld(entity, out var middle, out var size);
+            return (focus - middle).Length() <= Math.Max(size, depth) / 2;
+        }
+
+        private bool MeasureInWorld(Entity entity, out WorldPosition middle, out double size)
+        {
+            var world = entity.Transform.GetWorldMatrix();
+            var measured = entity.TryMeasureBounds(out var bounds, Owner);
+            size = (measured ? Vector3<double>.Max(bounds.Size) : 0)
+                   * Math.Max(world.Right.Length(), Math.Max(world.Up.Length(), world.Backward.Length()));
+            middle = new WorldPosition(
+                Vector3<double>.TransformCoordinate(measured ? bounds.Center : Vector3<double>.Zero, world));
+            return size > 0;
         }
 
         /// <summary>Drops a turn or a flight still in progress, leaving the camera exactly where it got to. What a drag
@@ -549,11 +573,15 @@ namespace Adamantium.ECS.Components
             if (!rotationDone)
             {
                 rotationDuration += appTime.FrameTime * 1000;
-                var weight = (float) rotationDuration / rotationTime;
-                Rotation = QuaternionF.Lerp(startingRotation, rotationToSync, weight);
-                if (rotationDuration >= rotationTime)
+                var isLast = rotationDuration >= rotationTime;
+                Rotation = isLast
+                    ? rotationToSync
+                    : QuaternionF.Lerp(startingRotation, rotationToSync, (float)rotationDuration / rotationTime);
+                if (center is { } pivot)
+                    Owner.Transform.Position = pivot - ForwardOf(Rotation) * centerDistance;
+
+                if (isLast)
                 {
-                    Rotation = rotationToSync;
                     rotationDone = true;
                     rotationDuration = 0;
                     SetFreeCamera();
@@ -571,6 +599,7 @@ namespace Adamantium.ECS.Components
             startingOffset = Owner.Transform.Position;
             endingPosition = position;
             flightTarget = null;
+            center = null;
             Owner.NotifyUpdated(TimeSpan.FromMilliseconds(time));
         }
 
@@ -581,15 +610,21 @@ namespace Adamantium.ECS.Components
             moveTime = time;
             moveToDuration = 0;
             startingOffset = Owner.Transform.Position;
-            var world = lookAtObject.Transform.GetWorldMatrix();
-            var measured = lookAtObject.TryMeasureBounds(out var bounds, Owner);
-            var size = (measured ? Vector3<double>.Max(bounds.Size) : 0)
-                       * Math.Max(world.Right.Length(), Math.Max(world.Up.Length(), world.Backward.Length()));
-            var away = size > 0 ? FramingDistance(size) : UnframedDistance;
-            var localCenter = measured ? bounds.Center : Vector3<double>.Zero;
-            var target = new WorldPosition(Vector3<double>.TransformCoordinate(localCenter, world));
+            var away = MeasureInWorld(lookAtObject, out var target, out var size) ? FramingDistance(size) : UnframedDistance;
             flightTarget = target;
-            endingPosition = target - (Vector3<double>)Forward * away;
+            // A turn still under way goes on as the flight's own.
+            flightTurnFrom = Rotation;
+            flightTurnTo = rotationDone ? Rotation : rotationToSync;
+            var forward = rotationDone ? (Vector3<double>)Forward : ForwardOf(rotationToSync);
+            rotationDone = true;
+            rotationDuration = 0;
+            if (ProjectionType == CameraProjectionType.Perspective && DownThroughBody(lookAtObject, target, forward * away) is { } down)
+            {
+                flightTurnTo = LookingAlong(down);
+                forward = down;
+            }
+
+            endingPosition = target - forward * away;
             Type = CameraType.Free;
             FocusDistance = away;
             if (ProjectionType == CameraProjectionType.Ortho)
@@ -599,6 +634,32 @@ namespace Adamantium.ECS.Components
 
             // Last: the flight starts once where it goes is known.
             moveToObjectDone = false;
+        }
+
+        private static Vector3<double>? DownThroughBody(Entity entity, WorldPosition target, Vector3<double> way)
+        {
+            // What stands on a body's far side has the body before it.
+            for (var host = entity.Owner; host != null; host = host.Owner)
+            {
+                if (host.GetComponent<IHasBounds>() is not { IsSolid: true } body)
+                    continue;
+
+                var world = host.Transform.GetWorldMatrix();
+                var half = body.Bounds.HalfExtent;
+                var radius = Math.Min(half.X, Math.Min(half.Y, half.Z)) * world.Right.Length();
+                var toCenter = new WorldPosition(Vector3<double>.TransformCoordinate(body.Bounds.Center, world)) - target;
+                var behind = -Vector3<double>.Dot(toCenter, way) / way.LengthSquared();
+                if (behind > 0 && (toCenter + way * Math.Min(behind, 1)).Length() < radius)
+                    return Vector3<double>.Normalize(toCenter);
+            }
+
+            return null;
+        }
+
+        private QuaternionF LookingAlong(Vector3<double> forward)
+        {
+            var up = Math.Abs(Vector3<double>.Dot(forward, Up)) < 0.99 ? Up : Right;
+            return Quaternion.CreateLookToLH<float>(forward.As<float>(), up.As<float>());
         }
 
         // From the center: out of the body, then far enough back for a diameter in the world to fill the field of view
@@ -612,6 +673,9 @@ namespace Adamantium.ECS.Components
             {
                 moveToDuration += appTime.FrameTime * 1000;
                 var weight = Math.Min(moveToDuration / moveTime, 1);
+                if (flightTarget != null && flightTurnTo != flightTurnFrom)
+                    Rotation = weight < 1 ? QuaternionF.Slerp(flightTurnFrom, flightTurnTo, Eased(weight)) : flightTurnTo;
+
                 Owner.Transform.Position = flightTarget is { } target
                     ? FlightPoint(target, weight)
                     : WorldPosition.Lerp(startingOffset, endingPosition, weight);
@@ -717,17 +781,7 @@ namespace Adamantium.ECS.Components
             }
             else if (Type == CameraType.Special)
             {
-                if (LookAtObject == null)
-                {
-                    ViewMatrix = Matrix4x4.CreateFromQuaternion<float>(Rotation);
-                }
-                else
-                {
-                    Matrix4x4F rotMatrix = Matrix4x4.CreateFromQuaternion<float>(Rotation);
-                    distance = center - Owner.Transform.Position;
-                    Owner.Transform.Position = (center) - new Vector3<double>(rotMatrix.M13, rotMatrix.M23, rotMatrix.M33) * distance.Length();
-                    ViewMatrix = rotMatrix;
-                }
+                ViewMatrix = Matrix4x4.CreateFromQuaternion<float>(Rotation);
             }
             else
             {
