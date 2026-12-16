@@ -1,12 +1,13 @@
 namespace Adamantium.Pulsar;
 
-/// <summary>Who hears the voices placed in space: which way their right ear is, and how they move. Where they are is
-/// where the voices are placed from (<see cref="VoicePlace.Position"/>).</summary>
+/// <summary>Who hears the voices placed in space: which way their right ear, the top of their head and their face point - axes of any length but none, square to each other -, and how they move, in metres a second.</summary>
 public readonly record struct Listener()
 {
-    /// <summary>Of any length but none: a camera's right. With two speakers, what pans.</summary>
     public Vector3F Right { get; init; } = Vector3F.UnitX;
 
-    /// <summary>In metres a second, in the world's axes: what the Doppler shift goes by, with the voices'.</summary>
+    public Vector3F Up { get; init; } = -Vector3F.UnitY;
+
+    public Vector3F Forward { get; init; } = Vector3F.UnitZ;
+
     public Vector3F Velocity { get; init; }
 }
