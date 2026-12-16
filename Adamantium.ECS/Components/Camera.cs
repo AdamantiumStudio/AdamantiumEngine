@@ -96,6 +96,7 @@ namespace Adamantium.ECS.Components
         private static readonly Vector3F WorldUp = -Vector3F.UnitY;
         private Vector3F? _zenith;
         private Vector3F _vertical = WorldUp;
+        private QuaternionF _verticalFor = QuaternionF.Identity;
 
         public Camera()
         {
@@ -178,7 +179,7 @@ namespace Adamantium.ECS.Components
                 if (value is not { } up)
                 {
                     if (_zenith is { } left && !IsRolledOver(left))
-                        _vertical = left;
+                        KeepVertical(left);
 
                     _zenith = null;
                     return;
@@ -1157,36 +1158,28 @@ namespace Adamantium.ECS.Components
 
         private Vector3F FindVertical()
         {
-            if (_leveling || HoldsIsometric())
-                return _vertical = -Down;
+            // With no planet or star about, the world's up is the only one.
+            if (_leveling || HoldsIsometric() || _zenith == null && double.IsInfinity(SurfaceDistance))
+                return -Down;
 
             if (_zenith is { } up && !IsRolledOver(up))
-                return _vertical = up;
+                return up;
 
-            // Gone from a planet, the camera keeps the planet's up: by the world's it would turn askew.
-            if (IsLevelBy(_vertical))
+            // Gone from a planet, the camera goes on by the planet's up for as long as nothing else turns it.
+            if (Same(Rotation, _verticalFor))
                 return _vertical;
 
-            // Turned to the world's axes meanwhile: by the orientation gizmo, say.
-            if (IsLevelBy(WorldUp))
-                return _vertical = WorldUp;
-
-            // With no planet about, the world has a horizon: a camera rolled by hand turns along it.
-            if (_zenith == null && double.IsInfinity(SurfaceDistance) && !IsRolledOver(_vertical))
-                return _vertical;
-
-            // The camera's own up, at the pitch it has: it is upright by it, and turns the way it is pulled.
+            // Turned by the orientation gizmo, say, or by a file: by the world's up, or else its own.
             var view = Matrix4x4.CreateFromQuaternion<float>(Rotation);
-            var forward = new Vector3F(view.M13, view.M23, view.M33);
-            var viewUp = -new Vector3F(view.M12, view.M22, view.M32);
-            var climb = Vector3F.Dot(forward, _vertical);
-            return _vertical = Vector3F.Normalize(forward * climb + viewUp * MathF.Sqrt(Math.Max(1 - climb * climb, 0)));
+            var isLevel = MathF.Abs(AlongAxis(view, 1, WorldUp)) < LevelTolerance
+                          && AlongAxis(view, 2, WorldUp) <= LevelTolerance;
+            return isLevel ? WorldUp : -new Vector3F(view.M12, view.M22, view.M32);
         }
 
-        private bool IsLevelBy(Vector3F up)
+        private void KeepVertical(Vector3F vertical)
         {
-            var view = Matrix4x4.CreateFromQuaternion<float>(Rotation);
-            return MathF.Abs(AlongAxis(view, 1, up)) < LevelTolerance && AlongAxis(view, 2, up) <= LevelTolerance;
+            _vertical = vertical;
+            _verticalFor = Rotation;
         }
 
         private bool IsRolledOver(Vector3F up)
@@ -1218,6 +1211,7 @@ namespace Adamantium.ECS.Components
 
             var turned = QuaternionF.Multiply(Rotation, yaw);
             Rotation = turned;
+            KeepVertical(-down);
             if (pitchDegrees == 0)
             {
                 return;
@@ -1235,6 +1229,7 @@ namespace Adamantium.ECS.Components
                 if ((steep < MaxLevelPitchSine || steep < steepness) && (!upright || AlongAxis(view, 2, down) >= 0))
                 {
                     Rotation = pitched;
+                    KeepVertical(-down);
                     return;
                 }
 
@@ -1465,8 +1460,15 @@ namespace Adamantium.ECS.Components
             QuaternionF decomposedRotation;
             ViewMatrix.Decompose(out scale, out decomposedRotation, out translation);
             Rotation = decomposedRotation;
+            // Stood by the up given, a planet held it over before no longer does. Looking straight down, as from the top,
+            // the up says only which way the picture stands.
+            _zenith = null;
+            Ground = null;
             if (up.LengthSquared() > 0)
-                _vertical = -Vector3<double>.Normalize(up).As<float>();
+            {
+                var isSteep = MathF.Abs(AlongAxis(Matrix4x4.CreateFromQuaternion<float>(Rotation), 3, WorldUp)) > 0.9999f;
+                KeepVertical(isSteep ? WorldUp : -Vector3<double>.Normalize(up).As<float>());
+            }
 
             Type = CameraType.Free;
         }

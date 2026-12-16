@@ -115,6 +115,7 @@ public class CameraZenithTests
             staying.RotateRelativeXY(i < 20 ? 2 : -3, 7);
             gone.RotateRelativeXY(i < 20 ? 2 : -3, 7);
             Frames(staying, 10);
+            gone.TellSurface(1e6);
             Frames(gone, 10);
         }
 
@@ -138,6 +139,98 @@ public class CameraZenithTests
         {
             Assert.That(Vector3F.Dot(ForwardOf(camera), right), Is.EqualTo(MathF.Sin(float.DegreesToRadians(5))).Within(1e-4));
             Assert.That(Vector3F.Dot(ForwardOf(camera), down), Is.EqualTo(0).Within(1e-4));
+        });
+    }
+
+    // With no planet about, turning goes about the world's vertical however the camera stood before.
+    [Test]
+    public void InAnOrdinaryScene_TurningGoesAboutTheWorldsVertical([Values(0, 1, 2, 3)] int before)
+    {
+        var camera = NewCamera();
+        switch (before)
+        {
+            case 0:
+                camera.SetFreeCamera(default, Vector3<double>.UnitY, -Vector3<double>.UnitZ);
+                break;
+            case 1:
+                camera.RotateForward(50);
+                camera.RotateRelativeXY(0, 1);
+                camera.RotateForward(-40);
+                break;
+            case 2:
+                camera.RotateForward(20);
+                camera.RotateRelativeXY(75, 0);
+                break;
+            default:
+                camera.Orbit(Pivot, 120, 0, CameraOrbitStyle.Trackball);
+                break;
+        }
+
+        Frames(camera, 20);
+        var right = RightOf(camera).Y;
+        var forward = ForwardOf(camera).Y;
+
+        camera.RotateRelativeXY(0, 35);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(RightOf(camera).Y, Is.EqualTo(right).Within(1e-4));
+            Assert.That(ForwardOf(camera).Y, Is.EqualTo(forward).Within(1e-4));
+        });
+    }
+
+    // Off a planet, then turned to the world's axes by the orientation gizmo: it turns by the world's vertical again.
+    [Test]
+    public void GoneFromAPlanet_AndTurnedToTheWorldsAxes_ItTurnsAboutTheWorldsVertical([Values] bool side)
+    {
+        var camera = LeveledOn(side ? Vector3F.UnitX : Vector3F.Normalize(new Vector3F(1, -1, 0)));
+        LetGo(camera);
+        camera.RotateRelativeXY(0, 20);
+        camera.Rotation = QuaternionF.Conjugate(Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, MathF.PI / 2));
+        camera.TellSurface(1e6);
+        Frames(camera, 10);
+
+        camera.RotateRelativeXY(0, 35);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(RightOf(camera).Y, Is.EqualTo(0).Within(1e-4));
+            Assert.That(ForwardOf(camera).Y, Is.EqualTo(0).Within(1e-4));
+        });
+    }
+
+    // Rolled by hand over a planet, it turns in space with that roll as it did there.
+    [Test]
+    public void RolledOnAPlanet_AndGone_ItTurnsAsItDidOnIt()
+    {
+        var staying = LeveledOn(Vector3F.UnitX);
+        var gone = LeveledOn(Vector3F.UnitX);
+        staying.RotateForward(20);
+        gone.RotateForward(20);
+        LetGo(gone);
+
+        staying.RotateRelativeXY(10, 60);
+        gone.RotateRelativeXY(10, 60);
+
+        Assert.That(MathF.Abs(QuaternionF.Dot(gone.Rotation, staying.Rotation)), Is.EqualTo(1).Within(1e-5));
+    }
+
+    // Sent from near the ground to a place high over another: it turns about that place's up, not the one it left.
+    [Test]
+    public void SentFarOverAnotherPlace_ItTurnsAboutThatPlacesUp()
+    {
+        var camera = LeveledOn(Vector3F.UnitX);
+        var up = Vector3F.Normalize(new Vector3F(1, 0, 0.6f));
+        var forward = Vector3F.Normalize(Vector3F.Cross(up, Vector3F.Normalize(new Vector3F(0.2f, 1, 0.1f))));
+        camera.SetFreeCamera(default, forward.As<double>(), -up.As<double>());
+        LetGo(camera);
+
+        camera.RotateRelativeXY(0, 70);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Vector3F.Dot(RightOf(camera), up), Is.EqualTo(0).Within(1e-4));
+            Assert.That(Vector3F.Dot(ForwardOf(camera), up), Is.EqualTo(0).Within(1e-4));
         });
     }
 

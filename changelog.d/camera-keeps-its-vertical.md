@@ -1,7 +1,8 @@
 ### Changed
 
-- `Camera.Zenith` is null where nothing says which way is up, instead of the world's up. Such a camera keeps the
-  vertical it last turned about; `Camera.Level` stands it by the world's up.
+- `Camera.Zenith` is null where nothing says which way is up, instead of the world's up. With planets or stars about,
+  such a camera goes on by the vertical it turned about - a planet's, or what `SetFreeCamera` was given - until something
+  else turns it; with none, by the world's, as before. `Camera.Level` stands it by the world's up.
 - In the trackball orbit style the plain look - the right button without Alt, the arrow keys - turns freely too, over
   the top: `UniverseOutput.OrbitStyle` was heard by the orbit alone. `Camera.Look` turns a free camera in either style.
 
