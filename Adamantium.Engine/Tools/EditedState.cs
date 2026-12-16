@@ -28,7 +28,6 @@ public readonly record struct EditedState(TransformState Transform, LightReach? 
         if (Transform != from.Transform || Placements != from.Placements)
         {
             entity.Transform.State = Transform;
-            // After the transform, which the numbers have the last word over: theirs may have gone on since.
             Placements.Restore();
         }
 

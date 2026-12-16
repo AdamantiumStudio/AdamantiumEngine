@@ -434,9 +434,67 @@ public class MultipleSelectionTests
         });
     }
 
+    [Test]
+    public void SeveralTurned_HaveWhatTurnsThemFollow_OneClickedOnAHandle_DoesNot()
+    {
+        var turning = new Turning();
+        left.AddComponent(turning);
+        tools.Tool = new RotationTool();
+        var edits = 0;
+        tools.Edited += (_, _) => edits++;
+
+        selection.Current = left;
+        Frame();
+        // The gizmo's middle turns freely: the ball is all round it.
+        output.Pointer = PixelOf(left.Transform.Position) + new Vector2F(20, 20);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        left.Transform.Rotation = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitY, 0.5);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+        var (clicked, followedClick) = (edits, turning.Followed);
+
+        Turn(PixelOf(left.Transform.Position) + new Vector2F(20, 20));
+        var followedOne = turning.Followed;
+        selection.Select([left, right]);
+        Frame();
+        Turn(PixelOf(left.Transform.Position + (right.Transform.Position - left.Transform.Position) / 2) + new Vector2F(20, 20));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clicked, Is.Zero);
+            Assert.That(followedClick, Is.Zero);
+            Assert.That(followedOne, Is.GreaterThan(0));
+            Assert.That(turning.Followed, Is.GreaterThan(followedOne));
+            Assert.That(edits, Is.EqualTo(2));
+        });
+
+        void Turn(Vector2F from)
+        {
+            output.Pointer = from;
+            Frame();
+            output.Button(MouseButton.Left, InputType.Down);
+            Frame();
+            output.Pointer = from + new Vector2F(30, 0);
+            Frame();
+            output.Button(MouseButton.Left, InputType.Up);
+            Frame();
+        }
+    }
+
     private sealed class Turning : Component, IPlacesEntity
     {
         public double Degrees { get; set; }
+
+        public int Followed { get; private set; }
+
+        public void FollowTurn() => Followed++;
+
+        public void KeepPlace()
+        {
+        }
 
         object IPlacesEntity.Placement
         {

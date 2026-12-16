@@ -595,6 +595,19 @@ namespace Adamantium.ECS.Components
             SetFreeCamera();
         }
 
+        public WorldPosition Destination =>
+            moveToObjectDone || Owner is not { Owner: null } ? WorldPosition : endingPosition;
+
+        /// <summary>What <see cref="JumpToObject"/> sent the camera to, on its way there and while it has that in its focus; null once it went or turned elsewhere.</summary>
+        public Entity FindFocused()
+        {
+            if (!moveToObjectDone)
+                return flightTarget != null ? LookAtObject : null;
+
+            var depth = FocusDepth();
+            return IsAtLookedAt(WorldPosition + ForwardOf(Rotation) * depth, depth) ? LookAtObject : null;
+        }
+
         /// <summary>Takes the camera, with its flights and turns under way, along with a thing whose middle went <paramref name="from"/> here <paramref name="to"/> there as it made <paramref name="turn"/>.</summary>
         public void Carry(WorldPosition from, WorldPosition to, Quaternion<double> turn)
         {

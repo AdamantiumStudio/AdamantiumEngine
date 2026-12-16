@@ -28,6 +28,23 @@ public readonly struct EntityPlacements : IEquatable<EntityPlacements>
         return new EntityPlacements(placed);
     }
 
+    /// <summary>Has the numbers of all that places <paramref name="entity"/> follow the turn it was just given.</summary>
+    public static void FollowTurn(Entity entity)
+    {
+        foreach (var component in entity.Components)
+            (component as IPlacesEntity)?.FollowTurn();
+    }
+
+    /// <summary>Has the numbers of all that places <paramref name="moved"/>, just put under another entity, and what it holds keep them where they stand.</summary>
+    public static void KeepPlace(Entity moved)
+    {
+        moved.TraverseInDepth(static entity =>
+        {
+            foreach (var component in entity.Components)
+                (component as IPlacesEntity)?.KeepPlace();
+        });
+    }
+
     /// <summary>Gives the components their numbers back.</summary>
     public void Restore()
     {
