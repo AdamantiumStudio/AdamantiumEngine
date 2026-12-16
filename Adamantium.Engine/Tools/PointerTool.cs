@@ -327,8 +327,9 @@ public abstract class PointerTool : ToolsProcessor
     /// Control takes it out.</summary>
     protected bool Modifier(Keys key) => Tools.Observatory.IsKeyHeld(key);
 
-    // The handles stand on what is selected in the scene worked in: only its outputs show them.
-    public override void DrawOverlay(ToolsOverlayProcessor overlay)
+    // The handles stand on what is selected in the scene worked in: only its outputs show them, over the scene's
+    // controls too, so a plate never hides the handle that moves it.
+    public override void DrawOnTop(ToolsOverlayProcessor overlay)
     {
         if (overlay.Scene != targetScene)
         {
@@ -339,6 +340,13 @@ public abstract class PointerTool : ToolsProcessor
         {
             active[i].Draw(overlay);
         }
+    }
+
+    // As Update finds them under the pointer: a handle drawn over a plate takes the press, not the plate's controls.
+    public override bool IsOnTopAt(Camera camera, Vector2F pixel)
+    {
+        return camera.Owner?.Scene == targetScene
+               && PickHandles(PickRay.FromCamera(camera, pixel), PickAperture * camera.PixelsPerPoint, out _).IsHit;
     }
 
     protected override void OnDetached()

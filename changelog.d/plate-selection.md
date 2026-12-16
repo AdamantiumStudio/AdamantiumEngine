@@ -11,4 +11,6 @@
 
 ### Changed
 
+- The handles of the pointer tools are drawn on top, over the scene's controls, and a handle over a plate takes the
+  press there (`PointerTool.IsOnTopAt`).
 - `PickRay`'s constructor takes the pixel the ray goes through.

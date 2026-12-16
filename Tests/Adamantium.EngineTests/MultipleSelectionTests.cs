@@ -336,6 +336,25 @@ public class MultipleSelectionTests
         });
     }
 
+    // Handles are drawn over the scene's controls, so a handle over a plate takes the press there, not the plate.
+    [Test]
+    public void TheMoveToolsHandles_CoverWhatIsUnderThem_AndNothingBeside()
+    {
+        selection.Select([left, right]);
+        tools.Tool = new MoveTool();
+        Frame();
+        var center = left.Transform.Position + (right.Transform.Position - left.Transform.Position) / 2;
+        var onArrow = PixelOf(center) + new Vector2F(60, 0);
+        var beside = PixelOf(center) + new Vector2F(-200, 200);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tools.Tool.IsOnTopAt(camera, onArrow), Is.True, "the arrow along X");
+            Assert.That(tools.Tool.IsOnTopAt(camera, beside), Is.False);
+            Assert.That(tools.Covers(output, onArrow), Is.True);
+        });
+    }
+
     // An edit the editor can take back: told once the button is let go, not frame by frame, with both entities.
     [Test]
     public void ADrag_IsToldOnceLetGo_AndPutsBackEitherWay()
