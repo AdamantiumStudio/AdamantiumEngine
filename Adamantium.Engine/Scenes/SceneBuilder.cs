@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Adamantium.ECS;
@@ -91,12 +92,45 @@ public sealed class SceneBuilder
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(models);
 
-        var byId = new Dictionary<UInt128, Entity>();
+        (scene.Environment ?? new SceneEnvironmentEntry()).ApplyTo(target.Environment);
+        return Make(scene, models, []);
+    }
+
+    /// <summary>Adds a copy of <paramref name="scene"/>'s entries, moved by <paramref name="offset"/>, beside what stands in the target.</summary>
+    public IReadOnlyList<Entity> Add(SceneFile scene, IReadOnlyDictionary<string, SceneData> models,
+        Vector3<double> offset)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(models);
+
+        var copy = scene.CopyWithNewIds();
+        var heldTo = new HashSet<UInt128>();
+        foreach (var entry in copy.Entries())
+        {
+            if (entry.Parent == null)
+                entry.Position += offset;
+
+            foreach (var joint in entry.Joints ?? [])
+            {
+                if (joint.Connected is { } uid)
+                    heldTo.Add(uid);
+            }
+        }
+
+        // What holds to an entity left in the scene holds to it still.
+        var byId = heldTo.Count == 0
+            ? []
+            : StandingIn(target).Where(entity => heldTo.Contains(entity.Uid)).ToDictionary(entity => entity.Uid);
+        return Make(copy, models, byId);
+    }
+
+    private IReadOnlyList<Entity> Make(SceneFile scene, IReadOnlyDictionary<string, SceneData> models,
+        Dictionary<UInt128, Entity> byId)
+    {
         var made = new List<Made>();
         var inWorld = WorldIds();
         var problems = new List<GameComponentProblem>();
         Problems = problems;
-        (scene.Environment ?? new SceneEnvironmentEntry()).ApplyTo(target.Environment);
 
         foreach (var model in Admitted(scene.Models, byId, inWorld)) Keep(model, MakeModel(model, models), byId, made);
         foreach (var light in Admitted(scene.Lights, byId, inWorld)) Keep(light, MakeLight(light), byId, made);
@@ -156,30 +190,20 @@ public sealed class SceneBuilder
         return entities;
     }
 
-    // The ids of every entity of the world - in every scene, ids are the world's - roots and what stands in them.
-    private HashSet<UInt128> WorldIds()
-    {
-        var ids = new HashSet<UInt128>();
-        var stack = new Stack<Entity>();
-        foreach (var each in world.Scenes)
-        {
-            foreach (var root in each.RootEntities)
-            {
-                stack.Push(root);
-            }
-        }
+    private HashSet<UInt128> WorldIds() => world.Scenes.SelectMany(StandingIn).Select(entity => entity.Uid).ToHashSet();
 
+    private static IEnumerable<Entity> StandingIn(Scene scene)
+    {
+        var stack = new Stack<Entity>(scene.RootEntities);
         while (stack.Count > 0)
         {
             var entity = stack.Pop();
-            ids.Add(entity.Uid);
+            yield return entity;
             foreach (var part in entity.Dependencies)
             {
                 stack.Push(part);
             }
         }
-
-        return ids;
     }
 
     // The entries of a section whose ids no entry before them and no entity of the world has.

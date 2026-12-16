@@ -24,7 +24,8 @@ namespace Adamantium.ECS.Components.Extensions
 
         /// <summary>The box, in the entity's own axes, that holds the enabled meshes of the entity and of the enabled
         /// entities under it - an enabled collider's bounds for one without a mesh - but <paramref name="leftOut"/> and what
-        /// is under it; false when none of them has any.</summary>
+        /// is under it; one that tells its own (<see cref="IHasBounds"/>) is as big as it tells, whatever is under it.
+        /// False when none of them has any.</summary>
         public static bool TryMeasureBounds(this Entity owner, out Bounds bounds, Entity leftOut = null)
         {
             bounds = default;
@@ -46,6 +47,13 @@ namespace Adamantium.ECS.Components.Extensions
                 {
                     var current = entities.Pop();
                     var placement = placements.Pop();
+                    if (current.GetComponent<IHasBounds>() is { } body)
+                    {
+                        Grow(body.Bounds, placement, ref minimum, ref maximum);
+                        found = true;
+                        continue;
+                    }
+
                     foreach (var child in current.Dependencies.AsSpan())
                     {
                         if (child == null || child == leftOut || !child.IsEnabled) continue;

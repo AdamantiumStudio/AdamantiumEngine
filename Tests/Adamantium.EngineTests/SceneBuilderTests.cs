@@ -496,6 +496,78 @@ public class SceneBuilderTests
         });
     }
 
+    // What is copied out of a scene and added to it again stands beside the original, moved, under ids of its own.
+    [Test]
+    public async Task WhatIsCopiedOutOfAScene_IsAddedBesideIt_UnderIdsOfItsOwn()
+    {
+        var scene = Sample();
+        scene.Environment = new SceneEnvironmentEntry { Exposure = -1 };
+        scene.Markers[0].Joints = [new SceneJoint { Kind = Adamantium.DarkMatter.JointKind.Fixed, Connected = 50 }];
+        var entities = await Build(scene);
+        var robot = entities.Single(entity => entity.Name == "Robot A");
+        var props = entities.Single(entity => entity.Name == "Props");
+        var crate = entities.Single(entity => entity.Name == "Crate");
+        var builder = new SceneBuilder(universe.EntityWorld.MainScene, assets);
+
+        var copied = SceneCapture.Capture([robot, props, crate]);
+        var models = await builder.LoadModelsAsync(copied);
+        var added = builder.Add(copied, models, new Vector3<double>(0, 0, 10));
+        universe.EntityWorld.ForceUpdate();
+        var again = builder.Add(copied, models, new Vector3<double>(0, 0, 20));
+        universe.EntityWorld.ForceUpdate();
+
+        var newRobot = added.Single(entity => entity.Name == "Robot A");
+        var newCrate = added.Single(entity => entity.Name == "Crate");
+        var newProps = added.Single(entity => entity.Name == "Props");
+        Assert.Multiple(() =>
+        {
+            Assert.That(added.Select(entity => entity.Name), Is.EquivalentTo(new[] { "Robot A", "Lamp", "Props", "Crate" }));
+            Assert.That(added.Concat(again).Concat(entities).Select(entity => entity.Uid), Is.Unique);
+            Assert.That(newRobot.Transform.Position.ToVector(), Is.EqualTo(new Vector3<double>(4, 0, 8)));
+            Assert.That(again.Single(entity => entity.Name == "Robot A").Transform.Position.Z, Is.EqualTo(18));
+            Assert.That(newRobot.GetComponent<Patrol>().Speed, Is.EqualTo(2.5f));
+            Assert.That(newRobot.GetComponent<Patrol>(), Is.Not.SameAs(robot.GetComponent<Patrol>()));
+            Assert.That(newCrate.Owner, Is.SameAs(newProps));
+            Assert.That(newCrate.Transform.Position, Is.EqualTo(crate.Transform.Position), "where it stood in what came with it");
+            Assert.That(newProps.GetComponent<Joint>()?.ConnectedBody, Is.SameAs(newCrate), "the one copied with it");
+            Assert.That(universe.EntityWorld.MainScene.Environment.Exposure, Is.EqualTo(-1), "the scene's own");
+        });
+    }
+
+    [Test]
+    public async Task WhatHoldsToAnEntityNotCopied_HoldsToItStill()
+    {
+        var scene = Sample();
+        scene.SpawnPoints[0].Joints = [new SceneJoint { Kind = Adamantium.DarkMatter.JointKind.Fixed, Connected = 50 }];
+        var entities = await Build(scene);
+        var builder = new SceneBuilder(universe.EntityWorld.MainScene, assets);
+
+        var copied = SceneCapture.Capture([entities.Single(entity => entity.Name == "Start")]);
+        var added = builder.Add(copied, await builder.LoadModelsAsync(copied), new Vector3<double>(0, 0, 10));
+
+        Assert.That(added.Single().GetComponent<Joint>()?.ConnectedBody,
+            Is.SameAs(entities.Single(entity => entity.Name == "Crate")));
+    }
+
+    // One copied out of what it stands in stands where it stood, as big as it was.
+    [Test]
+    public async Task APartCopiedWithoutWhatItStandsIn_StandsWhereItStood()
+    {
+        var entities = await Build(Sample());
+        var props = entities.Single(entity => entity.Name == "Props");
+        props.Transform.SetScaleFactor(3);
+
+        var copied = SceneCapture.Capture([entities.Single(entity => entity.Name == "Crate")]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(copied.Markers, Is.Empty);
+            Assert.That(copied.Shapes.Single().Parent, Is.Null);
+            Assert.That(copied.Shapes.Single().Position, Is.EqualTo(new Vector3<double>(103, 0, 0)));
+            Assert.That(copied.Shapes.Single().Scale, Is.EqualTo(new Vector3F(6, 6, 6)));
+        });
+    }
+
     // A transient entity - made again whenever it is needed - is left out of the scene saved, with what stands under it,
     // and the scene says it keeps neither; the entity it stands under is kept.
     [Test]

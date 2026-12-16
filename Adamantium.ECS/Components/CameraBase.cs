@@ -446,7 +446,8 @@ namespace Adamantium.ECS.Components
         /// Flies, keeping the way it looks, over <paramref name="time"/> milliseconds to where
         /// <paramref name="lookAtObject"/> fills the view with <see cref="FramingMargin"/> to spare; an object with no
         /// bounds is looked at from a few units away. That distance becomes the <see cref="FocusDistance"/>, and a flat
-        /// view is scaled to show the object as large.
+        /// view is scaled to show the object as large. Part of a body (<see cref="IHasBounds"/>) that would stand before it
+        /// that way, the object is looked at from over the body, straight down.
         /// </summary>
         public abstract void JumpToObject(Entity lookAtObject, int time);
 
