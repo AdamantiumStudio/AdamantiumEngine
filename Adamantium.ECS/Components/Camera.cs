@@ -35,6 +35,9 @@ namespace Adamantium.ECS.Components
         // The nearest surface told of since the last update; infinite while none was.
         private double surfaceTold = double.PositiveInfinity;
         private double sightTold = double.PositiveInfinity;
+        private double _sight = double.PositiveInfinity;
+        private SightUnder? _sightUnder;
+        private SightUnder? _sightUnderTold;
 
         // How far a jump stands from an object with no bounds to frame: an empty entity, a group.
         private const double UnframedDistance = 5;
@@ -202,7 +205,9 @@ namespace Adamantium.ECS.Components
             }
         }
 
-        public double SightDistance { get; private set; } = double.PositiveInfinity;
+        public double SightDistance => _sightUnder is { } under && under.HeightOf(WorldPosition) < 0
+            ? Math.Min(_sight, under.Distance)
+            : _sight;
 
         /// <summary>Tells the camera it sees no farther than <paramref name="distance"/> metres this frame.</summary>
         public void TellSight(double distance)
@@ -210,6 +215,20 @@ namespace Adamantium.ECS.Components
             if (distance < sightTold)
             {
                 sightTold = Math.Max(distance, 0);
+            }
+        }
+
+        /// <summary>Tells the camera that under <paramref name="level"/> it sees no farther than <paramref name="distance"/> metres.</summary>
+        public void TellSightUnder(WorldPosition level, Vector3<double> up, double distance)
+        {
+            var told = new SightUnder(level, up, Math.Max(distance, 0));
+            var height = Math.Max(told.HeightOf(WorldPosition), 0);
+            // Several waters about: one the camera is under, or else the one it is the least over, it may go under before
+            // it is told again.
+            if (double.IsFinite(height) && double.IsFinite(distance)
+                && (_sightUnderTold is not { } nearest || height < Math.Max(nearest.HeightOf(WorldPosition), 0)))
+            {
+                _sightUnderTold = told;
             }
         }
 
@@ -740,8 +759,10 @@ namespace Adamantium.ECS.Components
             // What was told since the last update is this frame's; the next is told anew.
             SurfaceDistance = surfaceTold;
             surfaceTold = double.PositiveInfinity;
-            SightDistance = sightTold;
+            _sight = sightTold;
             sightTold = double.PositiveInfinity;
+            _sightUnder = _sightUnderTold;
+            _sightUnderTold = null;
 
             FollowEntityTurn();
             FollowProjection(appTime);

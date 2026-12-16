@@ -450,12 +450,9 @@ public class InputService : EntityService
     private static double DepthOverNothing(Camera camera) =>
         double.IsFinite(camera.SurfaceDistance) ? camera.SurfaceDistance : camera.FocusDistance;
 
-    // Metres a second the movement keys take the camera: its own speed, or, farther out, the way to the nearest surface
-    // in SecondsToSurface - so space is crossed as a room is. Only a free camera seeing in depth flies so: an orbiting
-    // one's keys turn into notches of its zoom, an ortho one's scale its view.
     private static double SpeedOf(Camera camera) =>
         ZoomsToDepth(camera) && double.IsFinite(camera.SurfaceDistance)
-            ? Math.Max(camera.Velocity, camera.SurfaceDistance / SecondsToSurface)
+            ? Math.Max(camera.Velocity, Math.Min(camera.SurfaceDistance, camera.SightDistance) / SecondsToSurface)
             : camera.Velocity;
 
     private static bool ZoomsToDepth(Camera camera) =>
