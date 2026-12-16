@@ -534,10 +534,21 @@ internal sealed class Mixer
                 _placed[offset + frame] = read[frame] * gain;
             }
 
-            Spatialize(ref voice, slot, ref bus);
-            return;
+            if (Spatialize(ref voice, slot, ref bus))
+            {
+                if (voice.IsPanned)
+                {
+                    // Played before the spatializer was set: its pan goes as what is made of it comes.
+                    AddRamped(read, bus.Samples.AsSpan(offset * Channels, got * Channels), channels, left, right,
+                        -left / frames, -right / frames);
+                    voice.IsPanned = false;
+                }
+
+                return;
+            }
         }
 
+        voice.IsPanned = true;
         PrepareBus(ref bus);
         AddRamped(read, bus.Samples.AsSpan(offset * Channels, got * Channels), channels, left, right,
             (voice.Left - left) / frames, (voice.Right - right) / frames);
@@ -562,7 +573,7 @@ internal sealed class Mixer
         }
     }
 
-    private void Spatialize(ref Voice voice, int slot, ref Bus bus)
+    private bool Spatialize(ref Voice voice, int slot, ref Bus bus)
     {
         _placedOutput.AsSpan().Clear();
         try
@@ -573,12 +584,13 @@ internal sealed class Mixer
         catch (Exception e)
         {
             DropSpatializer(e.Message);
-            return;
+            return false;
         }
 
         voice.IsSpatialized = true;
         PrepareBus(ref bus);
-        AddBlock(_placedOutput, bus.Samples, 1, 1);
+        AddBlock(_placedOutput, bus.Samples, voice.IsPanned ? 0 : 1, 1);
+        return true;
     }
 
     private void DropSpatializer(string problem)

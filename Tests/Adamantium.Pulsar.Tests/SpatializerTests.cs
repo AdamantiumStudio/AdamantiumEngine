@@ -161,6 +161,29 @@ public class SpatializerTests
         });
     }
 
+    // A game's settings come as its sounds already play: no click is heard as one is set.
+    [Test]
+    public void SetWhileAVoicePlays_ItComesInAsThePanGoes()
+    {
+        _engine.Play(Constant(Rate), new VoiceSettings { Spatial = At(new Vector3F(1, 0, 0)) });
+        Render(Block);
+        _engine.SetSpatializer(new RecordingSpatializer());
+
+        var changing = Render(Block);
+        var after = Render(Block);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(changing[0], Is.Zero.Within(0.01f), "on the left there was nothing");
+            Assert.That(changing[1], Is.EqualTo(1).Within(0.01f), "on the right it was as loud");
+            Assert.That(changing[Block], Is.EqualTo(0.5f).Within(0.01f), "half way");
+            Assert.That(changing[^2], Is.EqualTo(1).Within(Exact));
+            Assert.That(changing[^1], Is.EqualTo(2).Within(Exact));
+            Assert.That(after[0], Is.EqualTo(1).Within(Exact));
+            Assert.That(after[1], Is.EqualTo(2).Within(Exact));
+        });
+    }
+
     [Test]
     public void OneThatThrows_IsTakenOff_AndTheVoicesArePanned()
     {
@@ -168,7 +191,6 @@ public class SpatializerTests
         _engine.SetSpatializer(spatializer);
         var voice = _engine.Play(Constant(Rate), new VoiceSettings { Spatial = At(new Vector3F(1, 0, 0)) });
 
-        Render(Block);
         var heard = Render(Block);
         var dropped = _engine.Spatializer;
         spatializer.Problem = null;
@@ -177,7 +199,7 @@ public class SpatializerTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(heard[^1], Is.EqualTo(1).Within(Exact));
+            Assert.That(heard.Where((_, index) => index % 2 == 1), Is.All.EqualTo(1).Within(Exact), "in the same block");
             Assert.That(dropped, Is.Null);
             Assert.That(_engine.ProcessorProblem, Is.EqualTo("no such filter"));
             Assert.That(_engine.IsPlaying(voice), Is.True);
