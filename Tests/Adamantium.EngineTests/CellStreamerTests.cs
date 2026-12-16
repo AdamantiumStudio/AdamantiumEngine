@@ -122,7 +122,7 @@ public class CellStreamerTests
     }
 
     // A mountain brings its cells nearer an observer above the flat ground beside it, so the partition cuts them many levels
-    // finer than their flat neighbours: the flat ones are cut to meet them - the mountain's detail by the observer kept, not
+    // finer than their flat neighbors: the flat ones are cut to meet them - the mountain's detail by the observer kept, not
     // given way to a coarse ancestor.
     [Test]
     public void BesideAMountain_TheDetailByTheObserverStays()
@@ -150,15 +150,15 @@ public class CellStreamerTests
     // Every drawn cell beside a coarser drawn one is a level finer; answers how many such edges there were.
     private static int AssertDrawnCellsMeet(QuadTreePartition tree, RecordingCellSource source)
     {
-        var neighbours = new System.Collections.Generic.List<CellKey>();
+        var neighbors = new System.Collections.Generic.List<CellKey>();
         var edges = 0;
         foreach (var cell in source.Shown)
         {
-            neighbours.Clear();
-            tree.GetNeighbours(cell, neighbours);
-            foreach (var neighbour in neighbours)
+            neighbors.Clear();
+            tree.GetNeighbors(cell, neighbors);
+            foreach (var neighbor in neighbors)
             {
-                var over = neighbour;
+                var over = neighbor;
                 while (!source.Shown.Contains(over) && tree.TryGetParent(over, out over))
                 {
                 }

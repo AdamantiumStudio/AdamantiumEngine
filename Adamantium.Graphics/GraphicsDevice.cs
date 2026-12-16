@@ -415,7 +415,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         if (planar && (region.X % 2 != 0 || region.Y % 2 != 0 || region.Width % 2 != 0 || region.Height % 2 != 0))
         {
             throw new ArgumentException(
-                $"{region.Width}x{region.Height} at ({region.X}, {region.Y}) of NV12: its colour is one to 2 by 2 pixels, " +
+                $"{region.Width}x{region.Height} at ({region.X}, {region.Y}) of NV12: its color is one to 2 by 2 pixels, " +
                 "so a region's edges are even.", nameof(region));
         }
 

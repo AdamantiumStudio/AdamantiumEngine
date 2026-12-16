@@ -62,17 +62,17 @@ public partial class ForwardPlusLightingTests
         });
     }
 
-    // The outline's pixels - orange - in a square round where a cube's centre comes on the screen, a cube wide.
-    private static int OrangeAround(byte[] pixels, Camera camera, WorldPosition centre)
+    // The outline's pixels - orange - in a square round where a cube's center comes on the screen, a cube wide.
+    private static int OrangeAround(byte[] pixels, Camera camera, WorldPosition center)
     {
         const int Reach = 22;
-        var start = PixelStart(camera, centre) / 4;
-        var centreX = start % (int)Size;
-        var centreY = start / (int)Size;
+        var start = PixelStart(camera, center) / 4;
+        var centerX = start % (int)Size;
+        var centerY = start / (int)Size;
         var count = 0;
-        for (var y = centreY - Reach; y <= centreY + Reach; y++)
+        for (var y = centerY - Reach; y <= centerY + Reach; y++)
         {
-            for (var x = centreX - Reach; x <= centreX + Reach; x++)
+            for (var x = centerX - Reach; x <= centerX + Reach; x++)
             {
                 if (x < 0 || y < 0 || x >= Size || y >= Size)
                 {

@@ -30,11 +30,11 @@ public sealed class CellStreamer
     private readonly HashSet<CellKey> nearlyChosen = new();
     private readonly HashSet<CellKey> showing = new();
     private readonly List<CellKey> drawn = [];
-    // The drawn cells while each gives way to an ancestor that meets its neighbours, those given way, and a cell's
-    // neighbours.
+    // The drawn cells while each gives way to an ancestor that meets its neighbors, those given way, and a cell's
+    // neighbors.
     private readonly HashSet<CellKey> drawnCells = new();
     private readonly List<CellKey> givenWay = [];
-    private readonly List<CellKey> neighbours = [];
+    private readonly List<CellKey> neighbors = [];
     private readonly List<CellKey> roots = [];
     private readonly List<CellKey> candidates = [];
     private readonly List<CellKey> released = [];
@@ -118,7 +118,7 @@ public sealed class CellStreamer
 
         AskForNext(observers);
         ChooseShown();
-        MeetNeighbours();
+        MeetNeighbors();
         Show();
         LetGoUnwanted(observers);
     }
@@ -154,7 +154,7 @@ public sealed class CellStreamer
     }
 
     // Cells chosen side by side a level apart at the most - a finer cell's edge meets a coarser one's only then: a cell
-    // beside one more than a level finer is cut too, and its neighbours looked at again. What its distance leaves whole -
+    // beside one more than a level finer is cut too, and its neighbors looked at again. What its distance leaves whole -
     // flat ground beside a mountain, what is beyond a horizon - is cut where it meets what is not.
     private void Balance(HashSet<CellKey> chosen)
     {
@@ -164,7 +164,7 @@ public sealed class CellStreamer
         while (unbalanced.Count > 0)
         {
             var cell = unbalanced.Pop();
-            if (!chosen.Contains(cell) || !HasFinerNeighbour(chosen, cell))
+            if (!chosen.Contains(cell) || !HasFinerNeighbor(chosen, cell))
                 continue;
 
             chosen.Remove(cell);
@@ -177,28 +177,28 @@ public sealed class CellStreamer
 
             GiveBack(children);
 
-            // Its coarser neighbours may now be beside what is two levels finer.
-            neighbours.Clear();
-            partition.GetNeighbours(cell, neighbours);
-            foreach (var neighbour in neighbours)
+            // Its coarser neighbors may now be beside what is two levels finer.
+            neighbors.Clear();
+            partition.GetNeighbors(cell, neighbors);
+            foreach (var neighbor in neighbors)
             {
-                if (ChosenOver(chosen, neighbour) is { } over)
+                if (ChosenOver(chosen, neighbor) is { } over)
                     unbalanced.Push(over);
             }
         }
     }
 
-    // Whether a cell finer than the next level touches one of the cell's sides: a neighbour of one of its children is cut
-    // further. None for the finest, which has no children, nor where each neighbour of its own level is chosen or inside
+    // Whether a cell finer than the next level touches one of the cell's sides: a neighbor of one of its children is cut
+    // further. None for the finest, which has no children, nor where each neighbor of its own level is chosen or inside
     // one that is - most cells.
-    private bool HasFinerNeighbour(HashSet<CellKey> chosen, CellKey cell)
+    private bool HasFinerNeighbor(HashSet<CellKey> chosen, CellKey cell)
     {
-        neighbours.Clear();
-        partition.GetNeighbours(cell, neighbours);
+        neighbors.Clear();
+        partition.GetNeighbors(cell, neighbors);
         var anyCut = false;
-        foreach (var neighbour in neighbours)
+        foreach (var neighbor in neighbors)
         {
-            if (ChosenOver(chosen, neighbour) == null)
+            if (ChosenOver(chosen, neighbor) == null)
             {
                 anyCut = true;
                 break;
@@ -212,11 +212,11 @@ public sealed class CellStreamer
         var finer = false;
         foreach (var child in children)
         {
-            neighbours.Clear();
-            partition.GetNeighbours(child, neighbours);
-            foreach (var neighbour in neighbours)
+            neighbors.Clear();
+            partition.GetNeighbors(child, neighbors);
+            foreach (var neighbor in neighbors)
             {
-                if (ChosenOver(chosen, neighbour) == null)
+                if (ChosenOver(chosen, neighbor) == null)
                 {
                     finer = true;
                     break;
@@ -399,11 +399,11 @@ public sealed class CellStreamer
         return filled;
     }
 
-    // A finer cell's edge can lie on its coarser neighbour's only a level apart - moved all the way into the next level
+    // A finer cell's edge can lie on its coarser neighbor's only a level apart - moved all the way into the next level
     // there. Beside one more than a level coarser - cells made before standing in, or a parent
     // for children still being made - the finer gives way to its ancestor a level finer than that, once it is made;
     // again until no two side by side are more than a level apart.
-    private void MeetNeighbours()
+    private void MeetNeighbors()
     {
         drawnCells.Clear();
         drawnCells.UnionWith(drawn);
@@ -439,15 +439,15 @@ public sealed class CellStreamer
         drawn.AddRange(drawnCells);
     }
 
-    // The made ancestor a drawn cell gives way to, beside a drawn neighbour more than a level coarser: the one a level
-    // finer than the neighbour. None where every neighbour is a level apart at the most, or that ancestor is not made.
+    // The made ancestor a drawn cell gives way to, beside a drawn neighbor more than a level coarser: the one a level
+    // finer than the neighbor. None where every neighbor is a level apart at the most, or that ancestor is not made.
     private CellKey? MeetingAncestorOf(CellKey cell)
     {
-        neighbours.Clear();
-        partition.GetNeighbours(cell, neighbours);
-        foreach (var neighbour in neighbours)
+        neighbors.Clear();
+        partition.GetNeighbors(cell, neighbors);
+        foreach (var neighbor in neighbors)
         {
-            if (DrawnOver(neighbour) is not { } coarser || coarser.Level >= cell.Level)
+            if (DrawnOver(neighbor) is not { } coarser || coarser.Level >= cell.Level)
                 continue;
 
             var meetsAt = coarser.Level + 1;

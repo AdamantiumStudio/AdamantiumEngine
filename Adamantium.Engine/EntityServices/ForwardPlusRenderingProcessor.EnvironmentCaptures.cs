@@ -347,8 +347,8 @@ public partial class ForwardPlusRenderingProcessor
         var owner = capture.Owner;
         var turn = TurnOf(owner);
         var half = Vector3F.Max(capture.Size * 0.5f, new Vector3F(1e-3f));
-        var centre = (PlaceOf(owner) - camera.WorldPosition).As<float>();
-        var boxFromView = Matrix4x4F.Invert(camera.ViewMatrix) * Matrix4x4.CreateTranslation(-centre)
+        var center = (PlaceOf(owner) - camera.WorldPosition).As<float>();
+        var boxFromView = Matrix4x4F.Invert(camera.ViewMatrix) * Matrix4x4.CreateTranslation(-center)
                           * Matrix4x4F.Transpose(turn) * Matrix4x4.CreateScale(1f / half.X, 1f / half.Y, 1f / half.Z);
         var cubeFromBox = Matrix4x4.CreateScale(half.X, half.Y, half.Z) * turn * SceneBackgroundProcessor.CubeFromSky;
         return new CaptureVolume

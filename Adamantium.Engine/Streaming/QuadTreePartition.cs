@@ -4,7 +4,7 @@ using Adamantium.Mathematics;
 
 namespace Adamantium.Engine.Streaming;
 
-/// <summary>A square on the X-Z plane, centred on nought, cut as a tree of squares: the root is the whole square, each
+/// <summary>A square on the X-Z plane, centered on nought, cut as a tree of squares: the root is the whole square, each
 /// cell's four children its quarters, down to <see cref="Depth"/>. A cell's key counts along X and along Z. A cell is cut
 /// while an observer is nearer to it than <see cref="RefineDistance"/> of its widths - the same share of the screen at
 /// every level. How high a cell's content reaches, once known (<see cref="SetHeights"/>), counts in its distance; until
@@ -56,10 +56,10 @@ public sealed class QuadTreePartition : ISpacePartition
     /// <summary>How wide a cell of <paramref name="level"/> is.</summary>
     public double WidthOf(int level) => Width / (1L << level);
 
-    /// <summary>Where <paramref name="cell"/>'s centre is along X.</summary>
+    /// <summary>Where <paramref name="cell"/>'s center is along X.</summary>
     public double CenterXOf(CellKey cell) => (cell.X + 0.5) * WidthOf(cell.Level) - Width * 0.5;
 
-    /// <summary>Where <paramref name="cell"/>'s centre is along Z.</summary>
+    /// <summary>Where <paramref name="cell"/>'s center is along Z.</summary>
     public double CenterZOf(CellKey cell) => (cell.Y + 0.5) * WidthOf(cell.Level) - Width * 0.5;
 
     /// <summary>Records how low and how high <paramref name="cell"/>'s content reaches, along Y: its distance is measured
@@ -108,17 +108,17 @@ public sealed class QuadTreePartition : ISpacePartition
         children.Add(new CellKey(level, x + 1, y + 1));
     }
 
-    public void GetNeighbours(CellKey cell, ICollection<CellKey> neighbours)
+    public void GetNeighbors(CellKey cell, ICollection<CellKey> neighbors)
     {
         var last = (1L << cell.Level) - 1;
         if (cell.X > 0)
-            neighbours.Add(cell with { X = cell.X - 1 });
+            neighbors.Add(cell with { X = cell.X - 1 });
         if (cell.X < last)
-            neighbours.Add(cell with { X = cell.X + 1 });
+            neighbors.Add(cell with { X = cell.X + 1 });
         if (cell.Y > 0)
-            neighbours.Add(cell with { Y = cell.Y - 1 });
+            neighbors.Add(cell with { Y = cell.Y - 1 });
         if (cell.Y < last)
-            neighbours.Add(cell with { Y = cell.Y + 1 });
+            neighbors.Add(cell with { Y = cell.Y + 1 });
     }
 
     public void Select(IReadOnlyList<StreamingObserver> observers, double detail, ICollection<CellKey> selected)

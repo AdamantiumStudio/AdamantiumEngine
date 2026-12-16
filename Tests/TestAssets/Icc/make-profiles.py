@@ -270,7 +270,7 @@ lcms.cmsCreateTransform.argtypes = [ctypes.c_void_p, ctypes.c_uint32, ctypes.c_v
 lcms.cmsDoTransform.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32]
 lcms.cmsDeleteTransform.argtypes = [ctypes.c_void_p]
 lcms.cmsCloseProfile.argtypes = [ctypes.c_void_p]
-# 8-bit pixel types: colour space << 16 | channels << 3 | bytes (lcms2.h).
+# 8-bit pixel types: color space << 16 | channels << 3 | bytes (lcms2.h).
 pixel_types = {"RGB": 4 << 16 | 3 << 3 | 1, "CMYK": 6 << 16 | 4 << 3 | 1, "L": 3 << 16 | 1 << 3 | 1}
 NO_WHITE_ON_WHITE_FIXUP, NO_OPTIMIZE, BLACK_POINT_COMPENSATION = 0x0004, 0x0100, 0x2000
 print("littleCMS", lcms.cmsGetEncodedCMMversion())

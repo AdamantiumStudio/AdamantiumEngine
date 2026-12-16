@@ -385,7 +385,7 @@ public class EntityImportTests
     }
 
     [Test]
-    public void ADiffuseGivenAsATexture_LeavesTheMaterialItsOpaqueGrey()
+    public void ADiffuseGivenAsATexture_LeavesTheMaterialItsOpaqueGray()
     {
         var scene = NewScene();
         scene.Images.Add("paint", new SceneData.Image("paint", "no such paint.png"));

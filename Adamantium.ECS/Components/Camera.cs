@@ -84,7 +84,7 @@ namespace Adamantium.ECS.Components
         private QuaternionF isometricRotation;
         private Entity shownSubject;
         private bool subjectShown;
-        private bool travelling;
+        private bool traveling;
         private double travelElapsed;
         private WorldPosition travelFrom;
         private QuaternionF travelViewFrom;
@@ -198,12 +198,12 @@ namespace Adamantium.ECS.Components
         /// in it, it is lifted straight up onto it, so it slides along the ground. None, and nothing holds it up.</summary>
         public WorldPosition? Ground { get; set; }
 
-        /// <summary>How far, in metres, the nearest surface the world's modules told of (<see cref="TellSurface"/>) in the
+        /// <summary>How far, in meters, the nearest surface the world's modules told of (<see cref="TellSurface"/>) in the
         /// last frame stands from the camera - a planet's ground, a star's; infinite while none was. The wheel over nothing
         /// and the movement keys go by it, so the camera crosses space as it crosses a room.</summary>
         public double SurfaceDistance { get; private set; } = double.PositiveInfinity;
 
-        /// <summary>Tells the camera a surface stands <paramref name="distance"/> metres from it this frame - none below 0;
+        /// <summary>Tells the camera a surface stands <paramref name="distance"/> meters from it this frame - none below 0;
         /// the nearest told becomes <see cref="SurfaceDistance"/> as the camera updates.</summary>
         public void TellSurface(double distance)
         {
@@ -217,7 +217,7 @@ namespace Adamantium.ECS.Components
             ? Math.Min(_sight, under.Distance)
             : _sight;
 
-        /// <summary>Tells the camera it sees no farther than <paramref name="distance"/> metres this frame.</summary>
+        /// <summary>Tells the camera it sees no farther than <paramref name="distance"/> meters this frame.</summary>
         public void TellSight(double distance)
         {
             if (distance < sightTold)
@@ -226,7 +226,7 @@ namespace Adamantium.ECS.Components
             }
         }
 
-        /// <summary>Tells the camera that under <paramref name="level"/> it sees no farther than <paramref name="distance"/> metres.</summary>
+        /// <summary>Tells the camera that under <paramref name="level"/> it sees no farther than <paramref name="distance"/> meters.</summary>
         public void TellSightUnder(WorldPosition level, Vector3<double> up, double distance)
         {
             var told = new SightUnder(level, up, Math.Max(distance, 0));
@@ -853,7 +853,7 @@ namespace Adamantium.ECS.Components
 
             var back = OrbitBack(out var rotMatrix);
             PlaceInOrbit(back);
-            if (Type == CameraType.ThirdPersonLocked && !travelling)
+            if (Type == CameraType.ThirdPersonLocked && !traveling)
             {
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
                     Vector3F.Zero,
@@ -938,10 +938,10 @@ namespace Adamantium.ECS.Components
                 travelFrom = lastStanding;
                 travelViewFrom = lastView;
                 travelElapsed = 0;
-                travelling = true;
+                traveling = true;
             }
 
-            if (travelling)
+            if (traveling)
             {
                 travelElapsed += appTime.FrameTime * 1000;
                 var done = HostChangeTime > 0 ? Math.Min(travelElapsed / HostChangeTime, 1) : 1;
@@ -951,7 +951,7 @@ namespace Adamantium.ECS.Components
                 ViewMatrix = Matrix4x4.CreateFromQuaternion<float>(view);
                 if (done >= 1)
                 {
-                    travelling = false;
+                    traveling = false;
                     TravelOffset = Vector3<double>.Zero;
                 }
             }
@@ -1020,7 +1020,7 @@ namespace Adamantium.ECS.Components
         /// <summary>
         /// Wheel notches, forward positive: what the camera looks at grows by <see cref="CameraBase.ZoomStep"/> a notch,
         /// evenly however near or far. A flat view scales <see cref="CameraBase.OrthoScale"/>, without limit; a free camera
-        /// in perspective comes that much nearer the point at its focus distance, and past a metre short of it pushes the
+        /// in perspective comes that much nearer the point at its focus distance, and past a meter short of it pushes the
         /// point on ahead; a camera orbiting a subject comes nearer it.
         /// </summary>
         public void Zoom(double notches)

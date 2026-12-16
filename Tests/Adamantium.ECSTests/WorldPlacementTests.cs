@@ -28,7 +28,7 @@ public class WorldPlacementTests
     }
 
     [Test]
-    public void AChildAPlanetAway_OnATurnedParent_IsWhereTheTurnPutsIt_ToAMicrometre()
+    public void AChildAPlanetAway_OnATurnedParent_IsWhereTheTurnPutsIt_ToAMicrometer()
     {
         // A float turn is off by ~3e-8 rad: 0.3 m on a child 10 000 km out.
         var scene = new PickScene();
