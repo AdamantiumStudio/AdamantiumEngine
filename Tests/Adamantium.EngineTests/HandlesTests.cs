@@ -41,6 +41,57 @@ public class HandlesTests
     }
 
     [Test]
+    public void Move_OnTheTargetsOwnAxes_GoesAlongItsTurnedAxis()
+    {
+        var scene = new ToolScene();
+        var target = ToolScene.Target(At);
+        target.Transform.Rotation = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitZ, Math.PI / 6);
+        var ownRight = Vector3<double>.Transform(Vector3<double>.UnitX, target.Transform.Rotation);
+        var handles = new MoveHandles { Axes = HandleAxes.Own };
+
+        Drag(scene, handles, target, "RightAxis", At + ownRight * 0.5, At + ownRight * 2.5);
+
+        AssertNear(target.Transform.Position, At + ownRight * 2);
+    }
+
+    [Test]
+    public void Move_OnTheViewsAxes_GoesAcrossTheScreen()
+    {
+        var scene = new ToolScene();
+        scene.LookFrom(At + new Vector3<double>(-6, -5, -8), At);
+        var target = ToolScene.Target(At);
+        var across = Vector3<double>.Transform(Vector3<double>.UnitX, ScreenSpace.Facing(scene.Camera).As<double>());
+        var handles = new MoveHandles { Axes = HandleAxes.View };
+        var before = scene.PixelOf(At);
+
+        Drag(scene, handles, target, "RightAxis", At + across * 0.5, At + across * 2.5);
+        var after = scene.PixelOf(target.Transform.Position);
+
+        Assert.Multiple(() =>
+        {
+            AssertNear(target.Transform.Position, At + across * 2);
+            Assert.That(after.Y, Is.EqualTo(before.Y).Within(0.5f), "along the screen's width only");
+            Assert.That(Math.Abs(after.X - before.X), Is.GreaterThan(10));
+        });
+    }
+
+    [Test]
+    public void Rotate_OnTheTargetsOwnAxes_StandsTurnedAsItIs()
+    {
+        var scene = new ToolScene();
+        var target = ToolScene.Target(At);
+        target.Transform.Rotation = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitX, Math.PI / 4);
+        var handles = new RotationHandles { Axes = HandleAxes.Own };
+
+        handles.Place(target, scene.Camera);
+        var world = handles.Shape.Get("ForwardAxisOrbit").Transform.GetMetadata(scene.Camera).WorldMatrixF;
+        var ringAxis = Vector3F.Normalize(Vector3F.TransformNormal(Vector3F.UnitZ, world));
+        var ownForward = Vector3<double>.Transform(Vector3<double>.UnitZ, target.Transform.Rotation).As<float>();
+
+        Assert.That(Math.Abs(Vector3F.Dot(ringAxis, ownForward)), Is.EqualTo(1).Within(1e-3f));
+    }
+
+    [Test]
     public void Move_ArmAtTheEye_AndSquaresEdgeOn_AreHidden()
     {
         var scene = new ToolScene();

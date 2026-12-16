@@ -59,6 +59,9 @@ public abstract class PointerTool : ToolsProcessor
     /// pressed.</summary>
     public virtual bool Transforms => false;
 
+    /// <summary>Along which axes its handles stand; set on the world's thread, it shows from the next frame.</summary>
+    public HandleAxes HandleAxes { get; set; }
+
     public override void Update(AppTime appTime)
     {
         targetScene = Tools.Scene;
@@ -409,6 +412,7 @@ public abstract class PointerTool : ToolsProcessor
         {
             if (handles[i].AppliesTo(target))
             {
+                handles[i].Axes = HandleAxes;
                 active.Add(handles[i]);
             }
         }
