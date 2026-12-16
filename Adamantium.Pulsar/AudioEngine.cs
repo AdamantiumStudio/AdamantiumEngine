@@ -313,6 +313,11 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         {
             throw new ArgumentOutOfRangeException(nameof(place), place, "A place is of finite numbers.");
         }
+
+        if (!(place.Occlusion is >= 0 and <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(place), place, "An occlusion is from 0 to 1.");
+        }
     }
 
     /// <summary>Its facing of length 1, or none: the mixer divides by no length.</summary>

@@ -188,10 +188,9 @@ internal interface IPhysicsWorld
     bool RayCast(WorldPosition origin, Vector3F direction, float maxDistance, out WorldRayHit hit,
         BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false);
 
-    /// <summary>Writes into <paramref name="hits"/> every body the ray meets within <paramref name="maxDistance"/>,
-    /// nearest first, each where it first meets it - the nearest as many as fit - and gives how many it wrote.</summary>
+    /// <summary>Writes into <paramref name="hits"/> every body the ray meets within <paramref name="maxDistance"/>, or each part of it for <paramref name="eachPart"/>, nearest first, each where it first meets it - the nearest as many as fit - and gives how many it wrote.</summary>
     int RayCast(WorldPosition origin, Vector3F direction, float maxDistance, Span<WorldRayHit> hits,
-        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false);
+        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, bool eachPart = false);
 
     /// <summary>Adds to <paramref name="into"/> every body but <paramref name="except"/> that shares a point with
     /// <paramref name="shape"/> standing at <paramref name="pose"/>.</summary>

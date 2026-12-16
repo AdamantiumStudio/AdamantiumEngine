@@ -159,7 +159,7 @@ public sealed partial class PhysicsSimulation : IDisposable
         _commands.Clear();
         ForgetRefusals();
         Read(_handResult);
-        _lastResultSteps = steps;
+        _lastResultSteps = Math.Max(1, steps);
     }
 
     private void RequireStopped()

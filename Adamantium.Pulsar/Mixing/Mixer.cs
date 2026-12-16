@@ -579,7 +579,7 @@ internal sealed class Mixer
         try
         {
             _spatializer.Process(new SpatialBlock(_placed, _placedOutput, slot, !voice.IsSpatialized,
-                _spaces[slot].Direction, _spaces[slot].Distance));
+                _spaces[slot].Direction, _spaces[slot].Distance, _spaces[slot].Place.Occlusion));
         }
         catch (Exception e)
         {

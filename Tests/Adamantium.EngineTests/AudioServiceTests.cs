@@ -451,6 +451,39 @@ public class AudioServiceTests
         });
     }
 
+    // A source begun behind a wall is heard so at once; come out of it, its way opens over a fifth of a second.
+    [Test]
+    public void WhatStandsInASourcesWay_IsToldToItsVoice_AndEasedAsItChanges()
+    {
+        var processor = new OccludingAudioProcessor { Occlusion = 1 };
+        _audio.DetachProcessor(_processor);
+        _audio.AttachProcessor(processor);
+        var ear = AddListener("Ear", new WorldPosition(1, 0, 0));
+        AddSource("Hum", new WorldPosition(5, 0, 0));
+        Play();
+        var spatializer = new OcclusionRecordingSpatializer();
+        _audio.Engine.SetSpatializer(spatializer);
+        Sides();
+        var atFirst = spatializer.Last;
+        processor.Occlusion = 0;
+        Frame();
+        Sides();
+        var aFrameOn = spatializer.Last;
+        for (var frame = 0; frame < 12; frame++)
+            Frame();
+
+        Sides();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(atFirst, Is.EqualTo(1));
+            Assert.That(aFrameOn, Is.EqualTo(1 - FrameSeconds / 0.2).Within(1e-4));
+            Assert.That(spatializer.Last, Is.Zero);
+            Assert.That(processor.HeardBy, Is.SameAs(ear));
+            Assert.That(processor.AskedOf, Is.EqualTo(new WorldPosition(5, 0, 0)));
+        });
+    }
+
     // With no audio processor attached the game is silent, and asking it to play a source says why.
     [Test]
     public void WithNoProcessor_TheGameIsSilent()

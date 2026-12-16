@@ -219,6 +219,36 @@ public class SpatializerTests
         });
     }
 
+    // Begun behind something and come out of it as it is moved; its samples are as loud either way.
+    [Test]
+    public void HowMuchOfAVoicesWayIsClosed_IsToldToIt()
+    {
+        var spatializer = new RecordingSpatializer();
+        _engine.SetSpatializer(spatializer);
+        var place = new VoicePlace { Position = new Vector3F(0, 0, 1), Occlusion = 0.75f };
+        var voice = _engine.Play(Constant(Rate), new VoiceSettings { Spatial = new SpatialSettings { Place = place } });
+        Render(Block);
+        _engine.SetPlace(voice, place with { Occlusion = 0 });
+        Render(Block);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(spatializer.Occlusions, Is.EqualTo(new[] { 0.75f, 0f }));
+            Assert.That(spatializer.Samples, Is.All.All.EqualTo(1f).Within(Exact));
+        });
+    }
+
+    [TestCase(-0.1f)]
+    [TestCase(1.1f)]
+    [TestCase(float.NaN)]
+    public void AnOcclusionOutOfItsRange_IsRefused(float occlusion)
+    {
+        var voice = _engine.Play(Constant(Rate), new VoiceSettings { Spatial = At(Vector3F.Zero) });
+
+        Assert.That(() => _engine.SetPlace(voice, new VoicePlace { Occlusion = occlusion }),
+            Throws.InstanceOf<ArgumentOutOfRangeException>());
+    }
+
     private static SpatialSettings At(Vector3F position) => new() { Place = new VoicePlace { Position = position } };
 
     private SoundId Constant(int frames)

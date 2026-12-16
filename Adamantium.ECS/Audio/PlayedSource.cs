@@ -12,6 +12,7 @@ internal sealed class PlayedSource
     public SourceTaking Taken;
     public float Volume;
     public float Pitch;
+    public float Occlusion;
     public WorldPosition Position;
     public long SeenFrame;
 }

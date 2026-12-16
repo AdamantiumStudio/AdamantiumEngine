@@ -68,6 +68,10 @@ public sealed partial class PhysicsSimulation
             return;
         }
 
+        // What was laid out before it first started is there for the queries at once, not from the thread's first run on.
+        if (_handedBatches == 0)
+            RunHere(0);
+
         _snapshot = TakeSnapshot();
         _stopping = false;
         _paused = false;

@@ -52,6 +52,9 @@ public interface IPhysicsService : IGameService
     /// while no game plays.</summary>
     Layer FindLayer(string name);
 
+    /// <summary>The layer of the game playing named <paramref name="name"/>; false where there is none, or no game plays.</summary>
+    bool TryFindLayer(string name, out Layer layer);
+
     /// <summary>The velocity of <paramref name="entity"/>'s body as the last step left it, in meters per second.</summary>
     Vector3F GetLinearVelocity(Entity entity);
 
@@ -108,8 +111,7 @@ public interface IPhysicsService : IGameService
     bool RayCast(WorldPosition origin, Vector3F direction, float maxDistance, out EntityRayHit hit,
         in EntityQueryFilter filter = default);
 
-    /// <summary>Writes into <paramref name="hits"/> every body the ray meets, nearest first - the nearest as many as fit
-    /// - and gives how many it wrote.</summary>
+    /// <summary>Writes into <paramref name="hits"/> every body the ray meets, or each collider of it if the filter asks, nearest first - the nearest as many as fit - and gives how many it wrote.</summary>
     int RayCast(WorldPosition origin, Vector3F direction, float maxDistance, Span<EntityRayHit> hits,
         in EntityQueryFilter filter = default);
 
