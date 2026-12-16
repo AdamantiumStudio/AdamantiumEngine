@@ -181,12 +181,12 @@ public partial class ForwardPlusLightingTests
         }
 
         var pixels = Pixels(_output.ReadFrame(), savedAs);
-        var centre = PixelStart(_output.Camera, point) / 4;
+        var center = PixelStart(_output.Camera, point) / 4;
         var brightest = 0;
         for (var dy = -1; dy <= 1; dy++)
         for (var dx = -1; dx <= 1; dx++)
         {
-            var at = Math.Clamp(centre + dy * (int)Size + dx, 0, (int)(Size * Size) - 1) * 4;
+            var at = Math.Clamp(center + dy * (int)Size + dx, 0, (int)(Size * Size) - 1) * 4;
             brightest = Math.Max(brightest, (pixels[at] + pixels[at + 1] + pixels[at + 2]) / 3);
         }
 

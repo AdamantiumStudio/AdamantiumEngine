@@ -116,7 +116,7 @@ public class ColorProfileLoadTests
     {
         var plain = File.ReadAllBytes(TestAssets.Path(Path.Combine("Jpeg2000", "rgba-lossless.jp2")));
         var profile = File.ReadAllBytes(Asset("rgb-gamma.icc"));
-        var data = WithColourProfile(plain, profile);
+        var data = WithColorProfile(plain, profile);
         var transform = IccTransform.ToSrgb(IccProfile.Read(profile), IccRenderingIntent.Perceptual);
 
         var stored = BitmapLoader.Load(new MemoryStream(data));
@@ -198,7 +198,7 @@ public class ColorProfileLoadTests
         var header = Find(jp2, "jp2h", 0, jp2.Length);
         var definitions = Find(jp2, "cdef", header + 8, header + ReadUInt32(jp2, header));
         jp2[definitions + 10 + 6 * 3 + 3] = 2;
-        var data = WithColourProfile(jp2, File.ReadAllBytes(Asset("rgb-gamma.icc")));
+        var data = WithColorProfile(jp2, File.ReadAllBytes(Asset("rgb-gamma.icc")));
 
         var plain = BitmapLoader.Load(new MemoryStream(data)).GetRawPixels(0);
         var applied = BitmapLoader.Load(new MemoryStream(data), Applied).GetRawPixels(0);
@@ -335,22 +335,22 @@ public class ColorProfileLoadTests
         return segment.ToArray();
     }
 
-    private static byte[] WithColourProfile(byte[] jp2, byte[] profile)
+    private static byte[] WithColorProfile(byte[] jp2, byte[] profile)
     {
         var header = Find(jp2, "jp2h", 0, jp2.Length);
         var headerLength = ReadUInt32(jp2, header);
-        var colour = Find(jp2, "colr", header + 8, header + headerLength);
-        var colourLength = ReadUInt32(jp2, colour);
+        var color = Find(jp2, "colr", header + 8, header + headerLength);
+        var colorLength = ReadUInt32(jp2, color);
         var box = new byte[8 + 3 + profile.Length];
         WriteUInt32(box, 0, box.Length);
         Encoding.ASCII.GetBytes("colr").CopyTo(box, 4);
         box[8] = 2;
         profile.CopyTo(box, 11);
-        var result = new List<byte>(jp2[..colour]);
+        var result = new List<byte>(jp2[..color]);
         result.AddRange(box);
-        result.AddRange(jp2[(colour + colourLength)..]);
+        result.AddRange(jp2[(color + colorLength)..]);
         var bytes = result.ToArray();
-        WriteUInt32(bytes, header, headerLength - colourLength + box.Length);
+        WriteUInt32(bytes, header, headerLength - colorLength + box.Length);
         return bytes;
     }
 

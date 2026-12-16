@@ -765,9 +765,9 @@ public partial class ForwardPlusLightingTests
     }
 
     // A cube painted in a checker of single texels, seen far enough that a dozen texels fall in a pixel, lit head on:
-    // with its mip levels its face is an even grey; without, each pixel picks what texels it happens to hit.
+    // with its mip levels its face is an even gray; without, each pixel picks what texels it happens to hit.
     [Test]
-    public void AFineCheckerSeenFarOff_IsAnEvenGrey_OnlyWithMipmaps()
+    public void AFineCheckerSeenFarOff_IsAnEvenGray_OnlyWithMipmaps()
     {
         var (withLevels, withSpread) = CheckerFace(withMipmaps: true);
         var (withoutLevels, withoutSpread) = CheckerFace(withMipmaps: false);
@@ -775,7 +775,7 @@ public partial class ForwardPlusLightingTests
         Assert.Multiple(() =>
         {
             Assert.That((withLevels, withoutLevels), Is.EqualTo((9u, 1u)), "levels down to one texel, or none");
-            Assert.That(withSpread, Is.LessThanOrEqualTo(12), "an even grey with the levels");
+            Assert.That(withSpread, Is.LessThanOrEqualTo(12), "an even gray with the levels");
             Assert.That(withoutSpread, Is.GreaterThan(withSpread * 3), "shimmering without them");
         });
     }

@@ -52,11 +52,11 @@ internal static class Id3Tags
             return default;
         }
 
-        // Of 2.4, each frame is unsynchronised, and its size counts its bytes as they are.
-        var isUnsynchronised = (flags & 0x80) != 0;
-        if (isUnsynchronised && version < 4)
+        // Of 2.4, each frame is unsynchronized, and its size counts its bytes as they are.
+        var isUnsynchronized = (flags & 0x80) != 0;
+        if (isUnsynchronized && version < 4)
         {
-            body = WithoutUnsynchronisation(body);
+            body = WithoutUnsynchronization(body);
         }
 
         if ((flags & 0x40) != 0 && version >= 3 && body.Length >= 4)
@@ -90,7 +90,7 @@ internal static class Id3Tags
             var content = body.Slice(headerLength, size);
             if (version > 2)
             {
-                content = ContentOf(content, version, body[9], isUnsynchronised);
+                content = ContentOf(content, version, body[9], isUnsynchronized);
             }
 
             if (id.SequenceEqual("TIT2"u8) || id.SequenceEqual("TT2"u8))
@@ -113,8 +113,8 @@ internal static class Id3Tags
     }
 
     // A frame's own bytes, by its format flags: of 2.3 compressed, encrypted, grouped; of 2.4 grouped, compressed,
-    // encrypted, unsynchronised, of its length said. Empty for one compressed or encrypted, not read.
-    private static Span<byte> ContentOf(Span<byte> content, int version, byte format, bool isTagUnsynchronised)
+    // encrypted, unsynchronized, of its length said. Empty for one compressed or encrypted, not read.
+    private static Span<byte> ContentOf(Span<byte> content, int version, byte format, bool isTagUnsynchronized)
     {
         if (version == 3)
         {
@@ -128,7 +128,7 @@ internal static class Id3Tags
         }
 
         content = content[added..];
-        return (format & 0x02) != 0 || isTagUnsynchronised ? WithoutUnsynchronisation(content) : content;
+        return (format & 0x02) != 0 || isTagUnsynchronized ? WithoutUnsynchronization(content) : content;
     }
 
     // A text frame: its encoding, then its text; of several values, the first.
@@ -162,8 +162,8 @@ internal static class Id3Tags
         return (isBigEndian ? Encoding.BigEndianUnicode : Encoding.Unicode).GetString(bytes);
     }
 
-    // Unsynchronisation put a zero after each 0xFF: taken out.
-    private static Span<byte> WithoutUnsynchronisation(Span<byte> body)
+    // Unsynchronization put a zero after each 0xFF: taken out.
+    private static Span<byte> WithoutUnsynchronization(Span<byte> body)
     {
         var written = 0;
         for (var at = 0; at < body.Length; at++)
