@@ -27,7 +27,7 @@ public class TextShaperRangeTests
         Assert.That(Glyphs(range), Is.EqualTo(Glyphs(TextShaper.Shape(font, "office", options))));
     }
 
-    // The middle letter of a word, shaped alone in its range, takes the form it has between its neighbours.
+    // The middle letter of a word, shaped alone in its range, takes the form it has between its neighbors.
     [Test]
     public void ALetterInARange_JoinsWithTheLettersAroundIt()
     {

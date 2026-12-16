@@ -33,7 +33,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private const uint ClusterSlices = 24;
     private const uint ClusterCount = 16 * 9 * ClusterSlices;
     private const uint MaxLightsPerCluster = 128;
-    // How much nearer a collider's lines are drawn, as a share of their distance: two centimetres at ten metres.
+    // How much nearer a collider's lines are drawn, as a share of their distance: two centimeters at ten meters.
     private const float ColliderTowardEye = 0.002f;
     // How bright a collider's hidden lines are drawn, as a share of its color.
     private const float HiddenLineShare = 0.4f;

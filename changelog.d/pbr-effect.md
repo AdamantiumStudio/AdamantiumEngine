@@ -33,7 +33,7 @@
   the scene has a high dynamic range. Everything drawn - the scene's shaders, its wires and colliders, the grid - takes
   the color space of the target it draws into from that target's format (`SurfaceFormat.SupportsLinearColorSpace`).
   `Color.ToLinear` decodes a color from sRGB.
-- A material's colour and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
+- A material's color and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
   its data maps as they are (`TextureLoadOptions.ColorSpace`, `TextureColorSpace.Srgb` or `Linear`). A material's
   textures are reached by slot as well as by property: `Material.GetTexture`, `SetTexture` and `GetTexturePath` take a
   `MaterialTexture`, whose `HoldsColors()` tells colors from data and `LoadOptions()` says how the slot's texture is

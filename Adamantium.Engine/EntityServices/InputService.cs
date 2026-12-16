@@ -232,7 +232,7 @@ public class InputService : EntityService
         UpdateIdleCameras(default);
     }
 
-    // The cameras of the scenes shown that no output looks through - one travelling to its subject, say.
+    // The cameras of the scenes shown that no output looks through - one traveling to its subject, say.
     private void FollowSteering(AppTime appTime)
     {
         var steered = SteeredSceneCamera();

@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 
 namespace Adamantium.Wayland;
 
-/// <summary>A string marshalled to the wire as UTF-8 for the length of one request; null stays null.</summary>
+/// <summary>A string marshaled to the wire as UTF-8 for the length of one request; null stays null.</summary>
 public readonly unsafe ref struct WaylandString
 {
     public WaylandString(string value)

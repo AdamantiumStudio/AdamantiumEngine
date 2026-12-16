@@ -6,7 +6,7 @@ namespace Adamantium.Mathematics.Triangulation;
 
 /// <summary>
 /// Fills rings that are simple and cross nowhere, the filled side of each on its left - as
-/// <see cref="GeometryOverlay"/> gives them: a ring turning anticlockwise bounds a face, one turning clockwise is a hole
+/// <see cref="GeometryOverlay"/> gives them: a ring turning counterclockwise bounds a face, one turning clockwise is a hole
 /// in the face straight around it (<see cref="NestingSweep"/>). Each face is cut by clipping ears exactly as its rings
 /// lie, measured from a corner of its own so it keeps its digits far from the origin; a face with many holes, or one the
 /// clipping does not cover whole, is cut instead into the trapezoids between its edges, each running across x for as

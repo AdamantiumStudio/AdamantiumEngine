@@ -1,6 +1,6 @@
 # Third-party notices
 
-**On modifications.** All of this has been changed, some of it heavily. That is what the licence allows, and it does not
+**On modifications.** All of this has been changed, some of it heavily. That is what the license allows, and it does not
 transfer anything: the original notice stays with a derived file for as long as any of the original remains in it, and
 the changes themselves belong to this project. Both statements are meant to be read together — the header says whose
 work it started as, this file says it did not stay that way.
@@ -14,7 +14,7 @@ work it started as, this file says it did not stay that way.
 The decoding path of Google's Draco (`src/draco/compression`, `core`, `mesh`, `attributes`, `metadata`) for meshes of
 bitstream 2.2, translated to C# and changed: what bitstream 2.2 never writes is left out, the classes are regrouped, and
 broken data is refused with an exception instead of a status. Draco ships no NOTICE file, so there is nothing to carry
-beyond the notice below and the licence, whose full text is this engine's own `LICENSE`.
+beyond the notice below and the license, whose full text is this engine's own `LICENSE`.
 
 ```
 Copyright 2016 The Draco Authors.
@@ -51,7 +51,7 @@ stretched marks ('stch') follow its `record_stch` and `apply_stch` (`src/hb-ot-s
 around their base in a font that positions none follow its `hb-ot-shape-fallback.cc`; the Hebrew presentation forms
 composed for a font without mark positioning follow its `compose_hebrew` (`src/hb-ot-shaper-hebrew.cc`). All are
 ported to C#. HarfBuzz is under the
-"Old MIT" licence:
+"Old MIT" license:
 
 ```
 Copyright © 2010-2022  Google, Inc.
@@ -172,9 +172,9 @@ package of the TeX hyphenation project (https://github.com/hyphenation/tex-hyphe
 `5684c0f51c0b81133db2efbe60a408b4155a3ff5`).
 
 Data, not code: TeX's hyphenation patterns and exception lists, read by `Hyphenator`. Each file keeps its own header,
-which names its authors and its licence and must stay with it:
+which names its authors and its license and must stay with it:
 
-| File | Copyright | Licence |
+| File | Copyright | License |
 |------|-----------|---------|
 | `hyph-ru.tex` | © 1999-2003 Alexander I. Lebedev | LaTeX Project Public License 1.2 or later (https://latex-project.org/lppl/) |
 | `hyph-en-us.tex` | © 1990, 2004, 2005 Gerard D.C. Kuiken | Copying and distribution, with or without modification, permitted provided the copyright notice and this notice are preserved |
@@ -183,7 +183,7 @@ which names its authors and its licence and must stay with it:
 | `hyph-fr.tex` | © 1994-2002 Daniel Flipo, Bernard Gaulle, 2016 Arthur Reutenauer | MIT |
 | `hyph-es.tex` | © 1993, 1997 Javier Bezos, 2001-2019 Javier Bezos, CervanTeX | MIT |
 
-The Russian patterns are under the LPPL, not the MIT licence: they are distributed unmodified, as the LPPL allows, and
+The Russian patterns are under the LPPL, not the MIT license: they are distributed unmodified, as the LPPL allows, and
 a change to them would have to go into a file of another name. The British patterns were made from a word list of
 Oxford University Press that is not part of them and is not distributed.
 
@@ -361,7 +361,7 @@ wayland-protocols (https://gitlab.freedesktop.org/wayland/wayland-protocols), un
 The protocols' descriptions, read by `Adamantium.BindingGenerator` into C#: the interfaces, their messages and
 enums, and the summaries that become the documentation comments. Each XML file names its authors in its own
 `<copyright>`, and each generated file repeats the notice of the protocol it was generated from. All but two are under
-the MIT licence below, with their own copyright lines; `text-input-unstable-v3.xml` and
+the MIT license below, with their own copyright lines; `text-input-unstable-v3.xml` and
 `pointer-gestures-unstable-v1.xml` are under the permissive notices they carry in full.
 
 ```

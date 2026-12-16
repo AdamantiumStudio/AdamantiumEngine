@@ -401,7 +401,7 @@ and are put here at a release.
   After the opaque meshes, the see-through ones go, in instanced groups and any order, into two layers beside the
   frame (weighted sums, RGBA16F, and coverage, R16F, at the frame's samples), tested against its depth but not
   writing it and lit by the same clusters; one full-screen pass then lays their weighted average over the frame as
-  much as they cover it. The weight, the paper's equation (7), favours near layers at the scale of metres. `Mask`: left
+  much as they cover it. The weight, the paper's equation (7), favors near layers at the scale of meters. `Mask`: left
   out below `AlphaCutoff`, whole above it - in masked passes of their own for a texture, so the opaque passes keep the
   early depth test. `Opaque` ignores the alpha. The alpha is `DiffuseColor.W` times a texture's. A blended surface's
   wireframe is drawn as lines over it. `Material.IsMasked` says whether the cutoff counts and `UsesAlpha` whether the
@@ -1111,7 +1111,7 @@ and are put here at a release.
   - all but a sleeping one kept awake, so collision and the solvers run - the queries where they meet something and a
   body's changes at no bytes, in CI also with the JIT's optimizations off.
 - Adamantium.Vulkan 1.3.1, Slang 1.1.2 and Spirv 2.0.2: an empty string in a structure's field (an empty application
-  name, say) no longer runs past the marshalling buffer.
+  name, say) no longer runs past the marshaling buffer.
 - A universe of its own (`UniverseMode.Standalone`) creates its graphics device again: it named its Vulkan
   application with an empty text, which failed to marshal. It takes its `Title`, else "Universe".
 - A Standalone universe's `Run` returns only once its loop stopped and freed its resources - it returned while the
@@ -1164,7 +1164,7 @@ and are put here at a release.
   `PdfPageText.QuadsOf`) is one rectangle from its lowest glyph to its highest, not a slant from the first glyph's
   height to the last one's.
 - PRC: a product occurrence with no location of its own takes its prototype's, as it takes its sons and its part. A
-  Creo assembly in inches holding millimetre parts through such occurrences came out with those parts 25.4 times too
+  Creo assembly in inches holding millimeter parts through such occurrences came out with those parts 25.4 times too
   big - the head of Tetra4D's flashlight sample filled the view.
 - A light whose kind changed moves to its new list in `LightManager` (it stayed in the old one till another light came
   or went) and gets its new kind's icon in `EntityIcons` (it kept the old one, rays and all).
@@ -1216,7 +1216,7 @@ and are put here at a release.
   before, the first was dropped and the second filled over. A ring passing one point twice, turning back along itself
   or traced round twice fills as it runs - its repeated corners were dropped before it was filled - and a contour of
   two points no longer sends the others back to the old cut, which filled a touching hole. Far from the origin - map
-  coordinates in metres - areas are measured from a corner of the ring, so a hole there no longer fills under non-zero
+  coordinates in meters - areas are measured from a corner of the ring, so a hole there no longer fills under non-zero
   and rings touching there no longer vanish; a ring with a coordinate not a finite number is left out rather than
   emptying the fill. No triangle of no area comes out of a fan or a clipped face, so the first triangle tells which way
   all of them turn. Huge coordinates (past 1e100) are brought near one by a power of two, which loses no digit, so
@@ -1624,7 +1624,7 @@ and are put here at a release.
 - `Adamantium.DBus`: a D-Bus client of our own. `DBusConnection.ConnectSession` connects to the session bus over its
   unix socket (EXTERNAL authentication), `CallAsync` sends a method call and gives its reply - an error reply thrown
   as a `DBusException` - and `Subscribe` raises a handler for the signals a match rule lets through. Messages are
-  marshalled by hand: `DBusWriter` and `DBusReader` write and read every basic and container type, `ReadValue` any
+  marshaled by hand: `DBusWriter` and `DBusReader` write and read every basic and container type, `ReadValue` any
   signature as lists, dictionaries and object arrays. `PosixInterop.GetUid` for the authentication.
 - `Adamantium.Wayland`: Wayland client bindings. The protocols are generated into C# from their XML by
   `Adamantium.Wayland.Generator` - the core `wayland.xml`, and xdg-shell, viewporter, fractional-scale, cursor-shape,
@@ -2496,7 +2496,7 @@ and are put here at a release.
   depth is held there now (`IGraphicsDevice.DepthClampEnable`, where `MainGraphicsDevice.IsDepthClampEnabled` - the
   device's depthClamp feature, enabled where there is one), so the ground past the far plane still shows, behind
   everything. And the grid lies behind the ground by a few steps of the depth buffer, no more: it was a fixed depth
-  that grew with the square of the eye's distance - metres a hundred away - and from below what stood on the ground
+  that grew with the square of the eye's distance - meters a hundred away - and from below what stood on the ground
   showed through the floor.
 - Every Collada node is a model known by its own ID, not by the geometry it draws: a clip moving a node that is no
   joint now plays, a geometry drawn by several nodes is on each of them - a copy each - and nodes of one name no longer
@@ -2565,7 +2565,7 @@ and are put here at a release.
 - Every effect compile - hot reload, the effect generator in the IDE - kept its Slang session, about 150 MB of
   native memory each; it is freed when the compile ends.
 - A pass with a vertex shader and no pixel shader drew with the pixel shader the pass before it left bound.
-- Dark text on a light background had a grey rim round bold letters and stepped slanted edges on large letters at 100%
+- Dark text on a light background had a gray rim round bold letters and stepped slanted edges on large letters at 100%
   scale: its edge coverage was raised for light ink on dark. The coverage is now curved by the ink's lightness and the
   text's size, and taken as the share of the pixel the outline covers (four samples across it) rather than its
   distance from the pixel's middle. Shadows, glows and reflections blend as before.
@@ -2795,7 +2795,7 @@ and are put here at a release.
   press landed on, else of its focus; it moved by its focus only, and lagged behind the pointer over a far model.
 - The wheel zooms a free camera evenly: a notch makes what it looks at `ZoomStep` times larger however near or far,
   coming that much nearer the point at its focus distance - in perspective by moving, the point pushed on ahead within
-  a metre of it, in an orthographic view by scaling, between a millionth and a million. It moved a perspective camera a fixed distance a notch, a little for what was far and a lot for what was
+  a meter of it, in an orthographic view by scaling, between a millionth and a million. It moved a perspective camera a fixed distance a notch, a little for what was far and a lot for what was
   near, while an orthographic view scaled by `ZoomStep`, so the two zoomed far apart.
 - A picture laid on a generated shape reads as on screen, seen from outside: u to the right, v down, and on a flat cap
   of a cube, plane, cylinder, cone or tube its top away from a camera in front, seen from above. A rectangle's
@@ -2828,10 +2828,10 @@ and are put here at a release.
   there is turned round, u with v - its spout and bottom; the inside of the rim, under the lid, has no say. Only the
   spout's curling lip still reads up in part. A teapot carries its patches' own normals, taken a step inside a patch
   where its control points meet, in place of ones averaged off its triangles.
-- A new `Material` is an opaque grey (`Material.DefaultDiffuseColor`), and one imported with no diffuse color of its
+- A new `Material` is an opaque gray (`Material.DefaultDiffuseColor`), and one imported with no diffuse color of its
   own - its diffuse given as a texture, say - keeps it: it was clear black, which an inspector shows as nothing and a
   color picked for it kept clear. Such a material no longer follows `ForwardPlusRenderingProcessor.UntexturedColor`,
-  the same grey, which only a material with a black diffuse still takes.
+  the same gray, which only a material with a black diffuse still takes.
 - A new `SphereShape` is a UV sphere: its `Type` was none of the kinds - drawn as a UV sphere, but shown as nothing.
 - A capsule made by `ShapeTemplate` is held by a `CapsuleCollider` (`ProceduralShape.CreateCollider`); it was a box.
 - A capsule's and a sphere's outline - what a `CapsuleCollider` and a `SphereCollider` are drawn with - is a list of
@@ -3200,7 +3200,7 @@ and are put here at a release.
   glyph, some 65 emoji filled it. `TextLayout` has no cap now: its glyphs and the direct path's vertex buffer
   (`EnsureVertexBuffer`) grow to what the block holds.
 - A line holding nothing but text of another font (a fallback emoji, a run in a smaller font) took that font's height
-  and baseline: a line of emoji sat 4 pixels higher than its neighbours. A line starts from the text's own font, as a
+  and baseline: a line of emoji sat 4 pixels higher than its neighbors. A line starts from the text's own font, as a
   CSS line box starts from its strut, and only grows for taller text.
 - The fonts of a collection file after the first one skipped every table they share with it, their character maps
   included, so NSimSun of simsun.ttc had no characters at all. Only outline data (`glyf`, `loca`, `CFF`) is shared now;
@@ -3598,7 +3598,7 @@ and are put here at a release.
   turns about that origin; the tools' handles sit there too. It moved the model's center there instead, through a
   pivot that shifted the position: the F-15, its center 122 centimeters above its origin, stood at y = 122, and setting
   its y to 0 sent it up. Each part below the root still turns about its own center.
-- A universe's output camera opens at (0, -3, -20), three metres above the ground, looking at the scene's center.
+- A universe's output camera opens at (0, -3, -20), three meters above the ground, looking at the scene's center.
 - The observable properties of `Entity` and of the components - `Light`, `Transform`, `CameraBase`, `Collider`,
   `CapsuleCollider`, `ActivatableComponent`, `MeshMetadata` - are generated by the MVVM generator (`[Bindable]`), their
   side effects in `OnXChanged` hooks and `Transform.Scale` raised through `[Affects]`; they behave as before.

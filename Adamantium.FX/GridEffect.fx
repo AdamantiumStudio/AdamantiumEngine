@@ -105,7 +105,7 @@ float Strength(float rise)
 [shader("fragment")]
 PS_OUTPUT Ground_PS(PS_INPUT input)
 {
-    // Before any pixel of the quad is discarded: the depth's change across the pixel is taken from its neighbours.
+    // Before any pixel of the quad is discarded: the depth's change across the pixel is taken from its neighbors.
     float depth = GroundDepth(input.ground);
     float2 plane = input.ground.xz;
 

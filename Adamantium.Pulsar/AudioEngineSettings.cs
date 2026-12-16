@@ -15,6 +15,6 @@ public sealed class AudioEngineSettings
     /// is slow to answer holds up only the thread reading it; the others keep reading the other sounds.</summary>
     public int StreamThreads { get; init; } = 4;
 
-    /// <summary>In metres a second, for the Doppler shift: air's.</summary>
+    /// <summary>In meters a second, for the Doppler shift: air's.</summary>
     public float SpeedOfSound { get; init; } = 343;
 }

@@ -6,17 +6,17 @@ public readonly record struct Attenuation()
 {
     public AttenuationCurve Curve { get; init; } = AttenuationCurve.Inverse;
 
-    /// <summary>In metres, more than 0.</summary>
+    /// <summary>In meters, more than 0.</summary>
     public float Near { get; init; } = 1;
 
-    /// <summary>In metres, not less than <see cref="Near"/>: where a <see cref="AttenuationCurve.Linear"/> one is silent.
+    /// <summary>In meters, not less than <see cref="Near"/>: where a <see cref="AttenuationCurve.Linear"/> one is silent.
     /// Infinite for no end, but for a linear one.</summary>
     public float Far { get; init; } = float.PositiveInfinity;
 
     /// <summary>How steeply it falls, 0 or more: 1 is as sound does in the open.</summary>
     public float Rolloff { get; init; } = 1;
 
-    /// <summary>The gain at <paramref name="distance"/> metres.</summary>
+    /// <summary>The gain at <paramref name="distance"/> meters.</summary>
     internal float GainAt(float distance)
     {
         var clamped = Math.Clamp(distance, Near, Far);

@@ -22,7 +22,7 @@ public readonly record struct PhysicsMaterial
     public float DynamicFriction { get; init; } = 0.5f;
 
     /// <summary>How hard the body is held back rolling over what it touches, as a share of how hard it is pressed - a
-    /// tyre on asphalt about 0.01, on sand 0.3; not below zero. Met by <see cref="FrictionCombine"/>.</summary>
+    /// tire on asphalt about 0.01, on sand 0.3; not below zero. Met by <see cref="FrictionCombine"/>.</summary>
     public float RollingResistance { get; init; }
 
     /// <summary>How much of its speed the body keeps bouncing off: 0 not at all, 1 all of it.</summary>

@@ -1,6 +1,6 @@
 namespace Adamantium.Pulsar.Live;
 
-/// <summary>A network stream whose read gives up when nothing comes for so long, or when it is cancelled: a station that
+/// <summary>A network stream whose read gives up when nothing comes for so long, or when it is canceled: a station that
 /// fell silent is a drop, not a read that waits for ever.</summary>
 internal sealed class TimedReadStream(Stream stream, TimeSpan timeout, CancellationToken cancellation) : Stream
 {
@@ -23,7 +23,7 @@ internal sealed class TimedReadStream(Stream stream, TimeSpan timeout, Cancellat
     }
 
     /// <exception cref="IOException">Nothing came for the time it waits.</exception>
-    /// <exception cref="OperationCanceledException">It was cancelled.</exception>
+    /// <exception cref="OperationCanceledException">It was canceled.</exception>
     public override int Read(byte[] buffer, int offset, int count) => ReadWithin(buffer.AsMemory(offset, count));
 
     /// <inheritdoc cref="Read(byte[], int, int)"/>

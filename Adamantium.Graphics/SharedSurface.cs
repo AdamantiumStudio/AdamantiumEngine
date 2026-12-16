@@ -429,7 +429,7 @@ public sealed unsafe class SharedSurface : Texture
         return semaphore;
     }
 
-    // Of NV12, each region widened to even edges - its colour is one to 2 by 2 pixels - and copied plane by plane.
+    // Of NV12, each region widened to even edges - its color is one to 2 by 2 pixels - and copied plane by plane.
     private ImageCopy[] ClampCopies(IReadOnlyList<Rectangle<int>> regions, uint width, uint height, out int count)
     {
         var planar = SurfaceFormat.PlaneCount > 1;
@@ -470,7 +470,7 @@ public sealed unsafe class SharedSurface : Texture
         return copies;
     }
 
-    // The copy of a rectangle of one plane - or of a texture's colour - to the same place of another texture.
+    // The copy of a rectangle of one plane - or of a texture's color - to the same place of another texture.
     private static ImageCopy PlaneCopy(ImageAspectFlagBits plane, int x, int y, uint width, uint height) => new()
     {
         SrcOffset = new Offset3D { X = x, Y = y },

@@ -70,7 +70,7 @@ internal sealed class AsyncCommandRuns
         }
     }
 
-    // A copy: a cancelled run may end at once, while the runs are being cancelled.
+    // A copy: a canceled run may end at once, while the runs are being canceled.
     public void CancelAll()
     {
         CancellationTokenSource[] running;

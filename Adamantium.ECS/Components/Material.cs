@@ -14,7 +14,7 @@ namespace Adamantium.ECS.Components
    [ViewModel]
    public partial class Material : Component
    {
-      /// <summary>A plain light grey, opaque: the grey a material with no color of its own is drawn in.</summary>
+      /// <summary>A plain light gray, opaque: the gray a material with no color of its own is drawn in.</summary>
       public static readonly Vector4F DefaultDiffuseColor = new(0.75f, 0.75f, 0.75f, 1);
 
       public Material()

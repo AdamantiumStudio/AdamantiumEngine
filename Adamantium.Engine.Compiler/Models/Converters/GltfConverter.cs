@@ -14,7 +14,7 @@ namespace Adamantium.Engine.Compiler.Models.Converters;
 
 /// <summary>Imports a glTF 2.0 asset, <c>.gltf</c> or <c>.glb</c>: its nodes into the model tree, each primitive of a
 /// mesh into a mesh of its own with its material, its materials with every PBR value kept, and its images - in files
-/// beside it or carried inside. glTF is Y up, right-handed, in metres; the axes are changed to the engine's after.
+/// beside it or carried inside. glTF is Y up, right-handed, in meters; the axes are changed to the engine's after.
 /// Its texture coordinates start at the image's top left, so v is read turned over: the axis change turns it back, as
 /// it turns those of formats starting at the bottom left.</summary>
 public class GltfConverter : ConverterBase

@@ -154,7 +154,7 @@ jobs:
         if: steps.changes.outputs.code == 'true' && matrix.os == 'windows-latest'
         run: dotnet pack AdamantiumEngine.sln -c Release --no-build -o artifacts/nupkg
 
-  # The maths on ARM64 - Apple Silicon - without SIMD: build (macos) runs them with it, 128-bit NEON and the double
+  # The math on ARM64 - Apple Silicon - without SIMD: build (macos) runs them with it, 128-bit NEON and the double
   # matrices' two-half path, which the x64 runners only imitate, and the two paths must give the same answers. Not a
   # check master requires.
   maths-arm64:

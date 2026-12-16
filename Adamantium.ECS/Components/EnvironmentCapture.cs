@@ -6,7 +6,7 @@ using Adamantium.MVVM;
 namespace Adamantium.ECS.Components;
 
 /// <summary>The scene around its entity captured into a cube: the PBR surfaces inside its box take their light and
-/// reflections from it instead of from the skybox. The box is centred on the entity and turned with it. Captured when it
+/// reflections from it instead of from the skybox. The box is centered on the entity and turned with it. Captured when it
 /// comes into a scene, again when its entity moves or its range or resolution change, and when <see cref="Capture"/>
 /// asks.</summary>
 [ViewModel]
