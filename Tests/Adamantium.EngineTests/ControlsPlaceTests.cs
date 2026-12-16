@@ -56,6 +56,8 @@ public class ControlsPlaceTests
             Assert.That(part.Dependencies, Has.Count.EqualTo(2));
             Assert.That(first.Owner, Is.SameAs(part));
             Assert.That(first.GetComponent<ControlsPlace>().Key, Is.EqualTo("Game.SpeedPlate"));
+            Assert.That(first.Name, Is.EqualTo("SpeedPlate"), "named by the plate, without its namespace");
+            Assert.That(ControlsPlace.MakeUnder(part, "Game.Plates+Inner").Name, Is.EqualTo("Inner"));
             Assert.That(first.GetComponent<ControlsPlace>().IsKept, Is.True, "stood where the edits keep it");
             Assert.That(ControlsPlace.MakeUnder(part, "Game.Made").GetComponent<ControlsPlace>().IsKept, Is.False);
             Assert.That(ControlsPlace.Find(part, "Game.SpeedPlate"), Is.SameAs(first));
