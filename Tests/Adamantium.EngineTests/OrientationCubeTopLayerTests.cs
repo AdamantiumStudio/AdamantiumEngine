@@ -7,6 +7,7 @@ using Adamantium.Engine.Templates;
 using Adamantium.Engine.Tools;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse;
+using Adamantium.Multiverse.Input;
 using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
@@ -49,8 +50,8 @@ public class OrientationCubeTopLayerTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(_tools.Covers(_output, cube), Is.True);
-            Assert.That(_tools.Covers(_output, middle), Is.False);
+            Assert.That(_tools.Covers(_output, cube, ModifierKeys.None), Is.True);
+            Assert.That(_tools.Covers(_output, middle, ModifierKeys.None), Is.False);
         });
     }
 
@@ -68,7 +69,7 @@ public class OrientationCubeTopLayerTests
         {
             for (var y = 0; y <= 200 && !covered; y += 10)
             {
-                covered = _tools.Covers(_output, new Vector2F(x, y));
+                covered = _tools.Covers(_output, new Vector2F(x, y), ModifierKeys.None);
             }
         }
 
@@ -82,6 +83,6 @@ public class OrientationCubeTopLayerTests
         _camera.IsLocked = true;
         var cube = new Vector2F(_camera.Width - 120 * _camera.PixelsPerPoint, 120 * _camera.PixelsPerPoint);
 
-        Assert.That(_tools.Covers(_output, cube), Is.False);
+        Assert.That(_tools.Covers(_output, cube, ModifierKeys.None), Is.False);
     }
 }

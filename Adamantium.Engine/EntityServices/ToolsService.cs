@@ -74,7 +74,7 @@ public class ToolsService : EntityService, INotifyUniverse, ITopLayer
 
     /// <summary>Whether a tool's drawing on top, or a plate to select, covers <paramref name="pixel"/> of
     /// <paramref name="output"/>; on the world's thread, as the controls read the frame's input.</summary>
-    public bool Covers(UniverseOutput output, Vector2F pixel)
+    public bool Covers(UniverseOutput output, Vector2F pixel, ModifierKeys held)
     {
         if (Observatory == null || output.Camera is not { } camera)
         {
@@ -90,8 +90,9 @@ public class ToolsService : EntityService, INotifyUniverse, ITopLayer
             }
         }
 
-        // A plate is selected as an entity in an editor's view: its controls are pressed with Alt held.
-        return !Observatory.IsKeyHeld(Keys.Alt) && EntityWorld.Satellites.TryGet(out IControlsPicking plates)
+        // A plate is selected as an entity in an editor's view: its controls are pressed with Alt held, as the pointer
+        // tells it - the keyboard may be another view's.
+        return !held.HasFlag(ModifierKeys.Alt) && EntityWorld.Satellites.TryGet(out IControlsPicking plates)
             && plates.TryPickAt(camera, pixel, out _);
     }
 

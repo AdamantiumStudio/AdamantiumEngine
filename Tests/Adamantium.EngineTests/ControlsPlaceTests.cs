@@ -98,16 +98,15 @@ public class ControlsPlaceTests
     }
 
     [Test]
-    public void OverAPlate_TheToolsTakeThePress_UntilAltIsHeld()
+    public void OverAPlate_TheToolsTakeThePress_UntilThePointerComesWithAlt()
     {
         var tools = Tools(out _, out _, out var output);
         var over = new Vector2F(110, 110);
 
-        var selects = tools.Covers(output, over);
-        var beside = tools.Covers(output, new Vector2F(300, 300));
-        output.Key(Keys.LeftAlt, InputType.Down);
-        output.Frame();
-        var presses = !tools.Covers(output, over);
+        var selects = tools.Covers(output, over, ModifierKeys.None);
+        var beside = tools.Covers(output, new Vector2F(300, 300), ModifierKeys.None);
+        // The keyboard may be another view's: Alt is read off the pointer.
+        var presses = !tools.Covers(output, over, ModifierKeys.Alt | ModifierKeys.Shift);
 
         Assert.Multiple(() =>
         {
