@@ -33,12 +33,12 @@ public partial class ControlsPlace : Component
     }
 
     /// <summary>A new place of the plate <paramref name="plate"/> under <paramref name="owner"/>, at its point, named by
-    /// the plate.</summary>
+    /// the plate's own name, without the namespace and the types it is nested in.</summary>
     public static Entity MakeUnder(Entity owner, string plate)
     {
         ArgumentNullException.ThrowIfNull(owner);
         ArgumentNullException.ThrowIfNull(plate);
-        var entity = new Entity(owner, plate);
+        var entity = new Entity(owner, plate[(plate.LastIndexOfAny(['.', '+']) + 1)..]);
         entity.AddComponent(new ControlsPlace { Key = plate });
         return entity;
     }
