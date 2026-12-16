@@ -251,6 +251,69 @@ public class CameraSteeringTests
         });
     }
 
+    [Test]
+    public void ACameraGoneUnderTheWater_ZoomsByItsSightAtOnce_NotToTheFloor()
+    {
+        var floor = new Entity(null, "Floor");
+        floor.Transform.Position = new WorldPosition(0, 0, 5000);
+        floor.AddComponent(new MeshData { Mesh = Shapes.Cube.GenerateGeometry(GeometryType.Solid, 10000.0, 10000.0, 1.0) });
+        universe.EntityWorld.EntityManager.AddEntity(floor);
+        camera.ZoomTime = 0;
+        // The water stands over z = 1, the camera looking down along z: told of it over the water, it is under it after.
+        var level = new WorldPosition(0, 0, camera.WorldPosition.Z + 1);
+        var up = new Vector3<double>(0, 0, -1);
+        camera.TellSightUnder(level, up, 20);
+        FrameTelling(double.PositiveInfinity);
+        var over = camera.SightDistance;
+        camera.TellSightUnder(level, up, 20);
+        FrameTelling(double.PositiveInfinity);
+        camera.Owner.Transform.Position += camera.Forward * 2;
+        var start = camera.Owner.Transform.Position;
+        output.Wheel(120, new Vector2F(400, 300));
+        FrameTelling(double.PositiveInfinity);
+
+        var ahead = Vector3<double>.Dot(camera.Owner.Transform.Position - start, camera.Forward);
+        Assert.Multiple(() =>
+        {
+            Assert.That(over, Is.EqualTo(double.PositiveInfinity));
+            Assert.That(ahead, Is.EqualTo(20 * (1 - 1 / camera.ZoomStep)).Within(0.01));
+        });
+    }
+
+    [TestCase(false)]
+    [TestCase(true)]
+    public void OfTwoWatersOneOverTheOther_TheOneTheCameraIsIn_BoundsItsSight(bool lowerFirst)
+    {
+        var up = -Vector3<double>.UnitY;
+        var at = camera.WorldPosition;
+        var tells = new List<Action>
+        {
+            () => camera.TellSightUnder(at + up * 5, up, 20),
+            () => camera.TellSightUnder(at - up * 3, up, 10)
+        };
+        if (lowerFirst)
+        {
+            tells.Reverse();
+        }
+
+        tells.ForEach(tell => tell());
+        camera.Update(new AppTime());
+
+        Assert.That(camera.SightDistance, Is.EqualTo(20));
+    }
+
+    [Test]
+    public void TheMovementKeysUnderWater_GoNoFasterThanItsSightLets()
+    {
+        FrameTelling(1000, 20);
+        var start = camera.Owner.Transform.Position;
+        output.Key(Keys.W, InputType.Down);
+        FrameTelling(1000, 20);
+        output.Key(Keys.W, InputType.Up);
+
+        Assert.That((camera.Owner.Transform.Position - start).Length(), Is.EqualTo(10.0 / 60).Within(1e-6));
+    }
+
     // The nearest surface told of in a frame is the camera's the next; a frame that tells of none leaves it none.
     [Test]
     public void TheNearestSurfaceToldOf_IsTheCamerasForAFrame()
