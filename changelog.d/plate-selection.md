@@ -3,8 +3,8 @@
 - `ControlsPlace`: the child entity a plate of the scene's controls stands at. A model's edits keep where it stands
   (`PartEdits.ControlsPlaces`), and loading the model stands it there again.
 - `IControlsPicking`: the entities that the plates over a universe's outputs stand for. The tools choose a plate by a
-  click and by a frame, as they choose any entity. Over a plate the tools take the press, and with Alt held the plate's
-  controls take it.
+  frame, as they choose any entity, and by a click under a tool that moves, turns or scales (`PointerTool.Transforms`);
+  under the select tool a click on a plate presses its controls.
 - `PickRay.Pixel` and `Observatory.IsKeyHeld`.
 
 ### Changed

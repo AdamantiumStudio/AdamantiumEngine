@@ -55,6 +55,10 @@ public abstract class PointerTool : ToolsProcessor
     /// leaves them out.</summary>
     protected virtual bool ShowsLightHandles => true;
 
+    /// <summary>Whether it moves, turns or scales what it chooses: a plate under the pointer is then chosen to change, not
+    /// pressed.</summary>
+    public virtual bool Transforms => false;
+
     public override void Update(AppTime appTime)
     {
         targetScene = Tools.Scene;

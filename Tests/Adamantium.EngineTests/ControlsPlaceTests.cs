@@ -98,21 +98,27 @@ public class ControlsPlaceTests
     }
 
     [Test]
-    public void OverAPlate_TheToolsTakeThePress_UntilThePointerComesWithAlt()
+    public void OverAPlate_AToolThatTransformsTakesThePress_TheSelectToolLeavesItToTheControls()
     {
         var tools = Tools(out _, out _, out var output);
         var over = new Vector2F(110, 110);
 
-        var selects = tools.Covers(output, over, ModifierKeys.None);
-        var beside = tools.Covers(output, new Vector2F(300, 300), ModifierKeys.None);
-        // The keyboard may be another view's: Alt is read off the pointer.
-        var presses = !tools.Covers(output, over, ModifierKeys.Alt | ModifierKeys.Shift);
+        tools.Tool = new SelectTool();
+        var pressed = !tools.Covers(output, over);
+        var changed = new List<bool>();
+        foreach (PointerTool tool in new PointerTool[] { new MoveTool(), new RotationTool(), new ScaleTool(), new PivotTool() })
+        {
+            tools.Tool = tool;
+            changed.Add(tools.Covers(output, over));
+        }
+
+        var beside = tools.Covers(output, new Vector2F(300, 300));
 
         Assert.Multiple(() =>
         {
-            Assert.That(selects, Is.True);
+            Assert.That(pressed, Is.True, "with the select tool the plate's controls are pressed");
+            Assert.That(changed, Is.All.True, "a tool that changes takes the plate to change it");
             Assert.That(beside, Is.False);
-            Assert.That(presses, Is.True, "with Alt held the plate's controls are pressed");
         });
     }
 
