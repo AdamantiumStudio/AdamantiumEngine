@@ -370,9 +370,16 @@ public class InputService : EntityService
         Orbit(currentCamera);
         if (look.IsDown)
         {
-            currentCamera.RotateRelativeXY(
-                look.Vector.Y * currentCamera.MouseSensitivity * LookPerPixel,
-                -look.Vector.X * currentCamera.MouseSensitivity * LookPerPixel);
+            var pitch = look.Vector.Y * currentCamera.MouseSensitivity * LookPerPixel;
+            var yaw = -look.Vector.X * currentCamera.MouseSensitivity * LookPerPixel;
+            if (currentCamera.Type == CameraType.Free)
+            {
+                currentCamera.Look(pitch, yaw, observatory.PointerOutput?.OrbitStyle ?? CameraOrbitStyle.Turntable);
+            }
+            else
+            {
+                currentCamera.RotateRelativeXY(pitch, yaw);
+            }
         }
 
         if (zoom.Value != 0)
@@ -692,14 +699,24 @@ public class InputService : EntityService
             currentCamera.MouseSensitivity += 0.1f;
         }
 
-        if (turn.Vector.X != 0)
+        if (currentCamera.Type == CameraType.Free)
         {
-            currentCamera.RotateUp(-rotationAngle * turn.Vector.X);
+            if (turn.Vector.X != 0 || turn.Vector.Y != 0)
+            {
+                currentCamera.Look(-rotationAngle * turn.Vector.Y, -rotationAngle * turn.Vector.X, output.OrbitStyle);
+            }
         }
-
-        if (turn.Vector.Y != 0)
+        else
         {
-            currentCamera.RotateRight(-rotationAngle * turn.Vector.Y);
+            if (turn.Vector.X != 0)
+            {
+                currentCamera.RotateUp(-rotationAngle * turn.Vector.X);
+            }
+
+            if (turn.Vector.Y != 0)
+            {
+                currentCamera.RotateRight(-rotationAngle * turn.Vector.Y);
+            }
         }
 
         if (roll.Value != 0)
