@@ -124,7 +124,7 @@ float4 Irradiance_PS(FACE_PIXEL input) : SV_TARGET
 }
 
 // The skybox as a surface of the roughness mirrors it, looked at straight along its normal: the directions round the
-// reflection the GGX distribution favours (Karis, "Real Shading in Unreal Engine 4", 2013).
+// reflection the GGX distribution favors (Karis, "Real Shading in Unreal Engine 4", 2013).
 [shader("fragment")]
 float4 Reflection_PS(FACE_PIXEL input) : SV_TARGET
 {

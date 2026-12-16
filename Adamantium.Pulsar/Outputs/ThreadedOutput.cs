@@ -39,7 +39,7 @@ internal abstract class ThreadedOutput(AudioFormat format) : IAudioOutput
         Stopwatch.GetElapsedTime(0, Volatile.Read(ref _longestBetweenFills)),
         Stopwatch.GetElapsedTime(0, Volatile.Read(ref _longestRender)));
 
-    /// <summary>Signalled to end <see cref="Play"/>.</summary>
+    /// <summary>Signaled to end <see cref="Play"/>.</summary>
     protected WaitHandle Stopping => _stopping;
 
     protected IAudioRenderer Renderer { get; private set; }

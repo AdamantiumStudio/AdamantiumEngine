@@ -33,7 +33,7 @@ public sealed record SoundInfo(string Codec, AudioFormat Format, TimeSpan Durati
     /// <exception cref="HttpRequestException">It could not be reached, or answered that it would not send.</exception>
     /// <exception cref="InvalidDataException">It sends what is not played: AAC, a list of addresses, no sound.</exception>
     /// <exception cref="IOException">It answered, then sent nothing in time, or broke off.</exception>
-    /// <exception cref="OperationCanceledException">It was cancelled, or did not answer in time.</exception>
+    /// <exception cref="OperationCanceledException">It was canceled, or did not answer in time.</exception>
     public static SoundInfo Read(Uri address, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(address);

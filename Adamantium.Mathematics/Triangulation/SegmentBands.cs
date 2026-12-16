@@ -6,7 +6,7 @@ namespace Adamantium.Mathematics.Triangulation;
 /// <summary>
 /// Segments laid in bands across the axis they reach least along, each in the bands it passes - widened by a margin -
 /// and swept along the other axis within a band, so the segments that could come within the margin of one another are
-/// found among their neighbours, not by trying every pair.
+/// found among their neighbors, not by trying every pair.
 /// </summary>
 internal sealed class SegmentBands
 {

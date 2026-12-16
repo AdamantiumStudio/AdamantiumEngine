@@ -40,7 +40,7 @@ internal sealed class LiveConnection : IDisposable
     /// <param name="cancellation">Ends the connecting, and every read of the stream after it.</param>
     /// <exception cref="HttpRequestException">It could not be reached, or answered that it would not send.</exception>
     /// <exception cref="StationRefusedException">It sends what is not played: AAC, a list of other addresses.</exception>
-    /// <exception cref="OperationCanceledException">It was cancelled, or took too long to answer.</exception>
+    /// <exception cref="OperationCanceledException">It was canceled, or took too long to answer.</exception>
     public static LiveConnection Open(Uri address, Action<string> titleChanged, CancellationToken cancellation)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, address);

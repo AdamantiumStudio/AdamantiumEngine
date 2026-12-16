@@ -101,17 +101,17 @@ public class SharedSurfaceNv12Tests
             Assert.Throws<ArgumentException>(() => SharedSurface.CreateInDevice(device, Size, Size,
                 (SurfaceFormat)Format.G8_B8R8_2PLANE_420_UNORM), "a surface of planes without its conversion");
             Assert.Throws<ArgumentException>(() => surface.WriteRegions(device, [Red(1, 0, 2, 2)], 1),
-                "a region of an odd edge: its colour is one to 2 by 2 pixels");
+                "a region of an odd edge: its color is one to 2 by 2 pixels");
             Assert.Throws<ArgumentException>(() => surface.WriteRegions(device,
                 [new TextureRegionUpdate(0, 0, 0, 0, 2, 2, new byte[4])], 1), "Y' alone, no CbCr");
             Assert.Throws<NotSupportedException>(() => device.UpdateTextureRegions(surface, [Red(0, 0, 2, 2)]),
-                "regions written as one colour plane");
+                "regions written as one color plane");
             Assert.Throws<NotSupportedException>(() => _ = new HostMemorySurfaceProducer(new RecordingSurfaceConsumer(),
                 Format.G8_B8R8_2PLANE_420_UNORM), "frames through memory of the process");
             Assert.Throws<NotSupportedException>(() => _ = new SharedSurfaceProducer(new RecordingSurfaceConsumer(),
                 Format.G8_B8R8_2PLANE_420_UNORM), "frames drawn into it");
             Assert.Throws<NotSupportedException>(() => SharedSurface.CreateInDevice(device, Size - 1, Size, Bt709).Dispose(),
-                "a surface of an odd width: its colour is half as wide");
+                "a surface of an odd width: its color is half as wide");
         });
     }
 

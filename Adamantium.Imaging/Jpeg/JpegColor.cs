@@ -443,7 +443,7 @@ internal static class JpegColor
             row[1] = (3 * column[0] + column[Math.Min(1, width - 1)] + oddBias) >> shift;
         }
 
-        // Four columns at a time, their neighbours by loads one off; the halves written in turn.
+        // Four columns at a time, their neighbors by loads one off; the halves written in turn.
         var middle = 1;
         if (Vector128.IsHardwareAccelerated && pairs > 6)
         {

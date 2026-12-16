@@ -8,7 +8,7 @@ public static partial class MathHelper
     /// <summary>Measures of a closed ring, its last point joined to its first.</summary>
     internal static class RingMath
     {
-        /// <summary>The area <paramref name="ring"/> bounds: positive when it turns anticlockwise, y up. Measured from the
+        /// <summary>The area <paramref name="ring"/> bounds: positive when it turns counterclockwise, y up. Measured from the
         /// ring's first point, so a ring far from the origin keeps the digits of its own size.</summary>
         public static double SignedArea(IReadOnlyList<Vector2<double>> ring)
         {

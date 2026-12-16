@@ -293,7 +293,7 @@ public class CameraZenithTests
     public void ACameraBelowItsGround_IsLiftedOntoIt_AlongItsZenith()
     {
         var camera = NewCamera();
-        // Up is minus Y: the ground twelve metres over the camera.
+        // Up is minus Y: the ground twelve meters over the camera.
         camera.Ground = new WorldPosition(5, -12, 7);
 
         Frames(camera, 20);
@@ -307,7 +307,7 @@ public class CameraZenithTests
     public void ACameraMovedIntoItsGround_SlidesAlongIt()
     {
         var camera = NewCamera();
-        // Up is minus Y: the ground ten metres over the camera's start; the camera stands five over it.
+        // Up is minus Y: the ground ten meters over the camera's start; the camera stands five over it.
         camera.Ground = new WorldPosition(0, -10, 0);
         var stood = new WorldPosition(0, -15, -10);
         camera.Owner.Transform.Position = stood;

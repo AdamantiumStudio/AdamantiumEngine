@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace Adamantium.MathTests;
 
-/// <summary>Markup values of the maths types are read by the parsers their types name, as the UI's types are.</summary>
+/// <summary>Markup values of the math types are read by the parsers their types name, as the UI's types are.</summary>
 [TestFixture]
 public class TypeParserTests
 {

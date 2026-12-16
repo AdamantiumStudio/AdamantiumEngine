@@ -1559,7 +1559,7 @@ public partial class PhysicsServiceTests
         var ground = new Entity(null, "Ground");
         ground.AddComponent(new MeshData { Mesh = FloorMesh(1) });
         var heights = new float[11 * 11];
-        // Up is -Y: the ground stands a metre up everywhere.
+        // Up is -Y: the ground stands a meter up everywhere.
         Array.Fill(heights, -1f);
         var collider = new HeightFieldCollider();
         collider.SetShape(new HeightFieldCollisionShape(11, 11, heights, 1, 1));

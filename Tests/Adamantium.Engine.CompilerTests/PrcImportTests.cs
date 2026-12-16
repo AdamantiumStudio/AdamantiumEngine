@@ -356,7 +356,7 @@ public class PrcImportTests
         Assert.That(IsNear(turned, ToEngine(Vector3F.UnitY)), $"Left's x axis turns to {turned}, the location's x axis");
     }
 
-    // A Creo assembly in inches holds a part in millimetres through an occurrence with no location of its own: the scale
+    // A Creo assembly in inches holds a part in millimeters through an occurrence with no location of its own: the scale
     // that turns the part into inches is the location of the prototype it links to.
     [Test]
     public void ProductTree_AnOccurrenceWithNoLocation_TakesItsPrototypes()

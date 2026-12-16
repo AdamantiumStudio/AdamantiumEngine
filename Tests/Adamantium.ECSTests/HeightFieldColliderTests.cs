@@ -10,7 +10,7 @@ namespace Adamantium.ECSTests;
 [TestFixture]
 public class HeightFieldColliderTests
 {
-    // A slope: each column a metre higher than the one before, up being -Y.
+    // A slope: each column a meter higher than the one before, up being -Y.
     private static HeightFieldCollisionShape Slope()
     {
         var heights = new float[5 * 3];
@@ -32,8 +32,8 @@ public class HeightFieldColliderTests
         Assert.Multiple(() =>
         {
             Assert.That(collider.Bounds.Size.X, Is.EqualTo(4).Within(1e-5), "four cells along X");
-            Assert.That(collider.Bounds.Size.Z, Is.EqualTo(4).Within(1e-5), "two cells of two metres along Z");
-            Assert.That(collider.Bounds.Size.Y, Is.EqualTo(4).Within(1e-5), "from nought up to four metres");
+            Assert.That(collider.Bounds.Size.Z, Is.EqualTo(4).Within(1e-5), "two cells of two meters along Z");
+            Assert.That(collider.Bounds.Size.Y, Is.EqualTo(4).Within(1e-5), "from nought up to four meters");
             Assert.That(collider.Bounds.Center.X, Is.EqualTo(0).Within(1e-5));
         });
     }
@@ -43,7 +43,7 @@ public class HeightFieldColliderTests
     {
         var collider = new HeightFieldCollider();
         collider.SetShape(Slope());
-        // Straight down from high above (up is -Y), at x = 1: the grid centered, that is column 3, three metres up.
+        // Straight down from high above (up is -Y), at x = 1: the grid centered, that is column 3, three meters up.
         var down = new Ray<float>(new Vector3F(1, -10, 0.5f), Vector3F.UnitY);
 
         var meets = collider.Intersects(ref down, out var point);
@@ -55,7 +55,7 @@ public class HeightFieldColliderTests
             Assert.That(meets, Is.True);
             Assert.That(point.Y, Is.EqualTo(-3).Within(1e-4));
             Assert.That(meetsMoved, Is.True);
-            Assert.That(moved.Y, Is.EqualTo(-1).Within(1e-4), "moved two metres down");
+            Assert.That(moved.Y, Is.EqualTo(-1).Within(1e-4), "moved two meters down");
         });
     }
 

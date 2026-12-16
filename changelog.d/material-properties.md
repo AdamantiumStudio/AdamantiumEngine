@@ -5,7 +5,7 @@
   by the dynamic until it stops - a crate rests on a slope its sliding friction would not hold. A dynamic friction above
   the static slides by the static.
 - `PhysicsMaterial.RollingResistance`: a body rolling over another is held back by a turn of the resistance times how
-  hard it is pressed times the radius it rolls on (a tyre on asphalt about 0.01). Only a moving round part rolls - a
+  hard it is pressed times the radius it rolls on (a tire on asphalt about 0.01). Only a moving round part rolls - a
   sphere, a capsule, a cylinder touched on its side, the smaller of two - flat parts tip as before. Met by
   `FrictionCombine`.
 - `PhysicsMaterial.Surface`: what surface a material is ("Ice", "Asphalt"), told with contacts

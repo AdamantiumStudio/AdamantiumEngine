@@ -2,7 +2,7 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Core;
 
-/// <summary>A timeline semaphore as a resource of its device - signalled by the frame that makes something, waited on by
+/// <summary>A timeline semaphore as a resource of its device - signaled by the frame that makes something, waited on by
 /// the frames on other queues that read it: it goes with the device if the device goes first.</summary>
 public sealed class TimelineSemaphore : GraphicsResource
 {

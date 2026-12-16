@@ -647,7 +647,7 @@ float ScreenPxRange(float2 uv)
 // Coverage as the alpha that blends the ink over the paper as light adds up, the blend itself being one of encoded
 // values: light ink on dark paper takes coverage raised by 1/LightInkGamma; dark ink on light paper, once its stems are
 // a few pixels wide, what it leaves uncovered raised by 1/LargeDarkInkGamma - raised the other way, a large dark
-// letter's partly covered pixels came out nearly as dark as its inside, a grey rim round bold text and its slanted
+// letter's partly covered pixels came out nearly as dark as its inside, a gray rim round bold text and its slanted
 // edges stepping. Small dark text keeps its coverage raised, by 1/SmallDarkInkGamma, so a stem a pixel wide across two
 // pixels stays dark rather than fading; the two blend as the field's range in screen pixels, `pxRange`, goes from
 // LargeTextFrom to LargeTextAt. Ink between light and dark takes a share of each by its lightness.

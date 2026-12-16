@@ -602,7 +602,7 @@ internal sealed class CeltBands
         return mask;
     }
 
-    // exp_rotation: the spread, as rotations of neighbours.
+    // exp_rotation: the spread, as rotations of neighbors.
     private static void Rotate(Span<float> x, int direction, int stride, int pulses, int spread)
     {
         ReadOnlySpan<int> factors = [15, 10, 5];
