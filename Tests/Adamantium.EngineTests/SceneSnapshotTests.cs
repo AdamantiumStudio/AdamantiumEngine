@@ -188,6 +188,43 @@ public class SceneSnapshotTests
         });
     }
 
+    // The scene's time went on while a game played it: it goes back with the rest.
+    [Test]
+    public void TheScenesTime_GoesBack()
+    {
+        _scene.Environment.Time = 5;
+        _scene.Environment.TimeSpeed = 10;
+        var snapshot = SceneSnapshot.Take(_scene);
+        _scene.Environment.Time = 9;
+        _scene.Environment.TimeSpeed = 60;
+
+        snapshot.Restore();
+
+        Assert.That((_scene.Environment.Time, _scene.Environment.TimeSpeed), Is.EqualTo((5d, 10d)));
+    }
+
+    // Kept, the time alone is a change, put before and after as the entities are.
+    [Test]
+    public void TheScenesTimeKept_IsPutBeforeAndAfter()
+    {
+        var nothing = SceneSnapshot.Take(_scene).KeepChanges().HasChanges;
+        var snapshot = SceneSnapshot.Take(_scene);
+        _scene.Environment.Time = 9;
+
+        var kept = snapshot.KeepChanges();
+        kept.PutBefore();
+        var before = _scene.Environment.Time;
+        kept.PutAfter();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(nothing, Is.False);
+            Assert.That(kept.HasChanges, Is.True);
+            Assert.That(before, Is.Zero);
+            Assert.That(_scene.Environment.Time, Is.EqualTo(9));
+        });
+    }
+
     private bool InScene(Entity entity) =>
         entity.Scene == _scene && !_world.EntityManager.IsBeingRemoved(entity) && _world.EntityManager.GetSiblingIndex(entity) >= 0;
 

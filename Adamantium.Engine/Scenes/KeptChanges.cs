@@ -6,8 +6,8 @@ using Adamantium.ECS.Components;
 
 namespace Adamantium.Engine.Scenes;
 
-/// <summary>What changed in a scene between two moments - the entities changed, joined and taken out - with how the
-/// scene stood at each, either put back on it. On the world's thread.</summary>
+/// <summary>What changed in a scene between two moments - its environment, the entities changed, joined and
+/// taken out - with how the scene stood at each, either put back on it. On the world's thread.</summary>
 public sealed class KeptChanges
 {
     private readonly SceneState _before;
@@ -32,7 +32,8 @@ public sealed class KeptChanges
     public IReadOnlyList<Entity> Changed => _changed;
 
     /// <summary>Whether anything changed, joined or was taken out.</summary>
-    public bool HasChanges => _changed.Length > 0 || _added.Length > 0 || _removed.Length > 0;
+    public bool HasChanges => _changed.Length > 0 || _added.Length > 0 || _removed.Length > 0
+                              || !_before.HasEnvironmentOf(_after);
 
     /// <summary>Puts the scene as it stood at first: what joined goes, what was taken out comes back.</summary>
     public void PutBefore() => _before.PutOn(_changed, _removed, _added, null);

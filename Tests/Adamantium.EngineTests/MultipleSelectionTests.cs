@@ -394,6 +394,115 @@ public class MultipleSelectionTests
         });
     }
 
+    // A planet goes on spinning while it is moved along with others, and has the numbers it spins by back with the step.
+    [Test]
+    public void ADragOfSeveral_LeavesWhatTurnsThemTurning_AndUndoneGivesItsNumbersBack()
+    {
+        var turning = new Turning();
+        left.AddComponent(turning);
+        selection.Select([left, right]);
+        tools.Tool = new MoveTool();
+        Frame();
+        EntityEdit edit = null;
+        tools.Edited += (_, e) => edit = e.Edit;
+        var grab = PixelOf(left.Transform.Position + (right.Transform.Position - left.Transform.Position) / 2)
+                   + new Vector2F(60, 0);
+        output.Pointer = grab;
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        output.Pointer = grab + new Vector2F(40, 0);
+        Frame();
+        var turned = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitY, 0.5);
+        left.Transform.Rotation = turned;
+        turning.Degrees = 30;
+        output.Pointer = grab + new Vector2F(50, 0);
+        Frame();
+        var whileDragged = left.Transform.Rotation;
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+
+        edit.ApplyBefore();
+        var before = turning.Degrees;
+        edit.ApplyAfter();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(whileDragged, Is.EqualTo(turned));
+            Assert.That(before, Is.Zero);
+            Assert.That(turning.Degrees, Is.EqualTo(30));
+        });
+    }
+
+    [Test]
+    public void SeveralTurned_HaveWhatTurnsThemFollow_OneClickedOnAHandle_DoesNot()
+    {
+        var turning = new Turning();
+        left.AddComponent(turning);
+        tools.Tool = new RotationTool();
+        var edits = 0;
+        tools.Edited += (_, _) => edits++;
+
+        selection.Current = left;
+        Frame();
+        // The gizmo's middle turns freely: the ball is all round it.
+        output.Pointer = PixelOf(left.Transform.Position) + new Vector2F(20, 20);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        left.Transform.Rotation = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitY, 0.5);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+        var (clicked, followedClick) = (edits, turning.Followed);
+
+        Turn(PixelOf(left.Transform.Position) + new Vector2F(20, 20));
+        var followedOne = turning.Followed;
+        selection.Select([left, right]);
+        Frame();
+        Turn(PixelOf(left.Transform.Position + (right.Transform.Position - left.Transform.Position) / 2) + new Vector2F(20, 20));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clicked, Is.Zero);
+            Assert.That(followedClick, Is.Zero);
+            Assert.That(followedOne, Is.GreaterThan(0));
+            Assert.That(turning.Followed, Is.GreaterThan(followedOne));
+            Assert.That(edits, Is.EqualTo(2));
+        });
+
+        void Turn(Vector2F from)
+        {
+            output.Pointer = from;
+            Frame();
+            output.Button(MouseButton.Left, InputType.Down);
+            Frame();
+            output.Pointer = from + new Vector2F(30, 0);
+            Frame();
+            output.Button(MouseButton.Left, InputType.Up);
+            Frame();
+        }
+    }
+
+    private sealed class Turning : Component, IPlacesEntity
+    {
+        public double Degrees { get; set; }
+
+        public int Followed { get; private set; }
+
+        public void FollowTurn() => Followed++;
+
+        public void KeepPlace()
+        {
+        }
+
+        object IPlacesEntity.Placement
+        {
+            get => Degrees;
+            set => Degrees = (double)value;
+        }
+    }
+
     private void Frame()
     {
         universe.EntityWorld.ForceUpdate();

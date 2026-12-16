@@ -27,12 +27,14 @@ public abstract class PointerTool : ToolsProcessor
     private Camera dragCamera;
     private WorldPosition dragEye;
     private bool dragBegun;
+    private Entity pressedHandle;
     private PickRay pressRay;
     private Vector2F pressedAt;
     private readonly Entity group = new(null, "Selection");
     private readonly List<Held> held = [];
     private IReadOnlyList<Entity> groupItems;
     private WorldPosition groupStart;
+    private bool groupTurned;
     private Scene targetScene;
     private readonly List<Entity> _edited = [];
     private readonly List<EditedState> _editedBefore = [];
@@ -107,21 +109,33 @@ public abstract class PointerTool : ToolsProcessor
                 var fromEye = dragEye.OffsetFrom(camera.WorldPosition);
                 if (!dragBegun)
                 {
-                    // A press on the entity is a click until the pointer moves away from where it went down.
-                    if (Vector2F.Distance(input.RelativePosition, pressedAt) <= ClickSlop * camera.PixelsPerPoint)
+                    // A press on the entity is a click until the pointer moves away from where it went down; one on a
+                    // handle, until it moves at all: what turns or goes by itself goes on till then.
+                    var slop = pressedHandle == null ? ClickSlop * camera.PixelsPerPoint : 0;
+                    if (Vector2F.Distance(input.RelativePosition, pressedAt) <= slop)
                     {
                         return;
                     }
 
+                    if (target == group)
+                    {
+                        HoldGroup();
+                    }
+
                     BeginEdit(target);
-                    dragged.BeginDrag(target, null, pressRay.Moved(fromEye));
+                    dragged.BeginDrag(target, pressedHandle, pressRay.Moved(fromEye));
                     dragBegun = true;
                 }
 
+                var stood = target.Transform.Rotation;
                 dragged.Drag(target, ray.Moved(fromEye));
                 if (target == group)
                 {
                     FollowGroup();
+                }
+                else if (target.Transform.Rotation != stood)
+                {
+                    EntityPlacements.FollowTurn(target);
                 }
 
                 return;
@@ -149,18 +163,8 @@ public abstract class PointerTool : ToolsProcessor
 
         if (hit.IsHit)
         {
-            dragged = owner;
-            dragTarget = target;
-            dragCamera = camera;
-            dragEye = camera.WorldPosition;
-            dragBegun = true;
-            if (target == group)
-            {
-                HoldGroup();
-            }
-
-            BeginEdit(target);
-            dragged.BeginDrag(target, hit.Entity, ray);
+            Press(owner, hit.Entity, target, camera, ray, input.RelativePosition);
+            groupItems = Tools.Selection.Items;
             return;
         }
 
@@ -172,14 +176,20 @@ public abstract class PointerTool : ToolsProcessor
         Clicked(under);
         if (!Modifier(Keys.Shift) && !Modifier(Keys.Control) && DragsClicked(under) is { } mover)
         {
-            dragged = mover;
-            dragTarget = under;
-            dragCamera = camera;
-            dragEye = camera.WorldPosition;
-            dragBegun = false;
-            pressRay = ray;
-            pressedAt = input.RelativePosition;
+            Press(mover, null, under, camera, ray, input.RelativePosition);
         }
+    }
+
+    private void Press(Handles handles, Entity handle, Entity target, Camera camera, in PickRay ray, Vector2F at)
+    {
+        dragged = handles;
+        pressedHandle = handle;
+        dragTarget = target;
+        dragCamera = camera;
+        dragEye = camera.WorldPosition;
+        dragBegun = false;
+        pressRay = ray;
+        pressedAt = at;
     }
 
     /// <summary>A click on <paramref name="entity"/>, or on nothing for null: selects it - with Shift adding it to the
@@ -249,6 +259,7 @@ public abstract class PointerTool : ToolsProcessor
     {
         groupItems = Tools.Selection.Items;
         groupStart = group.Transform.Position;
+        groupTurned = false;
         held.Clear();
         for (int i = 0; i < groupItems.Count; i++)
         {
@@ -268,6 +279,9 @@ public abstract class PointerTool : ToolsProcessor
         var turn = transform.Rotation;
         var scale = transform.ScaleFactor;
         var moved = transform.Position - groupStart;
+        var turns = turn.Angle > 1e-6;
+        // Only moved, an entity keeps its own turn, which something else may be turning on - a planet's spin.
+        groupTurned |= turns;
         for (int i = 0; i < held.Count; i++)
         {
             var item = held[i];
@@ -275,11 +289,16 @@ public abstract class PointerTool : ToolsProcessor
             var pivot = groupStart + Vector3.Transform(fromCenter, turn) + moved;
             var entity = item.Entity;
             entity.Transform.Position = item.Position + Handles.ParentVector(entity, pivot - item.Pivot);
-            entity.Transform.Rotation = turn.Angle > 1e-6
-                ? Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(
-                    Vector3<double>.Normalize(Handles.ParentVector(entity, turn.Axis)), turn.Angle),
-                    item.Rotation)
-                : item.Rotation;
+            if (groupTurned)
+            {
+                entity.Transform.Rotation = turns
+                    ? Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(
+                        Vector3<double>.Normalize(Handles.ParentVector(entity, turn.Axis)), turn.Angle),
+                        item.Rotation)
+                    : item.Rotation;
+                EntityPlacements.FollowTurn(entity);
+            }
+
             entity.Transform.ScaleFactor = item.Scale * AlongOwnAxes(item.Axes, scale);
         }
     }
