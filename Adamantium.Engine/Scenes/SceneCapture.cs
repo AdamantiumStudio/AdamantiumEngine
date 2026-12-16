@@ -49,8 +49,48 @@ public static class SceneCapture
     {
         ArgumentNullException.ThrowIfNull(source);
 
+        var scene = new SceneFile { Uid = source.Uid, Environment = SceneEnvironmentEntry.Of(source.Environment) };
+        Write(scene, source.World, source.RootEntities);
+        return scene;
+    }
+
+    /// <summary>Writes only <paramref name="entities"/> of one scene and what stands in them, each where it stands in the world.</summary>
+    public static SceneFile Capture(IReadOnlyList<Entity> entities)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+
+        var scene = new SceneFile();
+        var tops = new List<Entity>(entities.Count);
+        foreach (var entity in entities)
+        {
+            if (!IsTransientInTree(entity) && !StandsInAnother(entity, entities) && !tops.Contains(entity))
+                tops.Add(entity);
+        }
+
+        if (tops.Count > 0)
+            Write(scene, tops[0].Scene.World, tops);
+
+        return scene;
+    }
+
+    private static bool StandsInAnother(Entity entity, IReadOnlyList<Entity> entities)
+    {
+        for (var owner = entity.Owner; owner != null; owner = owner.Owner)
+        {
+            for (var i = 0; i < entities.Count; i++)
+            {
+                if (entities[i] == owner)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void Write(SceneFile scene, EntityWorld world, IReadOnlyList<Entity> tops)
+    {
         var ownCameras = new HashSet<Camera>();
-        if (source.World.Satellites.TryGet(out IUniverse universe))
+        if (world.Satellites.TryGet(out IUniverse universe))
         {
             foreach (var output in universe.Outputs)
             {
@@ -58,15 +98,13 @@ public static class SceneCapture
             }
         }
 
-        var scene = new SceneFile { Uid = source.Uid, Environment = SceneEnvironmentEntry.Of(source.Environment) };
         var stack = new Stack<Visit>();
-        var roots = source.RootEntities;
-        for (var i = roots.Count - 1; i >= 0; i--)
+        for (var i = tops.Count - 1; i >= 0; i--)
         {
-            stack.Push(new Visit(roots[i], null));
+            stack.Push(new Visit(tops[i], null));
         }
 
-        var entities = source.World.EntityManager;
+        var entities = world.EntityManager;
         while (stack.Count > 0)
         {
             var visit = stack.Pop();
@@ -104,8 +142,6 @@ public static class SceneCapture
                 stack.Push(new Visit(entity.Dependencies[i], placed));
             }
         }
-
-        return scene;
     }
 
     // An entity still to write, and the nearest entry it stands in; null for none.
@@ -246,16 +282,22 @@ public static class SceneCapture
     {
         var position = entry.Position;
         var rotation = entry.Rotation;
+        var scale = Vector3F.One;
         for (var each = entity.Owner; each != null && each != placed; each = each.Owner)
         {
             var transform = each.Transform;
             var scaled = position * transform.Scale.As<double>();
             position = (transform.Position + Vector3.Transform(scaled, transform.Rotation)).ToVector();
             rotation = transform.Rotation * rotation;
+            scale *= transform.Scale;
         }
 
         entry.Position = position;
         entry.Rotation = rotation;
+        if (entry is SceneModel model)
+            model.Scale *= scale;
+        else if (entry is SceneShape shape)
+            shape.Scale *= scale;
     }
 
     private static float Degrees(float radians) => MathF.Round(float.RadiansToDegrees(radians), AngleDecimals);

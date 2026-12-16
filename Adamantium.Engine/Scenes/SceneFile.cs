@@ -6,6 +6,7 @@ using System.Text;
 using System.Xml;
 using System.Xml.Serialization;
 using Adamantium.Core;
+using Adamantium.Graphics.Core;
 
 namespace Adamantium.Engine.Scenes;
 
@@ -162,6 +163,47 @@ public sealed class SceneFile
             yield return marker;
         foreach (var shape in Shapes)
             yield return shape;
+    }
+
+    /// <summary>The same entries under ids of their own, what names an entry of the file naming its new id.</summary>
+    internal SceneFile CopyWithNewIds()
+    {
+        SceneFile copy;
+        using (var stream = new MemoryStream())
+        {
+            Write(stream);
+            stream.Position = 0;
+            copy = Read(stream);
+        }
+
+        copy.Uid = null;
+        var ids = new Dictionary<UInt128, UInt128>();
+        foreach (var entry in copy.Entries())
+        {
+            var id = UidGenerator.Generate();
+            ids.TryAdd(entry.Uid, id);
+            entry.Uid = id;
+        }
+
+        foreach (var entry in copy.Entries())
+        {
+            if (entry.Parent is { } parent && ids.TryGetValue(parent, out var newParent))
+                entry.Parent = newParent;
+
+            foreach (var joint in entry.Joints ?? [])
+            {
+                if (joint.Connected is { } connected && ids.TryGetValue(connected, out var newConnected))
+                    joint.Connected = newConnected;
+            }
+        }
+
+        foreach (var component in copy.Components)
+        {
+            if (ids.TryGetValue(component.On, out var on))
+                component.On = on;
+        }
+
+        return copy;
     }
 
     /// <summary>Reads the scene file at <paramref name="path"/>.</summary>
