@@ -70,14 +70,14 @@ public partial class GraphicsDevice
         return _asideSubmitted;
     }
 
-    /// <summary>Whether the aside work that gave <paramref name="value"/> is done on the card.</summary>
+    /// <summary>Whether the card is done with the aside work that gave <paramref name="value"/>: finished it, or is lost and never will.</summary>
     public bool IsAsideDone(ulong value)
     {
         if (_asideTimeline == null)
             return true;
 
-        LogicalDevice.GetSemaphoreCounterValue(_asideTimeline, out var done);
-        return done >= value;
+        MainDevice.Observe(LogicalDevice.GetSemaphoreCounterValue(_asideTimeline, out var done));
+        return MainDevice.IsLost || done >= value;
     }
 
     // A constants pool whose work is done, emptied, or a new one.
