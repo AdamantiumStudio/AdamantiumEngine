@@ -56,7 +56,7 @@ public sealed class SceneFile
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool ShouldSerializeUidText() => Uid != null;
 
-    /// <summary>The scene's skybox and how its frame is brought to the screen; null for the defaults.</summary>
+    /// <summary>The scene's time and how its frame is brought to the screen; null for the defaults.</summary>
     [XmlElement("Environment")]
     public SceneEnvironmentEntry Environment { get; set; }
 

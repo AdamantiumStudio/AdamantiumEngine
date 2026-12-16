@@ -70,9 +70,12 @@ internal sealed class SceneState
 
     public bool NamesLayer(string layer) => _file.NamesLayer(layer);
 
+    public bool HasEnvironmentOf(SceneState other) => _file.Environment == other._file.Environment;
+
     public void PutOn(IReadOnlyCollection<Entity> changed, IReadOnlyCollection<Entity> comingBack,
         IReadOnlyCollection<Entity> going, IReadOnlySet<Entity> keep)
     {
+        (_file.Environment ?? new SceneEnvironmentEntry()).ApplyTo(Scene.Environment);
         var manager = Scene.World.EntityManager;
         var toPut = new HashSet<Entity>(changed);
         var returned = ReturnRemoved(comingBack, manager, toPut);
