@@ -326,15 +326,15 @@ public static class CffSubset
             }
 
             box.Add(point);
-            var x = Kept(point.X);
-            var y = Kept(point.Y);
+            var x = RoundToStep(point.X);
+            var y = RoundToStep(point.Y);
             Number(x - _x);
             Number(y - _y);
             _x = x;
             _y = y;
         }
 
-        private int Kept(double value) => (int)Math.Round(value * One / step) * step;
+        private int RoundToStep(double value) => (int)Math.Round(value * One / step) * step;
     }
 
     private static void WriteInteger(Stream output, int value)

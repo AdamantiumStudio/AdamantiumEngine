@@ -192,7 +192,7 @@ public class TransformService : EntityService
 
         if (!changed && index.IsCurrent(entity, mesh))
         {
-            index.Keep(entity);
+            index.MarkSeen(entity);
             return;
         }
 

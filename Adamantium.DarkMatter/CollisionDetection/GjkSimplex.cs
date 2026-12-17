@@ -62,12 +62,12 @@ internal sealed class GjkSimplex
         var lengthSquared = along.LengthSquared();
         var t = lengthSquared > 0 ? -Vector3<double>.Dot(a, along) / lengthSquared : 0;
         if (t <= 0)
-            return Keep(first);
+            return ReduceTo(first);
 
         if (t >= 1)
-            return Keep(second);
+            return ReduceTo(second);
 
-        Keep(first, second, 1 - t, t);
+        ReduceTo(first, second, 1 - t, t);
         return a + along * t;
     }
 
@@ -80,7 +80,7 @@ internal sealed class GjkSimplex
         TriangleMath.FindNearestWeights(firstPoint, secondPoint, thirdPoint, Vector3<double>.Zero, out var firstWeight,
             out var secondWeight, out var thirdWeight);
         var nearest = firstPoint * firstWeight + secondPoint * secondWeight + thirdPoint * thirdWeight;
-        KeepWeighed(0, 1, 2, firstWeight, secondWeight, thirdWeight);
+        ReduceToWeighed(0, 1, 2, firstWeight, secondWeight, thirdWeight);
         return nearest;
     }
 
@@ -103,7 +103,7 @@ internal sealed class GjkSimplex
             return false;
 
         var corners = faces.Slice(nearestFace.Face * 4, 3);
-        KeepWeighed(corners[0], corners[1], corners[2], nearestFace.FirstWeight, nearestFace.SecondWeight,
+        ReduceToWeighed(corners[0], corners[1], corners[2], nearestFace.FirstWeight, nearestFace.SecondWeight,
             nearestFace.ThirdWeight);
         return true;
     }
@@ -138,22 +138,22 @@ internal sealed class GjkSimplex
     }
 
     // The corners of the three given that weigh in the nearest point, as a triangle cuts them.
-    private void KeepWeighed(int first, int second, int third, double firstWeight, double secondWeight,
+    private void ReduceToWeighed(int first, int second, int third, double firstWeight, double secondWeight,
         double thirdWeight)
     {
         if (firstWeight > 0 && secondWeight > 0 && thirdWeight > 0)
-            Keep(first, second, third, firstWeight, secondWeight, thirdWeight);
+            ReduceTo(first, second, third, firstWeight, secondWeight, thirdWeight);
         else if (thirdWeight == 0 && firstWeight > 0 && secondWeight > 0)
-            Keep(first, second, firstWeight, secondWeight);
+            ReduceTo(first, second, firstWeight, secondWeight);
         else if (firstWeight == 0 && secondWeight > 0 && thirdWeight > 0)
-            Keep(second, third, secondWeight, thirdWeight);
+            ReduceTo(second, third, secondWeight, thirdWeight);
         else if (secondWeight == 0 && firstWeight > 0 && thirdWeight > 0)
-            Keep(first, third, firstWeight, thirdWeight);
+            ReduceTo(first, third, firstWeight, thirdWeight);
         else
-            Keep(firstWeight > 0 ? first : secondWeight > 0 ? second : third);
+            ReduceTo(firstWeight > 0 ? first : secondWeight > 0 ? second : third);
     }
 
-    private Vector3<double> Keep(int only)
+    private Vector3<double> ReduceTo(int only)
     {
         Vertices[0] = Vertices[only];
         Weights[0] = 1;
@@ -161,7 +161,7 @@ internal sealed class GjkSimplex
         return Vertices[0].Point;
     }
 
-    private void Keep(int first, int second, double firstWeight, double secondWeight)
+    private void ReduceTo(int first, int second, double firstWeight, double secondWeight)
     {
         var a = Vertices[first];
         var b = Vertices[second];
@@ -172,7 +172,7 @@ internal sealed class GjkSimplex
         Count = 2;
     }
 
-    private void Keep(int first, int second, int third, double firstWeight, double secondWeight, double thirdWeight)
+    private void ReduceTo(int first, int second, int third, double firstWeight, double secondWeight, double thirdWeight)
     {
         var a = Vertices[first];
         var b = Vertices[second];

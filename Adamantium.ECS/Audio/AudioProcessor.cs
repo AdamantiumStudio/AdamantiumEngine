@@ -208,7 +208,7 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         _frame++;
         PlaceListener(seconds);
         foreach (var source in _scene.Components.Of<AudioSource>())
-            Keep(source, seconds);
+            UpdateSource(source, seconds);
 
         StopGone();
     }
@@ -228,9 +228,7 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         return played;
     }
 
-    // Keeps a source of the scene played as its component says: one first seen begins where it plays on start, one whose
-    // sound or way of playing changed begins again, one that plays is moved and turned up or down.
-    private void Keep(AudioSource source, double seconds)
+    private void UpdateSource(AudioSource source, double seconds)
     {
         var isNew = !_sources.ContainsKey(source);
         var played = Find(source);

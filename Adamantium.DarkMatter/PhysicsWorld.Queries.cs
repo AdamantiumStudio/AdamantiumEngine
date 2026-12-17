@@ -65,7 +65,7 @@ internal sealed partial class PhysicsWorld
             if (!TryMeetPart(candidate.Item, skipped, filter, origin, way, maxDistance, out var met))
                 continue;
 
-            count = eachPart ? KeepNearest(hits, count, met) : KeepNearestPerBody(hits, count, met);
+            count = eachPart ? InsertByDistance(hits, count, met) : InsertNearestPerBody(hits, count, met);
             if (count == hits.Length)
                 farthest = hits[count - 1].Distance;
         }
@@ -120,7 +120,7 @@ internal sealed partial class PhysicsWorld
         new(hit.Body, _parts[hit.Part].Index, hit.Position, hit.Normal, hit.Distance);
 
     // The hits kept nearest first, one for each body - its nearest part - as many as fit; gives how many there are.
-    private static int KeepNearestPerBody(Span<WorldRayHit> hits, int count, in WorldRayHit hit)
+    private static int InsertNearestPerBody(Span<WorldRayHit> hits, int count, in WorldRayHit hit)
     {
         for (var index = 0; index < count; index++)
         {
@@ -135,10 +135,10 @@ internal sealed partial class PhysicsWorld
             break;
         }
 
-        return KeepNearest(hits, count, hit);
+        return InsertByDistance(hits, count, hit);
     }
 
-    private static int KeepNearest(Span<WorldRayHit> hits, int count, in WorldRayHit hit)
+    private static int InsertByDistance(Span<WorldRayHit> hits, int count, in WorldRayHit hit)
     {
         var at = count;
         while (at > 0 && hits[at - 1].Distance > hit.Distance)
@@ -149,10 +149,10 @@ internal sealed partial class PhysicsWorld
         if (at == hits.Length)
             return count;
 
-        var kept = Math.Min(count, hits.Length - 1);
-        hits.Slice(at, kept - at).CopyTo(hits[(at + 1)..]);
+        var others = Math.Min(count, hits.Length - 1);
+        hits.Slice(at, others - at).CopyTo(hits[(at + 1)..]);
         hits[at] = hit;
-        return kept + 1;
+        return others + 1;
     }
 
     // The world's own index of the body a query passes by; none for a default handle.
@@ -312,7 +312,7 @@ internal sealed partial class PhysicsWorld
 
             if (ShapeSweep.TryCast(shape, pose, cast.Translation, part.Shape, partPose, cast.Nearest, _castBuffer,
                     out var meeting))
-                Keep(ref cast, index, meeting);
+                TakeIfNearer(ref cast, index, meeting);
         }
     }
 
@@ -376,7 +376,7 @@ internal sealed partial class PhysicsWorld
             _triangle.Set(candidate.First, candidate.Second, candidate.Third, candidate.Normal);
             if (ShapeSweep.TryCast(shape, pose, cast.Translation, _triangle, surfacePose,
                     MathF.Min(limit, cast.Nearest), _castBuffer, out var meeting))
-                Keep(ref cast, slot, meeting);
+                TakeIfNearer(ref cast, slot, meeting);
         }
     }
 
@@ -435,7 +435,7 @@ internal sealed partial class PhysicsWorld
     }
 
     // The nearest meeting becomes the hit, at its stop; one met no sooner than the hit's leaves it.
-    private void Keep(ref ShapeCast cast, int slot, in ShapeMeeting meeting)
+    private void TakeIfNearer(ref ShapeCast cast, int slot, in ShapeMeeting meeting)
     {
         if (cast.Found && meeting.Meet >= cast.Nearest)
             return;

@@ -13,7 +13,7 @@ internal sealed class PlayedFrames
     private long _end;
 
     /// <summary>On the output's thread: <paramref name="samples"/>, stereo; none for as many frames of silence.</summary>
-    public void Keep(ReadOnlySpan<float> samples, int frames)
+    public void Write(ReadOnlySpan<float> samples, int frames)
     {
         var count = Math.Min(frames, Capacity);
         var at = (int)((_end + frames - count) % Capacity);

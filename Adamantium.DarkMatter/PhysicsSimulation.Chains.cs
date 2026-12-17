@@ -38,7 +38,7 @@ public sealed partial class PhysicsSimulation
 
     /// <summary>A body a search wrote into a caller's buffer, walked again later: refused once it was taken out.
     /// </summary>
-    internal BodyView ViewOfKept(BodyId body)
+    internal BodyView ViewOfFound(BodyId body)
     {
         ThrowIfDisposed();
         var record = _bodySlots[body.Index];

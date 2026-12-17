@@ -70,7 +70,7 @@ public sealed partial class AudioPlayer : IDisposable
 
     /// <summary>What plays, or will once played; choosing another plays it, if one was playing. Null chosen for the track
     /// just taken off the list - as a list view does when its row goes - is not taken: that track plays on.</summary>
-    [Bindable(Coerce = nameof(KeepTrackJustTakenOff))]
+    [Bindable(Coerce = nameof(CoerceCurrentTrack))]
     public partial AudioTrack CurrentTrack { get; set; }
 
     /// <summary>What it plays through; null where the system has no device output, and after <see cref="Close"/> until a
@@ -102,7 +102,7 @@ public sealed partial class AudioPlayer : IDisposable
     public TimeSpan Buffered => _playback?.Buffered ?? TimeSpan.Zero;
 
     /// <summary>0 is silence, 1 as it is; half to begin with. Kept within those.</summary>
-    [Bindable(Coerce = nameof(KeepVolumeWithin))]
+    [Bindable(Coerce = nameof(CoerceVolume))]
     public partial float Volume { get; set; }
 
     [Bindable]
@@ -291,7 +291,7 @@ public sealed partial class AudioPlayer : IDisposable
         _stationReading.Cancel();
     }
 
-    private AudioTrack KeepTrackJustTakenOff(AudioTrack track) =>
+    private AudioTrack CoerceCurrentTrack(AudioTrack track) =>
         track == null && CurrentTrack is { } current && WasJustTakenOff(current) ? current : track;
 
     // What is known of the track left is forgotten once it is neither listed nor said to have failed.
@@ -540,7 +540,7 @@ public sealed partial class AudioPlayer : IDisposable
         return Duration > position ? Duration - position : TimeSpan.Zero;
     }
 
-    private static float KeepVolumeWithin(float volume) => Math.Clamp(float.IsFinite(volume) ? volume : 1, 0, 1);
+    private static float CoerceVolume(float volume) => Math.Clamp(float.IsFinite(volume) ? volume : 1, 0, 1);
 
     // On every set, not only a change: a playback whose volume was set apart from the player is brought back to it.
     partial void OnVolumeChanging(float value)

@@ -68,24 +68,24 @@ internal sealed class JointSolver
             switch (joint.Kind)
             {
                 case JointKind.Fixed:
-                    KeepTurn(ref constraints, ref first, ref second, joint, 0);
-                    KeepPoint(ref constraints, ref first, ref second, frame, 3);
+                    ConstrainTurn(ref constraints, ref first, ref second, joint, 0);
+                    ConstrainPoint(ref constraints, ref first, ref second, frame, 3);
                     break;
                 case JointKind.Ball:
-                    KeepPoint(ref constraints, ref first, ref second, frame, 0);
+                    ConstrainPoint(ref constraints, ref first, ref second, frame, 0);
                     break;
                 case JointKind.Hinge:
                     DriveAngle(ref constraints, ref first, ref second, joint, frame);
-                    KeepAxis(ref constraints, ref first, ref second, frame, 3);
-                    KeepPoint(ref constraints, ref first, ref second, frame, 5);
+                    ConstrainAxis(ref constraints, ref first, ref second, frame, 3);
+                    ConstrainPoint(ref constraints, ref first, ref second, frame, 5);
                     break;
                 case JointKind.Slider:
                     DriveOffset(ref constraints, ref first, ref second, joint, frame);
-                    KeepTurn(ref constraints, ref first, ref second, joint, 3);
-                    KeepOnAxis(ref constraints, ref first, ref second, frame, 6);
+                    ConstrainTurn(ref constraints, ref first, ref second, joint, 3);
+                    ConstrainToAxis(ref constraints, ref first, ref second, frame, 6);
                     break;
                 case JointKind.Distance:
-                    KeepDistance(ref constraints, ref first, ref second, joint, frame);
+                    ConstrainDistance(ref constraints, ref first, ref second, joint, frame);
                     break;
             }
         }
@@ -102,7 +102,7 @@ internal sealed class JointSolver
     }
 
     // The two points, three constraints along the world's axes.
-    private static void KeepPoint(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
+    private static void ConstrainPoint(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
         in JointFrame frame, int firstConstraint)
     {
         constraints.Along(ref first, ref second, frame.ArmOfFirst, frame.ArmOfSecond, Vector3F.UnitX, frame.Apart.X,
@@ -115,7 +115,7 @@ internal sealed class JointSolver
 
     // The turn between the bodies as it was when added, three constraints about the world's axes; the error the small
     // turn that takes the second body back.
-    private static void KeepTurn(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
+    private static void ConstrainTurn(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
         Joint joint, int firstConstraint)
     {
         var error = second.Rotation * QuaternionF.Conjugate(first.Rotation * joint.RestTurn);
@@ -130,7 +130,7 @@ internal sealed class JointSolver
 
     // The second body's axis kept on the first's: two constraints about directions square to it, fixed on the first
     // body so their held impulses keep their way from substep to substep.
-    private static void KeepAxis(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
+    private static void ConstrainAxis(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
         in JointFrame frame, int firstConstraint)
     {
         var error = Vector3F.Cross(frame.AxisOfFirst, frame.AxisOfSecond);
@@ -141,7 +141,7 @@ internal sealed class JointSolver
     }
 
     // A slider's points kept on its axis: two constraints square to it, from the first body's point under the second's.
-    private static void KeepOnAxis(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
+    private static void ConstrainToAxis(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
         in JointFrame frame, int firstConstraint)
     {
         var side = frame.ReferenceOfFirst;
@@ -195,7 +195,7 @@ internal sealed class JointSolver
     }
 
     // A rod at its length, a spring pulling toward it, limits holding the length between them.
-    private static void KeepDistance(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
+    private static void ConstrainDistance(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
         Joint joint, in JointFrame frame)
     {
         var length = frame.Apart.Length();

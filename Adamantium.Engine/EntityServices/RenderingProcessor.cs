@@ -113,8 +113,8 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
         var depth = device.CurrentDepthStencilBuffer;
         var samples = device.MSAALevel;
         var clearColor = device.ClearColor;
-        Keep(device.CurrentViewports, ref keptViewports);
-        Keep(device.CurrentScissors, ref keptScissors);
+        SaveState(device.CurrentViewports, ref keptViewports);
+        SaveState(device.CurrentScissors, ref keptScissors);
         if (adding)
         {
             device.TransitionToBlend(target);
@@ -196,7 +196,7 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
     }
 
     // A copy of what the device holds now, in an array kept for it: the device refills its own in place.
-    private static void Keep<T>(ReadOnlySpan<T> current, ref T[] kept)
+    private static void SaveState<T>(ReadOnlySpan<T> current, ref T[] kept)
     {
         if (kept.Length != current.Length)
         {

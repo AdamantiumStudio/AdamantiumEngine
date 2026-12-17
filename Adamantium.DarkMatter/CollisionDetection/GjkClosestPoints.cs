@@ -75,7 +75,7 @@ internal static class GjkClosestPoints
                 return Witness(simplex, true, out onFirst, out onSecond);
 
             // No point nearer to be had: the nearest is found.
-            if (nearestSquared - along <= RelativeTolerance * nearestSquared || IsKept(simplex, vertex.Point))
+            if (nearestSquared - along <= RelativeTolerance * nearestSquared || IsInSimplex(simplex, vertex.Point))
                 return Witness(simplex, true, out onFirst, out onSecond);
 
             simplex.Add(vertex);
@@ -98,7 +98,7 @@ internal static class GjkClosestPoints
         return apart;
     }
 
-    private static bool IsKept(GjkSimplex simplex, Vector3<double> point)
+    private static bool IsInSimplex(GjkSimplex simplex, Vector3<double> point)
     {
         for (var index = 0; index < simplex.Count; index++)
         {

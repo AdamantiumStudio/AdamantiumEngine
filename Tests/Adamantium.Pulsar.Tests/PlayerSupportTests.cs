@@ -92,7 +92,7 @@ public class PlayerSupportTests
     {
         using var engine = new AudioEngine();
         var bus = engine.AddBus(BusId.Master);
-        engine.KeepPlayed(bus);
+        engine.RecordPlayed(bus);
         engine.SetVolume(bus, 0.5f);
         var samples = Enumerable.Repeat(0.4f, 2 * 4800).ToArray();
         engine.Play(engine.AddSound(new SoundData(AudioFormat.Default, samples)), new VoiceSettings { Bus = bus });
@@ -119,7 +119,7 @@ public class PlayerSupportTests
         using var engine = new AudioEngine();
         var bus = engine.AddBus(BusId.Master);
         var removed = engine.AddBus(BusId.Master);
-        engine.KeepPlayed(removed);
+        engine.RecordPlayed(removed);
         engine.RemoveBus(removed);
 
         Assert.That(engine.CopyPlayed(bus, new float[20]), Is.Zero);
@@ -132,7 +132,7 @@ public class PlayerSupportTests
     {
         using var engine = new AudioEngine(new AudioEngineSettings { AudibleVoices = 1 });
         var bus = engine.AddBus(BusId.Master);
-        engine.KeepPlayed(bus);
+        engine.RecordPlayed(bus);
         engine.SetVolume(bus, 0);
         var sound = engine.AddSound(new SoundData(AudioFormat.Default, Enumerable.Repeat(0.4f, 2 * 4800).ToArray()));
         engine.Play(sound, new VoiceSettings { Bus = bus });
@@ -150,7 +150,7 @@ public class PlayerSupportTests
     {
         using var engine = new AudioEngine(new AudioEngineSettings { AudibleVoices = 1 });
         var bus = engine.AddBus(BusId.Master);
-        engine.KeepPlayed(bus);
+        engine.RecordPlayed(bus);
         engine.SetVolume(bus, 0);
         var sound = engine.AddSound(new SoundData(AudioFormat.Default, Enumerable.Repeat(0.4f, 2 * 4800).ToArray()));
         engine.Play(sound, new VoiceSettings { Bus = bus });
@@ -169,7 +169,7 @@ public class PlayerSupportTests
     {
         using var engine = new AudioEngine();
         var bus = engine.AddBus(BusId.Master);
-        engine.KeepPlayed(bus);
+        engine.RecordPlayed(bus);
         engine.SetMuted(BusId.Master, true);
         engine.Play(engine.AddSound(new SoundData(AudioFormat.Default, Enumerable.Repeat(0.4f, 2 * 4800).ToArray())),
             new VoiceSettings { Bus = bus });
@@ -189,7 +189,7 @@ public class PlayerSupportTests
     {
         using var engine = new AudioEngine();
         var bus = engine.AddBus(BusId.Master);
-        engine.KeepPlayed(bus);
+        engine.RecordPlayed(bus);
         var samples = new float[2 * 6000];
         for (var frame = 0; frame < 6000; frame++)
         {

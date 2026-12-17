@@ -108,7 +108,7 @@ public class Selection
         Change(() =>
         {
             var chosen = new List<Entity>(items.Length + entities.Count);
-            KeepAllBut(chosen, entities);
+            AddAllBut(chosen, entities);
             AddNew(chosen, entities);
             return chosen;
         });
@@ -120,14 +120,14 @@ public class Selection
         Change(() =>
         {
             var chosen = new List<Entity>(items.Length);
-            KeepAllBut(chosen, entities);
+            AddAllBut(chosen, entities);
             return chosen;
         });
     }
 
     public event EventHandler Changed;
 
-    private void KeepAllBut(List<Entity> chosen, IReadOnlyList<Entity> entities)
+    private void AddAllBut(List<Entity> chosen, IReadOnlyList<Entity> entities)
     {
         for (int i = 0; i < items.Length; i++)
         {

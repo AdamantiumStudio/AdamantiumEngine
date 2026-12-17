@@ -128,7 +128,7 @@ internal sealed class SoundStreamer(int mostThreads) : IDisposable
                 if (released)
                 {
                     _streams.Remove(stream);
-                    KeepSpare(stream);
+                    ReturnSamples(stream);
                 }
 
                 _busy--;
@@ -227,7 +227,7 @@ internal sealed class SoundStreamer(int mostThreads) : IDisposable
     }
 
     // Under the lock.
-    private void KeepSpare(SoundStream stream)
+    private void ReturnSamples(SoundStream stream)
     {
         if (stream.Samples != null)
         {

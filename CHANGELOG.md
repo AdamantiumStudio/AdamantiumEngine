@@ -828,7 +828,7 @@ and are put here at a release.
   written for it. `GameComponents` of a file before is read into `Components`; the format is version 2, so an engine
   that reads 1 refuses the file rather than drop them, and a file is always written in this engine's version. Renamed
   with it: `SceneGameComponent` to `SceneComponent`, `UnloadedGameComponents` to `UnloadedComponents`. `SceneCode.Add`
-  and `Load` take the engine's components kept by type as well; `SceneCode.KeepsByType` says which those are.
+  and `Load` take the engine's components kept by type as well; `SceneCode.IsSavedByType` says which those are.
 - A joint's limits are never the wrong way round: `HingeJoint.LowerAngle`, `SliderJoint.LowerLimit` and
   `DistanceJoint.MinDistance` set past the other limit take it along, and the other way. Before, such a joint was
   refused when its scene was read, and lost.

@@ -9,5 +9,5 @@ public interface IPlacesEntity
     void FollowTurn();
 
     /// <summary>Has the numbers hold the entity where it stands, once it or what it stands under was put under another, if they would take it elsewhere there.</summary>
-    void KeepPlace();
+    void HoldPlace();
 }

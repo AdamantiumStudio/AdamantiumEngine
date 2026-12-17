@@ -27,7 +27,7 @@ public static class SceneCapture
     /// <summary>Whether the scene keeps <paramref name="entity"/> as an entry of its own - a model's root, a light, a
     /// camera, a spawn point, a group, an empty entity or a shape - and so keeps the game's components on it; a model's
     /// part is not kept, nor one that is transient or stands under one.</summary>
-    public static bool Keeps(Entity entity)
+    public static bool IsSaved(Entity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
         return !IsTransientInTree(entity) && Entry(entity, [], withPhysics: false) != null;
@@ -141,7 +141,7 @@ public static class SceneCapture
                 AddComponents(scene, entity);
                 placed = entity;
             }
-            else if (SceneComponents.HasKept(entity))
+            else if (SceneComponents.HasSaved(entity))
             {
                 Log.Logger.Warning("Scene: {Name} is nothing the scene keeps; the components on it are not kept",
                     entity.Name);
@@ -336,7 +336,7 @@ public static class SceneCapture
                     scene.Components.Add(kept.CopyOn(entity.Uid));
                 }
             }
-            else if (component is Component kept && SceneComponents.IsKept(kept.GetType()))
+            else if (component is Component kept && SceneComponents.IsSaved(kept.GetType()))
             {
                 scene.Components.Add(SceneComponents.Write(kept, entity.Uid));
             }

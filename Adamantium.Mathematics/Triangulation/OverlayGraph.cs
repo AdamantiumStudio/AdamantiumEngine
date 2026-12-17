@@ -48,7 +48,7 @@ internal sealed class OverlayGraph
     }
 
     /// <summary>Whether <paramref name="mode"/> keeps a point inside the first area or not and the second or not.</summary>
-    internal static bool Keeps(AreaCombineMode mode, bool inFirst, bool inSecond) => mode switch
+    internal static bool IsFilled(AreaCombineMode mode, bool inFirst, bool inSecond) => mode switch
     {
         AreaCombineMode.Union => inFirst || inSecond,
         AreaCombineMode.Xor => inFirst != inSecond,
@@ -541,8 +541,8 @@ internal sealed class OverlayGraph
             var (u, v, _, _) = pieces[i];
             var (leftFirst, leftSecond) = winding[face[2 * i]];
             var (rightFirst, rightSecond) = winding[face[2 * i + 1]];
-            var leftFilled = Keeps(mode, Inside(leftFirst, firstRule), Inside(leftSecond, secondRule));
-            var rightFilled = Keeps(mode, Inside(rightFirst, firstRule), Inside(rightSecond, secondRule));
+            var leftFilled = IsFilled(mode, Inside(leftFirst, firstRule), Inside(leftSecond, secondRule));
+            var rightFilled = IsFilled(mode, Inside(rightFirst, firstRule), Inside(rightSecond, secondRule));
             if (leftFilled == rightFilled)
             {
                 continue;

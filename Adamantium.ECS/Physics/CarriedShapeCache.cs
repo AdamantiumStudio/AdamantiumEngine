@@ -17,7 +17,7 @@ internal sealed class CarriedShapeCache
     public ConvexHullCollisionShape Take(ConvexHull hull, in Matrix4x4F carry, float convexRadius,
         List<CarriedShapeKey> takenBy)
     {
-        var key = new CarriedShapeKey(hull, 0, default, KeepSixDigits(carry), convexRadius);
+        var key = new CarriedShapeKey(hull, 0, default, RoundToSixDigits(carry), convexRadius);
         if (!_uses.TryGetValue(key, out var use))
         {
             // A hull carried is still a hull: carried as it is, not hulled anew from its corners.
@@ -33,7 +33,7 @@ internal sealed class CarriedShapeCache
     /// use and again once the mesh changes; its key goes in <paramref name="takenBy"/>.</summary>
     public TriangleMeshCollisionShape Take(Mesh mesh, in Matrix4x4F carry, List<CarriedShapeKey> takenBy)
     {
-        var key = new CarriedShapeKey(mesh, mesh.Version, mesh.MeshTopology, KeepSixDigits(carry), 0);
+        var key = new CarriedShapeKey(mesh, mesh.Version, mesh.MeshTopology, RoundToSixDigits(carry), 0);
         if (!_uses.TryGetValue(key, out var use))
         {
             var points = new Vector3F[mesh.Points.Length];
@@ -84,17 +84,17 @@ internal sealed class CarriedShapeCache
 
     // A carry read back from a turned entity's matrix differs in its last digits: rounded for the key, copies share the
     // shape the first of them made.
-    private static Matrix4x4F KeepSixDigits(Matrix4x4F carry)
+    private static Matrix4x4F RoundToSixDigits(Matrix4x4F carry)
     {
         for (var index = 0; index < 16; index++)
         {
-            carry[index] = KeepSixDigits(carry[index]);
+            carry[index] = RoundToSixDigits(carry[index]);
         }
 
         return carry;
     }
 
-    private static float KeepSixDigits(float value)
+    private static float RoundToSixDigits(float value)
     {
         if (value == 0 || !float.IsFinite(value))
             return value;

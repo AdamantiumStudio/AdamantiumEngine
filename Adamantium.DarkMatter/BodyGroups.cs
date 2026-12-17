@@ -31,7 +31,7 @@ public readonly ref struct BodyGroups<TFilter, TOrder, TKey>
     public BodyGrouping<TKey> Into(Span<BodyId> buffer)
     {
         var simulation = _found.Simulation;
-        var count = new OrderedBodies<TFilter, TOrder>(_found, _order, 0, int.MaxValue).KeepFirst(buffer);
+        var count = new OrderedBodies<TFilter, TOrder>(_found, _order, 0, int.MaxValue).TakeFirst(buffer);
         var bodies = buffer[..count];
         var grouped = ArrayPool<BodyId>.Shared.Rent(Math.Max(1, count));
         var isTaken = ArrayPool<bool>.Shared.Rent(Math.Max(1, count));

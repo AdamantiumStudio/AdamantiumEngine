@@ -189,7 +189,7 @@ public sealed class MeshFormatter : IMessagePackFormatter<Mesh>
         if (version == Version)
         {
             var corners = MeshBlobs.ToVector3(MeshBlobs.ReadSingles(ref reader));
-            mesh.KeepConvexHull(ConvexHull.FromBuilt(corners, MeshBlobs.ReadIndices(ref reader)));
+            mesh.CacheConvexHull(ConvexHull.FromBuilt(corners, MeshBlobs.ReadIndices(ref reader)));
         }
 
         return mesh;

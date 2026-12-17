@@ -52,7 +52,7 @@ public static class SceneCode
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(type);
         CheckMadeType(entity, type);
-        if (!SceneComponents.Keeps(entity, entry))
+        if (!SceneComponents.HasUnloaded(entity, entry))
             throw new ArgumentException($"{entity.Name} does not keep that entry.", nameof(entry));
 
         var problems = new List<GameComponentProblem>(1);
@@ -86,10 +86,10 @@ public static class SceneCode
     /// <summary>Whether a scene keeps a component of <paramref name="type"/> by its type: one of the game's, or one of the
     /// engine's marked <see cref="InspectorComponentAttribute"/> that no section of an entry keeps - not a rigid body, a collider or
     /// a joint.</summary>
-    public static bool KeepsByType(Type type)
+    public static bool IsSavedByType(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        return typeof(Component).IsAssignableFrom(type) && SceneComponents.IsKept(type);
+        return typeof(Component).IsAssignableFrom(type) && SceneComponents.IsSaved(type);
     }
 
     /// <summary>Takes off <paramref name="entity"/> the entry it keeps for a component whose code is not loaded: the
@@ -108,15 +108,15 @@ public static class SceneCode
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(entry);
-        if (!SceneComponents.Keeps(entity, entry))
+        if (!SceneComponents.HasUnloaded(entity, entry))
         {
-            SceneComponents.Keep(entity, entry);
+            SceneComponents.AddUnloaded(entity, entry);
         }
     }
 
     private static void CheckMadeType(Entity entity, Type type)
     {
-        if (!KeepsByType(type) || type.IsAbstract || type.ContainsGenericParameters ||
+        if (!IsSavedByType(type) || type.IsAbstract || type.ContainsGenericParameters ||
             type.GetConstructor(Type.EmptyTypes) == null)
             throw new ArgumentException($"{type.FullName} is not a component a scene keeps by type that can be made.", nameof(type));
 
@@ -166,7 +166,7 @@ public static class SceneCode
 
         foreach (var gameComponent in leavingGameComponents)
         {
-            SceneComponents.Keep(entity, SceneComponents.Write(gameComponent, entity.Uid));
+            SceneComponents.AddUnloaded(entity, SceneComponents.Write(gameComponent, entity.Uid));
             entity.RemoveComponent(gameComponent);
         }
     }

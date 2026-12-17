@@ -179,7 +179,7 @@ namespace Adamantium.ECS.Components
                 if (value is not { } up)
                 {
                     if (_zenith is { } left && !IsRolledOver(left))
-                        KeepVertical(left);
+                        SetVertical(left);
 
                     _zenith = null;
                     return;
@@ -243,7 +243,7 @@ namespace Adamantium.ECS.Components
         // Down for the horizon: what the view's axes are leveled against.
         private Vector3F Down => -(_zenith ?? WorldUp);
 
-        private void KeepOverGround()
+        private void LiftOverGround()
         {
             if (Ground is not { } ground || Owner is not { Owner: null } entity)
                 return;
@@ -646,7 +646,7 @@ namespace Adamantium.ECS.Components
             isometricRotation = Turned(isometricRotation);
             _zenith = _zenith is { } zenith ? TurnedUp(zenith) : null;
             if (holdsVertical)
-                KeepVertical(TurnedUp(_vertical));
+                SetVertical(TurnedUp(_vertical));
         }
 
         private void ContiniousRotation(AppTime appTime)
@@ -839,7 +839,7 @@ namespace Adamantium.ECS.Components
             }
 
             MoveToPoint(appTime);
-            KeepOverGround();
+            LiftOverGround();
 
             // Whatever the camera type is. It used to tick only inside the Special branch, so the orientation gizmo
             // armed a turn the free camera never performed - the click registered and nothing moved.
@@ -1232,7 +1232,7 @@ namespace Adamantium.ECS.Components
         }
 
         /// <summary>Has the camera, as it looks now, turn by hand about <paramref name="vertical"/> in space, until something else turns it.</summary>
-        public void KeepVertical(Vector3F vertical)
+        public void SetVertical(Vector3F vertical)
         {
             _vertical = vertical;
             _verticalFor = Rotation;
@@ -1269,7 +1269,7 @@ namespace Adamantium.ECS.Components
 
             var turned = QuaternionF.Multiply(Rotation, yaw);
             Rotation = turned;
-            KeepVertical(-down);
+            SetVertical(-down);
             if (pitchDegrees == 0)
             {
                 return;
@@ -1287,7 +1287,7 @@ namespace Adamantium.ECS.Components
                 if ((steep < MaxLevelPitchSine || steep < steepness) && (!upright || AlongAxis(view, 2, down) >= 0))
                 {
                     Rotation = pitched;
-                    KeepVertical(-down);
+                    SetVertical(-down);
                     return;
                 }
 

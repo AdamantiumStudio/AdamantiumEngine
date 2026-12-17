@@ -10,7 +10,7 @@ namespace Adamantium.ECS;
 /// Where the meshes of a world stand, so a ray asks a <see cref="DynamicAabbTree{TItem, TNumber}"/> instead of visiting
 /// every entity: each mesh entity's box in the world, camera-independent, in double so a box far from the origin keeps
 /// its size. Kept frame by frame by whoever walks the world's transforms:
-/// <see cref="BeginFrame"/>, then <see cref="Place"/> for each entity whose box may have changed and <see cref="Keep"/>
+/// <see cref="BeginFrame"/>, then <see cref="Place"/> for each entity whose box may have changed and <see cref="MarkSeen"/>
 /// for the rest, then <see cref="EndFrame"/>, which lets go of the ones the frame did not meet.
 /// </summary>
 public sealed class SceneIndex
@@ -24,14 +24,14 @@ public sealed class SceneIndex
     /// <summary>How many entities the index holds.</summary>
     public int Count => entries.Count;
 
-    /// <summary>Starts a frame of <see cref="Place"/> and <see cref="Keep"/>.</summary>
+    /// <summary>Starts a frame of <see cref="Place"/> and <see cref="MarkSeen"/>.</summary>
     public void BeginFrame()
     {
         frame++;
     }
 
     /// <summary>Whether <paramref name="entity"/> stands in the index with the box of this version of
-    /// <paramref name="mesh"/> drawn unbent, so <see cref="Keep"/> will do.</summary>
+    /// <paramref name="mesh"/> drawn unbent, so <see cref="MarkSeen"/> will do.</summary>
     public bool IsCurrent(Entity entity, Mesh mesh)
     {
         return entries.TryGetValue(entity, out var entry) && !entry.Bent && ReferenceEquals(entry.Mesh, mesh)
@@ -39,7 +39,7 @@ public sealed class SceneIndex
     }
 
     /// <summary>Leaves <paramref name="entity"/> where it stands for this frame.</summary>
-    public void Keep(Entity entity)
+    public void MarkSeen(Entity entity)
     {
         if (entries.TryGetValue(entity, out var entry))
         {

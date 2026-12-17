@@ -391,7 +391,7 @@ public class GltfConverter : ConverterBase
         {
             if (!cameras.Contains(i))
             {
-                KeepCamera(root.Cameras[i], $"camera{i}", $"Camera {i}", Matrix4x4F.Identity);
+                AddCamera(root.Cameras[i], $"camera{i}", $"Camera {i}", Matrix4x4F.Identity);
             }
         }
 
@@ -583,10 +583,10 @@ public class GltfConverter : ConverterBase
             return;
         }
 
-        KeepCamera(file.Root.Cameras[cameraIndex], NodeId(index), node.Name ?? $"Camera {cameraIndex}", world);
+        AddCamera(file.Root.Cameras[cameraIndex], NodeId(index), node.Name ?? $"Camera {cameraIndex}", world);
     }
 
-    private void KeepCamera(GltfCamera gltfCamera, string id, string name, Matrix4x4F world)
+    private void AddCamera(GltfCamera gltfCamera, string id, string name, Matrix4x4F world)
     {
         world.Decompose(out _, out var rotation, out var translation);
         var camera = new SceneData.Camera
@@ -1239,7 +1239,7 @@ public class GltfConverter : ConverterBase
             Texture = TextureId(info.Index),
             TexCoord = info.TexCoord,
             Transform = info.Extensions != null && info.Extensions.TryGetValue("KHR_texture_transform", out var transform)
-                ? KeptTransform(transform)
+                ? ReadTransform(transform)
                 : null,
             Extra = ExtraOf(info.Extras, info.Extensions)
         };
@@ -1263,13 +1263,13 @@ public class GltfConverter : ConverterBase
         if (info.TryGetProperty("extensions", out var extensions) && extensions.ValueKind == JsonValueKind.Object
             && extensions.TryGetProperty("KHR_texture_transform", out var transform))
         {
-            reference.Transform = KeptTransform(transform);
+            reference.Transform = ReadTransform(transform);
         }
 
         return reference;
     }
 
-    private static TextureTransform KeptTransform(JsonElement extension)
+    private static TextureTransform ReadTransform(JsonElement extension)
     {
         if (extension.ValueKind != JsonValueKind.Object)
         {

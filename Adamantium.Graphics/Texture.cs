@@ -1338,11 +1338,11 @@ public unsafe class Texture : GraphicsResource, ITexture
         lock (_stagingLock)
         {
             ObjectDisposedException.ThrowIf(_readBackGone, this);
-            CopyThroughKeptStagingBuffer(destination, layer, level);
+            CopyThroughCachedStagingBuffer(destination, layer, level);
         }
     }
 
-    private void CopyThroughKeptStagingBuffer(Image destination, uint layer, uint level)
+    private void CopyThroughCachedStagingBuffer(Image destination, uint layer, uint level)
     {
         var size = destination.TotalSizeInBytes;
         if (_stagingBuffer == null || _stagingSize < size)

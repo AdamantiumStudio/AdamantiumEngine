@@ -529,7 +529,7 @@ public sealed class CellStreamer
     }
 
     // The cells a partition of the detail would choose, cut to meet as the chosen ones are, kept.
-    private void KeepChosen(IReadOnlyList<StreamingObserver> observers, double detail)
+    private void AddNearlyChosen(IReadOnlyList<StreamingObserver> observers, double detail)
     {
         nearlyChosen.Clear();
         partition.Select(observers, detail, nearlyChosen);
@@ -543,8 +543,8 @@ public sealed class CellStreamer
         kept.Clear();
         kept.UnionWith(wanted);
         kept.UnionWith(shown);
-        KeepChosen(observers, Hysteresis);
-        KeepChosen(observers, 1 / Hysteresis);
+        AddNearlyChosen(observers, Hysteresis);
+        AddNearlyChosen(observers, 1 / Hysteresis);
 
         released.Clear();
         foreach (var cell in requested)
