@@ -85,6 +85,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private float exposure;
     private float glow;
     private float glowShare;
+    private Color backgroundColor;
+    private Vector3F ambient;
 
     // The weighted sums add up; the coverage is laid over what the layers before covered.
     private static readonly ColorBlendEquationEXT[] WeightedBlends =
@@ -104,12 +106,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
     /// <summary>The most lights one frame takes, directional ones included; the rest are left out.</summary>
     public const int MaxLights = 1024;
-
-    /// <summary>What the scene is drawn over: black by default, so only the lights show the surfaces.</summary>
-    public Color ClearColor { get; set; } = Colors.Black;
-
-    /// <summary>The light every surface gets whatever the lights in the scene.</summary>
-    public Vector3F Ambient { get; set; } = new(0.08f, 0.08f, 0.1f);
 
     /// <summary>The color of a surface that has neither a texture nor a diffuse color.</summary>
     public Vector3F UntexturedColor { get; set; } = new(0.75f, 0.75f, 0.75f);
@@ -212,15 +208,18 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     public override void PreRender()
     {
         prepared = false;
-        GraphicsDevice.ClearColor = ClearColor;
+        // Held for the frame: whether it is drawn into a high dynamic range target is decided once, here.
+        var environment = Scene?.Environment;
+        backgroundColor = new Color(environment?.BackgroundColor ?? Vector3F.Zero);
+        ambient = environment?.Ambient
+                  ?? SceneEnvironment.DefaultAmbientColor * SceneEnvironment.DefaultAmbientIntensity;
+        GraphicsDevice.ClearColor = backgroundColor;
         var camera = Window.Camera;
         if (camera == null || effect == null)
         {
             return;
         }
 
-        // Held for the frame: whether it is drawn into a high dynamic range target is decided once, here.
-        var environment = Scene?.Environment;
         highDynamicRange = environment?.HighDynamicRange == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
@@ -404,7 +403,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.InverseScale.SetValue(view.InverseScale);
         effect.ClusterW.SetValue(view.ClusterW);
         effect.ViewportRect.SetValue(view.ViewportRect);
-        effect.Ambient.SetValue(Ambient);
+        effect.Ambient.SetValue(ambient);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
         effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
     }
@@ -414,7 +413,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private void SetEnvironment(Camera camera)
     {
         var environment = ViewEnvironment;
-        environment.Intensity = background.Skybox != null ? new Vector3F(background.SkyboxStrength) : Ambient;
+        environment.Intensity = background.Skybox != null ? new Vector3F(background.SkyboxStrength) : ambient;
         environment.SkyFromView = Matrix4x4F.Invert(camera.ViewMatrix) * background.SkyFromWorld;
         environment.Irradiance = background.EnvironmentIrradiance;
         environment.Reflection = background.EnvironmentReflection;

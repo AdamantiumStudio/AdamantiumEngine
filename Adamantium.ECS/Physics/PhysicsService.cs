@@ -201,7 +201,7 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
     {
         TakeProjectSection();
         var settings = _project?.ToSettings() ?? _settings;
-        var gravity = _project?.Gravity ?? _gravity;
+        var gravity = Scene?.Environment is { HasOwnGravity: true } own ? own.Gravity : _project?.Gravity ?? _gravity;
         _simulation = new PhysicsSimulation(settings) { Gravity = gravity };
         _settingsBeforeGame = _settings;
         _gravityBeforeGame = _gravity;

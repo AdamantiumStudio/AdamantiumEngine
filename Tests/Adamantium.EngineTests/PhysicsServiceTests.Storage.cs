@@ -280,6 +280,26 @@ public partial class PhysicsServiceTests
         });
     }
 
+    // A scene with gravity of its own pulls by it, whatever the project's: none, and a box stays where it is.
+    [Test]
+    public void AScenesOwnGravity_WinsOverTheProjects()
+    {
+        UseSteppedPhysics();
+        _physics.Project = new ProjectPhysics { Gravity = new Vector3F(0, 9.81f, 0) };
+        _world.MainScene.Environment.HasOwnGravity = true;
+        _world.MainScene.Environment.Gravity = Vector3F.Zero;
+        var box = AddBox("Box", new WorldPosition(0, -3, 0), 0.5);
+        Play();
+
+        Frames(1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(box.Transform.Position.Y, Is.EqualTo(-3).Within(1e-6));
+            Assert.That(_physics.Gravity, Is.EqualTo(Vector3F.Zero));
+        });
+    }
+
     // The game started with the project's physics as a section: no gravity, and a box stays where it is.
     [Test]
     public void TheProjectsPhysicsSection_IsTakenAsTheGameStarts()

@@ -1,10 +1,11 @@
+using System.ComponentModel;
 using System.Xml.Serialization;
 using Adamantium.ECS;
 
 namespace Adamantium.Engine.Scenes;
 
-/// <summary>The scene's time and how its frame is brought to the screen, as its file keeps them; a file without the
-/// section has the defaults.</summary>
+/// <summary>The scene's time, how its frame is brought to the screen, its ambient light, background and gravity, as its
+/// file keeps them; a file without the section has the defaults.</summary>
 public sealed record SceneEnvironmentEntry
 {
     private static readonly SceneEnvironmentEntry Default = new();
@@ -24,6 +25,42 @@ public sealed record SceneEnvironmentEntry
     [XmlAttribute]
     public float Glow { get; set; } = SceneEnvironment.DefaultGlow;
 
+    [XmlIgnore]
+    public Vector3F AmbientColor { get; set; } = SceneEnvironment.DefaultAmbientColor;
+
+    [XmlAttribute("AmbientColor"), EditorBrowsable(EditorBrowsableState.Never)]
+    public string AmbientColorText
+    {
+        get => SceneText.Format(AmbientColor);
+        set => AmbientColor = Vector3F.Parse(value);
+    }
+
+    [XmlAttribute]
+    public float AmbientIntensity { get; set; } = SceneEnvironment.DefaultAmbientIntensity;
+
+    [XmlIgnore]
+    public Vector3F BackgroundColor { get; set; }
+
+    [XmlAttribute("BackgroundColor"), EditorBrowsable(EditorBrowsableState.Never)]
+    public string BackgroundColorText
+    {
+        get => SceneText.Format(BackgroundColor);
+        set => BackgroundColor = Vector3F.Parse(value);
+    }
+
+    [XmlAttribute]
+    public bool HasOwnGravity { get; set; }
+
+    [XmlIgnore]
+    public Vector3F Gravity { get; set; } = SceneEnvironment.DefaultGravity;
+
+    [XmlAttribute("Gravity"), EditorBrowsable(EditorBrowsableState.Never)]
+    public string GravityText
+    {
+        get => SceneText.Format(Gravity);
+        set => Gravity = Vector3F.Parse(value);
+    }
+
     /// <summary>The entry of <paramref name="environment"/>; null when it is as a new scene's, so the file leaves the
     /// section out.</summary>
     public static SceneEnvironmentEntry Of(SceneEnvironment environment)
@@ -34,7 +71,12 @@ public sealed record SceneEnvironmentEntry
             TimeSpeed = environment.TimeSpeed,
             HighDynamicRange = environment.HighDynamicRange,
             Exposure = environment.Exposure,
-            Glow = environment.Glow
+            Glow = environment.Glow,
+            AmbientColor = environment.AmbientColor,
+            AmbientIntensity = environment.AmbientIntensity,
+            BackgroundColor = environment.BackgroundColor,
+            HasOwnGravity = environment.HasOwnGravity,
+            Gravity = environment.Gravity
         };
         return entry == Default ? null : entry;
     }
@@ -47,5 +89,10 @@ public sealed record SceneEnvironmentEntry
         environment.HighDynamicRange = HighDynamicRange;
         environment.Exposure = Exposure;
         environment.Glow = Glow;
+        environment.AmbientColor = AmbientColor;
+        environment.AmbientIntensity = AmbientIntensity;
+        environment.BackgroundColor = BackgroundColor;
+        environment.HasOwnGravity = HasOwnGravity;
+        environment.Gravity = Gravity;
     }
 }
