@@ -11,8 +11,9 @@ namespace Adamantium.Engine.Scenes;
 
 /// <summary>Moves a component's data between the component and its scene entry: its public properties with a public
 /// getter and setter declared above a given base type, of a type the scene writes as text - numbers,
-/// <see cref="bool"/>, strings, enumerations, vectors, quaternions, points of the world. A property overridden or hidden
-/// counts once, as the most derived type has it. Read back through <see cref="TypeParser"/>, as markup reads its values.
+/// <see cref="bool"/>, strings, enumerations, vectors, quaternions, points of the world, and
+/// <see cref="ComponentSettings"/>, whole. A property overridden or hidden counts once, as the most derived type has it.
+/// Read back through <see cref="TypeParser"/>, as markup reads its values.
 /// The editor moves a component between processes so too: a game's, where the debugger holds it, and its copy.
 /// </summary>
 public static class ComponentFields
@@ -34,14 +35,16 @@ public static class ComponentFields
             var value = property.GetValue(component);
             if (value != null)
             {
-                values.Add(new SceneValue(property.Name, Format(value)));
+                values.Add(value is ComponentSettings settings
+                    ? new SceneValue(property.Name, SettingsXml.Write(settings), true)
+                    : new SceneValue(property.Name, Format(value)));
             }
         }
     }
 
     /// <summary>Sets <paramref name="values"/> on <paramref name="component"/>; a field the type no longer has, or a value
-    /// it cannot take, is logged and left out. A setter that throws stops it with a
-    /// <see cref="TargetInvocationException"/>.</summary>
+    /// it cannot take, is logged and left out; settings alike to those it has leave it those. A setter that throws
+    /// stops it with a <see cref="TargetInvocationException"/>.</summary>
     public static void Read(IReadOnlyList<SceneValue> values, Component component, Type below)
     {
         var properties = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
@@ -62,7 +65,10 @@ public static class ComponentFields
 
             try
             {
-                property.SetValue(component, TypeParser.Parse(value.Text, property.PropertyType));
+                if (IsSettings(property.PropertyType))
+                    ReadSettings(value.Text, component, property);
+                else
+                    property.SetValue(component, TypeParser.Parse(value.Text, property.PropertyType));
             }
             catch (Exception exception) when (exception is FormatException or OverflowException or ArgumentException
                                                   or InvalidOperationException)
@@ -71,6 +77,14 @@ public static class ComponentFields
                     typeName, value.Name, value.Text, exception.Message);
             }
         }
+    }
+
+    private static void ReadSettings(string text, Component component, PropertyInfo property)
+    {
+        var settings = SettingsXml.Read(text, property.PropertyType);
+        if (property.GetValue(component) is not ComponentSettings held ||
+            SettingsXml.Write(held) != SettingsXml.Write(settings))
+            property.SetValue(component, settings);
     }
 
     private static bool Contains(IReadOnlyCollection<string> names, string name)
@@ -107,11 +121,13 @@ public static class ComponentFields
     }
 
     private static bool IsWritten(Type type) =>
-        type == typeof(string) || type == typeof(bool) || type.IsEnum || IsNumber(type) ||
+        type == typeof(string) || type == typeof(bool) || type.IsEnum || IsNumber(type) || IsSettings(type) ||
         type == typeof(Vector2<float>) || type == typeof(Vector2<double>) ||
         type == typeof(Vector3<float>) || type == typeof(Vector3<double>) || type == typeof(WorldPosition) ||
         type == typeof(Vector4<float>) || type == typeof(Vector4<double>) ||
         type == typeof(Quaternion<float>) || type == typeof(Quaternion<double>);
+
+    private static bool IsSettings(Type type) => type.IsSubclassOf(typeof(ComponentSettings)) && !type.IsAbstract;
 
     private static bool IsNumber(Type type) =>
         type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong) ||
