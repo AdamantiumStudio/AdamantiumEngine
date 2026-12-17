@@ -2,8 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 using System.Text.RegularExpressions;
 using Adamantium.Localization;
 using Adamantium.Localization.Generators;
@@ -66,6 +69,53 @@ public class LanguagesTests
         }
 
         Assert.That(order, Is.EqualTo(new[] { "table", "changed" }), "once, and not again for the same language");
+    }
+
+    // A game's code built anew, a plugin taken out: its table spoke, and its languages were among the application's.
+    [Test]
+    public void TheTablesOfCodeThatIsUnloaded_GoWithIt()
+    {
+        var context = SpeakAndUnload();
+
+        for (var attempt = 0; attempt < 10 && context.IsAlive; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(context.IsAlive, Is.False);
+            Assert.That(Languages.Available, Does.Not.Contain("fi"));
+        });
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference SpeakAndUnload()
+    {
+        var project = LanguageTableHarness.Project(new Dictionary<string, string>
+        {
+            ["Words.en.alang"] = """<Language><Phrase Key="Health">Health</Phrase></Language>""",
+            ["Words.fi.alang"] = """<Language><Phrase Key="Health">Terveys</Phrase></Language>""",
+        });
+        Assert.That(project.Errors, Is.Empty, LanguageTableHarness.Errors(project.Errors));
+        using var image = new MemoryStream();
+        project.Compilation.Emit(image);
+        image.Position = 0;
+        var context = new AssemblyLoadContext("Game", isCollectible: true);
+        var assembly = context.LoadFromStream(image);
+        RuntimeHelpers.RunModuleConstructor(assembly.ManifestModule.ModuleHandle);
+        var words = assembly.GetType("Test.App.Words");
+        Languages.AddTranslation(words, "sv", new Dictionary<string, string> { ["Health"] = "Hälsa" });
+
+        Languages.Current = "fi";
+        var own = words.GetProperty("Health").GetValue(null);
+        Languages.Current = "sv";
+        var translated = words.GetProperty("Health").GetValue(null);
+        context.Unload();
+
+        Assert.That(new[] { own, translated }, Is.EqualTo(new[] { "Terveys", "Hälsa" }));
+        return new WeakReference(context);
     }
 
     [Test]
