@@ -61,7 +61,9 @@ internal sealed partial class SimulationStepper
         }
 
         ReadBack();
-        StopKinematicMoves();
+        if (steps > 0)
+            StopKinematicMoves();
+
         result.Steps = steps;
         result.StepNumber = StepNumber;
         result.Statistics = _world.LastStep;

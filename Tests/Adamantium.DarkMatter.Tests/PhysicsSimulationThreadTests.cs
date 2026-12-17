@@ -37,6 +37,43 @@ public class PhysicsSimulationThreadTests
         });
     }
 
+    // Before its thread's first step is read, a ray meets what was laid out before the start.
+    [Test]
+    public void Started_ARayMeetsAtOnce_WhatWasLaidOutBefore()
+    {
+        using var simulation = new PhysicsSimulation();
+        var wall = simulation.AddBody(new BodySettings
+        {
+            Shape = Crate, Kind = BodyKind.Static, Position = new WorldPosition(5, 0, 0),
+        });
+
+        simulation.Start();
+        var met = simulation.RayCast(WorldPosition.Zero, Vector3F.UnitX, 10, out var hit);
+        simulation.Stop();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(met, Is.True);
+            Assert.That(hit.Body, Is.EqualTo(wall));
+            Assert.That(hit.Distance, Is.EqualTo(4.5f).Within(1e-4f));
+        });
+    }
+
+    // A move asked before the start is over the thread's first step, not lost as the body is laid out.
+    [Test]
+    public void Started_AMoveAskedBefore_IsDone()
+    {
+        using var simulation = new PhysicsSimulation();
+        var lift = simulation.AddBody(new BodySettings { Shape = Crate, Kind = BodyKind.Kinematic });
+        simulation.MoveKinematic(lift, new Pose(new WorldPosition(0, 1, 0), QuaternionF.Identity));
+
+        simulation.Start();
+        var moved = UpdateUntil(simulation, () => simulation.PoseOf(lift).Position.Y > 0.9);
+        simulation.Stop();
+
+        Assert.That(moved, Is.True);
+    }
+
     [Test]
     public void AnActionAskedWhileItRuns_IsDoneOnItsThread()
     {

@@ -18,4 +18,6 @@ public readonly struct QueryFilter
 
     /// <summary>Whether it meets triggers too; they are passed by unless told.</summary>
     public bool MeetsTriggers { get; init; }
+
+    public bool MeetsEachPart { get; init; }
 }

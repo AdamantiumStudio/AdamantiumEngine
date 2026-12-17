@@ -15,6 +15,8 @@ internal sealed class RecordingSpatializer : ISpatializer
 
     public List<float> Distances { get; } = [];
 
+    public List<float> Occlusions { get; } = [];
+
     public string Problem { get; set; }
 
     public void Process(SpatialBlock block)
@@ -30,6 +32,7 @@ internal sealed class RecordingSpatializer : ISpatializer
         Firsts.Add(block.IsFirst);
         Directions.Add(block.Direction);
         Distances.Add(block.Distance);
+        Occlusions.Add(block.Occlusion);
         for (var frame = 0; frame < block.Samples.Length; frame++)
         {
             block.Output[frame * 2] = block.Samples[frame];

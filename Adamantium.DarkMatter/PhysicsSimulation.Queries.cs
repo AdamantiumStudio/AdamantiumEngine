@@ -26,8 +26,7 @@ public sealed partial class PhysicsSimulation
         return true;
     }
 
-    /// <summary>Writes into <paramref name="hits"/> every body the ray meets, nearest first - the nearest as many as fit
-    /// - and gives how many it wrote.</summary>
+    /// <summary>Writes into <paramref name="hits"/> every body the ray meets, or each part of it if the filter asks, nearest first - the nearest as many as fit - and gives how many it wrote.</summary>
     public int RayCast(WorldPosition origin, Vector3F direction, float maxDistance, Span<RayHit> hits,
         in QueryFilter filter = default)
     {
@@ -37,7 +36,7 @@ public sealed partial class PhysicsSimulation
 
         var met = _rayHits.AsSpan(0, hits.Length);
         var count = QueryWorld.RayCast(origin, direction, maxDistance, met, ExceptOf(filter), filter.Layers.Bits,
-            filter.MeetsTriggers);
+            filter.MeetsTriggers, filter.MeetsEachPart);
         for (var index = 0; index < count; index++)
         {
             ref var hit = ref met[index];

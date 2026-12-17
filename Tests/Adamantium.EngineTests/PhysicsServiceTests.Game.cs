@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Adamantium.DarkMatter;
 using Adamantium.DarkMatter.Shapes;
 using Adamantium.ECS;
@@ -42,6 +43,30 @@ public partial class PhysicsServiceTests
             Assert.That(count, Is.EqualTo(2));
             Assert.That((Entity[])[hits[0].Entity, hits[1].Entity], Is.EqualTo((Entity[])[box, ground]));
         });
+    }
+
+    // A shelf over the ground, a part of its body: both met when each part is asked for, the nearest alone otherwise.
+    [TestCase(false, 1)]
+    [TestCase(true, 2)]
+    public void ARayAskedForEachPart_MeetsEveryColliderOfABody(bool eachPart, int expected)
+    {
+        UseSteppedPhysics();
+        var ground = AddGround();
+        var shelf = new Entity(null, "Shelf");
+        shelf.Transform.Position = new WorldPosition(0, -4, 0);
+        shelf.AddComponent(new BoxCollider { Size = new Vector3F(1) });
+        _world.EntityManager.AddEntity(shelf, _world.MainScene);
+        _world.EntityManager.SetOwner(shelf, ground);
+        Settle();
+        Play();
+        Frame(FrameSeconds);
+        var hits = new EntityRayHit[4];
+
+        var count = _physics.RayCast(new WorldPosition(0, -10, 0), Vector3F.UnitY, 20, hits,
+            new EntityQueryFilter { MeetsEachPart = eachPart });
+
+        Collider[] colliders = [shelf.GetComponent<BoxCollider>(), ground.GetComponent<BoxCollider>()];
+        Assert.That(hits[..count].Select(hit => hit.Collider), Is.EqualTo(colliders[..expected]));
     }
 
     // A cart of two boxes under it: the ray meets the cart, by the collider of the box it struck.

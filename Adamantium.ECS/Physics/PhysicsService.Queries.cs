@@ -28,6 +28,14 @@ public sealed partial class PhysicsService
     }
 
     /// <inheritdoc/>
+    public bool TryFindLayer(string name, out Layer layer)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        layer = default;
+        return _simulation != null && _simulation.Layers.TryFind(name, out layer);
+    }
+
+    /// <inheritdoc/>
     public bool RayCast(WorldPosition origin, Vector3F direction, float maxDistance, out EntityRayHit hit,
         in EntityQueryFilter filter = default)
     {
@@ -124,7 +132,8 @@ public sealed partial class PhysicsService
     {
         Except = FindProcessor()?.FindMadeBody(filter.Except) ?? BodyId.None,
         Layers = filter.Layers,
-        MeetsTriggers = filter.MeetsTriggers
+        MeetsTriggers = filter.MeetsTriggers,
+        MeetsEachPart = filter.MeetsEachPart
     };
 
     private Entity EntityOf(BodyId body) => _simulation.DataOf(body) as Entity;

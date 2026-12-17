@@ -75,7 +75,7 @@ public class GameUniverse : Universe
         EntityWorld.CreateService<InputService>(EntityWorld);
         EntityWorld.CreateService<PhysicsService>(EntityWorld).AttachProcessor(new PhysicsProcessor());
         EntityWorld.CreateService<TransformService>(EntityWorld);
-        EntityWorld.CreateService<AudioService>(EntityWorld).AttachProcessor(new AudioProcessor());
+        CreateAudioService();
     }
 
     private void OnOutputCreated(UniverseOutput output)
@@ -92,4 +92,12 @@ public class GameUniverse : Universe
     /// <summary>The processor that draws the output's scene: a <see cref="ForwardPlusRenderingProcessor"/>. A universe
     /// whose scenes hold more than meshes gives one derived from it that draws that too.</summary>
     protected virtual ForwardPlusRenderingProcessor CreateSceneProcessor() => new();
+
+    /// <summary>Creates the world's audio service with the processors that play the scene's sound; a universe that hears it in a way of its own attaches its own.</summary>
+    protected virtual AudioService CreateAudioService()
+    {
+        var audio = EntityWorld.CreateService<AudioService>(EntityWorld);
+        audio.AttachProcessor(new AudioProcessor());
+        return audio;
+    }
 }

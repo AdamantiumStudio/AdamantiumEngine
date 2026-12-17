@@ -48,7 +48,7 @@ internal sealed partial class PhysicsWorld
 
     /// <inheritdoc/>
     public int RayCast(WorldPosition origin, Vector3F direction, float maxDistance, Span<WorldRayHit> hits,
-        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false)
+        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, bool eachPart = false)
     {
         if (hits.IsEmpty || !TryStartRay(origin, direction, maxDistance, except, out var way, out var skipped))
             return 0;
@@ -65,7 +65,7 @@ internal sealed partial class PhysicsWorld
             if (!TryMeetPart(candidate.Item, skipped, filter, origin, way, maxDistance, out var met))
                 continue;
 
-            count = KeepNearestPerBody(hits, count, met);
+            count = eachPart ? KeepNearest(hits, count, met) : KeepNearestPerBody(hits, count, met);
             if (count == hits.Length)
                 farthest = hits[count - 1].Distance;
         }
@@ -135,6 +135,11 @@ internal sealed partial class PhysicsWorld
             break;
         }
 
+        return KeepNearest(hits, count, hit);
+    }
+
+    private static int KeepNearest(Span<WorldRayHit> hits, int count, in WorldRayHit hit)
+    {
         var at = count;
         while (at > 0 && hits[at - 1].Distance > hit.Distance)
         {
