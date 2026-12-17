@@ -14,7 +14,7 @@ namespace Adamantium.ECS.Audio;
 /// <see cref="AudioSource"/>s played as voices of the service's engine and followed as the scene changes, heard from the
 /// active <see cref="AudioListener"/>, or the active camera where no listener is on. One derived from it may do more in
 /// <see cref="OnStarted"/>, <see cref="OnFrame"/> and <see cref="OnStopped"/>, and say what stands in a source's way
-/// (<see cref="OcclusionOf"/>).</summary>
+/// (<see cref="OcclusionOf"/>) and where else its sound goes (<see cref="SendsOf"/>).</summary>
 public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
 {
     private const double OcclusionEasingSeconds = 0.2;
@@ -177,7 +177,7 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
 
     /// <summary>Whether <paramref name="source"/> plays: paused with the game, or waiting for its sound to be read, too.
     /// </summary>
-    internal bool IsPlaying(AudioSource source) =>
+    protected internal bool IsPlaying(AudioSource source) =>
         _engine != null && source != null && _sources.TryGetValue(source, out var played) && played.Voice != default
         && _engine.IsPlaying(played.Voice);
 
@@ -202,6 +202,9 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
 
     /// <summary>How much of the way from <paramref name="position"/>, where <paramref name="source"/> is, to the listener is closed: 0 open, as here, to 1 closed. Asked each frame it plays.</summary>
     protected virtual float OcclusionOf(AudioSource source, WorldPosition position) => 0;
+
+    /// <summary>The buses of <see cref="Engine"/> the sound of <paramref name="source"/>, at <paramref name="position"/>, goes to beside its own: none, as here. Asked as it begins to play, and each frame it plays.</summary>
+    protected virtual VoiceSends SendsOf(AudioSource source, WorldPosition position) => default;
 
     private void Follow(double seconds)
     {
@@ -288,6 +291,13 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
             _engine.SetPlace(played.Voice, place with { Occlusion = Math.Clamp(played.Occlusion, 0, 1) });
         }
 
+        var sends = SendsOf(source, position);
+        if (sends != played.Sends)
+        {
+            _engine.SetSends(played.Voice, sends);
+            played.Sends = sends;
+        }
+
         played.Position = position;
     }
 
@@ -300,19 +310,18 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         if (!TryFindSound(source, out var sound))
             return false;
 
+        SpatialSettings? spatial = source.IsSpatial
+            ? new SpatialSettings { Place = FirstPlaceOf(source, played), Attenuation = AttenuationOf(source) }
+            : null;
+        played.Sends = SendsOf(source, played.Position);
         played.Voice = _engine.Play(sound, new VoiceSettings
         {
             Bus = source.PlaysWhilePaused ? _pausedBus : _gameBus,
             Volume = played.Volume,
             Pitch = played.Pitch,
             Loops = source.Loops,
-            Spatial = source.IsSpatial
-                ? new SpatialSettings
-                {
-                    Place = FirstPlaceOf(source, played),
-                    Attenuation = AttenuationOf(source),
-                }
-                : null,
+            Spatial = spatial,
+            Sends = played.Sends,
         });
         return true;
     }
@@ -497,7 +506,8 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
     private static bool IsFinite(Vector3F vector) =>
         float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
 
-    private static Attenuation AttenuationOf(AudioSource source)
+    /// <summary>How <paramref name="source"/> gets quieter with its distance: its numbers, made usable.</summary>
+    protected static Attenuation AttenuationOf(AudioSource source)
     {
         var near = float.IsFinite(source.NearDistance) && source.NearDistance > 0 ? source.NearDistance : 1f;
         var far = float.IsNaN(source.FarDistance) ? near : Math.Max(near, source.FarDistance);

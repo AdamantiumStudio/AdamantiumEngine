@@ -10,6 +10,7 @@ internal enum CommandKind
     SetVoiceSpeed,
     SetVoicePan,
     SetVoicePlace,
+    SetVoiceSends,
     SetListener,
     AddBus,
     RemoveBus,

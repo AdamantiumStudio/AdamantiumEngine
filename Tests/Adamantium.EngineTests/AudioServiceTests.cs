@@ -484,6 +484,30 @@ public class AudioServiceTests
         });
     }
 
+    // From its first sample, not from the frame after: a shot's reverberation has its bang.
+    [Test]
+    public void ASourcesSends_ArePlayedFromItsStart_AndFollowed()
+    {
+        var processor = new SendingAudioProcessor();
+        _audio.DetachProcessor(_processor);
+        _audio.AttachProcessor(processor);
+        AddListener("Ear", WorldPosition.Zero);
+        AddSource("Hum", new WorldPosition(0, 0, 100));
+        Play();
+        _audio.Engine.Render(new float[AudioEngine.BlockFrames * 2], AudioFormat.Default);
+        var atFirst = _audio.Engine.LevelOf(processor.Room).Left;
+        processor.Volume = 0;
+        Frame();
+        Loudness();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(atFirst, Is.EqualTo(0.5f).Within(1e-4f), "not turned down by its distance");
+            Assert.That(processor.AskedAsItBegins, Is.EqualTo(1));
+            Assert.That(_audio.Engine.LevelOf(processor.Room).Left, Is.LessThan(0.2f));
+        });
+    }
+
     // With no audio processor attached the game is silent, and asking it to play a source says why.
     [Test]
     public void WithNoProcessor_TheGameIsSilent()
