@@ -121,7 +121,7 @@ internal sealed class SceneState
         var leaving = new HashSet<Entity>();
         foreach (var entity in going)
         {
-            if (!_states.ContainsKey(entity) && !IsKept(entity, keep) && !viewCameras.Contains(entity))
+            if (!_states.ContainsKey(entity) && !IsUnderAny(entity, keep) && !viewCameras.Contains(entity))
                 leaving.Add(entity);
         }
 
@@ -238,7 +238,7 @@ internal sealed class SceneState
         return entities;
     }
 
-    private static bool IsKept(Entity entity, IReadOnlySet<Entity> keep)
+    private static bool IsUnderAny(Entity entity, IReadOnlySet<Entity> keep)
     {
         if (keep == null)
             return false;

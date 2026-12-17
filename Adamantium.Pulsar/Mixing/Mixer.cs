@@ -736,7 +736,7 @@ internal sealed class Mixer
             }
 
             // What went into it before its gain.
-            bus.Played?.Keep(bus.HasSamples ? bus.Samples : default, BlockFrames);
+            bus.Played?.Write(bus.HasSamples ? bus.Samples : default, BlockFrames);
             if (!bus.HadSamples)
             {
                 bus.Gain = gain;

@@ -593,9 +593,9 @@ public class SceneBuilderTests
         Assert.Multiple(() =>
         {
             Assert.That(back.Markers.Select(marker => marker.Name), Is.EqualTo(new[] { "Ground" }));
-            Assert.That(SceneCapture.Keeps(ground), Is.True);
-            Assert.That(SceneCapture.Keeps(piece), Is.False);
-            Assert.That(SceneCapture.Keeps(under), Is.False, "under a transient entity");
+            Assert.That(SceneCapture.IsSaved(ground), Is.True);
+            Assert.That(SceneCapture.IsSaved(piece), Is.False);
+            Assert.That(SceneCapture.IsSaved(under), Is.False, "under a transient entity");
             Assert.That(piece.Duplicate().IsTransient, Is.True, "a copy is made again as it was");
         });
     }

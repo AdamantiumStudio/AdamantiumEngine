@@ -79,7 +79,7 @@ public readonly ref struct OrderedBodies<TFilter, TOrder>
     {
         var room = Math.Min(bodies.Length, _take);
         if (_skip == 0 || room == 0)
-            return KeepFirst(bodies[..room]);
+            return TakeFirst(bodies[..room]);
 
         var needed = (int)Math.Min((long)_skip + room, _found.Simulation.LiveBodyCount);
         BodyId[] rented = null;
@@ -88,7 +88,7 @@ public readonly ref struct OrderedBodies<TFilter, TOrder>
             : (rented = ArrayPool<BodyId>.Shared.Rent(needed)).AsSpan(0, needed);
         try
         {
-            var count = KeepFirst(kept);
+            var count = TakeFirst(kept);
             if (count <= _skip)
                 return 0;
 
@@ -115,7 +115,7 @@ public readonly ref struct OrderedBodies<TFilter, TOrder>
 
     /// <summary>Keeps the first of the found in the order, as many as <paramref name="bodies"/> holds, and gives how
     /// many it kept.</summary>
-    internal int KeepFirst(Span<BodyId> bodies)
+    internal int TakeFirst(Span<BodyId> bodies)
     {
         if (bodies.IsEmpty)
             return 0;

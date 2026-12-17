@@ -222,7 +222,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
                     continue;
 
                 link.Parts.SeenInLook = _lookNumber;
-                if (!KeptBySimulation(link))
+                if (!StaysInSimulation(link))
                     continue;
 
                 if (link.Body != body || link.Parts.HaveChanged())
@@ -299,7 +299,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
     // What the simulation told of the body at the last read: one it would not take is left, and tried again once
     // what it is made of changes; a change it would not do is said once, the body kept as it was.
-    private bool KeptBySimulation(PhysicsBodyLink link)
+    private bool StaysInSimulation(PhysicsBodyLink link)
     {
         var status = _simulation.StatusOf(link.Id);
         if (status == PhysicsStatus.Refused)
@@ -332,7 +332,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             return;
         }
 
-        KeepUsableSettings(layout, link.Made);
+        ReplaceUnusableSettings(layout, link.Made);
         // Made dynamic with nothing to weigh it by, it cannot be: left until it is given a weight.
         if (layout.Kind == BodyKind.Dynamic && !IsWeight(layout.Mass, layout.Density))
         {
@@ -366,7 +366,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         }
         else
         {
-            KeepShapes(link, parts, layout);
+            ReuseShapes(link, parts, layout);
         }
 
         var before = link.Made;
@@ -390,7 +390,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         var changesShape = !ShapeLikeness.AreAlike(previous.Parts.ShapeParts, parts.ShapeParts);
         var changesSettings = !HasSameSettings(previous.Made, layout);
         if (!changesShape)
-            KeepShapes(previous, parts, layout);
+            ReuseShapes(previous, parts, layout);
 
         Retire(previous);
         // Its entity left where its own transform puts it under the new parent: stood back where the body stands.
@@ -410,7 +410,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
     // The body keeps the shapes it has, its link's parts handed to parts: compared with them later, so changes too
     // small to count each time add up, and holding the hull and mesh shapes it uses - the link lets go of none.
-    private void KeepShapes(PhysicsBodyLink link, BodyParts parts, BodyLayout layout)
+    private void ReuseShapes(PhysicsBodyLink link, BodyParts parts, BodyLayout layout)
     {
         _carriedShapes.GiveBack(parts.CarriedShapes);
         parts.CarriedShapes.AddRange(link.Parts.CarriedShapes);
@@ -442,7 +442,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     // A setting the body cannot have - typed halfway: cleared, a lone minus - is not sent to be refused: the body keeps
     // the one it has until one it can have is given. A dynamic body staying dynamic needs a mass or a density: it keeps
     // the weight it has.
-    private static void KeepUsableSettings(BodyLayout layout, BodyLayout made)
+    private static void ReplaceUnusableSettings(BodyLayout layout, BodyLayout made)
     {
         if (!IsAmount(layout.LinearDamping))
             layout.LinearDamping = made.LinearDamping;
@@ -961,7 +961,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     private bool TryFindKey(Entity entity, out int key)
     {
         // One the simulation would not take is left now, not pushed in vain.
-        if (_keys.TryGetValue(entity, out key) && KeptBySimulation(_links[key]))
+        if (_keys.TryGetValue(entity, out key) && StaysInSimulation(_links[key]))
             return true;
 
         if (_simulation == null || entity.Scene != Scene || entity.GetComponent<RigidBody>() is not { } body
@@ -986,7 +986,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         {
             if (_keys.TryGetValue(owner, out var ownerKey))
             {
-                if (owner.GetComponent<RigidBody>() is { } ownerBody && KeptBySimulation(_links[ownerKey]))
+                if (owner.GetComponent<RigidBody>() is { } ownerBody && StaysInSimulation(_links[ownerKey]))
                     Refresh(_links[ownerKey], ownerBody);
 
                 break;

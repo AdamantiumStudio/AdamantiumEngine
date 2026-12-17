@@ -53,7 +53,7 @@ public sealed partial class AudioPlayer
     private void OnListChanged(object sender, NotifyCollectionChangedEventArgs e)
     {
         if (IsShuffled)
-            KeepShuffledOrder();
+            UpdateShuffledOrder();
         else
             FollowCurrent(e);
 
@@ -240,7 +240,7 @@ public sealed partial class AudioPlayer
         _currentAt = _isCurrentTakenOff ? 0 : IndexOf(GetOrder(), CurrentTrack);
     }
 
-    private void KeepShuffledOrder()
+    private void UpdateShuffledOrder()
     {
         if (Tracks is not { } tracks)
         {

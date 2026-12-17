@@ -225,7 +225,7 @@ public class CameraZenithTests
             ? -Vector3F.UnitY
             : Vector3F.Normalize(Vector3F.Cross(up, Vector3F.Normalize(new Vector3F(0.2f, 1, 0.1f))));
         camera.SetFreeCamera(default, forward.As<double>(), -up.As<double>());
-        camera.KeepVertical(up);
+        camera.SetVertical(up);
         LetGo(camera);
 
         camera.RotateRelativeXY(0, 70);

@@ -21,7 +21,7 @@ internal static class SceneComponents
     /// <see cref="InspectorComponentAttribute"/>,
     /// but a rigid body, a collider and a joint, which the entry keeps in sections of its own. Code that unloads keeps
     /// only its game components so: those are what a new build of it takes the place of.</summary>
-    public static bool IsKept(Type type)
+    public static bool IsSaved(Type type)
     {
         if (typeof(GameComponent).IsAssignableFrom(type))
             return true;
@@ -31,11 +31,11 @@ internal static class SceneComponents
 
     /// <summary>Whether <paramref name="entity"/> has a component the scene keeps by type, or keeps entries of ones not
     /// loaded.</summary>
-    public static bool HasKept(Entity entity)
+    public static bool HasSaved(Entity entity)
     {
         foreach (var component in entity.Components)
         {
-            if (component is UnloadedComponents || IsKept(component.GetType()))
+            if (component is UnloadedComponents || IsSaved(component.GetType()))
                 return true;
         }
 
@@ -51,7 +51,7 @@ internal static class SceneComponents
         var type = FindType(code, entry.Type);
         if (type == null)
         {
-            Keep(entity, entry);
+            AddUnloaded(entity, entry);
             return;
         }
 
@@ -59,14 +59,14 @@ internal static class SceneComponents
         {
             Log.Logger.Warning("Scene: {Name} already has a {Type}, and an entity can have only one of each; the second one is kept unloaded",
                 entity.Name, entry.Type);
-            Keep(entity, entry);
+            AddUnloaded(entity, entry);
             return;
         }
 
         var component = Make(entity, entry, type, problems);
         if (component == null || !TryAdd(entity, component, entry.Type, problems))
         {
-            Keep(entity, entry);
+            AddUnloaded(entity, entry);
         }
     }
 
@@ -75,7 +75,7 @@ internal static class SceneComponents
     public static Type FindType(IWorldCode code, string name)
     {
         var type = code.FindType<Component>(name);
-        if (type == null || IsKept(type))
+        if (type == null || IsSaved(type))
             return type;
 
         Log.Logger.Warning("Scene: {Type} is no component a scene keeps by its type; its entry is kept as it was read", name);
@@ -138,7 +138,7 @@ internal static class SceneComponents
 
     /// <summary>Keeps <paramref name="entry"/> on <paramref name="entity"/> as it was read, among its
     /// <see cref="UnloadedComponents"/>.</summary>
-    public static void Keep(Entity entity, SceneComponent entry)
+    public static void AddUnloaded(Entity entity, SceneComponent entry)
     {
         var unloaded = entity.GetComponent<UnloadedComponents>();
         var entries = new List<SceneComponent>();
@@ -177,7 +177,7 @@ internal static class SceneComponents
     }
 
     /// <summary>Whether <paramref name="entity"/> keeps <paramref name="entry"/>.</summary>
-    public static bool Keeps(Entity entity, SceneComponent entry)
+    public static bool HasUnloaded(Entity entity, SceneComponent entry)
     {
         if (entity.GetComponent<UnloadedComponents>() is not { } unloaded)
         {

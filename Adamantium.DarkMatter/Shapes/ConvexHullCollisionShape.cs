@@ -257,7 +257,7 @@ public sealed class ConvexHullCollisionShape : CollisionShape
     private static ConvexHull RequireSolid(ConvexHull hull, string parameterName)
     {
         if (hull is { IsFlat: false, Vertices.Count: > MaxCorners })
-            hull = ConvexHull.FromPoints(KeepFarthest(hull));
+            hull = ConvexHull.FromPoints(PickFarthest(hull));
 
         if (hull == null || hull.IsFlat || hull.Triangles.Count < 12)
             throw new ArgumentException("A hull needs points that hold a volume, not all in one plane.", parameterName);
@@ -304,7 +304,7 @@ public sealed class ConvexHullCollisionShape : CollisionShape
 
             // Corners split where faces moved apart: kept to MaxCorners, as many as each query may walk.
             if (drawnIn.Vertices.Count > MaxCorners)
-                drawnIn = ConvexHull.FromPoints(KeepFarthest(drawnIn));
+                drawnIn = ConvexHull.FromPoints(PickFarthest(drawnIn));
 
             var deepestCut = 0.0;
             foreach (var vertex in hull.Vertices)
@@ -370,7 +370,7 @@ public sealed class ConvexHullCollisionShape : CollisionShape
 
     // The corners farthest along the six axes, then along ever finer spreads of directions over the sphere, up to
     // MaxCorners: the kept ones reach every way the hull does.
-    private static List<Vector3F> KeepFarthest(ConvexHull hull)
+    private static List<Vector3F> PickFarthest(ConvexHull hull)
     {
         var kept = new List<Vector3F>(MaxCorners);
         var keptSet = new HashSet<Vector3F>();

@@ -33,9 +33,9 @@ internal static class NestedCombine
             windingFirst[ring] = outFirst + (areas[ring] == 0 ? turn : 0);
             windingSecond[ring] = outSecond + (areas[ring] == 1 ? turn : 0);
 
-            var keptInside = OverlayGraph.Keeps(mode, OverlayGraph.Inside(windingFirst[ring], first.Rule),
+            var keptInside = OverlayGraph.IsFilled(mode, OverlayGraph.Inside(windingFirst[ring], first.Rule),
                 OverlayGraph.Inside(windingSecond[ring], second.Rule));
-            var keptOutside = OverlayGraph.Keeps(mode, OverlayGraph.Inside(outFirst, first.Rule),
+            var keptOutside = OverlayGraph.IsFilled(mode, OverlayGraph.Inside(outFirst, first.Rule),
                 OverlayGraph.Inside(outSecond, second.Rule));
             if (keptInside == keptOutside)
             {

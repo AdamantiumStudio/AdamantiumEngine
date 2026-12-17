@@ -492,7 +492,7 @@ public class MultipleSelectionTests
 
         public void FollowTurn() => Followed++;
 
-        public void KeepPlace()
+        public void HoldPlace()
         {
         }
 

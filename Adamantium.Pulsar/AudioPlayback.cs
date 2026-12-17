@@ -69,7 +69,7 @@ public sealed class AudioPlayback : IDisposable
         _engine = engine;
         _output = output;
         _bus = engine.AddBus(BusId.Master);
-        engine.KeepPlayed(_bus);
+        engine.RecordPlayed(_bus);
         _context = SynchronizationContext.Current;
         _endCheck = new Timer(_ => Refresh(), null, Timeout.Infinite, Timeout.Infinite);
         // The device is kept until disposed: a play, a pause or a new sound is heard at once, and without a click.

@@ -698,7 +698,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
             if (!found)
                 continue;
 
-            KeepOffInnerEdges(surface.GetActiveEdges(triangle), surfacePose);
+            CorrectInnerEdgeNormal(surface.GetActiveEdges(triangle), surfacePose);
             _manifold.ReduceTo(Settings.MaxContactPointsPerPair);
             var group = TakeGroup(_manifold.Normal);
             // A group as full as a buffer holds keeps the spread of its points before taking more: many small triangles
@@ -738,7 +738,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
 
     // Where the deepest point lies on the triangle - inside it, on an edge or at a corner - tells whether the normal
     // stands: one off an edge or a corner a body can catch on does; any other is turned to the triangle's own.
-    private void KeepOffInnerEdges(int activeEdges, in LocalPose surfacePose)
+    private void CorrectInnerEdgeNormal(int activeEdges, in LocalPose surfacePose)
     {
         var faceNormal = surfacePose.TransformDirection(_triangle.Normal);
         if (Vector3F.Dot(_manifold.Normal, faceNormal) < 0)

@@ -69,7 +69,7 @@ internal sealed class SegmentSearch
         }
 
         stamp++;
-        RefreshKeep(open);
+        RefreshSearchRadii(open);
         var reach = Math.Sqrt(widestKeepSquared);
         var x0 = 0;
         var x1 = grid.Columns - 1;
@@ -172,12 +172,12 @@ internal sealed class SegmentSearch
 
         if (narrowed)
         {
-            RefreshKeep(open);
+            RefreshSearchRadii(open);
         }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
-    private void RefreshKeep(int open)
+    private void RefreshSearchRadii(int open)
     {
         var widest = -1.0;
         foreach (var members in grid.ChannelSets)

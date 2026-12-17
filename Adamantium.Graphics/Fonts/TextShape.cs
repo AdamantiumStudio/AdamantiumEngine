@@ -48,11 +48,11 @@ public sealed class TextShape
                     continue;
                 }
 
-                Keep(spans, from + Padding, edgeLeft - Padding);
+                AddSpan(spans, from + Padding, edgeLeft - Padding);
                 from = Math.Max(from, edgeRight);
             }
 
-            Keep(spans, from + Padding, right - Padding);
+            AddSpan(spans, from + Padding, right - Padding);
         }
     }
 
@@ -136,7 +136,7 @@ public sealed class TextShape
     private static double XAt(Vector2<double> a, Vector2<double> b, double y) =>
         a.X + (y - a.Y) / (b.Y - a.Y) * (b.X - a.X);
 
-    private static void Keep(List<(double Left, double Right)> spans, double left, double right)
+    private static void AddSpan(List<(double Left, double Right)> spans, double left, double right)
     {
         if (right > left)
         {

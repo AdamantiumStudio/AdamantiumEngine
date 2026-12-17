@@ -132,12 +132,12 @@ public sealed class SceneBuilder
         var problems = new List<GameComponentProblem>();
         Problems = problems;
 
-        foreach (var model in Admitted(scene.Models, byId, inWorld)) Keep(model, MakeModel(model, models), byId, made);
-        foreach (var light in Admitted(scene.Lights, byId, inWorld)) Keep(light, MakeLight(light), byId, made);
-        foreach (var camera in Admitted(scene.Cameras, byId, inWorld)) Keep(camera, MakeCamera(camera), byId, made);
-        foreach (var point in Admitted(scene.SpawnPoints, byId, inWorld)) Keep(point, MakeSpawnPoint(point), byId, made);
-        foreach (var marker in Admitted(scene.Markers, byId, inWorld)) Keep(marker, MakeMarker(marker), byId, made);
-        foreach (var shape in Admitted(scene.Shapes, byId, inWorld)) Keep(shape, MakeShape(shape), byId, made);
+        foreach (var model in Admitted(scene.Models, byId, inWorld)) AddMade(model, MakeModel(model, models), byId, made);
+        foreach (var light in Admitted(scene.Lights, byId, inWorld)) AddMade(light, MakeLight(light), byId, made);
+        foreach (var camera in Admitted(scene.Cameras, byId, inWorld)) AddMade(camera, MakeCamera(camera), byId, made);
+        foreach (var point in Admitted(scene.SpawnPoints, byId, inWorld)) AddMade(point, MakeSpawnPoint(point), byId, made);
+        foreach (var marker in Admitted(scene.Markers, byId, inWorld)) AddMade(marker, MakeMarker(marker), byId, made);
+        foreach (var shape in Admitted(scene.Shapes, byId, inWorld)) AddMade(shape, MakeShape(shape), byId, made);
 
         foreach (var each in made)
         {
@@ -233,7 +233,7 @@ public sealed class SceneBuilder
         return admitted;
     }
 
-    private static void Keep(ScenePlacement entry, Entity entity, Dictionary<UInt128, Entity> byId, List<Made> made)
+    private static void AddMade(ScenePlacement entry, Entity entity, Dictionary<UInt128, Entity> byId, List<Made> made)
     {
         byId.Add(entry.Uid, entity);
         made.Add(new Made(entry, entity));
@@ -295,7 +295,7 @@ public sealed class SceneBuilder
     internal static void ApplyComponents(Entity entity, IReadOnlyList<SceneComponent> entries, IWorldCode code,
         List<GameComponentProblem> problems)
     {
-        var existing = KeptComponentsOf(entity);
+        var existing = SavedComponentsOf(entity);
         if (existing != null)
         {
             foreach (var component in existing)
@@ -329,12 +329,12 @@ public sealed class SceneBuilder
     }
 
     // Null when there are none: most entities have none, and a game stopping puts every one back.
-    private static List<Component> KeptComponentsOf(Entity entity)
+    private static List<Component> SavedComponentsOf(Entity entity)
     {
         List<Component> kept = null;
         foreach (var component in entity.Components)
         {
-            if (component is Component each && SceneComponents.IsKept(each.GetType()))
+            if (component is Component each && SceneComponents.IsSaved(each.GetType()))
                 (kept ??= []).Add(each);
         }
 

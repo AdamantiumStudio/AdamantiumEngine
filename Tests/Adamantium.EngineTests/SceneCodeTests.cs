@@ -348,10 +348,10 @@ public class SceneCodeTests
         {
             Assert.That(problem, Is.Null);
             Assert.That(StartPoint().ContainsComponent<Beacon>(), Is.True);
-            Assert.That(SceneCode.KeepsByType(typeof(Beacon)), Is.True);
-            Assert.That(SceneCode.KeepsByType(typeof(RigidBody)), Is.False);
-            Assert.That(SceneCode.KeepsByType(typeof(HingeJoint)), Is.False);
-            Assert.That(SceneCode.KeepsByType(typeof(Transform)), Is.False);
+            Assert.That(SceneCode.IsSavedByType(typeof(Beacon)), Is.True);
+            Assert.That(SceneCode.IsSavedByType(typeof(RigidBody)), Is.False);
+            Assert.That(SceneCode.IsSavedByType(typeof(HingeJoint)), Is.False);
+            Assert.That(SceneCode.IsSavedByType(typeof(Transform)), Is.False);
             Assert.That(() => SceneCode.Add(StartPoint(), typeof(RigidBody)), Throws.ArgumentException);
         });
     }
@@ -363,7 +363,7 @@ public class SceneCodeTests
     {
         var assembly = new TestGameCode("Game.Marked").AddInspectorComponent("Game.Glow").Assembly;
 
-        Assert.That(SceneCode.KeepsByType(assembly.GetType("Game.Glow")), Is.False);
+        Assert.That(SceneCode.IsSavedByType(assembly.GetType("Game.Glow")), Is.False);
     }
 
     // A copy of an entity keeps the components whose code is not loaded, written on the copy.

@@ -244,7 +244,7 @@ public class Mesh
                 points[i] = Points[i].As<float>();
             }
 
-            KeepConvexHull(ConvexHull.FromPoints(points));
+            CacheConvexHull(ConvexHull.FromPoints(points));
         }
 
         return convexHull;
@@ -252,7 +252,7 @@ public class Mesh
 
     /// <summary>Keeps <paramref name="hull"/> as the hull of the mesh's points as they are now - one a model file holds,
     /// or a copy's - so <see cref="GetConvexHull"/> gives it until the points change; null keeps none.</summary>
-    internal void KeepConvexHull(ConvexHull hull)
+    internal void CacheConvexHull(ConvexHull hull)
     {
         convexHull = hull;
         convexHullVersion = version;
@@ -1010,7 +1010,7 @@ public class Mesh
         // A copy where the mesh stands shares its hull, which never changes once made; a moved copy's points are
         // rounded as they move, so its hull is found from them.
         if (transform == Matrix4x4<double>.Identity && HasCurrentConvexHull)
-            clonedMesh.KeepConvexHull(convexHull);
+            clonedMesh.CacheConvexHull(convexHull);
 
         return clonedMesh;
     }

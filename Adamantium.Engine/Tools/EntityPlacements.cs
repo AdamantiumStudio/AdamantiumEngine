@@ -36,12 +36,12 @@ public readonly struct EntityPlacements : IEquatable<EntityPlacements>
     }
 
     /// <summary>Has the numbers of all that places <paramref name="moved"/>, just put under another entity, and what it holds keep them where they stand.</summary>
-    public static void KeepPlace(Entity moved)
+    public static void HoldPlace(Entity moved)
     {
         moved.TraverseInDepth(static entity =>
         {
             foreach (var component in entity.Components)
-                (component as IPlacesEntity)?.KeepPlace();
+                (component as IPlacesEntity)?.HoldPlace();
         });
     }
 

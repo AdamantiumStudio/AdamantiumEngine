@@ -221,7 +221,7 @@ namespace Adamantium.ECS.Components
         public ColliderShapeEdits GetShape()
         {
             var shape = new ColliderShapeEdits { IsFitted = IsFitted, Scale = Scale };
-            WriteKept(shape);
+            WriteFitOptions(shape);
             if (!IsFitted)
             {
                 shape.Position = Position;
@@ -247,7 +247,7 @@ namespace Adamantium.ECS.Components
                 }
 
                 Scale = shape.Scale;
-                TakeKept(shape);
+                TakeFitOptions(shape);
                 if (!shape.IsFitted)
                 {
                     Position = shape.Position;
@@ -334,12 +334,12 @@ namespace Adamantium.ECS.Components
         protected abstract void TakeSizes(ColliderShapeEdits shape);
 
         /// <summary>Writes what a fit leaves as it is, besides the scale: nothing, unless the collider keeps more.</summary>
-        protected virtual void WriteKept(ColliderShapeEdits shape)
+        protected virtual void WriteFitOptions(ColliderShapeEdits shape)
         {
         }
 
         /// <summary>Takes what a fit leaves as it is, besides the scale.</summary>
-        protected virtual void TakeKept(ColliderShapeEdits shape)
+        protected virtual void TakeFitOptions(ColliderShapeEdits shape)
         {
         }
 

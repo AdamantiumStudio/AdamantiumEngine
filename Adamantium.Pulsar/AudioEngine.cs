@@ -535,7 +535,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         }
     }
 
-    /// <summary>Of a bus whose frames are kept (<see cref="KeepPlayed"/>), the last mixed into it, before its volume and
+    /// <summary>Of a bus whose frames are kept (<see cref="RecordPlayed"/>), the last mixed into it, before its volume and
     /// its mute, as many as <paramref name="frames"/> holds (stereo, side by side), up to <see cref="PlayedCapacity"/>;
     /// how many there were. For what shows the sound - a spectrum, a level meter. None of a bus that keeps none, is
     /// gone, or is no bus of this engine's.</summary>
@@ -551,7 +551,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     /// <summary>From now on, the frames mixed into <paramref name="bus"/> are kept before its volume, and what plays
     /// through it is mixed however quiet it is heard - silent, but there to be shown; ranked by how loud it is heard,
     /// it gives its place up first.</summary>
-    internal void KeepPlayed(BusId bus)
+    internal void RecordPlayed(BusId bus)
     {
         lock (_lock)
         {
