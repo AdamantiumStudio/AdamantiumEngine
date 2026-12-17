@@ -12,6 +12,7 @@ internal sealed class Mixer
     // The rank of a voice mixed only to be shown: below every one heard, whatever its priority.
     private const long NotHeard = long.MinValue;
     private const int Channels = 2;
+    private const int SendsAVoice = 2;
     // -80 dB.
     private const float LeastHeard = 0.0001f;
     // A voice heard already is kept over one as loud.
@@ -26,6 +27,7 @@ internal sealed class Mixer
     private Listener _listener = new();
     private readonly Voice[] _voices;
     private readonly VoiceSpace[] _spaces;
+    private readonly BusSend[] _sends;
     private readonly Bus[] _buses;
     private readonly int[] _active;
     private readonly HighestRanked _loudest;
@@ -61,6 +63,7 @@ internal sealed class Mixer
         _speedOfSound = settings.SpeedOfSound;
         _voices = new Voice[settings.Voices];
         _spaces = new VoiceSpace[settings.Voices];
+        _sends = new BusSend[settings.Voices * SendsAVoice];
         _active = new int[settings.Voices];
         _loudest = new HighestRanked(Math.Min(settings.AudibleVoices, settings.Voices));
         _positions = new int[settings.Voices];
@@ -133,6 +136,9 @@ internal sealed class Mixer
                 break;
             case CommandKind.SetVoicePlace:
                 _spaces[command.Slot].Place = command.Place;
+                break;
+            case CommandKind.SetVoiceSends:
+                SetSends(command.Slot, command.Sends);
                 break;
             case CommandKind.SetListener:
                 _listener = command.Listener;
@@ -319,7 +325,92 @@ internal sealed class Mixer
         // Its first block at its place's pitch.
         voice.Doppler = new Ramp(voice.IsSpatial ? Locate(ref voice, ref _spaces[command.Slot]) : 1);
         voice.Fade.Set(1, command.Frames);
+        SendsOf(command.Slot).Clear();
+        SetSends(command.Slot, settings.Sends);
         _active[_activeCount++] = command.Slot;
+    }
+
+    private Span<BusSend> SendsOf(int voice) => _sends.AsSpan(voice * SendsAVoice, SendsAVoice);
+
+    private void SetSends(int voice, in VoiceSends sends)
+    {
+        var present = SendsOf(voice);
+        SetSend(ref present[0], sends.First);
+        SetSend(ref present[1], sends.Second);
+    }
+
+    private static void SetSend(ref BusSend send, in VoiceSend to)
+    {
+        send.Volume = to.Volume;
+        if (to.Volume > 0)
+        {
+            send.NextBus = to.Bus.Slot;
+        }
+
+        if (send.Gain == 0)
+        {
+            send.Bus = send.NextBus;
+        }
+    }
+
+    private static float GainOf(in Voice voice, in BusSend send) =>
+        voice.Selected && send.Bus == send.NextBus ? voice.Volume.Value * voice.Fade.Value * send.Volume : 0;
+
+    private void BeginSends(in Voice voice, int slot)
+    {
+        foreach (ref var send in SendsOf(slot))
+        {
+            send.Gain = GainOf(voice, send);
+        }
+    }
+
+    private bool IsSending(in Voice voice, int slot)
+    {
+        foreach (ref readonly var send in SendsOf(slot))
+        {
+            if (send.Gain != 0 || GainOf(voice, send) != 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private float SentLoudness(int voice)
+    {
+        var loudest = 0f;
+        foreach (ref readonly var send in SendsOf(voice))
+        {
+            if (send.Volume > 0)
+            {
+                loudest = Math.Max(loudest, send.Volume * _buses[send.NextBus].Loudness);
+            }
+        }
+
+        return loudest;
+    }
+
+    private void AddSends(in Voice voice, int slot, ReadOnlySpan<float> read, int got, int offset, int channels)
+    {
+        var frames = read.Length / channels;
+        foreach (ref var send in SendsOf(slot))
+        {
+            var gain = GainOf(voice, send);
+            if (gain != 0 || send.Gain != 0)
+            {
+                ref var bus = ref _buses[send.Bus];
+                PrepareBus(ref bus);
+                var step = (gain - send.Gain) / frames;
+                AddRamped(read, bus.Samples.AsSpan(offset * Channels, got * Channels), channels, send.Gain, send.Gain, step, step);
+                send.Gain = gain;
+            }
+
+            if (gain == 0)
+            {
+                send.Bus = send.NextBus;
+            }
+        }
     }
 
     private void AddBus(int slot, int parent)
@@ -391,8 +482,8 @@ internal sealed class Mixer
                 }
             }
 
-            var loudness = voice.Volume.Highest * voice.Fade.Highest * bus.Loudness * (voice.Selected ? KeepHeard : 1) *
-                (voice.IsSpatial ? voice.SpaceGain : 1);
+            var loudness = voice.Volume.Highest * voice.Fade.Highest * (voice.Selected ? KeepHeard : 1) *
+                Math.Max(bus.Loudness * (voice.IsSpatial ? voice.SpaceGain : 1), SentLoudness(_active[index]));
             voice.IsReady = voice.Stream == null || voice.Stream.IsReady;
             // Of a bus whose frames are kept, mixed however quiet, to be shown; ranked by how loud it is heard, so a
             // silent one is the first to give its place up.
@@ -448,9 +539,10 @@ internal sealed class Mixer
             voice.Started = true;
             // Its first sample is heard as it is.
             SetGains(ref voice);
+            BeginSends(voice, slot);
         }
 
-        if (paused && voice.Left == 0 && voice.Right == 0)
+        if (paused && voice.Left == 0 && voice.Right == 0 && !IsSending(voice, slot))
         {
             RingOut(ref voice, slot, ref bus);
             voice.Ended = voice.Stopping;
@@ -474,7 +566,7 @@ internal sealed class Mixer
 
         bool goesOn;
         var step = SoundReader.StepOf(voice, _sampleRate);
-        if (left == 0 && right == 0 && voice.Left == 0 && voice.Right == 0)
+        if (left == 0 && right == 0 && voice.Left == 0 && voice.Right == 0 && !IsSending(voice, slot))
         {
             RingOut(ref voice, slot, ref bus);
             var starved = false;
@@ -521,6 +613,13 @@ internal sealed class Mixer
         {
             Downmix.Apply(read, got, channels, downmix);
             channels = Channels;
+        }
+
+        AddSends(voice, slot, read[..(frames * channels)], got, offset, channels);
+        if (left == 0 && right == 0 && voice.Left == 0 && voice.Right == 0)
+        {
+            RingOut(ref voice, slot, ref bus);
+            return;
         }
 
         if (voice.IsSpatial && _spatializer != null)
@@ -629,7 +728,7 @@ internal sealed class Mixer
             return;
         }
 
-        if (left != 0 || right != 0 || voice.Left != 0 || voice.Right != 0)
+        if (left != 0 || right != 0 || voice.Left != 0 || voice.Right != 0 || IsSending(voice, slot))
         {
             AddVoice(ref voice, slot, ref bus, read, frames, offset, left, right);
         }
@@ -896,6 +995,7 @@ internal sealed class Mixer
                 // What the game gave it is let go of with it, not when its slot is taken again.
                 _buses[slot].Processor = null;
                 _buses[slot].Played = null;
+                ForgetSendsTo(slot);
                 _removedBuses.Add(slot);
             }
             else
@@ -905,5 +1005,24 @@ internal sealed class Mixer
         }
 
         _busCount = kept;
+    }
+
+    private void ForgetSendsTo(int bus)
+    {
+        for (var index = 0; index < _activeCount; index++)
+        {
+            foreach (ref var send in SendsOf(_active[index]))
+            {
+                if (send.NextBus == bus)
+                {
+                    send = default;
+                }
+                else if (send.Bus == bus)
+                {
+                    send.Bus = send.NextBus;
+                    send.Gain = 0;
+                }
+            }
+        }
     }
 }

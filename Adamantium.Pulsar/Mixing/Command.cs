@@ -35,6 +35,8 @@ internal struct Command
 
     public VoicePlace Place;
 
+    public VoiceSends Sends;
+
     public Listener Listener;
 
     /// <summary>Where a bus's frames are kept.</summary>

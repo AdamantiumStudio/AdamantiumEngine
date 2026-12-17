@@ -149,6 +149,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         {
             var data = SoundOf(sound);
             var bus = SlotOf(settings.Bus);
+            CheckSends(settings.Sends);
             ObjectDisposedException.ThrowIf(_disposed, this);
             TakeReturns();
             var generated = data as GeneratedSound;
@@ -259,6 +260,17 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     {
         CheckPlace(place);
         PostTo(voice, new Command { Kind = CommandKind.SetVoicePlace, Place = Directed(place) });
+    }
+
+    /// <summary>Has a voice go to the buses of <paramref name="sends"/> beside its own, in place of those it went to: the volume of each changes over a block, and one that names another bus leaves the one before first.</summary>
+    /// <exception cref="ArgumentException">A send that is heard names no bus of the engine's.</exception>
+    public void SetSends(VoiceId voice, in VoiceSends sends)
+    {
+        lock (_lock)
+        {
+            CheckSends(sends);
+            PostTo(voice, new Command { Kind = CommandKind.SetVoiceSends, Sends = sends });
+        }
     }
 
     /// <summary>Who hears the voices placed in space; until said, one with +X on the right, still.</summary>
@@ -690,6 +702,21 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         }
 
         throw new ArgumentException("The engine has no such bus.", nameof(bus));
+    }
+
+    private void CheckSends(in VoiceSends sends)
+    {
+        CheckSend(sends.First);
+        CheckSend(sends.Second);
+    }
+
+    private void CheckSend(in VoiceSend send)
+    {
+        CheckVolume(send.Volume);
+        if (send.Volume > 0)
+        {
+            SlotOf(send.Bus);
+        }
     }
 
     private bool LeadsTo(int bus, int other)
