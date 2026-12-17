@@ -33,4 +33,6 @@ public readonly record struct VoiceSettings()
 
     /// <summary>Where in space it is heard from; null for a voice heard as it is, as the interface's.</summary>
     public SpatialSettings? Spatial { get; init; }
+
+    public VoiceSends Sends { get; init; }
 }
