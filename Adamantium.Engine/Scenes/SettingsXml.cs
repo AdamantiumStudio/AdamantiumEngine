@@ -17,11 +17,13 @@ internal static class SettingsXml
     private static readonly ConditionalWeakTable<Type, XmlSerializer> Serializers = new();
     private static readonly XmlSerializerNamespaces NoNamespaces = new([XmlQualifiedName.Empty]);
 
-    public static string Write(ComponentSettings settings)
+    /// <summary><paramref name="settings"/> as settings of <paramref name="type"/> are written; an
+    /// <see cref="InvalidOperationException"/> for what cannot be.</summary>
+    public static string Write(ComponentSettings settings, Type type)
     {
         using var text = new StringWriter();
         using (var writer = XmlWriter.Create(text, new XmlWriterSettings { OmitXmlDeclaration = true }))
-            SerializerOf(settings.GetType()).Serialize(writer, settings, NoNamespaces);
+            SerializerOf(type).Serialize(writer, settings, NoNamespaces);
 
         return text.ToString();
     }

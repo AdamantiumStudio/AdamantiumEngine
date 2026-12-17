@@ -128,7 +128,7 @@ public class ComponentSettingsTests
     }
 
     [Test]
-    public async Task ASnapshotPutBack_LeavesUnchangedSettingsTheSameObject()
+    public async Task ASnapshotPutBack_LeavesSettingsTheSameObjects()
     {
         await Build();
         var ship = ShipOfScene();
@@ -141,11 +141,35 @@ public class ComponentSettingsTests
         Assert.That(ship.Mass, Is.EqualTo(1));
         Assert.That(ship.Engine, Is.SameAs(engine));
 
+        engine.Tanks.Add(new NozzleSettings { Width = 4 });
+        var tanks = engine.Tanks;
+        var tank = tanks[0];
         snapshot = SceneSnapshot.Take(_scene);
         engine.Nozzle.Width = 50;
+        tank.Width = 50;
+        tanks.Add(new NozzleSettings());
         snapshot.Restore();
         _world.ForceUpdate();
-        Assert.That(ship.Engine.Nozzle.Width, Is.EqualTo(1));
+        Assert.Multiple(() =>
+        {
+            Assert.That(ship.Engine, Is.SameAs(engine), "an inspector's lines are of it");
+            Assert.That(engine.Nozzle.Width, Is.EqualTo(1));
+            Assert.That(engine.Tanks, Is.SameAs(tanks).And.Count.EqualTo(1));
+            Assert.That(tanks[0], Is.SameAs(tank));
+            Assert.That(tank.Width, Is.EqualTo(4));
+        });
+    }
+
+    [Test]
+    public async Task SettingsNoSceneCanWrite_AreLeftOut_TheRestIsWritten()
+    {
+        await Build();
+        _scene.RootEntities.Single().AddComponent(new Barge { Mass = 3 });
+
+        var barge = WriteAndRead().Components.Single(entry => entry.Type == typeof(Barge).FullName);
+
+        Assert.That(barge.Values.Select(value => value.Name), Does.Contain(nameof(Barge.Mass)));
+        Assert.That(barge.Values.Select(value => value.Name), Does.Not.Contain(nameof(Barge.Cargo)));
     }
 
     private static EngineSettings Sample()

@@ -19,8 +19,8 @@ namespace Adamantium.Engine.Scenes;
 public static class ComponentFields
 {
     /// <summary>Adds the fields of <paramref name="component"/> declared above <paramref name="below"/> to
-    /// <paramref name="values"/>; one named as an attribute the entry has of its own (<paramref name="taken"/>) is
-    /// logged and left out.</summary>
+    /// <paramref name="values"/>; one named as an attribute the entry has of its own (<paramref name="taken"/>), or
+    /// settings that cannot be written, are logged and left out.</summary>
     public static void Write(Component component, Type below, List<SceneValue> values, IReadOnlyCollection<string> taken)
     {
         foreach (var property in ListProperties(component.GetType(), below))
@@ -33,18 +33,30 @@ public static class ComponentFields
             }
 
             var value = property.GetValue(component);
-            if (value != null)
-            {
-                values.Add(value is ComponentSettings settings
-                    ? new SceneValue(property.Name, SettingsXml.Write(settings), true)
-                    : new SceneValue(property.Name, Format(value)));
-            }
+            if (value is ComponentSettings settings)
+                WriteSettings(settings, component, property, values);
+            else if (value != null)
+                values.Add(new SceneValue(property.Name, Format(value)));
+        }
+    }
+
+    private static void WriteSettings(ComponentSettings settings, Component component, PropertyInfo property,
+        List<SceneValue> values)
+    {
+        try
+        {
+            values.Add(new SceneValue(property.Name, SettingsXml.Write(settings, property.PropertyType), true));
+        }
+        catch (InvalidOperationException exception)
+        {
+            Log.Logger.Warning("Scene: {Type}.{Field} cannot be written and is left out: {Reason}",
+                component.GetType().FullName, property.Name, exception.InnerException?.Message ?? exception.Message);
         }
     }
 
     /// <summary>Sets <paramref name="values"/> on <paramref name="component"/>; a field the type no longer has, or a value
-    /// it cannot take, is logged and left out; settings alike to those it has leave it those. A setter that throws
-    /// stops it with a <see cref="TargetInvocationException"/>.</summary>
+    /// it cannot take, is logged and left out; the settings it has take on the values, the same objects. A setter that
+    /// throws stops it with a <see cref="TargetInvocationException"/>.</summary>
     public static void Read(IReadOnlyList<SceneValue> values, Component component, Type below)
     {
         var properties = new Dictionary<string, PropertyInfo>(StringComparer.Ordinal);
@@ -82,8 +94,9 @@ public static class ComponentFields
     private static void ReadSettings(string text, Component component, PropertyInfo property)
     {
         var settings = SettingsXml.Read(text, property.PropertyType);
-        if (property.GetValue(component) is not ComponentSettings held ||
-            SettingsXml.Write(held) != SettingsXml.Write(settings))
+        if (property.GetValue(component) is ComponentSettings held && held.GetType() == settings.GetType())
+            held.CopyFrom(settings);
+        else
             property.SetValue(component, settings);
     }
 

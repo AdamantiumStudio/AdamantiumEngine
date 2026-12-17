@@ -9,7 +9,8 @@ namespace Adamantium.ECS.Components;
 
 /// <summary>Some of a component's settings, an object of their own the component has for as long as it lives - and may
 /// have objects like it in turn. A change in it counts as the component's, and a scene keeps it with the component, as
-/// <see cref="XmlSerializer"/> writes it.</summary>
+/// <see cref="XmlSerializer"/> writes it. Its lists are made by <see cref="MakeList{T}"/>: any other is not copied apart.
+/// </summary>
 public abstract class ComponentSettings : AdamantiumViewModel
 {
     internal event Action Changed;
