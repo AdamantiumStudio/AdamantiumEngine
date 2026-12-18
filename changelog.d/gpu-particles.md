@@ -3,7 +3,8 @@
 - Particles simulated on the card: `IParticleSystem` (`Adamantium.Graphics.Particles`) emits, moves and kills them in
   compute passes and draws the living as quads facing the camera, their count taken from the card (`DrawIndirect`).
   What they do and look like is read from an `IParticleSettings`: rate, shape, speed, life, spin, gravity, drag, a
-  curl-noise swirl, size, color and opacity along their life, added or laid over what is behind.
+  curl-noise swirl, size, color and opacity along their life, added or laid over what is behind. `Burst` emits a
+  number at once on top of the rate; `IsQuiet` tells when none can be living any more.
 - `ParticleEmitter`, a component whose fields are those settings, a fire as it is made: the Forward+ pass steps the
   scene's emitters before the frame and draws their particles after its surfaces, before the glow, in 2D and 3D alike.
 

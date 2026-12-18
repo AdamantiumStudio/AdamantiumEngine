@@ -27,6 +27,8 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
     private bool stepped;
     private bool readsFirst = true;
     private float owed;
+    private uint bursting;
+    private float quietFor = float.MaxValue;
     private float time;
     private uint step;
     private Matrix4x4F emitter = Matrix4x4F.Identity;
@@ -147,10 +149,19 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
         }
     }
 
+    public bool IsQuiet => bursting == 0 && Settings.Rate <= 0 && quietFor > Math.Max(Settings.LifeMin, Settings.LifeMax);
+
+    public void Burst(int count)
+    {
+        bursting += (uint)Math.Max(count, 0);
+    }
+
     public void Restart()
     {
         resetting = true;
         stepped = false;
+        bursting = 0;
+        quietFor = float.MaxValue;
     }
 
     protected override void Dispose(bool disposeManagedResources)
@@ -165,19 +176,25 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
 
     private static uint Groups(uint count) => (count + GroupSize - 1) / GroupSize;
 
-    // Whole particles owed by the rate so far, as many as fit; the rest carried to the next step.
+    // Whole particles owed by the rate so far and the bursts asked for, as many as fit; the rest of the rate's carried.
     private uint Ask(float deltaTime)
     {
+        var burst = bursting;
+        bursting = 0;
         var rate = Settings.Rate;
         if (rate <= 0 || deltaTime <= 0)
         {
             owed = 0;
-            return 0;
+        }
+        else
+        {
+            owed += rate * deltaTime;
         }
 
-        owed += rate * deltaTime;
-        var asked = (uint)Math.Min(MathF.Floor(owed), capacity);
-        owed -= asked;
+        var fromRate = (uint)MathF.Floor(owed);
+        owed -= fromRate;
+        var asked = (uint)Math.Min((ulong)fromRate + burst, (ulong)capacity);
+        quietFor = asked > 0 ? 0 : quietFor + Math.Max(deltaTime, 0);
         return asked;
     }
 

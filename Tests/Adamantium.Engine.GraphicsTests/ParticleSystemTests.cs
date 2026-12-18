@@ -87,8 +87,38 @@ public class ParticleSystemTests
         });
     }
 
+    [Test]
+    public void ABurst_EmitsWithNoRate()
+    {
+        var settings = new ParticleTestSettings { Rate = 0 };
+
+        var pixels = Run(settings, steps: 2, emitterX: _ => 0f,
+            beforeStep: (step, particles) => { if (step == 0) particles.Burst(20); });
+
+        Assert.That(Brightness(pixels, 50, 50), Is.GreaterThan(0.9f));
+    }
+
+    // Asked for before the second step, living a quarter of a second: quiet again only once that life is over.
+    [Test]
+    public void ASystem_IsQuiet_OnlyOnceItsLastBurstHasDied()
+    {
+        var settings = new ParticleTestSettings { Rate = 0, LifeMin = 0.25f, LifeMax = 0.25f };
+        var quiet = new bool[6];
+
+        Run(settings, steps: 6, emitterX: _ => 0f, beforeStep: (step, particles) =>
+        {
+            quiet[step] = particles.IsQuiet;
+            if (step == 1)
+            {
+                particles.Burst(5);
+            }
+        });
+
+        Assert.That(quiet, Is.EqualTo(new[] { true, true, false, false, false, true }));
+    }
+
     private static byte[] Run(ParticleTestSettings settings, int steps, Func<int, float> emitterX,
-        Func<int, float, float> rateFromStep = null)
+        Func<int, float, float> rateFromStep = null, Action<int, IParticleSystem> beforeStep = null)
     {
         var device = GpuFixture.CreateRenderDevice();
         var presentation = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
@@ -105,6 +135,7 @@ public class ParticleSystemTests
         for (var step = 0; step < steps; step++)
         {
             settings.Rate = rateFromStep?.Invoke(step, rate) ?? rate;
+            beforeStep?.Invoke(step, particles);
             var emitter = Matrix4x4.CreateTranslation<float>(emitterX(step), 0, 0.5f);
             Assert.That(device.BeginDraw(beforeRenderPass: _ => particles.Step(Step, emitter)), Is.True);
             device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });

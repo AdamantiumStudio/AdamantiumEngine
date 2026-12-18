@@ -17,6 +17,13 @@ public interface IParticleSystem : IDisposable
     /// <paramref name="world"/> places the frame its emitters were given in within the view's world.</summary>
     void Draw(Matrix4x4F world, Matrix4x4F view, Matrix4x4F viewProjection);
 
+    /// <summary>Whether none can be living: nothing emitted for longer than the longest life, no rate, no burst
+    /// asked for. Whoever steps it only for its particles can stop then.</summary>
+    bool IsQuiet { get; }
+
+    /// <summary>Emits <paramref name="count"/> particles at once on the next step, on top of the rate.</summary>
+    void Burst(int count);
+
     /// <summary>Kills every particle: the next step starts from none.</summary>
     void Restart();
 
