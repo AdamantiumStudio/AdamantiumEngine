@@ -25,6 +25,10 @@ public interface IParticleSettings
     /// <summary>In degrees: how far from <see cref="Direction"/> a particle may start moving; 180 any way at all.</summary>
     float Spread { get; }
 
+    /// <summary>Whether particles start moving and swirl within the emitter's XY plane only, as a 2D effect wants; else
+    /// in a cone, and through space.</summary>
+    bool IsFlat { get; }
+
     /// <summary>In meters a second: the least a particle starts moving at.</summary>
     float SpeedMin { get; }
 

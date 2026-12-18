@@ -31,6 +31,7 @@ uint Shape;                 // 0 point, 1 circle, 2 line, 3 rectangle
 float3 ShapeSize;
 float3 Direction;
 float Spread;               // the cone's half angle, in radians
+uint Flat;                  // 1: they start and swirl within the XY plane, as a 2D effect wants
 float2 Speed;               // least and most
 float2 Life;                // least and most
 float2 Spin;                // least and most, in radians a second
@@ -82,10 +83,19 @@ float3 StartPlace(inout uint seed)
     return float3(0, 0, 0);
 }
 
-// A direction within Spread of Direction.
+// A direction within Spread of Direction: in a cone, or flat in the XY plane.
 float3 StartDirection(inout uint seed)
 {
     float3 axis = normalize(Direction);
+    if (Flat != 0)
+    {
+        float2 along = normalize(axis.xy + float2(1e-6f, 0));
+        float angle = (Random(seed) * 2 - 1) * Spread;
+        float s = sin(angle);
+        float c = cos(angle);
+        return float3(along.x * c - along.y * s, along.x * s + along.y * c, 0);
+    }
+
     float3 side = abs(axis.z) < 0.99f ? normalize(cross(axis, float3(0, 0, 1))) : float3(1, 0, 0);
     float3 up = cross(side, axis);
     float tilt = Random(seed) * Spread;
@@ -219,7 +229,9 @@ void SimulateCS(uint3 tid : SV_DispatchThreadID)
     if (Turbulence > 0)
     {
         float3 at = particle.PositionAge.xyz * TurbulenceScale + float3(0, 0, Time * 0.5f);
-        velocity += Curl(at) * Turbulence * DeltaTime;
+        float3 swirl = Curl(at);
+        swirl.z *= Flat != 0 ? 0 : 1;
+        velocity += swirl * Turbulence * DeltaTime;
     }
 
     velocity *= 1.0f / (1.0f + Drag * DeltaTime);

@@ -40,7 +40,7 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
         effect = ToDispose(new ParticlesEffect(device));
     }
 
-    public IParticleSettings Settings { get; }
+    public IParticleSettings Settings { get; set; }
 
     // The list the last step wrote, which is drawn.
     private Buffer Survivors => readsFirst ? firstLiving : secondLiving;
@@ -222,6 +222,7 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
         effect.ShapeSize.SetValue(settings.ShapeSize);
         effect.Direction.SetValue(settings.Direction);
         effect.Spread.SetValue(Math.Clamp(settings.Spread, 0f, 180f) * Radians);
+        effect.Flat.SetValue(settings.IsFlat ? 1u : 0u);
         effect.Speed.SetValue(new Vector2F(settings.SpeedMin, Math.Max(settings.SpeedMin, settings.SpeedMax)));
         effect.Life.SetValue(new Vector2F(settings.LifeMin, Math.Max(settings.LifeMin, settings.LifeMax)));
         effect.Spin.SetValue(new Vector2F(settings.SpinMin * Radians, Math.Max(settings.SpinMin, settings.SpinMax) * Radians));

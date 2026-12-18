@@ -117,6 +117,25 @@ public class ParticleSystemTests
         Assert.That(quiet, Is.EqualTo(new[] { true, true, false, false, false, true }));
     }
 
+    // Spread all round, but flat: none moves toward the camera, so all go a meter a second across in half a second.
+    [Test]
+    public void FlatParticles_MoveOnlyAcross()
+    {
+        var settings = new ParticleTestSettings
+        {
+            Rate = 400 / Step, SpeedMin = 1, SpeedMax = 1, Spread = 180, IsFlat = true, Direction = new Vector3F(1, 0, 0),
+        };
+
+        var pixels = Run(settings, steps: 5, emitterX: _ => 0f, rateFromStep: (step, rate) => step < 1 ? rate : 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Brightness(pixels, 50, 50), Is.LessThan(0.05f), "none left near where they started");
+            Assert.That(Brightness(pixels, 75, 50) + Brightness(pixels, 25, 50) + Brightness(pixels, 50, 25) +
+                Brightness(pixels, 50, 75), Is.GreaterThan(0.5f), "on the ring half a meter round");
+        });
+    }
+
     private static byte[] Run(ParticleTestSettings settings, int steps, Func<int, float> emitterX,
         Func<int, float, float> rateFromStep = null, Action<int, IParticleSystem> beforeStep = null)
     {

@@ -21,6 +21,8 @@ public class ParticleTestSettings : IParticleSettings
 
     public float Spread { get; set; }
 
+    public bool IsFlat { get; set; }
+
     public float SpeedMin { get; set; }
 
     public float SpeedMax { get; set; }

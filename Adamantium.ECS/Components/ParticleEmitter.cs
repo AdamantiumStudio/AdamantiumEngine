@@ -79,6 +79,10 @@ public partial class ParticleEmitter : ActivatableComponent, IParticleSettings
 
     /// <inheritdoc/>
     [Bindable]
+    public partial bool IsFlat { get; set; }
+
+    /// <inheritdoc/>
+    [Bindable]
     public partial float SpeedMin { get; set; }
 
     /// <inheritdoc/>

@@ -6,8 +6,9 @@ namespace Adamantium.Graphics.Particles;
 /// <summary>Particles of one emitter living on the card: stepped outside a rendering pass, drawn inside one.</summary>
 public interface IParticleSystem : IDisposable
 {
-    /// <summary>The settings it reads every step.</summary>
-    IParticleSettings Settings { get; }
+    /// <summary>The settings it reads every step; replaced whole by one whose settings are copies taken as they change.
+    /// </summary>
+    IParticleSettings Settings { get; set; }
 
     /// <summary>Emits and moves its particles by <paramref name="deltaTime"/> seconds, the emitter at
     /// <paramref name="emitter"/>: recorded into the frame before its rendering pass begins.</summary>
