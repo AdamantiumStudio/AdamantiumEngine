@@ -109,6 +109,32 @@ public class UniverseHostTests
         });
     }
 
+    // A scene with no camera is seen from where the viewer looked, given; else from the universe's own camera, which looks
+    // the other way.
+    [TestCase(true)]
+    [TestCase(false)]
+    public async Task ASceneWithNoCamera_IsSeenFromTheViewersView(bool viewGiven)
+    {
+        File.WriteAllText(Path.Combine(_folder, "NoEye.ascene"), WithoutCameras(Scene.Replace("        ", "")));
+        var view = viewGiven ? new Adamantium.ECS.Components.CameraView { Position = new Mathematics.Vector3<double>(0, 0, -46) } : null;
+        await Launch("NoEye.ascene", 160, 90, view: view);
+        await WaitUntilMoverMoved();
+
+        using var frame = Image.Load(new MemoryStream(await _connection.Host.CaptureFrameAsync(CancellationToken.None)));
+        var pixels = frame.GetPixelBuffer(0, 0).GetPixels<byte>();
+        var center = (frame.Description.Height / 2 * frame.Description.Width + frame.Description.Width / 2) * 4;
+
+        Assert.That(pixels[center] + pixels[center + 1] + pixels[center + 2] > LitBrightness, Is.EqualTo(viewGiven),
+            "the lit cube in the middle");
+    }
+
+    private static string WithoutCameras(string scene)
+    {
+        var start = scene.IndexOf("<Cameras>", StringComparison.Ordinal);
+        var end = scene.IndexOf("</Cameras>", StringComparison.Ordinal) + "</Cameras>".Length;
+        return scene.Remove(start, end - start);
+    }
+
     // The viewer is handed the handles of surfaces of the size it shows, and of a new size when it asks.
     [Test]
     public async Task TheViewer_IsGivenSurfacesOfItsSize_AndNewOnesWhenItResizes()
@@ -261,10 +287,12 @@ public class UniverseHostTests
         return taken;
     }
 
-    private Task Launch(string scene, uint width, uint height, FrameSharing sharing = FrameSharing.Auto) =>
+    private Task Launch(string scene, uint width, uint height, FrameSharing sharing = FrameSharing.Auto,
+        Adamantium.ECS.Components.CameraView view = null) =>
         _connection.Host.LaunchAsync(new UniverseLaunch
         {
             ScenePath = Path.Combine(_folder, scene),
+            View = view,
             CodeAssemblies = [Path.Combine(AppContext.BaseDirectory, "Adamantium.UniverseHost.TestGame.dll")],
             Width = width,
             Height = height,
