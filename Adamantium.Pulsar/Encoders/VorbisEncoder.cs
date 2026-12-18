@@ -68,7 +68,6 @@ internal sealed partial class VorbisEncoder : ISoundEncoder
     {
         if (format.Channels > MostChannels)
         {
-            stream.Dispose();
             throw new NotSupportedException($"Vorbis is written of one to {MostChannels} channels.");
         }
 

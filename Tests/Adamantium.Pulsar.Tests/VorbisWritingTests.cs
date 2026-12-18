@@ -117,6 +117,23 @@ public class VorbisWritingTests
         Assert.That(decoded.AsSpan().ToArray(), Is.All.EqualTo(0).Within(1e-6));
     }
 
+    // Seconds of silence are packets of a byte, 255 of them filling a page; the page after begins a packet of its own,
+    // and the tone after the silence comes whole and in time.
+    [Test]
+    public void APageFullOfPackets_IsFollowedByAPageOfItsOwn()
+    {
+        var format = new AudioFormat(48000, 2);
+        var silence = 6 * 48000;
+        var samples = new float[2 * (silence + 48000)];
+        Tone(format, 48000, 440, 0.5f).AsSpan().CopyTo(samples.AsSpan(2 * silence));
+        var sound = new SoundData(format, samples);
+
+        var decoded = WriteAndRead(sound, 0.6f);
+
+        Assert.That(decoded.Frames, Is.EqualTo(sound.Frames));
+        Assert.That(SignalToNoise(sound, decoded), Is.GreaterThan(15));
+    }
+
     [TestCase(1)]
     [TestCase(10)]
     [TestCase(1024)]

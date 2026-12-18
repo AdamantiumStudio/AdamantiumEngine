@@ -54,7 +54,6 @@ internal sealed partial class Mp3Encoder : ISoundEncoder
     {
         if (!Mp3FrameHeader.TryFindRate(format.SampleRate, out _version, out _rateIndex) || format.Channels > 2)
         {
-            stream.Dispose();
             throw new NotSupportedException("MP3 is written of one channel or two, at 8 to 48 kHz as MPEG has them.");
         }
 

@@ -106,4 +106,40 @@ public class SoundFileWritingTests
         Assert.Throws<NotSupportedException>(() => SoundFile.Create(file, AudioFormat.Default, new SoundEncoding("AAC")));
         Assert.That(file.CanWrite, Is.False);
     }
+
+    // Tags of empty strings say nothing, and no tag is written of them.
+    [TestCase("WAV", "LIST")]
+    [TestCase("MP3", "ID3")]
+    public void EmptyTags_AreNotWritten(string codec, string tag)
+    {
+        var file = new MemoryStream();
+        var sound = new SoundData(new AudioFormat(44100, 2), new float[2 * 4410]);
+
+        SoundFile.Write(file, sound, new SoundEncoding(codec) { Tags = new SoundTags("", "", null) });
+
+        Assert.That(file.ToArray().AsSpan().IndexOf(System.Text.Encoding.ASCII.GetBytes(tag)), Is.EqualTo(-1));
+        Assert.That(SoundFile.Read(file.ToArray()).Frames, Is.EqualTo(sound.Frames));
+    }
+
+    // A stream that can not be written, or a format of no channels, is refused before anything, and the stream disposed.
+    [Test]
+    public void AStreamNotWritable_OrNoChannels_IsRefused_AndTheStreamDisposed()
+    {
+        var readOnly = new MemoryStream(new byte[16], writable: false);
+        var noChannels = new MemoryStream();
+
+        Assert.Throws<ArgumentException>(() => SoundFile.Create(readOnly, AudioFormat.Default, SoundEncoding.Vorbis));
+        Assert.Throws<ArgumentException>(() => SoundFile.Create(noChannels, new AudioFormat(48000, 0), SoundEncoding.Mp3));
+        Assert.That(readOnly.CanRead, Is.False);
+        Assert.That(noChannels.CanWrite, Is.False);
+    }
+
+    [Test]
+    public void NoSound_IsRefused_AndTheStreamDisposed()
+    {
+        var file = new MemoryStream();
+
+        Assert.Throws<ArgumentNullException>(() => SoundFile.Write(file, null, SoundEncoding.Wav));
+        Assert.That(file.CanWrite, Is.False);
+    }
 }

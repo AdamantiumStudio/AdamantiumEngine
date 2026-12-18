@@ -44,19 +44,22 @@ public partial class AudioEngineTests
         Assert.That(Last(SoundFile.Read(file.ToArray()).AsSpan().ToArray()), Is.EqualTo(Middle * 0.5f).Within(Quantum));
     }
 
-    // Until it is stopped; then again, into another file.
+    // Until it is stopped, a file asked for meanwhile left untouched; then again, into another file.
     [Test]
     public void ABus_IsRecordedOnceAtATime()
     {
         var recording = _engine.Record(BusId.Master, new MemoryStream(), SoundEncoding.Wav);
 
-        Assert.Throws<InvalidOperationException>(() => _engine.Record(BusId.Master, new MemoryStream(), SoundEncoding.Wav));
+        var refused = new MemoryStream();
+        Assert.Throws<InvalidOperationException>(() => _engine.Record(BusId.Master, refused, SoundEncoding.Wav));
+        Assert.That(refused.CanWrite, Is.True);
+        Assert.That(refused.Length, Is.Zero);
         recording.Stop();
         Assert.DoesNotThrow(() => _engine.Record(BusId.Master, new MemoryStream(), SoundEncoding.Wav).Stop());
     }
 
     [Test]
-    public void ARecordingOfNoBus_OrOfACodecNotWritten_IsRefused_AndItsStreamDisposed()
+    public void ARecordingOfNoBus_LeavesItsStream_OfACodecNotWritten_DisposesIt()
     {
         var engine = new AudioEngine();
         var bus = engine.AddBus(BusId.Master);
@@ -66,7 +69,9 @@ public partial class AudioEngineTests
 
         Assert.Throws<ArgumentException>(() => engine.Record(bus, first, SoundEncoding.Wav));
         Assert.Throws<NotSupportedException>(() => engine.Record(BusId.Master, second, new SoundEncoding("AAC")));
-        Assert.That(first.CanWrite || second.CanWrite, Is.False);
+        Assert.That(first.CanWrite, Is.True);
+        Assert.That(first.Length, Is.Zero);
+        Assert.That(second.CanWrite, Is.False);
     }
 
     // The engine disposed, what it played is written and the file finished.
@@ -111,5 +116,75 @@ public partial class AudioEngineTests
 
         Assert.That(recording.Problem, Does.Contain("left out"));
         Assert.That(recording.Frames, Is.LessThan(3 * Rate));
+    }
+
+    // Stopped from two threads at once, neither call returns before the file is finished.
+    [Test]
+    public void StoppedTwiceAtOnce_BothWaitForTheFile()
+    {
+        var file = new HeldWrites();
+        var recording = _engine.Record(BusId.Master, file, SoundEncoding.Wav);
+        Render(1024);
+
+        using var entered = new CountdownEvent(2);
+        Task[] stops = [Task.Run(() => StopEntered(recording, entered)), Task.Run(() => StopEntered(recording, entered))];
+        Assert.That(entered.Wait(5000), Is.True);
+
+        Assert.That(Task.WaitAny(stops, 200), Is.EqualTo(-1));
+        file.Let();
+        Assert.That(Task.WaitAll(stops, 5000), Is.True);
+        Assert.That(file.CanWrite, Is.False);
+    }
+
+    // A disposed engine records nothing, and the file asked for is left untouched.
+    [Test]
+    public void ADisposedEngine_RefusesARecording_AndLeavesItsStream()
+    {
+        var engine = new AudioEngine();
+        engine.Dispose();
+        var file = new MemoryStream();
+
+        Assert.Throws<ObjectDisposedException>(() => engine.Record(BusId.Master, file, SoundEncoding.Wav));
+        Assert.That(file.CanWrite, Is.True);
+        Assert.That(file.Length, Is.Zero);
+    }
+
+    // While a file is begun the engine goes on, and the bus is held: another recording of it is refused.
+    [Test]
+    public void WhileAFileIsBegun_TheBusIsHeld()
+    {
+        var file = new HeldBeginning();
+        var first = Task.Run(() => _engine.Record(BusId.Master, file, SoundEncoding.Wav));
+        Assert.That(file.WaitBegun(TimeSpan.FromSeconds(5)), Is.True);
+        var other = new MemoryStream();
+
+        Assert.Throws<InvalidOperationException>(() => _engine.Record(BusId.Master, other, SoundEncoding.Wav));
+        Assert.That(other.CanWrite, Is.True);
+        file.Let();
+        Assert.That(first.Wait(5000), Is.True);
+        first.Result.Stop();
+    }
+
+    // The engine disposed while a file is begun: no recording comes of it, and the stream begun is disposed.
+    [Test]
+    public void TheEngineDisposedWhileAFileIsBegun_RefusesIt_AndDisposesItsStream()
+    {
+        var engine = new AudioEngine();
+        var file = new HeldBeginning();
+        var record = Task.Run(() => engine.Record(BusId.Master, file, SoundEncoding.Wav));
+        Assert.That(file.WaitBegun(TimeSpan.FromSeconds(5)), Is.True);
+
+        engine.Dispose();
+        file.Let();
+
+        var thrown = Assert.Throws<AggregateException>(() => record.Wait(5000));
+        Assert.That(thrown.InnerException, Is.TypeOf<ObjectDisposedException>());
+        Assert.That(file.CanWrite, Is.False);
+    }
+
+    private static void StopEntered(AudioRecording recording, CountdownEvent entered)
+    {
+        entered.Signal();
+        recording.Stop();
     }
 }

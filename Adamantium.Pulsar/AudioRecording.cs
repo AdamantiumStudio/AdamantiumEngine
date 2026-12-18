@@ -35,17 +35,17 @@ public sealed class AudioRecording : IDisposable
 
     internal RecordedFrames Recorded { get; } = new();
 
-    /// <summary>Ends it: what the bus has played until now is written and the file finished; then <see cref="Problem"/> says what went wrong, if anything.</summary>
+    /// <summary>Ends it: what the bus has played until now is written and the file finished; then <see cref="Problem"/> says what went wrong, if anything.
+    /// A call while another is ending it waits as well.</summary>
     public void Stop()
     {
-        if (Interlocked.Exchange(ref _stopped, 1) != 0)
+        if (Interlocked.Exchange(ref _stopped, 1) == 0)
         {
-            return;
+            _engine.EndRecording(this);
+            Volatile.Write(ref _end, Recorded.Written);
+            Volatile.Write(ref _stopping, true);
         }
 
-        _engine.EndRecording(this);
-        Volatile.Write(ref _end, Recorded.Written);
-        Volatile.Write(ref _stopping, true);
         if (_thread.IsAlive)
         {
             _thread.Join();

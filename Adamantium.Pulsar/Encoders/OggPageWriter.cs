@@ -42,7 +42,7 @@ internal sealed class OggPageWriter(Stream stream, uint serial)
             if (_segmentCount == MostSegments)
             {
                 WritePage(false);
-                _isContinued = true;
+                _isContinued = offset > 0;
             }
 
             var taken = Math.Min(255, packet.Length - offset);
