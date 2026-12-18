@@ -1,8 +1,9 @@
 namespace Adamantium.Pulsar;
 
-/// <summary>How a sound is written to a file: its codec, named as <see cref="ISoundDecoder.Codec"/> names it, its
-/// bitrate in kilobits a second where the codec has one - 0 for the codec's own choice, the nearest the format has to
-/// the one asked otherwise - and its tags.</summary>
+/// <summary>How a sound is written to a file: its codec, named as <see cref="ISoundDecoder.Codec"/> names it, and its
+/// tags. Where the codec has a bitrate, <see cref="Bitrate"/> in kilobits a second holds it constant - the nearest the
+/// format has to the one asked - and 0 lets it follow the sound, spending what <see cref="Quality"/>, 0 to 1, asks.
+/// </summary>
 public sealed record SoundEncoding(string Codec)
 {
     public static SoundEncoding Wav => new("WAV");
@@ -10,6 +11,8 @@ public sealed record SoundEncoding(string Codec)
     public static SoundEncoding Mp3 => new("MP3");
 
     public int Bitrate { get; init; }
+
+    public float Quality { get; init; } = 0.6f;
 
     public SoundTags Tags { get; init; }
 }

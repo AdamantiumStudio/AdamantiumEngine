@@ -3,12 +3,16 @@ using Adamantium.Pulsar.Decoding;
 namespace Adamantium.Pulsar.Encoders;
 
 /// <summary>A frame of two granules: the masking of each, the middle and the side where they cost less than left and
-/// right, the bits shared out - each granule its part of the frame, more from the reservoir where its perceptual entropy
-/// asks, and what the reservoir holds past its limit spent - then the side information and the main data.</summary>
+/// right, then the bits. At a constant bitrate each granule gets its part of the frame, more from the reservoir where
+/// its perceptual entropy asks, and what the reservoir holds past its limit is spent. Following the sound, each granule
+/// is quantized for its noise and the frame is the least bitrate that holds it with what the reservoir has; where even
+/// the most does not, it is shared out as at a constant bitrate. A 44.1 kHz frame at a constant bitrate is a byte longer
+/// where the bytes so far fall short of the bitrate's.</summary>
 internal sealed partial class Mp3Encoder
 {
     private const int MostGranuleBits = 4095;
     private const int DecoderBufferBits = 7680;
+    private const int MostBitrateIndex = 14;
     private const int MidSide = 2;
     private const float Half = 0.70710678f;
 
@@ -20,8 +24,10 @@ internal sealed partial class Mp3Encoder
     private readonly float[] _mid = new float[2 * Granule];
     private readonly float[] _side = new float[2 * Granule];
     private readonly float[] _midSideAllowed = new float[2 * MostBands];
+    private readonly Mp3TableOfContents _toc = new();
     private readonly int _reservoirLimit;
     private long _padding;
+    private long _bytesBegun;
 
     private Mp3FrameHeader HeaderOf(int bitrateIndex, bool padded, int modeExtension = 0) =>
         Mp3FrameHeader.Create(true, bitrateIndex, _rateIndex, padded, _mode, modeExtension);
@@ -32,29 +38,88 @@ internal sealed partial class Mp3Encoder
         {
             for (var channel = 0; channel < _channels; channel++)
             {
+                var allowed = AllowedOf(granule, channel);
                 _entropy[granule * _channels + channel] = _psychoacoustics[channel].Analyze(LinesOf(granule, channel),
-                    LayoutOf(_blockType[granule]), AllowedOf(granule, channel));
+                    LayoutOf(_blockType[granule]), allowed);
+                if (_variable)
+                {
+                    for (var band = 0; band < MostBands; band++)
+                    {
+                        allowed[band] *= _margin;
+                    }
+                }
             }
         }
 
         var midSide = _channels == 2 && ChooseMidSide();
-
-        // 44.1 kHz frames are a byte longer where the bytes so far fall short of the bitrate's.
-        var plain = HeaderOf(_bitrateIndex, false);
-        _padding += plain.Samples / 8 * plain.Bitrate % plain.SampleRate;
-        var padded = _padding >= plain.SampleRate;
-        if (padded)
-        {
-            _padding -= plain.SampleRate;
-        }
-
-        var header = HeaderOf(_bitrateIndex, padded, midSide ? MidSide : 0);
+        var bitrateIndex = _variable ? QuantizeToNoise() : _bitrateIndex;
+        var fitted = _variable && bitrateIndex > 0;
+        bitrateIndex = bitrateIndex > 0 ? bitrateIndex : MostBitrateIndex;
+        var header = HeaderOf(bitrateIndex, !_variable && PaddingNext(), midSide ? MidSide : 0);
         header.WriteTo(_header);
         var length = header.FrameLength;
+        _toc.Add(_frames, _infoFrame.Length + _bytesBegun);
+        _bytesBegun += length;
         var mainDataBegin = _bitstream.Begin(_header, _sideInfoLength, length);
-        var mean = 8 * (length - Mp3FrameHeader.Length - _sideInfoLength) / 2;
-        var free = 8 * mainDataBegin;
-        var forced = Math.Max(0, free - _reservoirLimit);
+        if (!fitted)
+        {
+            QuantizeToBits(8 * mainDataBegin, 8 * (length - Mp3FrameHeader.Length - _sideInfoLength) / 2,
+                _variable ? 8 * Mp3Bitstream.Farthest : _reservoirLimit);
+        }
+
+        WriteSideInfo(mainDataBegin);
+        _bitstream.SetSideInfo(_sideInfo.Bytes);
+        _mainData.Clear();
+        for (var index = 0; index < _granules.Length; index++)
+        {
+            _granules[index].WriteMainData(_mainData, LayoutOf(_blockType[index / _channels]));
+        }
+
+        _bitstream.Write(_mainData.Bytes);
+        _frames++;
+    }
+
+    private bool PaddingNext()
+    {
+        var plain = HeaderOf(_bitrateIndex, false);
+        _padding += plain.Samples / 8 * plain.Bitrate % plain.SampleRate;
+        if (_padding < plain.SampleRate)
+        {
+            return false;
+        }
+
+        _padding -= plain.SampleRate;
+        return true;
+    }
+
+    private int QuantizeToNoise()
+    {
+        var needed = 0;
+        for (var index = 0; index < _granules.Length; index++)
+        {
+            var granule = index / _channels;
+            var channel = index % _channels;
+            _quantizer.QuantizeToNoise(LinesOf(granule, channel), AllowedOf(granule, channel), LayoutOf(_blockType[granule]),
+                _blockType[granule], _granules[index]);
+            needed += _granules[index].Info.Part23Length;
+        }
+
+        var free = Math.Min(_bitstream.Free, Mp3Bitstream.Farthest);
+        for (var index = 1; index <= MostBitrateIndex; index++)
+        {
+            var slot = HeaderOf(index, false).FrameLength - Mp3FrameHeader.Length - _sideInfoLength;
+            if (needed <= 8 * (slot + free))
+            {
+                return index;
+            }
+        }
+
+        return 0;
+    }
+
+    private void QuantizeToBits(int free, int mean, int reservoirLimit)
+    {
+        var forced = Math.Max(0, free - reservoirLimit);
         for (var granule = 0; granule < 2; granule++)
         {
             var entropy = 0f;
@@ -83,17 +148,6 @@ internal sealed partial class Mp3Encoder
 
             free += mean - spent;
         }
-
-        WriteSideInfo(mainDataBegin);
-        _bitstream.SetSideInfo(_sideInfo.Bytes);
-        _mainData.Clear();
-        for (var index = 0; index < _granules.Length; index++)
-        {
-            _granules[index].WriteMainData(_mainData, LayoutOf(_blockType[index / _channels]));
-        }
-
-        _bitstream.Write(_mainData.Bytes);
-        _frames++;
     }
 
     private bool ChooseMidSide()

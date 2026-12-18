@@ -33,27 +33,23 @@ internal sealed partial class Mp3Encoder
     {
         var tag = frame.AsSpan(Mp3FrameHeader.Length + _sideInfoLength);
         var seeks = _stream.CanSeek;
-        "Info"u8.CopyTo(tag);
+        (_variable ? "Xing"u8 : "Info"u8).CopyTo(tag);
         BinaryPrimitives.WriteUInt32BigEndian(tag[4..], seeks ? 7u : 0u);
         var at = 8;
         if (seeks)
         {
             BinaryPrimitives.WriteUInt32BigEndian(tag[at..], (uint)_frames);
             BinaryPrimitives.WriteUInt32BigEndian(tag[(at + 4)..], (uint)bytes);
-            for (var hundredth = 0; hundredth < TableOfContents; hundredth++)
-            {
-                tag[at + 8 + hundredth] = (byte)(hundredth * 256 / TableOfContents);
-            }
-
+            _toc.WriteTo(tag.Slice(at + 8, TableOfContents), _frames, bytes);
             at += 8 + TableOfContents;
         }
 
         var coder = tag.Slice(at, TagLength);
         coder.Clear();
         "Pulsar"u8.CopyTo(coder);
-        coder[9] = 1;
+        coder[9] = (byte)(_variable ? 3 : 1);
         coder[10] = (byte)Math.Min(255, _lowpass * Format.SampleRate / 2 / Granule / 100);
-        coder[20] = (byte)Math.Min(255, HeaderOf(_bitrateIndex, false).Bitrate / 1000);
+        coder[20] = (byte)(_variable ? 0 : Math.Min(255, HeaderOf(_bitrateIndex, false).Bitrate / 1000));
         var padding = _finished ? (int)Math.Clamp(_frames * FrameSamples - Delay - Frames, 0, 4095) : 0;
         coder[21] = Delay >> 4;
         coder[22] = (byte)((Delay & 15) << 4 | padding >> 8);

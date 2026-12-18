@@ -91,7 +91,7 @@ public class Mp3WritingTests
 
     // The nearest bitrate the format has: 130 is 128; the file is as long as the bitrate makes it.
     [TestCase(44100, 2, 130, 128)]
-    [TestCase(48000, 1, 0, 96)]
+    [TestCase(48000, 1, 90, 96)]
     [TestCase(32000, 2, 1000, 320)]
     public void TheBitrate_IsTheNearestTheFormatHas(int rate, int channels, int asked, int written)
     {
@@ -102,6 +102,32 @@ public class Mp3WritingTests
 
         var seconds = (double)sound.Frames / rate;
         Assert.That(file.ToArray().Length * 8 / seconds / 1000, Is.EqualTo(written).Within(written * 0.02));
+    }
+
+    // Without a bitrate it follows the sound: the better asked, the more it spends; silence costs the least there is.
+    [Test]
+    public void WithoutABitrate_TheQualityAskedIsWhatIsSpent()
+    {
+        var format = new AudioFormat(44100, 2);
+        var sound = Noise(format, 5 * 44100, 17);
+        var lengths = new List<double>();
+        foreach (var quality in new[] { 0f, 0.5f, 1f })
+        {
+            var file = new MemoryStream();
+            SoundFile.Write(file, sound, SoundEncoding.Mp3 with { Quality = quality });
+            lengths.Add(file.ToArray().Length * 8 / 5.0 / 1000);
+            var decoded = SoundFile.Read(file.ToArray());
+            Assert.That(decoded.Frames, Is.EqualTo(sound.Frames));
+            Assert.That(SignalToNoise(sound, decoded), Is.GreaterThan(5));
+        }
+
+        var silent = new MemoryStream();
+        SoundFile.Write(silent, new SoundData(format, new float[2 * 5 * 44100]), SoundEncoding.Mp3);
+
+        Assert.That(lengths, Is.Ordered.Ascending);
+        Assert.That(lengths[0], Is.LessThan(lengths[2] * 0.8));
+        Assert.That(silent.ToArray().Length * 8 / 5.0 / 1000, Is.LessThan(40));
+        Assert.That(silent.ToArray().AsSpan(0, 200).IndexOf("Xing"u8), Is.GreaterThan(0));
     }
 
     [Test]

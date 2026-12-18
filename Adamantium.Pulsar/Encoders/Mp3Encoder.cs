@@ -40,6 +40,8 @@ internal sealed partial class Mp3Encoder : ISoundEncoder
     private readonly float[] _allowed;
     private readonly int[] _blockType = new int[2];
     private readonly int _lowpass;
+    private readonly bool _variable;
+    private readonly float _margin;
     private int _buffered;
     private int _ready;
     private long _frames;
@@ -59,8 +61,10 @@ internal sealed partial class Mp3Encoder : ISoundEncoder
         Format = format;
         _channels = format.Channels;
         _mode = _channels == 1 ? 3 : 1;
-        var kilobits = encoding.Bitrate > 0 ? encoding.Bitrate : 96 * _channels;
-        _bitrateIndex = Mp3FrameHeader.NearestBitrateIndex(true, kilobits);
+        _variable = encoding.Bitrate <= 0;
+        var quality = Math.Clamp(float.IsNaN(encoding.Quality) ? 0.6f : encoding.Quality, 0, 1);
+        _margin = MathF.Pow(10, (4 - 10 * quality) / 10);
+        _bitrateIndex = Mp3FrameHeader.NearestBitrateIndex(true, _variable ? 128 : encoding.Bitrate);
         var header = HeaderOf(_bitrateIndex, false);
         _sideInfoLength = header.SideInfoLength;
         var bands = Mp3Tables.BandsOf(header);
@@ -76,7 +80,8 @@ internal sealed partial class Mp3Encoder : ISoundEncoder
         _allowed = new float[MostBands * 2 * _channels];
         _input = new float[Granule * _channels];
         _bitstream = new Mp3Bitstream(stream);
-        _lowpass = (int)Math.Min(Granule, LowpassOf(header.Bitrate / 1000 / _channels) / (format.SampleRate / 2.0 / Granule));
+        var lowpass = _variable ? 15000 + 5500 * quality : LowpassOf(header.Bitrate / 1000 / _channels);
+        _lowpass = (int)Math.Min(Granule, lowpass / (format.SampleRate / 2.0 / Granule));
         _reservoirLimit = Math.Max(0, Math.Min(8 * Mp3Bitstream.Farthest, DecoderBufferBits - 8 * header.FrameLength));
         _infoFrame = InfoFrame();
         stream.Write(_infoFrame);
