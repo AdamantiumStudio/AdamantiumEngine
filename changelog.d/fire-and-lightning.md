@@ -1,0 +1,11 @@
+### Added
+
+- `VolumetricFire`, a component that burns a fire in a box: the Forward+ pass marches each pixel's ray through the box,
+  where layers of rising, warped value noise make the flame - wide and white-hot at its base, red tongues torn off
+  above, the nearer flame hiding the farther. It has real depth from every side, the camera inside it too. Its fields
+  are its size, brightness, rise speed, noise scale, detail, turbulence and seed; `IVolumetricFire`
+  (`Adamantium.Graphics.VisualEffects`) draws it from an `IVolumetricFireSettings`.
+- `Lightning`, a component that strikes from its entity to a point again and again: each strike a new channel, broken
+  by midpoint displacement and branching thinner and dimmer toward the ground, its leader running down before the
+  return strokes flash and fade. Its fields are its target, thickness, brightness, color, jaggedness, branching, glow
+  width, interval, strokes and seed; `ILightning` draws it from an `ILightningSettings`, and `Strike` strikes at once.

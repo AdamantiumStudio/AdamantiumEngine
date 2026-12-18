@@ -70,7 +70,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private BasicEffect basicEffect;
     private MeshGeometryCache geometryCache;
     private SceneParticles particles;
-    // When the last frame was drawn: the particles are stepped up to it before the next one.
+    private SceneVisualEffects visualEffects;
+    // When the last frame was drawn: the particles and effects are stepped up to it before the next one.
     private TimeSpan drawnAt;
     private bool prepared;
     private readonly Dictionary<MeshDrawKey, MeshDrawGroup> groups = new();
@@ -179,6 +180,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         toneMapEffect = new ToneMapEffect(GraphicsDevice);
         geometryCache = new MeshGeometryCache(GraphicsDevice);
         particles = new SceneParticles(GraphicsDevice);
+        visualEffects = new SceneVisualEffects(GraphicsDevice);
 
         var frames = (int)Math.Max(1u, GraphicsDevice.MaxFramesInFlight);
         clusterCounts = new Buffer[frames];
@@ -232,10 +234,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         if (Scene is { } scene)
         {
             particles.Step(scene, drawnAt);
+            visualEffects.Step(scene, drawnAt);
         }
         else
         {
             particles.LetGoOfAll();
+            visualEffects.LetGoOfAll();
         }
         prepared = true;
     }
@@ -355,6 +359,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             {
                 // Last, over the see-through surfaces too: they add their light to what is drawn, before the glow.
                 drawCalls += particles.Draw(ActiveCamera.ViewMatrix, ActiveCamera.ViewProjectionMatrix, cameraPosition);
+                drawCalls += visualEffects.Draw(ActiveCamera.ViewMatrix, ActiveCamera.ViewProjectionMatrix, cameraPosition);
             }
 
             if (!capturing)
@@ -1172,6 +1177,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         toneMapEffect?.Dispose();
         geometryCache?.Dispose();
         particles?.Dispose();
+        visualEffects?.Dispose();
         effect?.Dispose();
         basicEffect?.Dispose();
         foreach (var buffer in clusterCounts)
