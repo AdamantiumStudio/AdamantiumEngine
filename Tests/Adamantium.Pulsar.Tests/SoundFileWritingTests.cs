@@ -84,10 +84,11 @@ public class SoundFileWritingTests
         Assert.That(SoundFile.Read(file.Written).AsSpan().ToArray(), Is.EqualTo(new[] { 0.5f, -0.5f, 0.25f }));
     }
 
-    [Test]
-    public void AnEncoder_TakesWholeFrames_AndNothingOnceFinished()
+    [TestCase("WAV")]
+    [TestCase("MP3")]
+    public void AnEncoder_TakesWholeFrames_AndNothingOnceFinished(string codec)
     {
-        using var encoder = SoundFile.Create(new MemoryStream(), new AudioFormat(48000, 2), SoundEncoding.Wav);
+        using var encoder = SoundFile.Create(new MemoryStream(), new AudioFormat(48000, 2), new SoundEncoding(codec));
 
         Assert.Throws<ArgumentException>(() => encoder.Write([0.5f]));
         encoder.Write([0.5f, 0.5f]);

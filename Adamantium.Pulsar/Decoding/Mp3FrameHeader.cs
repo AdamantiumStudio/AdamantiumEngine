@@ -58,6 +58,39 @@ internal readonly struct Mp3FrameHeader
     /// <summary>Where the side information begins, after the header and its checksum.</summary>
     public int SideInfoAt => Length + (HasChecksum ? 2 : 0);
 
+    /// <summary>The header of a coder's frame: without a checksum, of an original, no emphasis.</summary>
+    public static Mp3FrameHeader Create(bool isFirst, int bitrateIndex, int rateIndex, bool isPadded, int mode,
+        int modeExtension) =>
+        new(0xFFE00000 | (isFirst ? 3u : 2u) << 19 | 1u << 17 | 1u << 16 | (uint)bitrateIndex << 12 | (uint)rateIndex << 10 |
+            (isPadded ? 1u : 0u) << 9 | (uint)mode << 6 | (uint)modeExtension << 4 | 1u << 2);
+
+    /// <summary>Of the bitrates the version has, the index of the nearest to <paramref name="kilobits"/>.</summary>
+    public static int NearestBitrateIndex(bool isFirst, int kilobits)
+    {
+        var bitrates = isFirst ? FirstBitrates : LowerBitrates;
+        var nearest = 1;
+        for (var index = 2; index < bitrates.Length; index++)
+        {
+            if (Math.Abs(bitrates[index] - kilobits) < Math.Abs(bitrates[nearest] - kilobits))
+            {
+                nearest = index;
+            }
+        }
+
+        return nearest;
+    }
+
+    /// <summary>The rate's index in MPEG-1's, or -1 where it has none.</summary>
+    public static int FirstRateIndexOf(int sampleRate) => Array.IndexOf(FirstRates, sampleRate);
+
+    public void WriteTo(Span<byte> bytes)
+    {
+        bytes[0] = (byte)(Bits >> 24);
+        bytes[1] = (byte)(Bits >> 16);
+        bytes[2] = (byte)(Bits >> 8);
+        bytes[3] = (byte)Bits;
+    }
+
     /// <summary>Whether these are the bits of a Layer III frame header that can be read: not free format, no reserved
     /// value.</summary>
     public static bool TryRead(ReadOnlySpan<byte> bytes, out Mp3FrameHeader header)
