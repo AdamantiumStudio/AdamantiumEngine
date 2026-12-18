@@ -69,6 +69,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private readonly Stack<WalkStep> walk = new();
     private BasicEffect basicEffect;
     private MeshGeometryCache geometryCache;
+    private SceneParticles particles;
+    // When the last frame was drawn: the particles are stepped up to it before the next one.
+    private TimeSpan drawnAt;
     private bool prepared;
     private readonly Dictionary<MeshDrawKey, MeshDrawGroup> groups = new();
     private readonly List<MeshDrawGroup> groupsDrawn = [];
@@ -175,6 +178,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect = new ForwardPlusEffect(GraphicsDevice);
         toneMapEffect = new ToneMapEffect(GraphicsDevice);
         geometryCache = new MeshGeometryCache(GraphicsDevice);
+        particles = new SceneParticles(GraphicsDevice);
 
         var frames = (int)Math.Max(1u, GraphicsDevice.MaxFramesInFlight);
         clusterCounts = new Buffer[frames];
@@ -225,6 +229,14 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         glow = environment?.Glow ?? 0;
         TakeEnvironmentCaptures();
         LightCount = PrepareView(camera, Window.Viewport);
+        if (Scene is { } scene)
+        {
+            particles.Step(scene, drawnAt);
+        }
+        else
+        {
+            particles.LetGoOfAll();
+        }
         prepared = true;
     }
 
@@ -281,6 +293,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
     public override void Draw(AppTime appTime)
     {
+        drawnAt = appTime.TotalTime;
         try
         {
             DrawScene();
@@ -338,6 +351,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             drawCalls += DrawIntoScene();
             drawCalls += DrawSeeThrough();
             DrawWires(wiresOverBlended, paletteAddress);
+            if (!capturing)
+            {
+                // Last, over the see-through surfaces too: they add their light to what is drawn, before the glow.
+                drawCalls += particles.Draw(ActiveCamera.ViewMatrix, ActiveCamera.ViewProjectionMatrix, cameraPosition);
+            }
+
             if (!capturing)
             {
                 DrawCalls = drawCalls;
@@ -1152,6 +1171,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         ReleaseCaptures();
         toneMapEffect?.Dispose();
         geometryCache?.Dispose();
+        particles?.Dispose();
         effect?.Dispose();
         basicEffect?.Dispose();
         foreach (var buffer in clusterCounts)

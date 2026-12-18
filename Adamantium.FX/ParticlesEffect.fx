@@ -1,0 +1,341 @@
+// Particles simulated on the card. A pool of particles, a list of the free ones and two lists of the living, read and
+// written in turn: Reset frees the pool, Begin takes from the free list as many as are asked for, Emit gives them
+// their start, Simulate ages and moves the living and frees the dead, Finish counts the living into the draw's
+// arguments. Draw puts a quad facing the camera at each living particle.
+
+struct Particle
+{
+    float4 PositionAge;     // xyz where it is, w its age in seconds
+    float4 VelocityLife;    // xyz its velocity, w how long it lives
+    float4 SizeTurnSpin;    // x its size's factor, y its turn, z its spin, w its seed (as bits)
+};
+
+Particle* Particles;
+uint* Free;                 // the free particles' indices, Counters[0] of them
+uint* Living;               // the living read this step, Counters[LivingCount] of them
+uint* Survivors;            // the living written this step, Counters[SurvivorCount] of them
+uint* Counters;             // [0] free, [1] taken this step, [2] first of them in Free, [3] and [4] living, by list
+uint* Arguments;            // the draw's: vertices, instances, first vertex, first instance
+
+uint Capacity;
+uint Asked;                 // how many Begin is asked to take
+uint LivingCount;           // which of Counters[3] and [4] counts Living
+uint SurvivorCount;         // which counts Survivors
+uint Step;                  // the step's number: mixed into the seeds of the particles it emits
+uint Seed;
+
+float DeltaTime;
+float4x4 Emitter;           // where particles start: the emitter's place, or nothing when they move with it
+
+uint Shape;                 // 0 point, 1 circle, 2 line, 3 rectangle
+float3 ShapeSize;
+float3 Direction;
+float Spread;               // the cone's half angle, in radians
+float2 Speed;               // least and most
+float2 Life;                // least and most
+float2 Spin;                // least and most, in radians a second
+float3 Gravity;
+float Drag;
+float Turbulence;
+float TurbulenceScale;
+float Time;
+
+static const float Tau = 6.28318530718f;
+
+uint Hash(uint value)
+{
+    value ^= value >> 16;
+    value *= 0x7feb352du;
+    value ^= value >> 15;
+    value *= 0x846ca68bu;
+    value ^= value >> 16;
+    return value;
+}
+
+// A number in [0, 1) from a seed, the seed moved on.
+float Random(inout uint seed)
+{
+    seed = Hash(seed);
+    return (seed >> 8) * (1.0f / 16777216.0f);
+}
+
+float3 StartPlace(inout uint seed)
+{
+    float a = Random(seed);
+    float b = Random(seed);
+    if (Shape == 1)
+    {
+        float angle = a * Tau;
+        return float3(cos(angle), sin(angle), 0) * sqrt(b) * ShapeSize.x;
+    }
+
+    if (Shape == 2)
+    {
+        return float3((a - 0.5f) * ShapeSize.x, 0, 0);
+    }
+
+    if (Shape == 3)
+    {
+        return float3((a - 0.5f) * ShapeSize.x, (b - 0.5f) * ShapeSize.y, 0);
+    }
+
+    return float3(0, 0, 0);
+}
+
+// A direction within Spread of Direction.
+float3 StartDirection(inout uint seed)
+{
+    float3 axis = normalize(Direction);
+    float3 side = abs(axis.z) < 0.99f ? normalize(cross(axis, float3(0, 0, 1))) : float3(1, 0, 0);
+    float3 up = cross(side, axis);
+    float tilt = Random(seed) * Spread;
+    float turn = Random(seed) * Tau;
+    return axis * cos(tilt) + (side * cos(turn) + up * sin(turn)) * sin(tilt);
+}
+
+float Noise(float3 at)
+{
+    float3 cell = floor(at);
+    float3 f = at - cell;
+    float3 u = f * f * (3.0f - 2.0f * f);
+    uint3 c = (uint3)(int3)cell;
+    float n000 = Hash(c.x + Hash(c.y + Hash(c.z))) * (1.0f / 4294967296.0f);
+    float n100 = Hash(c.x + 1 + Hash(c.y + Hash(c.z))) * (1.0f / 4294967296.0f);
+    float n010 = Hash(c.x + Hash(c.y + 1 + Hash(c.z))) * (1.0f / 4294967296.0f);
+    float n110 = Hash(c.x + 1 + Hash(c.y + 1 + Hash(c.z))) * (1.0f / 4294967296.0f);
+    float n001 = Hash(c.x + Hash(c.y + Hash(c.z + 1))) * (1.0f / 4294967296.0f);
+    float n101 = Hash(c.x + 1 + Hash(c.y + Hash(c.z + 1))) * (1.0f / 4294967296.0f);
+    float n011 = Hash(c.x + Hash(c.y + 1 + Hash(c.z + 1))) * (1.0f / 4294967296.0f);
+    float n111 = Hash(c.x + 1 + Hash(c.y + 1 + Hash(c.z + 1))) * (1.0f / 4294967296.0f);
+    float x00 = lerp(n000, n100, u.x);
+    float x10 = lerp(n010, n110, u.x);
+    float x01 = lerp(n001, n101, u.x);
+    float x11 = lerp(n011, n111, u.x);
+    return lerp(lerp(x00, x10, u.y), lerp(x01, x11, u.y), u.z);
+}
+
+// The curl of three noise fields: a swirl that neither gathers particles nor spreads them.
+float3 Curl(float3 at)
+{
+    const float e = 0.1f;
+    float3 dx = float3(e, 0, 0);
+    float3 dy = float3(0, e, 0);
+    float3 dz = float3(0, 0, e);
+    float3 b = float3(31.4f, 15.9f, 26.5f);
+    float3 c = float3(-27.1f, 82.8f, -18.2f);
+    float dPzdy = Noise(at + c + dy) - Noise(at + c - dy);
+    float dPydz = Noise(at + b + dz) - Noise(at + b - dz);
+    float dPxdz = Noise(at + dz) - Noise(at - dz);
+    float dPzdx = Noise(at + c + dx) - Noise(at + c - dx);
+    float dPydx = Noise(at + b + dx) - Noise(at + b - dx);
+    float dPxdy = Noise(at + dy) - Noise(at - dy);
+    return float3(dPzdy - dPydz, dPxdz - dPzdx, dPydx - dPxdy) / (2.0f * e);
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void ResetCS(uint3 tid : SV_DispatchThreadID)
+{
+    if (tid.x < Capacity)
+    {
+        Free[tid.x] = tid.x;
+    }
+
+    if (tid.x == 0)
+    {
+        Counters[0] = Capacity;
+        Counters[1] = 0;
+        Counters[2] = 0;
+        Counters[3] = 0;
+        Counters[4] = 0;
+        Arguments[0] = 6;
+        Arguments[1] = 0;
+        Arguments[2] = 0;
+        Arguments[3] = 0;
+    }
+}
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void BeginCS(uint3 tid : SV_DispatchThreadID)
+{
+    uint taken = min(Asked, Counters[0]);
+    Counters[0] -= taken;
+    Counters[1] = taken;
+    Counters[2] = Counters[0];
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void EmitCS(uint3 tid : SV_DispatchThreadID)
+{
+    if (tid.x >= Counters[1])
+    {
+        return;
+    }
+
+    uint index = Free[Counters[2] + tid.x];
+    uint seed = Hash(Seed ^ Hash(Step * 4099u + tid.x));
+    float3 place = mul(float4(StartPlace(seed), 1), Emitter).xyz;
+    float3 direction = normalize(mul(float4(StartDirection(seed), 0), Emitter).xyz);
+    float speed = lerp(Speed.x, Speed.y, Random(seed));
+    float life = max(lerp(Life.x, Life.y, Random(seed)), 0.001f);
+    float turn = Random(seed) * Tau;
+    float spin = lerp(Spin.x, Spin.y, Random(seed));
+
+    Particle particle;
+    particle.PositionAge = float4(place, 0);
+    particle.VelocityLife = float4(direction * speed, life);
+    particle.SizeTurnSpin = float4(1, turn, spin, asfloat(seed));
+    Particles[index] = particle;
+
+    uint slot;
+    InterlockedAdd(Counters[LivingCount], 1u, slot);
+    Living[slot] = index;
+}
+
+[shader("compute")]
+[numthreads(64, 1, 1)]
+void SimulateCS(uint3 tid : SV_DispatchThreadID)
+{
+    if (tid.x >= Counters[LivingCount])
+    {
+        return;
+    }
+
+    uint index = Living[tid.x];
+    Particle particle = Particles[index];
+    float age = particle.PositionAge.w + DeltaTime;
+    uint slot;
+    if (age >= particle.VelocityLife.w)
+    {
+        InterlockedAdd(Counters[0], 1u, slot);
+        Free[slot] = index;
+        return;
+    }
+
+    float3 velocity = particle.VelocityLife.xyz;
+    velocity += Gravity * DeltaTime;
+    if (Turbulence > 0)
+    {
+        float3 at = particle.PositionAge.xyz * TurbulenceScale + float3(0, 0, Time * 0.5f);
+        velocity += Curl(at) * Turbulence * DeltaTime;
+    }
+
+    velocity *= 1.0f / (1.0f + Drag * DeltaTime);
+    particle.PositionAge = float4(particle.PositionAge.xyz + velocity * DeltaTime, age);
+    particle.VelocityLife.xyz = velocity;
+    particle.SizeTurnSpin.y += particle.SizeTurnSpin.z * DeltaTime;
+    Particles[index] = particle;
+
+    InterlockedAdd(Counters[SurvivorCount], 1u, slot);
+    Survivors[slot] = index;
+}
+
+[shader("compute")]
+[numthreads(1, 1, 1)]
+void FinishCS(uint3 tid : SV_DispatchThreadID)
+{
+    Arguments[1] = Counters[SurvivorCount];
+    Counters[LivingCount] = 0;
+}
+
+// Drawing: each living particle a quad facing the camera, its color, opacity and size taken along its life.
+float4x4 World;             // where the particles are drawn: the emitter's place when they move with it
+float4x4 ViewProjection;
+float3 CameraRight;
+float3 CameraUp;
+float3 StartColor;
+float3 MiddleColor;
+float3 EndColor;
+float3 Opacity;             // at the start, the middle and the end
+float3 Size;                // in meters, at the start, the middle and the end
+float Middle;               // where along the life the middle is, in (0, 1)
+float Softness;             // how much of the disc fades out to its rim, in (0, 1]
+
+struct ParticlePixel
+{
+    float4 Position : SV_Position;
+    float2 Corner : TEXCOORD0;
+    float4 Color : COLOR0;
+};
+
+float AlongLife(float3 keys, float t)
+{
+    return t < Middle
+        ? lerp(keys.x, keys.y, t / Middle)
+        : lerp(keys.y, keys.z, (t - Middle) / (1.0f - Middle));
+}
+
+float3 ColorAlongLife(float t)
+{
+    return t < Middle
+        ? lerp(StartColor, MiddleColor, t / Middle)
+        : lerp(MiddleColor, EndColor, (t - Middle) / (1.0f - Middle));
+}
+
+static const float2 Corners[6] = { float2(-1, -1), float2(1, -1), float2(-1, 1), float2(1, -1), float2(1, 1), float2(-1, 1) };
+
+[shader("vertex")]
+ParticlePixel DrawVS(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID)
+{
+    Particle particle = Particles[Survivors[instanceId]];
+    float t = saturate(particle.PositionAge.w / particle.VelocityLife.w);
+    float size = particle.SizeTurnSpin.x * AlongLife(Size, t) * 0.5f;
+    float2 corner = Corners[vertexId];
+    float s = sin(particle.SizeTurnSpin.y);
+    float c = cos(particle.SizeTurnSpin.y);
+    float2 turned = float2(corner.x * c - corner.y * s, corner.x * s + corner.y * c);
+    float3 center = mul(float4(particle.PositionAge.xyz, 1), World).xyz;
+    float3 place = center + (CameraRight * turned.x + CameraUp * turned.y) * size;
+
+    ParticlePixel pixel;
+    pixel.Position = mul(float4(place, 1), ViewProjection);
+    pixel.Corner = corner;
+    pixel.Color = float4(ColorAlongLife(t), AlongLife(Opacity, t));
+    return pixel;
+}
+
+[shader("fragment")]
+float4 DrawPS(ParticlePixel pixel) : SV_TARGET
+{
+    float distance = length(pixel.Corner);
+    float coverage = 1.0f - smoothstep(1.0f - Softness, 1.0f, distance);
+    float alpha = pixel.Color.a * coverage;
+    // Premultiplied: added or laid over by the blend the system draws with.
+    return float4(pixel.Color.rgb * alpha, alpha);
+}
+
+technique Particles
+{
+    pass Reset
+    {
+        ComputeShader = ResetCS;
+    }
+
+    pass Begin
+    {
+        ComputeShader = BeginCS;
+    }
+
+    pass Emit
+    {
+        ComputeShader = EmitCS;
+    }
+
+    pass Simulate
+    {
+        ComputeShader = SimulateCS;
+    }
+
+    pass Finish
+    {
+        ComputeShader = FinishCS;
+    }
+
+    pass Draw
+    {
+        VertexShader = DrawVS;
+        PixelShader = DrawPS;
+    }
+}
