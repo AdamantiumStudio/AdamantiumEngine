@@ -36,6 +36,8 @@ internal struct Bus
     /// <summary>Where its frames are kept before its volume; null where they are not.</summary>
     public PlayedFrames Played;
 
+    public RecordedFrames Recorded;
+
     /// <summary>It or a parent keeps its frames: what plays through it is mixed however quiet it is heard.</summary>
     public bool IsKept;
 

@@ -1,11 +1,50 @@
 using Adamantium.Pulsar.Decoding;
+using Adamantium.Pulsar.Encoders;
 
 namespace Adamantium.Pulsar;
 
-/// <summary>Sound files: WAV, FLAC, MP3, and Ogg of Vorbis, Opus or FLAC, told apart by how they begin.</summary>
+/// <summary>Sound files: WAV, FLAC, MP3, and Ogg of Vorbis, Opus or FLAC, told apart by how they begin; written as WAV.</summary>
 public static class SoundFile
 {
     private const int FirstRead = 1 << 16;
+    private const int WriteFrames = 1 << 14;
+
+    /// <summary>An encoder writing a file of the format to the stream from its position; it disposes the stream with itself.</summary>
+    /// <exception cref="NotSupportedException">The encoding's codec is not one written; the stream is disposed.</exception>
+    public static ISoundEncoder Create(Stream stream, AudioFormat format, SoundEncoding encoding)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(encoding);
+        if (format.Channels <= 0)
+        {
+            throw new ArgumentException("The format has no channels.", nameof(format));
+        }
+
+        switch (encoding.Codec)
+        {
+            case "WAV":
+                return new WavEncoder(stream, format, encoding.Tags);
+            default:
+                stream.Dispose();
+                throw new NotSupportedException($"Sound files of {encoding.Codec} are not written.");
+        }
+    }
+
+    /// <summary>Writes the whole sound to the stream as a file of the encoding; the stream is disposed.</summary>
+    /// <exception cref="NotSupportedException">The encoding's codec is not one written.</exception>
+    public static void Write(Stream stream, SoundData sound, SoundEncoding encoding)
+    {
+        ArgumentNullException.ThrowIfNull(sound);
+        using var encoder = Create(stream, sound.Format, encoding);
+        var samples = sound.AsSpan();
+        var step = WriteFrames * sound.Format.Channels;
+        for (var at = 0; at < samples.Length; at += step)
+        {
+            encoder.Write(samples.Slice(at, Math.Min(step, samples.Length - at)));
+        }
+
+        encoder.Finish();
+    }
 
     /// <summary>The decoder of the file at the stream's position, which it seeks in, and disposes with itself.</summary>
     /// <exception cref="InvalidDataException">It is no sound file, or one that can not be read; the stream is disposed.
