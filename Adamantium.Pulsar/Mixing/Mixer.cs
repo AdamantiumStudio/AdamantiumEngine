@@ -164,6 +164,9 @@ internal sealed class Mixer
             case CommandKind.KeepBusPlayed:
                 _buses[command.Slot].Played = command.Played;
                 break;
+            case CommandKind.RecordBus:
+                _buses[command.Slot].Recorded = command.Recorded;
+                break;
             case CommandKind.SetBusProcessor:
                 // On one bus at a time: it leaves the one it was on, one still fading out as it is removed too.
                 for (var index = 0; index < _busCount && command.Processor != null; index++)
@@ -841,6 +844,9 @@ internal sealed class Mixer
                 bus.Gain = gain;
             }
 
+            // What is heard of it, after its gain.
+            bus.Recorded?.Write(bus.HasSamples ? bus.Samples : default, BlockFrames, bus.Gain, gain);
+
             Measure(_busOrder[index], bus.HasSamples ? bus.Samples : default, Math.Max(bus.Gain, gain));
             if (bus.HasSamples && (gain != 0 || bus.Gain != 0))
             {
@@ -995,6 +1001,7 @@ internal sealed class Mixer
                 // What the game gave it is let go of with it, not when its slot is taken again.
                 _buses[slot].Processor = null;
                 _buses[slot].Played = null;
+                _buses[slot].Recorded = null;
                 ForgetSendsTo(slot);
                 _removedBuses.Add(slot);
             }

@@ -13,7 +13,6 @@ internal sealed class OggStream : IDisposable
     private const int LongestPage = HeaderLength + 255 + 255 * 255;
     // How far past bytes that are no page the next is looked for.
     private const int LongestSearch = 1 << 16;
-    private static readonly uint[] Checksums = ChecksumsOf();
 
     private readonly Stream _stream;
     // Of a file; null of a stream read forward, which has the reader.
@@ -215,7 +214,7 @@ internal sealed class OggStream : IDisposable
         var bytes = (buffer ?? new byte[length]).AsSpan(0, length);
         stream.Position = page.At;
         return stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) == bytes.Length &&
-            BinaryPrimitives.ReadUInt32LittleEndian(bytes[22..]) == ChecksumOf(bytes);
+            BinaryPrimitives.ReadUInt32LittleEndian(bytes[22..]) == OggChecksum.Of(bytes);
     }
 
     /// <summary>Of page <paramref name="page"/>'s body, from <paramref name="from"/>, as much as there is of
@@ -251,7 +250,7 @@ internal sealed class OggStream : IDisposable
             var bytes = _page.AsSpan(0, page.HeaderLength + page.BodyLength);
             _stream.Position = page.At;
             if (_stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) < bytes.Length ||
-                BinaryPrimitives.ReadUInt32LittleEndian(bytes[22..]) != ChecksumOf(bytes))
+                BinaryPrimitives.ReadUInt32LittleEndian(bytes[22..]) != OggChecksum.Of(bytes))
             {
                 Lose();
                 continue;
@@ -426,7 +425,7 @@ internal sealed class OggStream : IDisposable
                 page = PageOf(reader.Ahead(HeaderLength + header[26]), 0, out serial);
                 var length = page.HeaderLength + page.BodyLength;
                 if (reader.Has(length) &&
-                    BinaryPrimitives.ReadUInt32LittleEndian(reader.Ahead(length)[22..]) == ChecksumOf(reader.Ahead(length)))
+                    BinaryPrimitives.ReadUInt32LittleEndian(reader.Ahead(length)[22..]) == OggChecksum.Of(reader.Ahead(length)))
                 {
                     return true;
                 }
@@ -468,36 +467,5 @@ internal sealed class OggStream : IDisposable
         page = default;
         serial = 0;
         return false;
-    }
-
-    // RFC 3533's: of the page with its checksum's field as zeros; polynomial 0x04C11DB7, from 0, the highest bit
-    // first.
-    private static uint ChecksumOf(ReadOnlySpan<byte> page)
-    {
-        var sum = 0u;
-        for (var index = 0; index < page.Length; index++)
-        {
-            var value = index is >= 22 and < 26 ? (byte)0 : page[index];
-            sum = sum << 8 ^ Checksums[(sum >> 24 ^ value) & 0xFF];
-        }
-
-        return sum;
-    }
-
-    private static uint[] ChecksumsOf()
-    {
-        var table = new uint[256];
-        for (var value = 0u; value < 256; value++)
-        {
-            var sum = value << 24;
-            for (var bit = 0; bit < 8; bit++)
-            {
-                sum = (sum & 0x80000000) != 0 ? sum << 1 ^ 0x04C11DB7 : sum << 1;
-            }
-
-            table[value] = sum;
-        }
-
-        return table;
     }
 }

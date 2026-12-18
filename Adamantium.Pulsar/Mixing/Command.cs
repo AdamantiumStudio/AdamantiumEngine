@@ -42,6 +42,8 @@ internal struct Command
     /// <summary>Where a bus's frames are kept.</summary>
     public PlayedFrames Played;
 
+    public RecordedFrames Recorded;
+
     /// <summary>What works on a bus's sound, or null for nothing.</summary>
     public IBusProcessor Processor;
 

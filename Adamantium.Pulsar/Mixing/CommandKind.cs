@@ -19,6 +19,7 @@ internal enum CommandKind
     SetBusSolo,
     SetBusPaused,
     KeepBusPlayed,
+    RecordBus,
     SetBusProcessor,
     SetSpatializer,
 }

@@ -37,6 +37,7 @@ internal sealed class CommandQueue
         done.Stream = null;
         done.Stretch = null;
         done.Played = null;
+        done.Recorded = null;
         done.Processor = null;
         Volatile.Write(ref _taken, _taken + 1);
         return true;

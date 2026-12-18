@@ -4,7 +4,7 @@ namespace Adamantium.Pulsar;
 
 /// <summary>Plays sounds: voices, mixed through a tree of buses. It is heard once an <see cref="IAudioOutput"/> is started
 /// with it. What is asked of it, from any thread, is done from the next block it renders on.</summary>
-public sealed class AudioEngine : IAudioRenderer, IDisposable
+public sealed partial class AudioEngine : IAudioRenderer, IDisposable
 {
     private readonly Lock _lock = new();
     private readonly CommandQueue _commands = new();
@@ -617,6 +617,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
             }
         }
 
+        StopRecordings();
         _streamer.Dispose();
     }
 
