@@ -4,8 +4,9 @@ namespace Adamantium.Pulsar.Encoders;
 
 /// <summary>The hybrid filter bank's transform of one channel, as the decoder's undoes it: each subband's 18 samples of a
 /// granule, after the granule before, to 18 lines - or three times 6 in a short block - every other sample of the odd
-/// subbands turned over first, and the long blocks' aliasing between subbands taken out after.</summary>
-internal sealed class Mp3Transform
+/// subbands turned over first, and the long blocks' aliasing between subbands taken out after. A short block's lines
+/// are given as they are written: band by band, window by window within each.</summary>
+internal sealed class Mp3Transform(Mp3Bands bands)
 {
     public const int Lines = 576;
 
@@ -16,11 +17,12 @@ internal sealed class Mp3Transform
 
     private readonly float[] _previous = new float[Lines];
     private readonly float[] _block = new float[2 * SubbandLines];
+    private readonly float[] _short = new float[Lines];
 
-    /// <summary>The granule's subband samples, time by time - 32 each - to its lines, subband by subband, a short block's
-    /// window by window within each.</summary>
+    /// <summary>The granule's subband samples, time by time - 32 each - to its lines.</summary>
     public void Transform(ReadOnlySpan<float> granule, int blockType, Span<float> lines)
     {
+        var transformed = blockType == 2 ? _short.AsSpan() : lines;
         for (var subband = 0; subband < Subbands; subband++)
         {
             var previous = _previous.AsSpan(subband * SubbandLines, SubbandLines);
@@ -31,7 +33,7 @@ internal sealed class Mp3Transform
                 previous[time] = _block[SubbandLines + time] = (subband & time & 1) != 0 ? -sample : sample;
             }
 
-            var target = lines.Slice(subband * SubbandLines, SubbandLines);
+            var target = transformed.Slice(subband * SubbandLines, SubbandLines);
             if (blockType == 2)
             {
                 TransformShort(target);
@@ -45,6 +47,22 @@ internal sealed class Mp3Transform
         if (blockType != 2)
         {
             RemoveAliasing(lines);
+            return;
+        }
+
+        for (var band = 0; band < 13; band++)
+        {
+            var bandStart = bands.Short[band];
+            var width = bands.Short[band + 1] - bandStart;
+            for (var window = 0; window < 3; window++)
+            {
+                for (var at = 0; at < width; at++)
+                {
+                    var frequency = bandStart + at;
+                    lines[bandStart * 3 + window * width + at] =
+                        _short[frequency / 6 * SubbandLines + window * 6 + frequency % 6];
+                }
+            }
         }
     }
 

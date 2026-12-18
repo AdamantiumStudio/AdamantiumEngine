@@ -7,7 +7,8 @@
   the file".
 - MP3 is written too: `SoundEncoding.Mp3`, MPEG-1 Layer III of one channel or two at 32, 44.1 or 48 kHz, at a
   constant bitrate - `SoundEncoding.Bitrate` in kilobits a second, the nearest the format has, 96 a channel when not
-  said. The first frame tells the frames and how much of the start and end to drop, so the file decodes to the sound's
+  said. Sharp starts are coded in short blocks, so little is heard before them; two channels are coded as the middle
+  and the side where that costs less. The first frame tells the frames and how much of the start and end to drop, so the file decodes to the sound's
   own length; where the stream can not seek, only the start is told.
 - `AudioEngine.Record(bus, stream, encoding)` records what is heard of a bus, after its volume, 48 kHz stereo, until
   `AudioRecording.Stop`: the output's thread only copies each block into a ring of two seconds, a thread of the

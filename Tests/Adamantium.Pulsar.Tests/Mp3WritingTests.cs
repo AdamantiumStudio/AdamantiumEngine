@@ -57,6 +57,38 @@ public class Mp3WritingTests
         Assert.That(gain, Is.EqualTo(1).Within(0.1));
     }
 
+    // A sharp start is coded in short blocks: what is heard before it, which was silence, stays far below it.
+    [TestCase(128)]
+    [TestCase(320)]
+    public void ASharpStart_HasLittleHeardBeforeIt(int bitrate)
+    {
+        var format = new AudioFormat(44100, 2);
+        var noise = Noise(format, 44100, 13).AsSpan();
+        var samples = new float[noise.Length];
+        const int start = 20000;
+        for (var index = 2 * start; index < 2 * (start + 4000); index++)
+        {
+            samples[index] = noise[index];
+        }
+
+        var decoded = WriteAndRead(new SoundData(format, samples), bitrate).AsSpan();
+
+        double before = 0, burst = 0;
+        for (var index = 2 * (start - 600); index < 2 * (start - 30); index++)
+        {
+            before += decoded[index] * decoded[index];
+        }
+
+        for (var index = 2 * start; index < 2 * (start + 570); index++)
+        {
+            burst += decoded[index] * decoded[index];
+        }
+
+        var heard = 10 * Math.Log10(before / burst);
+        TestContext.Out.WriteLine($"{bitrate} kbps: before the start {heard:F1} dB");
+        Assert.That(heard, Is.LessThan(-30));
+    }
+
     // The nearest bitrate the format has: 130 is 128; the file is as long as the bitrate makes it.
     [TestCase(44100, 2, 130, 128)]
     [TestCase(48000, 1, 0, 96)]

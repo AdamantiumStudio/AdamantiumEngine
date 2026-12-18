@@ -2,16 +2,18 @@ using Adamantium.Pulsar.Decoding;
 
 namespace Adamantium.Pulsar.Encoders;
 
-/// <summary>What the quantized lines spend: the big values in up to three regions, each by its cheapest table, then the
-/// quadruples of ones and zeros, then the zeros, which cost nothing.</summary>
+/// <summary>What the quantized lines spend: the big values in up to three regions - two where the granule switches
+/// windows - each by its cheapest table, then the quadruples of ones and zeros, then the zeros, which cost nothing.
+/// </summary>
 internal sealed partial class Mp3Quantizer
 {
     private const int Never = 1 << 24;
+    private const int LongBands = 22;
 
     private static readonly int[] Tables = Mp3HuffmanCodes.Tables;
 
-    private readonly int[] _bandLargest = new int[Bands];
-    private readonly int[] _tableBits = new int[Tables.Length * (Bands + 1)];
+    private readonly int[] _bandLargest = new int[LongBands];
+    private readonly int[] _tableBits = new int[Tables.Length * (LongBands + 1)];
 
     private static int SignsOf(int[] values, int from, int to)
     {
@@ -41,18 +43,25 @@ internal sealed partial class Mp3Quantizer
         return bits;
     }
 
+    private static int DivideSwitching(int[] values, Mp3Layout layout, int bigEnd, ref Mp3Granule info)
+    {
+        var region1 = Math.Min(bigEnd, layout.SecondRegion);
+        info.Table2 = 0;
+        return RegionBits(values, 0, region1, out info.Table0) + RegionBits(values, region1, bigEnd, out info.Table1);
+    }
+
     private static int Divide(int[] values, Mp3Bands bands, int bigEnd, int touched, ref Mp3Granule info)
     {
         info.Region0Count = Math.Clamp((touched + 1) / 3 - 1, 0, 15);
         info.Region1Count = Math.Clamp((touched + 1) * 2 / 3 - info.Region0Count - 2, 0, 7);
-        var region1 = Math.Min(bigEnd, bands.Long[Math.Min(info.Region0Count + 1, Bands)]);
-        var region2 = Math.Min(bigEnd, bands.Long[Math.Min(info.Region0Count + info.Region1Count + 2, Bands)]);
+        var region1 = Math.Min(bigEnd, bands.Long[Math.Min(info.Region0Count + 1, LongBands)]);
+        var region2 = Math.Min(bigEnd, bands.Long[Math.Min(info.Region0Count + info.Region1Count + 2, LongBands)]);
         var bits = RegionBits(values, 0, region1, out info.Table0);
         bits += RegionBits(values, region1, region2, out info.Table1);
         return bits + RegionBits(values, region2, bigEnd, out info.Table2);
     }
 
-    private int CountBits(int[] values, Mp3Bands bands, ref Mp3Granule info, out int quadruplesEnd, bool everyDivision)
+    private int CountBits(int[] values, Mp3Layout layout, ref Mp3Granule info, out int quadruplesEnd, bool everyDivision)
     {
         var end = Lines;
         while (end > 0 && (values[end - 1] | values[end - 2]) == 0)
@@ -70,12 +79,15 @@ internal sealed partial class Mp3Quantizer
         Mp3HuffmanCodes.QuadrupleBitsOf(values, bigEnd, end, out var bitsA, out var bitsB);
         info.Count1TableB = bitsB < bitsA;
         info.BigValues = bigEnd / 2;
-        info.WindowSwitching = false;
-        info.BlockType = 0;
-        info.Mixed = false;
         var bits = Math.Min(bitsA, bitsB) + SignsOf(values, 0, end);
+        if (info.WindowSwitching)
+        {
+            return bits + DivideSwitching(values, layout, bigEnd, ref info);
+        }
+
+        var bands = layout.Source;
         var touched = 0;
-        while (touched < Bands && bands.Long[touched] < bigEnd)
+        while (touched < LongBands && bands.Long[touched] < bigEnd)
         {
             touched++;
         }
@@ -87,7 +99,7 @@ internal sealed partial class Mp3Quantizer
 
     private int DivideBest(int[] values, Mp3Bands bands, int bigEnd, int touched, ref Mp3Granule info)
     {
-        var stride = Bands + 1;
+        var stride = LongBands + 1;
         for (var band = 0; band < touched; band++)
         {
             var from = bands.Long[band];
@@ -108,12 +120,7 @@ internal sealed partial class Mp3Quantizer
             var bits0 = BestOver(0, first, out var table0);
             for (var region1 = 0; region1 < 8; region1++)
             {
-                var second = Math.Min(region0 + region1 + 2, touched);
-                if (second < first)
-                {
-                    second = first;
-                }
-
+                var second = Math.Max(first, Math.Min(region0 + region1 + 2, touched));
                 var bits = bits0 + BestOver(first, second, out var table1) + BestOver(second, touched, out var table2);
                 if (bits < best)
                 {
@@ -144,7 +151,7 @@ internal sealed partial class Mp3Quantizer
             return 0;
         }
 
-        var stride = Bands + 1;
+        var stride = LongBands + 1;
         var best = int.MaxValue;
         for (var index = 0; index < Tables.Length; index++)
         {
