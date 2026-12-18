@@ -377,6 +377,33 @@ namespace Adamantium.ECS.Components
 
         private static float Eased(double done) => (float)(done * done * (3 - 2 * done));
 
+        /// <summary>Where it stands and how it looks now, for another camera to show (<see cref="ShowFrom"/>).</summary>
+        public CameraView TakeView() => new()
+        {
+            Position = Owner.Transform.Position.ToVector(),
+            Rotation = Rotation,
+            Projection = ProjectionType,
+            IsIsometric = IsIsometric,
+            FocusDistance = FocusDistance,
+            OrthoScale = ProjectionType == CameraProjectionType.Perspective ? Vector2F.Zero : OrthoScale
+        };
+
+        /// <summary>Stands where <paramref name="view"/> stood and looks as it did, at once - as a camera put back.</summary>
+        public void ShowFrom(CameraView view)
+        {
+            Owner.Transform.Position = new WorldPosition(view.Position);
+            Rotation = view.Rotation;
+            // The focus first: a flat view with no scale given is sized from it.
+            if (view.FocusDistance > 0)
+            {
+                FocusDistance = view.FocusDistance;
+            }
+
+            ShowProjectionAtOnce(view.Projection, view.OrthoScale);
+            IsIsometric = view.IsIsometric;
+            Owner.NotifyUpdated();
+        }
+
         /// <summary>
         /// Shows <paramref name="type"/> from the next frame with no flowing into it, as a camera put back as it was: a
         /// flat one at <paramref name="orthoScale"/>, not sized from the focus as a change of projection sizes it; at the

@@ -24,6 +24,7 @@ public class GameUniverse : Universe
     private UniverseOutput _output;
     private RenderingService _rendering;
     private Camera _sceneCamera;
+    private CameraView _view;
 
     public GameUniverse(IDependencyContainer container) : base(UniverseMode.Standalone, false, container)
     {
@@ -39,6 +40,15 @@ public class GameUniverse : Universe
         _sceneCamera = camera;
         if (_output != null)
             _output.Camera = camera;
+    }
+
+    /// <summary>Shows the game from where the viewer looked, <paramref name="view"/>, through the output's own camera -
+    /// for a scene with no camera; now or once the output comes. On the universe's thread.</summary>
+    public void LookFrom(CameraView view)
+    {
+        _view = view;
+        if (_output?.OwnCamera is { } own)
+            own.ShowFrom(view);
     }
 
     /// <summary>Attaches to the output's rendering the processors the game's code given now names, and the code it
@@ -87,6 +97,8 @@ public class GameUniverse : Universe
         AttachSceneRenderingProcessors();
         if (_sceneCamera != null)
             output.Camera = _sceneCamera;
+        else if (_view != null && output.OwnCamera is { } own)
+            own.ShowFrom(_view);
     }
 
     /// <summary>The processor that draws the output's scene: a <see cref="ForwardPlusRenderingProcessor"/>. A universe
