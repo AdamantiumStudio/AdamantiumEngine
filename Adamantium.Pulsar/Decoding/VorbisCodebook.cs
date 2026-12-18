@@ -206,10 +206,8 @@ internal sealed class VorbisCodebook
         return Math.Max(value, 1);
     }
 
-    // 3.2.1: each used entry, in order, the lowest codeword of its length no other is, or begins. The free parts of the
-    // tree are kept as prefixes, in the order of their bits: the lowest that can hold a codeword of the length gives
-    // it, and what is left of it beside the codeword's path is free.
-    private static bool TryAssign(int[] lengths, out PrefixCodeWord[] words)
+    /// <summary>3.2.1: each used entry in order gets the lowest codeword of its length no other is or begins.</summary>
+    internal static bool TryAssign(int[] lengths, out PrefixCodeWord[] words)
     {
         var assigned = new List<PrefixCodeWord>();
         var free = new List<(ulong Start, int Depth)> { (0, 0) };

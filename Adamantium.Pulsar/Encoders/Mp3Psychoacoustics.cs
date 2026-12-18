@@ -12,8 +12,8 @@ internal sealed class Mp3Psychoacoustics
     private const float Rise = 8;
     private const float ShortRise = 2;
 
-    private readonly Mp3MaskingBands _long;
-    private readonly Mp3MaskingBands _short;
+    private readonly MaskingBands _long;
+    private readonly MaskingBands _short;
     private readonly int[] _longLines = [.. Enumerable.Range(0, Mp3QuantizedGranule.Lines)];
     private readonly int[][] _shortLines = new int[3][];
     private readonly float[] _thresholds = new float[LongBands];
@@ -22,8 +22,8 @@ internal sealed class Mp3Psychoacoustics
 
     public Mp3Psychoacoustics(int sampleRate, Mp3Bands bands)
     {
-        _long = new Mp3MaskingBands(bands.Long, sampleRate / 2.0 / Mp3QuantizedGranule.Lines);
-        _short = new Mp3MaskingBands(bands.Short, sampleRate / 2.0 / (Mp3QuantizedGranule.Lines / 3));
+        _long = new MaskingBands(bands.Long, sampleRate / 2.0 / Mp3QuantizedGranule.Lines, MaskingBands.TonalityLines);
+        _short = new MaskingBands(bands.Short, sampleRate / 2.0 / (Mp3QuantizedGranule.Lines / 3));
         for (var window = 0; window < 3; window++)
         {
             var lines = _shortLines[window] = new int[Mp3QuantizedGranule.Lines / 3];

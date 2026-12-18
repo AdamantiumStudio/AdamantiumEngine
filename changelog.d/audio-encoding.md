@@ -16,3 +16,8 @@
   `AudioRecording.Stop`: the output's thread only copies each block into a ring of two seconds, a thread of the
   recording codes it. A file that fails or falls behind is told by `AudioRecording.Problem`, and the sound goes on;
   disposing the engine finishes its recordings.
+- Ogg Vorbis is written too: `SoundEncoding.Vorbis`, one to eight channels at any rate, its tags in the comment
+  header. `SoundEncoding.Quality` sets how much noise may be heard, the bitrate following the sound; sharp starts are
+  coded in short blocks, and two channels coupled as magnitude and angle, losing nothing. Its codebooks are its own,
+  drawn from how likely their values are. The last page tells where the sound ends, so the file decodes to the sound's
+  own length.

@@ -6,7 +6,8 @@ namespace Adamantium.Pulsar.Encoders;
 /// right, then the bits. At a constant bitrate each granule gets its part of the frame, more from the reservoir where
 /// its perceptual entropy asks, and what the reservoir holds past its limit is spent. Following the sound, each granule
 /// is quantized for its noise and the frame is the least bitrate that holds it with what the reservoir has; where even
-/// the most does not, it is shared out as at a constant bitrate. A 44.1 kHz frame at a constant bitrate is a byte longer
+/// the most does not, or the least leaves more than the reservoir holds, it is shared out as at a constant bitrate - the
+/// bits a steady tone does not ask for are not thrown away. A 44.1 kHz frame at a constant bitrate is a byte longer
 /// where the bytes so far fall short of the bitrate's.</summary>
 internal sealed partial class Mp3Encoder
 {
@@ -52,7 +53,8 @@ internal sealed partial class Mp3Encoder
         }
 
         var midSide = _channels == 2 && ChooseMidSide();
-        var bitrateIndex = _variable ? QuantizeToNoise() : _bitrateIndex;
+        var needed = 0;
+        var bitrateIndex = _variable ? QuantizeToNoise(out needed) : _bitrateIndex;
         var fitted = _variable && bitrateIndex > 0;
         bitrateIndex = bitrateIndex > 0 ? bitrateIndex : MostBitrateIndex;
         var header = HeaderOf(bitrateIndex, !_variable && PaddingNext(), midSide ? MidSide : 0);
@@ -61,9 +63,10 @@ internal sealed partial class Mp3Encoder
         _toc.Add(_frames, _infoFrame.Length + _bytesBegun);
         _bytesBegun += length;
         var mainDataBegin = _bitstream.Begin(_header, _sideInfoLength, length);
-        if (!fitted)
+        var slot = length - Mp3FrameHeader.Length - _sideInfoLength;
+        if (!fitted || needed < 8 * (mainDataBegin + slot - _bitstream.Farthest))
         {
-            QuantizeToBits(8 * mainDataBegin, 8 * (length - Mp3FrameHeader.Length - _sideInfoLength) / _granulesPerFrame,
+            QuantizeToBits(8 * mainDataBegin, 8 * slot / _granulesPerFrame,
                 _variable ? 8 * _bitstream.Farthest : _reservoirLimit);
         }
 
@@ -92,9 +95,9 @@ internal sealed partial class Mp3Encoder
         return true;
     }
 
-    private int QuantizeToNoise()
+    private int QuantizeToNoise(out int needed)
     {
-        var needed = 0;
+        needed = 0;
         for (var index = 0; index < _granules.Length; index++)
         {
             var granule = index / _channels;

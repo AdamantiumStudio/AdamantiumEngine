@@ -3,7 +3,7 @@ using Adamantium.Pulsar.Encoders;
 
 namespace Adamantium.Pulsar;
 
-/// <summary>Sound files: WAV, FLAC, MP3, and Ogg of Vorbis, Opus or FLAC, told apart by how they begin; written as WAV or MP3.</summary>
+/// <summary>Sound files: WAV, FLAC, MP3, and Ogg of Vorbis, Opus or FLAC, told apart by how they begin; written as WAV, MP3 or Ogg Vorbis.</summary>
 public static class SoundFile
 {
     private const int FirstRead = 1 << 16;
@@ -26,6 +26,8 @@ public static class SoundFile
                 return new WavEncoder(stream, format, encoding.Tags);
             case "MP3":
                 return new Mp3Encoder(stream, format, encoding);
+            case "Vorbis":
+                return new VorbisEncoder(stream, format, encoding);
             default:
                 stream.Dispose();
                 throw new NotSupportedException($"Sound files of {encoding.Codec} are not written.");

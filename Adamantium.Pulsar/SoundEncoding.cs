@@ -10,6 +10,8 @@ public sealed record SoundEncoding(string Codec)
 
     public static SoundEncoding Mp3 => new("MP3");
 
+    public static SoundEncoding Vorbis => new("Vorbis");
+
     public int Bitrate { get; init; }
 
     public float Quality { get; init; } = 0.6f;

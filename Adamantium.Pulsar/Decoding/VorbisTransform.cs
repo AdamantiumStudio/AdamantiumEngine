@@ -3,7 +3,10 @@ namespace Adamantium.Pulsar.Decoding;
 /// <summary>The inverse MDCT of a block of n samples from n/2 lines: y(i) = sum over k of X(k) cos(2 pi / n (i + 1/2 +
 /// n/4)(k + 1/2)), as a DCT-IV of M = n/2 lines by a complex FFT of n/4. The even lines and the odd ones taken from the
 /// end are its values' real and imaginary parts; turned before and after, the FFT's result gives the DCT-IV's even
-/// values and, from the end, its odd ones; and its halves give the block, as its symmetries say.</summary>
+/// values and, from the end, its odd ones; and its halves give the block, as its symmetries say. The forward MDCT,
+/// X(k) = 4/n times the sum over i of x(i) by the same cosines, folds the block's quarters a, b, c, d into the DCT-IV's
+/// M values (-c reversed - d, a - b reversed); scaled so, blocks windowed both ways overlap back into the sound.
+/// </summary>
 internal sealed class VorbisTransform
 {
     private readonly int _half;
@@ -20,6 +23,7 @@ internal sealed class VorbisTransform
     private readonly float[] _real;
     private readonly float[] _imaginary;
     private readonly float[] _dct;
+    private readonly float[] _folded;
 
     public VorbisTransform(int size)
     {
@@ -64,6 +68,26 @@ internal sealed class VorbisTransform
         _real = new float[_quarter];
         _imaginary = new float[_quarter];
         _dct = new float[_half];
+        _folded = new float[_half];
+    }
+
+    /// <summary>The lines, n/2 of them, of a block of <paramref name="samples"/>, n, already windowed.</summary>
+    public void Forward(ReadOnlySpan<float> samples, Span<float> lines)
+    {
+        var half = _half;
+        var quarter = _quarter;
+        for (var m = 0; m < quarter; m++)
+        {
+            _folded[m] = -samples[3 * quarter - 1 - m] - samples[3 * quarter + m];
+            _folded[quarter + m] = samples[m] - samples[half - 1 - m];
+        }
+
+        var scale = 2f / half;
+        var dct = Dct4(_folded);
+        for (var k = 0; k < half; k++)
+        {
+            lines[k] = dct[k] * scale;
+        }
     }
 
     /// <summary>The block of <paramref name="lines"/>, n/2 of them, into <paramref name="samples"/>, n.</summary>

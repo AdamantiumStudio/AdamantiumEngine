@@ -86,6 +86,7 @@ public class SoundFileWritingTests
 
     [TestCase("WAV")]
     [TestCase("MP3")]
+    [TestCase("Vorbis")]
     public void AnEncoder_TakesWholeFrames_AndNothingOnceFinished(string codec)
     {
         using var encoder = SoundFile.Create(new MemoryStream(), new AudioFormat(48000, 2), new SoundEncoding(codec));
