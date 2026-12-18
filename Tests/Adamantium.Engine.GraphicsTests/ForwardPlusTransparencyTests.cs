@@ -52,7 +52,9 @@ public class ForwardPlusTransparencyTests
         _universe.AddOutput(_output);
         RunFrame();
         _rendering = _universe.CreateRenderService<RenderingService>(_output);
-        _rendering.AttachProcessor(new ForwardPlusRenderingProcessor { Ambient = Vector3F.One });
+        _universe.EntityWorld.MainScene.Environment.AmbientColor = Vector3F.One;
+        _universe.EntityWorld.MainScene.Environment.AmbientIntensity = 1;
+        _rendering.AttachProcessor(new ForwardPlusRenderingProcessor());
         var eye = _output.Camera;
         eye.Owner.Transform.Position = new WorldPosition(0, 0, -6);
         eye.SetFreeLookAt(WorldPosition.Zero);

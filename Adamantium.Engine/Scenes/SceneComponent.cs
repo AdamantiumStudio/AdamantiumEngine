@@ -40,6 +40,13 @@ public sealed class SceneComponent
         set => SceneValues.FromAttributes(value, Values);
     }
 
+    [XmlAnyElement, EditorBrowsable(EditorBrowsableState.Never)]
+    public XmlElement[] ValueElements
+    {
+        get => SceneValues.ToElements(Values);
+        set => SceneValues.FromElements(value, Values);
+    }
+
     /// <summary>A copy of the entry, on <paramref name="on"/>.</summary>
     public SceneComponent CopyOn(UInt128 on)
     {

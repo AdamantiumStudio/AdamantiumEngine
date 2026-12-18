@@ -15,8 +15,9 @@ public interface IPhysicsService : IGameService
     /// the project's settings are used instead (<see cref="ProjectPhysics.ToSettings"/>).</summary>
     PhysicsSettings Settings { get; set; }
 
-    /// <summary>The pull every dynamic body feels while the game plays, in meters per second squared - the
-    /// <see cref="Project"/>'s as a game starts with one; set during a game, it goes back when the game stops.</summary>
+    /// <summary>The pull every dynamic body feels while the game plays, in meters per second squared - the scene's
+    /// own as a game starts in a scene with one (<see cref="SceneEnvironment.HasOwnGravity"/>), else the
+    /// <see cref="Project"/>'s with one; set during a game, it goes back when the game stops.</summary>
     Vector3F Gravity { get; set; }
 
     /// <summary>The game project's physics - its layers, which collide, its gravity and how it steps - taken as the

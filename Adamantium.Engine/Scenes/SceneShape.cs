@@ -79,6 +79,13 @@ public sealed class SceneShape : ScenePlacement
         set => SceneValues.FromAttributes(value, Values);
     }
 
+    [XmlAnyElement, EditorBrowsable(EditorBrowsableState.Never)]
+    public XmlElement[] ValueElements
+    {
+        get => SceneValues.ToElements(Values);
+        set => SceneValues.FromElements(value, Values);
+    }
+
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool ShouldSerializeScaleText() => Scale != Vector3F.One;
 

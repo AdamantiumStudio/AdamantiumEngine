@@ -82,7 +82,12 @@ public class SceneFileTests
     {
         var scene = new SceneFile
         {
-            Environment = new SceneEnvironmentEntry { Time = 1 / 3d, HighDynamicRange = true, Exposure = 0.5f }
+            Environment = new SceneEnvironmentEntry
+            {
+                Time = 1 / 3d, HighDynamicRange = true, Exposure = 0.5f, AmbientColor = new Vector3F(1, 0.5f, 0.25f),
+                AmbientIntensity = 0.3f, BackgroundColor = new Vector3F(0.1f, 0.2f, 0.3f), HasOwnGravity = true,
+                Gravity = new Vector3F(0, 1.62f, 0)
+            }
         };
 
         Assert.That(WriteAndRead(scene).Environment, Is.EqualTo(scene.Environment));

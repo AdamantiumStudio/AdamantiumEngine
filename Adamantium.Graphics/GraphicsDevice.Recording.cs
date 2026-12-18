@@ -297,6 +297,7 @@ public partial class GraphicsDevice
     private void ForgetCommandState()
     {
         _stateInitialized = false;
+        _vertexBufferCount = 0;
         _depthBiasKnown = false;
         _isTessellationKnown = false;
         _boundShaderPass = null;

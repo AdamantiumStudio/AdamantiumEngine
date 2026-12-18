@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
+using Adamantium.EffectsCompiler;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
@@ -20,6 +21,29 @@ public class RecordedCommandsTests
 {
     private const int Size = 100;
     private const int FloatsPerInstance = 20;
+
+    private const string FullScreen = """
+        [shader("vertex")]
+        float4 FullVS(uint id : SV_VertexID) : SV_Position
+        {
+            return float4(float2((id << 1) & 2, id & 2) * 2.0 - 1.0, 0.5, 1.0);
+        }
+
+        [shader("fragment")]
+        float4 GreenPS() : SV_Target
+        {
+            return float4(0.0, 1.0, 0.0, 1.0);
+        }
+
+        technique FullScreen
+        {
+            pass Draw
+            {
+                VertexShader = FullVS;
+                PixelShader = GreenPS;
+            }
+        }
+        """;
 
     private static readonly Vector3F[] Corners =
         [new(-1, -1, 0), new(1, -1, 0), new(-1, 1, 0), new(-1, 1, 0), new(1, -1, 0), new(1, 1, 0)];
@@ -129,6 +153,81 @@ public class RecordedCommandsTests
         {
             each.Dispose();
         }
+    }
+
+    // Drawn without vertex buffers, the recording knows nothing of one bound before it: that one goes, and the recording
+    // is executed on. The validation layer, where it runs, tells of a buffer gone from under it.
+    [Test]
+    public void ARecording_OutlivesAVertexBufferBoundBeforeIt()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        Assume.That(device.SupportsRecordedCommands, "the device cannot record secondary command buffers");
+
+        using var effect = new Effect(device, EffectCompiler.Compile(FullScreen, "FullScreen.fx").EffectData);
+        var vertices = Adamantium.Graphics.Buffer.Vertex.New(device, Quad());
+        using var presenter = GraphicsPresenter.Create(device,
+            new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero), "recording_outlives");
+        var recorded = new Dictionary<uint, IRecordedCommands>();
+        var slots = Math.Max(1, device.MaxFramesInFlight);
+        var before = VulkanInstance.RecentValidationMessages;
+
+        for (var frame = 0; frame < slots; frame++)
+        {
+            DrawFrame(device, presenter, () =>
+            {
+                device.VertexType = typeof(MeshVertex);
+                device.SetVertexBuffer(vertices);
+                var recording = device.BeginRecording(null);
+                device.VertexType = null;
+                device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+                effect.Techniques[0].Passes[0].Apply();
+                device.Draw(3, 1);
+                device.EndRecording();
+                device.ExecuteRecorded(recording);
+                recorded.Add(device.CurrentFrame, recording);
+            });
+        }
+
+        vertices.Dispose();
+        for (var frame = 0; frame < slots; frame++)
+        {
+            DrawFrame(device, presenter, () => device.ExecuteRecorded(recorded[device.CurrentFrame]));
+        }
+
+        using var image = ((Texture)presenter.RenderTarget.ResolveTexture).ToImage();
+        var pixels = new byte[Size * Size * 4];
+        Marshal.Copy(image.DataPointer, pixels, 0, pixels.Length);
+        Assert.Multiple(() =>
+        {
+            Assert.That(PixelAt(pixels, 50, 50), Is.EqualTo(Green).Using<Vector4F>(Near));
+            Assert.That(VulkanInstance.RecentValidationMessages, Is.EqualTo(before));
+        });
+
+        foreach (var each in recorded.Values)
+        {
+            each.Dispose();
+        }
+    }
+
+    private static void DrawFrame(IGraphicsDevice device, GraphicsPresenter presenter, Action draw)
+    {
+        device.ClearColor = Colors.Black;
+        device.SetRenderTargets(presenter.RenderTarget);
+        device.SetDepthBuffer(presenter.DepthBuffer);
+        device.MSAALevel = presenter.MSAALevel;
+        device.Presenter = presenter;
+        device.CullMode = CullModeFlagBits.None;
+        ((GraphicsDevice)device).ColorBlendEnabled = false;
+
+        Assert.That(device.BeginDraw(), Is.True);
+        device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
+        device.SetScissors(new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = Size, Height = Size } });
+        draw();
+        device.EndDraw();
+        device.Submit();
+        presenter.Present();
+        device.FrameEnded();
+        device.DeviceWaitIdle();
     }
 
     // A tool's flat quad, blended and depth-tested; and what the recording draws: lit, opaque, no depth.
