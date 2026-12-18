@@ -49,6 +49,8 @@ public class ParticleTestSettings : IParticleSettings
 
     public float SizeEnd { get; set; } = 0.2f;
 
+    public float SizeSpread { get; set; }
+
     public Vector3<float> ColorStart { get; set; } = new(1, 1, 1);
 
     public Vector3<float> ColorMiddle { get; set; } = new(1, 1, 1);

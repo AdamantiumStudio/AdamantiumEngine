@@ -35,6 +35,7 @@ uint Flat;                  // 1: they start and swirl within the XY plane, as a
 float2 Speed;               // least and most
 float2 Life;                // least and most
 float2 Spin;                // least and most, in radians a second
+float SizeSpread;           // how far either way of 1 a particle's own size factor may fall, in [0, 1)
 float3 Gravity;
 float Drag;
 float Turbulence;
@@ -192,11 +193,12 @@ void EmitCS(uint3 tid : SV_DispatchThreadID)
     float life = max(lerp(Life.x, Life.y, Random(seed)), 0.001f);
     float turn = Random(seed) * Tau;
     float spin = lerp(Spin.x, Spin.y, Random(seed));
+    float sizeFactor = 1 + (Random(seed) * 2 - 1) * SizeSpread;
 
     Particle particle;
     particle.PositionAge = float4(place, 0);
     particle.VelocityLife = float4(direction * speed, life);
-    particle.SizeTurnSpin = float4(1, turn, spin, asfloat(seed));
+    particle.SizeTurnSpin = float4(sizeFactor, turn, spin, asfloat(seed));
     Particles[index] = particle;
 
     uint slot;
@@ -264,7 +266,7 @@ float3 Opacity;             // at the start, the middle and the end
 float3 Size;                // in meters, at the start, the middle and the end
 float Middle;               // where along the life the middle is, in (0, 1)
 float Softness;             // how much of the disc fades out to its rim, in (0, 1]
-uint Look;                  // 0 a disc, 1 a flame's tongue pointing the way it moves
+uint Look;                  // 0 a disc, 1 a flame's tongue, 2 a fluttering scrap of paper, 3 a streak along its way
 
 struct ParticlePixel
 {
@@ -340,16 +342,49 @@ float FlameCoverage(float2 along, float2 seedAge)
     return edge * base * (1.0f - height * 0.35f);
 }
 
+// A scrap of paper tumbling as it falls: its width shrinks and grows as it turns over, darker on its far side.
+float PaperCoverage(float2 corner, float2 seedAge, inout float shade)
+{
+    float turnOver = cos(seedAge.x * Tau + seedAge.y * (4.0f + seedAge.x * 6.0f));
+    shade = 0.55f + 0.45f * abs(turnOver);
+    float2 half = float2(max(abs(turnOver), 0.08f), 0.55f);
+    float2 inside = abs(corner) / half;
+    float rim = max(inside.x, inside.y);
+    return 1.0f - smoothstep(1.0f - Softness, 1.0f, rim);
+}
+
+// A streak drawn out along its way, as a hot spark or a drop is to the eye: thin across, brightest at its head.
+float StreakCoverage(float2 along)
+{
+    float across = 1.0f - smoothstep(0.12f * (1.0f - Softness * 0.5f), 0.12f, abs(along.x));
+    float head = saturate(along.y * 0.5f + 0.5f);
+    return across * head * head * (1.0f - smoothstep(0.92f, 1.0f, head));
+}
+
 [shader("fragment")]
 float4 DrawPS(ParticlePixel pixel) : SV_TARGET
 {
-    float distance = length(pixel.Corner);
-    float coverage = Look == 1
-        ? FlameCoverage(pixel.Along, pixel.SeedAge)
-        : 1.0f - smoothstep(1.0f - Softness, 1.0f, distance);
+    float shade = 1.0f;
+    float coverage;
+    if (Look == 1)
+    {
+        coverage = FlameCoverage(pixel.Along, pixel.SeedAge);
+    }
+    else if (Look == 2)
+    {
+        coverage = PaperCoverage(pixel.Corner, pixel.SeedAge, shade);
+    }
+    else if (Look == 3)
+    {
+        coverage = StreakCoverage(pixel.Along);
+    }
+    else
+    {
+        coverage = 1.0f - smoothstep(1.0f - Softness, 1.0f, length(pixel.Corner));
+    }
     float alpha = pixel.Color.a * coverage;
     // Premultiplied: added or laid over by the blend the system draws with.
-    return float4(pixel.Color.rgb * alpha, alpha);
+    return float4(pixel.Color.rgb * shade * alpha, alpha);
 }
 
 technique Particles

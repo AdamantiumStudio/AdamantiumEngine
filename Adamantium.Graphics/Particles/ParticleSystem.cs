@@ -227,6 +227,7 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
         effect.Speed.SetValue(new Vector2F(settings.SpeedMin, Math.Max(settings.SpeedMin, settings.SpeedMax)));
         effect.Life.SetValue(new Vector2F(settings.LifeMin, Math.Max(settings.LifeMin, settings.LifeMax)));
         effect.Spin.SetValue(new Vector2F(settings.SpinMin * Radians, Math.Max(settings.SpinMin, settings.SpinMax) * Radians));
+        effect.SizeSpread.SetValue(Math.Clamp(settings.SizeSpread, 0f, 0.95f));
         effect.Gravity.SetValue(settings.Gravity);
         effect.Drag.SetValue(Math.Max(0f, settings.Drag));
         effect.Turbulence.SetValue(Math.Max(0f, settings.Turbulence));

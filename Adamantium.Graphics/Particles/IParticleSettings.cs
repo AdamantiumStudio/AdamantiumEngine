@@ -68,6 +68,10 @@ public interface IParticleSettings
     /// <summary>In meters: how big a particle is as it dies.</summary>
     float SizeEnd { get; }
 
+    /// <summary>How far each particle's own size falls either way of the sizes above, as a part of them: 0.5 makes some
+    /// half as big and some half as big again, as near and far snowflakes are.</summary>
+    float SizeSpread { get; }
+
     /// <summary>A particle's color as it starts, linear.</summary>
     Vector3F ColorStart { get; }
 

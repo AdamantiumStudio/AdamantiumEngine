@@ -136,6 +136,10 @@ public partial class ParticleEmitter : ActivatableComponent, IParticleSettings
 
     /// <inheritdoc/>
     [Bindable]
+    public partial float SizeSpread { get; set; }
+
+    /// <inheritdoc/>
+    [Bindable]
     public partial Vector3F ColorStart { get; set; }
 
     /// <inheritdoc/>

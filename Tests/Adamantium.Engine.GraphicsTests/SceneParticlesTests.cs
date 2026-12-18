@@ -132,6 +132,46 @@ public class SceneParticlesTests
             "narrower toward its tip than its base");
     }
 
+    [Test]
+    public void AStreak_IsDrawnOutThinTheWayItMoves()
+    {
+        _output.Camera.ShowProjectionAtOnce(CameraProjectionType.Ortho, new Vector2F(Size / 2f, Size / 2f));
+        var streak = StillWhiteDiscs();
+        streak.Look = ParticleLook.Streak;
+        streak.Softness = 0.2f;
+        streak.Direction = Vector3F.Up;
+        streak.Spread = 0;
+        streak.SpeedMin = 0.01f;
+        streak.SpeedMax = 0.01f;
+        streak.Drag = 0;
+        streak.SizeStart = streak.SizeMiddle = streak.SizeEnd = 1.6f;
+        streak.Capacity = 1;
+        streak.Rate = 100;
+        AddEmitter(streak);
+
+        var pixels = Draw(TimeSpan.FromSeconds(0.2), "scene-particles-streak.png");
+
+        // Toward its head, a fifth of the quad from its middle; the frame read back has the world's up at its bottom.
+        var across = LitWidth(pixels, Size / 2 + 40);
+        var along = LitHeight(pixels, Size / 2);
+        Assert.That(across, Is.GreaterThan(0), "drawn at its head");
+        Assert.That(along, Is.GreaterThan(across * 3), "longer the way it moves than across");
+    }
+
+    private static int LitHeight(byte[] pixels, uint x)
+    {
+        var lit = 0;
+        for (uint y = 0; y < Size; y++)
+        {
+            if (Brightness(pixels, x, y) > 0.3f)
+            {
+                lit++;
+            }
+        }
+
+        return lit;
+    }
+
     private static int LitWidth(byte[] pixels, uint y)
     {
         var lit = 0;
