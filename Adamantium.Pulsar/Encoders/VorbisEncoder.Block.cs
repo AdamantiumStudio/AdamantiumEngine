@@ -4,8 +4,8 @@ namespace Adamantium.Pulsar.Encoders;
 /// lines hides found, and the floor fitted under the step that noise allows - uniform quantization by a step s adds s
 /// squared over 12 - then fitted again a few times by the noise each band's lines, divided by the floor and rounded,
 /// really have: lower where they have too much, higher where far less. A channel quantized to nothing has no floor.
-/// Two channels are coupled as magnitude and angle, losing nothing (4.3.5 read backwards); then all are interleaved
-/// into one residue.</summary>
+/// Two channels are coupled as magnitude and angle, losing nothing (4.3.5 read backwards) - above the point stereo line
+/// of a low quality made one first - then all are interleaved into one residue.</summary>
 internal sealed partial class VorbisEncoder
 {
     private const int FitRounds = 4;
@@ -56,6 +56,11 @@ internal sealed partial class VorbisEncoder
 
         if (_channels == 2)
         {
+            if (_used[0] && _used[1])
+            {
+                Merge(_quantized[0], _quantized[1], size.PointStereo, size.Lowpass);
+            }
+
             Couple(_quantized[0], _quantized[1], lines);
         }
 
@@ -115,6 +120,15 @@ internal sealed partial class VorbisEncoder
         }
 
         return used;
+    }
+
+    private static void Merge(int[] left, int[] right, int from, int to)
+    {
+        // Point stereo: one residue for both, each channel's own floor giving it its loudness.
+        for (var line = from; line < to; line++)
+        {
+            left[line] = right[line] = (int)MathF.Round((left[line] + right[line]) / 2f);
+        }
     }
 
     private static void Couple(int[] magnitudes, int[] angles, int lines)

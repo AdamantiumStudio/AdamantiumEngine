@@ -58,13 +58,15 @@ public class VorbisWritingTests
         Assert.That(gain, Is.EqualTo(1).Within(0.1));
     }
 
-    // The better asked, the more it spends; silence costs the least there is.
+    // The better asked, the more it spends and the closer it is - at the low end noise hides noise little under itself,
+    // and the highs of two channels are made one, so their middle is compared; silence costs the least there is.
     [Test]
     public void TheQualityAsked_IsWhatIsSpent()
     {
         var format = new AudioFormat(44100, 2);
         var sound = Noise(format, 5 * 44100, 17);
         var lengths = new List<double>();
+        var closeness = new List<double>();
         foreach (var quality in new[] { 0f, 0.5f, 1f })
         {
             var file = new MemoryStream();
@@ -72,16 +74,36 @@ public class VorbisWritingTests
             lengths.Add(file.ToArray().Length * 8 / 5.0 / 1000);
             var decoded = SoundFile.Read(file.ToArray());
             Assert.That(decoded.Frames, Is.EqualTo(sound.Frames));
-            Assert.That(SignalToNoise(sound, decoded), Is.GreaterThan(5));
+            closeness.Add(SignalToNoise(MiddleOf(sound), MiddleOf(decoded)));
         }
 
         var silent = new MemoryStream();
         SoundFile.Write(silent, new SoundData(format, new float[2 * 5 * 44100]), SoundEncoding.Vorbis);
 
         TestContext.Out.WriteLine($"kbps at 0, 0.5, 1: {string.Join(", ", lengths.Select(l => l.ToString("F0")))}");
+        TestContext.Out.WriteLine($"dB at 0, 0.5, 1: {string.Join(", ", closeness.Select(c => c.ToString("F1")))}");
         Assert.That(lengths, Is.Ordered.Ascending);
         Assert.That(lengths[0], Is.LessThan(lengths[2] * 0.8));
+        Assert.That(closeness, Is.Ordered.Ascending);
+        Assert.That(closeness[0], Is.GreaterThan(1));
         Assert.That(silent.ToArray().Length * 8 / 5.0 / 1000, Is.LessThan(10));
+    }
+
+    // A bitrate asked is what the file has on average, its headers and pages counted.
+    [TestCase(44100, 2, 96)]
+    [TestCase(48000, 2, 192)]
+    [TestCase(22050, 1, 48)]
+    public void ABitrateAsked_IsWhatTheFileHas(int rate, int channels, int bitrate)
+    {
+        var sound = Noise(new AudioFormat(rate, channels), 10 * rate, 23);
+        var file = new MemoryStream();
+
+        SoundFile.Write(file, sound, SoundEncoding.Vorbis with { Bitrate = bitrate });
+
+        var written = file.ToArray().Length * 8 / 10.0 / 1000;
+        TestContext.Out.WriteLine($"{bitrate} kbps asked, {written:F1} written");
+        Assert.That(written, Is.EqualTo(bitrate).Within(5).Percent);
+        Assert.That(SoundFile.Read(file.ToArray()).Frames, Is.EqualTo(sound.Frames));
     }
 
     [Test]
@@ -222,5 +244,21 @@ public class VorbisWritingTests
         }
 
         return 10 * Math.Log10(signal / noise);
+    }
+
+    private static SoundData MiddleOf(SoundData sound)
+    {
+        var samples = sound.AsSpan();
+        var channels = sound.Format.Channels;
+        var middle = new float[sound.Frames];
+        for (var frame = 0; frame < middle.Length; frame++)
+        {
+            for (var channel = 0; channel < channels; channel++)
+            {
+                middle[frame] += samples[frame * channels + channel] / channels;
+            }
+        }
+
+        return new SoundData(new AudioFormat(sound.Format.SampleRate, 1), middle);
     }
 }

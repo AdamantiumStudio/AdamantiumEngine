@@ -18,6 +18,7 @@ internal sealed partial class VorbisEncoder
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(7), 0);
         header[11] = (byte)_channels;
         BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(12), Format.SampleRate);
+        BinaryPrimitives.WriteInt32LittleEndian(header.AsSpan(20), _bitrate);
         header[28] = (byte)(int.Log2(LongBlock) << 4 | int.Log2(ShortBlock));
         header[29] = 1;
         return header;

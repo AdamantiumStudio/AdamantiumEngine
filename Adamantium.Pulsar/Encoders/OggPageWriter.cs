@@ -26,6 +26,7 @@ internal sealed class OggPageWriter(Stream stream, uint serial)
     private bool _isClosed;
     private bool _isFirstWritten;
     private uint _sequence;
+    private long _written;
 
     /// <summary>Adds a packet that ends at <paramref name="granule"/>.</summary>
     public void Write(ReadOnlySpan<byte> packet, long granule)
@@ -58,6 +59,9 @@ internal sealed class OggPageWriter(Stream stream, uint serial)
         _granule = granule;
     }
 
+    /// <summary>The bytes of the pages so far, the one still open too.</summary>
+    public long Length => _written + (_segmentCount > 0 ? HeaderLength + _segmentCount + _bodyLength : 0);
+
     /// <summary>The next packet begins a page.</summary>
     public void ClosePage() => _isClosed = true;
 
@@ -88,6 +92,7 @@ internal sealed class OggPageWriter(Stream stream, uint serial)
         var page = _page.AsSpan(0, HeaderLength + _segmentCount + _bodyLength);
         BinaryPrimitives.WriteUInt32LittleEndian(page[22..], OggChecksum.Of(page));
         stream.Write(page);
+        _written += page.Length;
         _isFirstWritten = true;
         _segmentCount = 0;
         _bodyLength = 0;

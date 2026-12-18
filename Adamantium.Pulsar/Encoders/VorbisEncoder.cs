@@ -3,9 +3,12 @@ using Adamantium.Pulsar.Decoding;
 namespace Adamantium.Pulsar.Encoders;
 
 /// <summary>Vorbis I in Ogg, of one to eight channels, its bitrate following the sound as
-/// <see cref="SoundEncoding.Quality"/> asks: blocks of 2048 samples overlapping by half, eight of 256 in the place of
-/// one where a sharp start is; each a floor 1 curve of the noise its lines hide and their quantized residue, two
-/// channels coupled as magnitude and angle. Its codebooks are its own, made from how likely their values are. Long
+/// <see cref="SoundEncoding.Quality"/> asks or, where <see cref="SoundEncoding.Bitrate"/> is given, held to it on
+/// average from a quality its kilobits a channel suggest: bits the file has saved against it over the last second or so
+/// let less noise in, bits owed more, and what stays owed or saved moves that level itself over a few seconds. Blocks of
+/// 2048 samples overlapping by half, eight of 256 in the place of one where a sharp start is; each a floor 1 curve of
+/// the noise its lines hide and their quantized residue, two channels coupled as magnitude and angle. Its codebooks are
+/// its own, made from how likely their values are. Long
 /// block p is centered at p times 1024, so the first's half before the sound is silence and the sound decodes from its
 /// first sample; a packet's granule is its block's center, the last page's cutting the sound to its length. A block is
 /// coded once the next has come, whose size its window's right slope follows; the first is always long.</summary>
@@ -17,6 +20,12 @@ internal sealed partial class VorbisEncoder : ISoundEncoder
     private const int ShortsPerLong = 8;
     private const int FirstShort = Hop / 2 - ShortBlock / 4;
     private const int MostChannels = 8;
+    private const double BankSeconds = 1;
+    private const float DbPerBank = 15;
+    private const float MostShift = 30;
+    private const float DriftSeconds = 2;
+    private const float KbpsAtQualityNone = 32;
+    private const float KbpsPerQuality = 80;
 
     private readonly Stream _stream;
     private readonly OggPageWriter _pages;
@@ -41,7 +50,12 @@ internal sealed partial class VorbisEncoder : ISoundEncoder
     private readonly int[] _interleaved;
     private readonly bool[] _used;
     private readonly VorbisBitWriter _bits = new();
-    private readonly float _margin;
+    private readonly float _qualityMargin;
+    private readonly int _bitrate;
+    private readonly double _bankSize;
+    private float _margin;
+    private long _framesCoded;
+    private float _drift;
     private int _buffered;
     private long _hops;
     private long _packets;
@@ -62,11 +76,17 @@ internal sealed partial class VorbisEncoder : ISoundEncoder
         Format = format;
         _channels = format.Channels;
         _inputOf = VorbisChannels.SpeakerIndices(_channels);
-        var quality = Math.Clamp(float.IsNaN(encoding.Quality) ? 0.6f : encoding.Quality, 0, 1);
-        _margin = MathF.Pow(10, (4 - 10 * quality) / 10);
+        _bitrate = Math.Max(0, encoding.Bitrate) * 1000;
+        _bankSize = BankSeconds * _bitrate;
+        var quality = _bitrate > 0
+            ? Math.Clamp((encoding.Bitrate / (float)_channels - KbpsAtQualityNone) / KbpsPerQuality, 0, 1)
+            : Math.Clamp(float.IsNaN(encoding.Quality) ? 0.6f : encoding.Quality, 0, 1);
+        _qualityMargin = MathF.Pow(10, (4 - 10 * quality) / 10);
+        _margin = _qualityMargin;
         var lowpass = 15000 + 5500 * quality;
-        _short = SizeOf(0, ShortBlock, 2, 1, 2, lowpass, 8);
-        _long = SizeOf(1, LongBlock, 0.8, 0.5, 4, lowpass, 16);
+        var pointStereo = 6000 + 30000 * quality;
+        _short = SizeOf(0, ShortBlock, 2, 1, 2, lowpass, pointStereo, 8);
+        _long = SizeOf(1, LongBlock, 0.8, 0.5, 4, lowpass, pointStereo, 16);
         _switching = new VorbisBlockSwitching(_channels);
         _longWindows = [WindowOf(false, false), WindowOf(false, true), WindowOf(true, false), WindowOf(true, true)];
         _shortWindow = SlopedWindow(ShortBlock, ShortBlock / 2, ShortBlock / 2);
@@ -145,7 +165,7 @@ internal sealed partial class VorbisEncoder : ISoundEncoder
     }
 
     private VorbisBlockSize SizeOf(int mode, int block, double postBarks, double bandBarks, float rise, double lowpass,
-        int partitionLines)
+        double pointStereo, int partitionLines)
     {
         var lines = block / 2;
         var lineWidth = Format.SampleRate / 2.0 / lines;
@@ -155,6 +175,7 @@ internal sealed partial class VorbisEncoder : ISoundEncoder
             Mode = mode,
             Lines = lines,
             Lowpass = lowpassLine,
+            PointStereo = (int)Math.Min(lowpassLine, pointStereo / lineWidth),
             Transform = new VorbisTransform(block),
             Psychoacoustics = new VorbisPsychoacoustics(lines, lineWidth, bandBarks, rise, _channels),
             Floor = new VorbisFloorEncoder(lines, lineWidth, postBarks, 0, 1, _channels),
@@ -178,14 +199,14 @@ internal sealed partial class VorbisEncoder : ISoundEncoder
                 {
                     var start = FirstShort + at * ShortBlock / 2;
                     EncodeBlock(_short, _shortWindow, start, true, true);
-                    WritePacket(center - Hop + start + ShortBlock / 2);
+                    WritePacket(center - Hop + start + ShortBlock / 2, ShortBlock / 2);
                 }
             }
             else
             {
                 var window = _longWindows[(_previousShort ? 0 : 2) + (nextShort ? 0 : 1)];
                 EncodeBlock(_long, window, 0, !_previousShort, !nextShort);
-                WritePacket(center);
+                WritePacket(center, Hop);
             }
         }
 
@@ -199,11 +220,21 @@ internal sealed partial class VorbisEncoder : ISoundEncoder
         _buffered = 0;
     }
 
-    private void WritePacket(long center)
+    private void WritePacket(long center, int frames)
     {
         _pages.Write(_bits.Bytes, Math.Max(0, Math.Min(center, Frames)));
         _lastCenter = center;
         _packets++;
+        _framesCoded += frames;
+        if (_bitrate > 0)
+        {
+            // The bitrate's share of the frames coded less the file so far: saved bits let less noise in, owed more.
+            // What stays owed or saved moves the level itself, over a few seconds, so the bank comes back to nothing.
+            var bank = (double)_bitrate * _framesCoded / Format.SampleRate - 8.0 * _pages.Length;
+            var shift = -DbPerBank * (float)(bank / _bankSize);
+            _drift = Math.Clamp(_drift + shift * frames / (DriftSeconds * Format.SampleRate), -MostShift, MostShift);
+            _margin = _qualityMargin * MathF.Pow(10, Math.Clamp(_drift + shift, -MostShift, MostShift) / 10);
+        }
     }
 
     private static float[] WindowOf(bool previousLong, bool nextLong) =>
