@@ -1,15 +1,13 @@
 namespace Adamantium.Pulsar.Encoders;
 
 /// <summary>The frames of Layer III as they go to the stream, the bit reservoir between them: each frame's main data
-/// begins in what the frames before left free of theirs, at most 511 bytes back, so a frame is written only once the
-/// frames after have filled it; what is left free beyond that is stuffed with zeros.</summary>
-internal sealed class Mp3Bitstream(Stream stream)
+/// begins in what the frames before left free of theirs - at most 511 bytes back in MPEG-1, 255 at the lower rates - so
+/// a frame is written only once the frames after have filled it; what is left free beyond that is stuffed with zeros.
+/// </summary>
+internal sealed class Mp3Bitstream(Stream stream, int farthest)
 {
-    /// <summary>The farthest back main data may begin, main_data_begin's 9 bits.</summary>
-    public const int Farthest = 511;
-
     private const int Capacity = 1 << 13;
-    private const int MostFrames = 32;
+    private const int MostFrames = 64;
 
     private readonly byte[] _buffer = new byte[Capacity];
     private readonly int[] _slotStart = new int[MostFrames];
@@ -18,6 +16,8 @@ internal sealed class Mp3Bitstream(Stream stream)
     private int _slot;
     private int _length;
     private int _fill;
+
+    public int Farthest { get; } = farthest;
 
     public long Written { get; private set; }
 

@@ -45,7 +45,7 @@ internal sealed partial class Mp3Quantizer
         var found = false;
         for (var attempt = 0; attempt < Attempts; attempt++)
         {
-            var compress = CompressOf(layout, _scalefactor);
+            var compress = layout.CompressOf(_scalefactor);
             if (compress < 0)
             {
                 break;
@@ -91,35 +91,6 @@ internal sealed partial class Mp3Quantizer
     }
 
     private static float StepOf(int gain) => MathF.Pow(2, -0.1875f * (gain - 210));
-
-    private static int CompressOf(Mp3Layout layout, int[] scalefactor)
-    {
-        var lower = 0;
-        var upper = 0;
-        for (var band = 0; band < layout.Scalefactors; band++)
-        {
-            if (band < layout.Lower)
-            {
-                lower = Math.Max(lower, scalefactor[band]);
-            }
-            else
-            {
-                upper = Math.Max(upper, scalefactor[band]);
-            }
-        }
-
-        var best = -1;
-        for (var compress = 0; compress < 16; compress++)
-        {
-            if (lower < 1 << Mp3Tables.Slen1[compress] && upper < 1 << Mp3Tables.Slen2[compress] &&
-                (best < 0 || layout.Part2Length(compress) < layout.Part2Length(best)))
-            {
-                best = compress;
-            }
-        }
-
-        return best;
-    }
 
     private void Scale(Mp3Layout layout)
     {

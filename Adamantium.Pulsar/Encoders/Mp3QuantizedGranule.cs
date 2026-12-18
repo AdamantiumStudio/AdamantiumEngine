@@ -36,11 +36,9 @@ internal sealed class Mp3QuantizedGranule
     public void WriteMainData(Mp3BitWriter writer, Mp3Layout layout)
     {
         var start = writer.Position;
-        var slen1 = Mp3Tables.Slen1[Info.ScalefacCompress];
-        var slen2 = Mp3Tables.Slen2[Info.ScalefacCompress];
         for (var band = 0; band < layout.Scalefactors; band++)
         {
-            writer.Write(Scalefactor[band], band < layout.Lower ? slen1 : slen2);
+            writer.Write(Scalefactor[band], layout.SlenOf(Info.ScalefacCompress, band));
         }
 
         var bigEnd = Info.BigValues * 2;

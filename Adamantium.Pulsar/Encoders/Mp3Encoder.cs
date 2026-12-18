@@ -2,7 +2,8 @@ using Adamantium.Pulsar.Decoding;
 
 namespace Adamantium.Pulsar.Encoders;
 
-/// <summary>MPEG-1 Layer III at a constant bitrate, one channel or two: the polyphase filter, long and short blocks, a
+/// <summary>Layer III of one channel or two at every rate MP3 has - MPEG-1, the lower rates of MPEG-2 and 2.5, of one
+/// granule a frame - at a constant bitrate or one following the sound: the polyphase filter, long and short blocks, a
 /// masking model, the middle and the side where they cost less, the quantization loops and the bit reservoir. It is
 /// behind the sound by the filter banks and by the granule the block switching waits for. Its first frame says how many
 /// frames follow and how much of the start and end the decoder is to drop, so the sound decodes to its own length.
@@ -10,7 +11,7 @@ namespace Adamantium.Pulsar.Encoders;
 internal sealed partial class Mp3Encoder : ISoundEncoder
 {
     private const int Granule = Mp3QuantizedGranule.Lines;
-    private const int FrameSamples = 2 * Granule;
+    private const int MostGranules = 2;
     private const int Subbands = 32;
     private const int MostBands = 39;
     private const int Delay = 528 + Granule;
@@ -21,6 +22,8 @@ internal sealed partial class Mp3Encoder : ISoundEncoder
     private readonly int _channels;
     private readonly int _bitrateIndex;
     private readonly int _rateIndex;
+    private readonly int _version;
+    private readonly int _granulesPerFrame;
     private readonly int _mode;
     private readonly int _sideInfoLength;
     private readonly Mp3Layout _longLayout;
@@ -38,7 +41,7 @@ internal sealed partial class Mp3Encoder : ISoundEncoder
     private readonly float[][] _newest;
     private readonly float[] _lines;
     private readonly float[] _allowed;
-    private readonly int[] _blockType = new int[2];
+    private readonly int[] _blockType = new int[MostGranules];
     private readonly int _lowpass;
     private readonly bool _variable;
     private readonly float _margin;
@@ -49,14 +52,18 @@ internal sealed partial class Mp3Encoder : ISoundEncoder
 
     public Mp3Encoder(Stream stream, AudioFormat format, SoundEncoding encoding)
     {
-        _rateIndex = Mp3FrameHeader.FirstRateIndexOf(format.SampleRate);
-        if (_rateIndex < 0 || format.Channels > 2)
+        if (!Mp3FrameHeader.TryFindRate(format.SampleRate, out _version, out _rateIndex) || format.Channels > 2)
         {
             stream.Dispose();
-            throw new NotSupportedException("MP3 is written of one channel or two, at 32, 44.1 or 48 kHz.");
+            throw new NotSupportedException("MP3 is written of one channel or two, at 8 to 48 kHz as MPEG has them.");
         }
 
         _stream = stream;
+        if (!encoding.Tags.IsEmpty)
+        {
+            Id3TagWriter.Write(stream, encoding.Tags);
+        }
+
         _start = stream.CanSeek ? stream.Position : 0;
         Format = format;
         _channels = format.Channels;
@@ -64,25 +71,27 @@ internal sealed partial class Mp3Encoder : ISoundEncoder
         _variable = encoding.Bitrate <= 0;
         var quality = Math.Clamp(float.IsNaN(encoding.Quality) ? 0.6f : encoding.Quality, 0, 1);
         _margin = MathF.Pow(10, (4 - 10 * quality) / 10);
-        _bitrateIndex = Mp3FrameHeader.NearestBitrateIndex(true, _variable ? 128 : encoding.Bitrate);
+        var isFirst = _version == 3;
+        _granulesPerFrame = isFirst ? 2 : 1;
+        _bitrateIndex = Mp3FrameHeader.NearestBitrateIndex(isFirst, _variable ? 64 : encoding.Bitrate);
         var header = HeaderOf(_bitrateIndex, false);
         _sideInfoLength = header.SideInfoLength;
         var bands = Mp3Tables.BandsOf(header);
-        _longLayout = new Mp3Layout(bands, false);
-        _shortLayout = new Mp3Layout(bands, true);
+        _longLayout = new Mp3Layout(bands, false, isFirst);
+        _shortLayout = new Mp3Layout(bands, true, isFirst);
         _analysis = [.. Enumerable.Range(0, _channels).Select(_ => new Mp3Analysis())];
         _transform = [.. Enumerable.Range(0, _channels).Select(_ => new Mp3Transform(bands))];
         _psychoacoustics = [.. Enumerable.Range(0, _channels).Select(_ => new Mp3Psychoacoustics(format.SampleRate, bands))];
-        _granules = [.. Enumerable.Range(0, 2 * _channels).Select(_ => new Mp3QuantizedGranule())];
+        _granules = [.. Enumerable.Range(0, _granulesPerFrame * _channels).Select(_ => new Mp3QuantizedGranule())];
         _held = [.. Enumerable.Range(0, _channels).Select(_ => new float[Granule])];
         _newest = [.. Enumerable.Range(0, _channels).Select(_ => new float[Granule])];
-        _lines = new float[Granule * 2 * _channels];
-        _allowed = new float[MostBands * 2 * _channels];
+        _lines = new float[Granule * MostGranules * _channels];
+        _allowed = new float[MostBands * MostGranules * _channels];
         _input = new float[Granule * _channels];
-        _bitstream = new Mp3Bitstream(stream);
+        _bitstream = new Mp3Bitstream(stream, isFirst ? 511 : 255);
         var lowpass = _variable ? 15000 + 5500 * quality : LowpassOf(header.Bitrate / 1000 / _channels);
         _lowpass = (int)Math.Min(Granule, lowpass / (format.SampleRate / 2.0 / Granule));
-        _reservoirLimit = Math.Max(0, Math.Min(8 * Mp3Bitstream.Farthest, DecoderBufferBits - 8 * header.FrameLength));
+        _reservoirLimit = Math.Max(0, Math.Min(8 * _bitstream.Farthest, DecoderBufferBits - 8 * header.FrameLength));
         _infoFrame = InfoFrame();
         stream.Write(_infoFrame);
     }
@@ -90,6 +99,8 @@ internal sealed partial class Mp3Encoder : ISoundEncoder
     public AudioFormat Format { get; }
 
     public long Frames { get; private set; }
+
+    private int FrameSamples => _granulesPerFrame * Granule;
 
     public void Write(ReadOnlySpan<float> samples)
     {
@@ -162,7 +173,9 @@ internal sealed partial class Mp3Encoder : ISoundEncoder
         >= 48 => 14500,
         >= 40 => 13000,
         >= 32 => 11000,
-        _ => 8000,
+        >= 24 => 8000,
+        >= 16 => 5500,
+        _ => 3000,
     };
 
     private Mp3Layout LayoutOf(int blockType) => blockType == 2 ? _shortLayout : _longLayout;
@@ -205,7 +218,7 @@ internal sealed partial class Mp3Encoder : ISoundEncoder
         }
 
         _blockType[_ready++] = blockType;
-        if (_ready == 2)
+        if (_ready == _granulesPerFrame)
         {
             _ready = 0;
             EncodeFrame();

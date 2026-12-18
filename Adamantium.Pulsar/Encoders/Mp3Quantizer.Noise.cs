@@ -50,7 +50,7 @@ internal sealed partial class Mp3Quantizer
                 _trial[band] = Math.Clamp((gain - _coarsest[band] + unit - 1) / unit, 0, (gain - lowest) / unit);
             }
 
-            var compress = CompressOf(layout, _trial);
+            var compress = layout.CompressOf(_trial);
             var part2 = layout.Part2Length(compress);
             int spent;
             while ((spent = QuantizeWith(layout, unit, gain)) + part2 > MostPart23 && gain < 255)
@@ -99,7 +99,7 @@ internal sealed partial class Mp3Quantizer
         var gain = coarsestOfAll;
         for (var band = 0; band < layout.Bands; band++)
         {
-            var reach = band >= layout.Scalefactors ? 0 : band < layout.Lower ? 15 : 7;
+            var reach = band < layout.Scalefactors ? layout.MostOf(band) : 0;
             gain = Math.Min(gain, _coarsest[band] + unit * reach);
         }
 

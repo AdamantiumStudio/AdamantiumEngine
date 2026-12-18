@@ -5,7 +5,8 @@
   and the tags. WAV is written as 16-bit samples, the format extensible for more than two channels or speakers other
   than the usual, the title, artist and album in LIST INFO; where the stream can not seek, its lengths say "as long as
   the file".
-- MP3 is written too: `SoundEncoding.Mp3`, MPEG-1 Layer III of one channel or two at 32, 44.1 or 48 kHz. Its bitrate
+- MP3 is written too: `SoundEncoding.Mp3`, Layer III of one channel or two at every rate MPEG has for it - 32, 44.1
+  and 48 kHz of MPEG-1, 16 to 24 kHz of MPEG-2, 8 to 12 kHz of MPEG 2.5 - its tags in ID3v2.4, UTF-8. Its bitrate
   follows the sound, spending what `SoundEncoding.Quality` (0 to 1, 0.6 when not said) asks; `SoundEncoding.Bitrate`
   in kilobits a second holds it constant at the nearest the format has. Sharp starts are coded in short blocks, so
   little is heard before them; two channels are coded as the middle and the side where that costs less. The first

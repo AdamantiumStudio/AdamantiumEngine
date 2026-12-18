@@ -30,11 +30,11 @@ internal sealed partial class Mp3Encoder
     private long _bytesBegun;
 
     private Mp3FrameHeader HeaderOf(int bitrateIndex, bool padded, int modeExtension = 0) =>
-        Mp3FrameHeader.Create(true, bitrateIndex, _rateIndex, padded, _mode, modeExtension);
+        Mp3FrameHeader.Create(_version, bitrateIndex, _rateIndex, padded, _mode, modeExtension);
 
     private void EncodeFrame()
     {
-        for (var granule = 0; granule < 2; granule++)
+        for (var granule = 0; granule < _granulesPerFrame; granule++)
         {
             for (var channel = 0; channel < _channels; channel++)
             {
@@ -63,8 +63,8 @@ internal sealed partial class Mp3Encoder
         var mainDataBegin = _bitstream.Begin(_header, _sideInfoLength, length);
         if (!fitted)
         {
-            QuantizeToBits(8 * mainDataBegin, 8 * (length - Mp3FrameHeader.Length - _sideInfoLength) / 2,
-                _variable ? 8 * Mp3Bitstream.Farthest : _reservoirLimit);
+            QuantizeToBits(8 * mainDataBegin, 8 * (length - Mp3FrameHeader.Length - _sideInfoLength) / _granulesPerFrame,
+                _variable ? 8 * _bitstream.Farthest : _reservoirLimit);
         }
 
         WriteSideInfo(mainDataBegin);
@@ -104,7 +104,7 @@ internal sealed partial class Mp3Encoder
             needed += _granules[index].Info.Part23Length;
         }
 
-        var free = Math.Min(_bitstream.Free, Mp3Bitstream.Farthest);
+        var free = Math.Min(_bitstream.Free, _bitstream.Farthest);
         for (var index = 1; index <= MostBitrateIndex; index++)
         {
             var slot = HeaderOf(index, false).FrameLength - Mp3FrameHeader.Length - _sideInfoLength;
@@ -120,7 +120,7 @@ internal sealed partial class Mp3Encoder
     private void QuantizeToBits(int free, int mean, int reservoirLimit)
     {
         var forced = Math.Max(0, free - reservoirLimit);
-        for (var granule = 0; granule < 2; granule++)
+        for (var granule = 0; granule < _granulesPerFrame; granule++)
         {
             var entropy = 0f;
             for (var channel = 0; channel < _channels; channel++)
@@ -128,7 +128,7 @@ internal sealed partial class Mp3Encoder
                 entropy += _entropy[granule * _channels + channel];
             }
 
-            var forcedNow = granule == 0 ? forced / 2 : forced;
+            var forcedNow = granule == _granulesPerFrame - 1 ? forced : forced / 2;
             forced -= forcedNow;
             var wanted = Math.Max(0, (int)entropy - mean);
             var drawn = Math.Min(free, Math.Min(wanted, free * 3 / 5) + forcedNow);
@@ -154,7 +154,7 @@ internal sealed partial class Mp3Encoder
     {
         var leftRight = 0f;
         var midSide = 0f;
-        for (var granule = 0; granule < 2; granule++)
+        for (var granule = 0; granule < _granulesPerFrame; granule++)
         {
             var layout = LayoutOf(_blockType[granule]);
             var left = LinesOf(granule, 0);
@@ -187,7 +187,7 @@ internal sealed partial class Mp3Encoder
             return false;
         }
 
-        for (var granule = 0; granule < 2; granule++)
+        for (var granule = 0; granule < _granulesPerFrame; granule++)
         {
             _mid.AsSpan(granule * Granule, Granule).CopyTo(LinesOf(granule, 0));
             _side.AsSpan(granule * Granule, Granule).CopyTo(LinesOf(granule, 1));
@@ -202,17 +202,27 @@ internal sealed partial class Mp3Encoder
 
     private void WriteSideInfo(int mainDataBegin)
     {
+        var isFirst = _granulesPerFrame == 2;
         _sideInfo.Clear();
-        _sideInfo.Write(mainDataBegin, 9);
-        _sideInfo.Write(0, _channels == 1 ? 5 : 3);
-        _sideInfo.Write(0, 4 * _channels);
+        if (isFirst)
+        {
+            _sideInfo.Write(mainDataBegin, 9);
+            _sideInfo.Write(0, _channels == 1 ? 5 : 3);
+            _sideInfo.Write(0, 4 * _channels);
+        }
+        else
+        {
+            _sideInfo.Write(mainDataBegin, 8);
+            _sideInfo.Write(0, _channels == 1 ? 1 : 2);
+        }
+
         foreach (var coded in _granules)
         {
             ref readonly var info = ref coded.Info;
             _sideInfo.Write(info.Part23Length, 12);
             _sideInfo.Write(info.BigValues, 9);
             _sideInfo.Write(info.GlobalGain, 8);
-            _sideInfo.Write(info.ScalefacCompress, 4);
+            _sideInfo.Write(info.ScalefacCompress, isFirst ? 4 : 9);
             _sideInfo.WriteBit(info.WindowSwitching);
             if (info.WindowSwitching)
             {
@@ -233,7 +243,11 @@ internal sealed partial class Mp3Encoder
                 _sideInfo.Write(info.Region1Count, 3);
             }
 
-            _sideInfo.WriteBit(info.Preflag);
+            if (isFirst)
+            {
+                _sideInfo.WriteBit(info.Preflag);
+            }
+
             _sideInfo.WriteBit(info.ScalefacScale);
             _sideInfo.WriteBit(info.Count1TableB);
         }

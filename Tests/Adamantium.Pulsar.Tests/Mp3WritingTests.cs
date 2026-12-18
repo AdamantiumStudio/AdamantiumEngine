@@ -10,6 +10,11 @@ public class Mp3WritingTests
     [TestCase(44100, 2, 128)]
     [TestCase(48000, 2, 192)]
     [TestCase(32000, 1, 64)]
+    [TestCase(24000, 2, 64)]
+    [TestCase(22050, 1, 48)]
+    [TestCase(16000, 2, 48)]
+    [TestCase(11025, 1, 32)]
+    [TestCase(8000, 1, 24)]
     public void ATone_DecodesToItsOwnLength_AndClose(int rate, int channels, int bitrate)
     {
         var sound = Tone(new AudioFormat(rate, channels), 2 * rate, 1000, 0.5f);
@@ -93,6 +98,8 @@ public class Mp3WritingTests
     [TestCase(44100, 2, 130, 128)]
     [TestCase(48000, 1, 90, 96)]
     [TestCase(32000, 2, 1000, 320)]
+    [TestCase(22050, 2, 100, 96)]
+    [TestCase(8000, 1, 1000, 160)]
     public void TheBitrate_IsTheNearestTheFormatHas(int rate, int channels, int asked, int written)
     {
         var sound = Noise(new AudioFormat(rate, channels), 10 * rate, 5);
@@ -100,7 +107,8 @@ public class Mp3WritingTests
         var file = new MemoryStream();
         SoundFile.Write(file, sound, SoundEncoding.Mp3 with { Bitrate = asked });
 
-        var seconds = (double)sound.Frames / rate;
+        // The file also holds the filter banks' delay, its own and the decoder's.
+        var seconds = (sound.Frames + 1104 + 529.0) / rate;
         Assert.That(file.ToArray().Length * 8 / seconds / 1000, Is.EqualTo(written).Within(written * 0.02));
     }
 
@@ -128,6 +136,19 @@ public class Mp3WritingTests
         Assert.That(lengths[0], Is.LessThan(lengths[2] * 0.8));
         Assert.That(silent.ToArray().Length * 8 / 5.0 / 1000, Is.LessThan(40));
         Assert.That(silent.ToArray().AsSpan(0, 200).IndexOf("Xing"u8), Is.GreaterThan(0));
+    }
+
+    [Test]
+    public void Tags_AreReadAsWritten()
+    {
+        var tags = new SoundTags("Морской бриз", "Pulsar", "Записи");
+        var file = new MemoryStream();
+        SoundFile.Write(file, Noise(new AudioFormat(44100, 2), 5000, 3), SoundEncoding.Mp3 with { Tags = tags });
+
+        using var decoder = SoundFile.Open(new MemoryStream(file.ToArray()));
+
+        Assert.That(decoder.Tags, Is.EqualTo(tags));
+        Assert.That(SoundFile.Read(file.ToArray()).Frames, Is.EqualTo(5000));
     }
 
     [Test]
