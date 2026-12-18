@@ -61,15 +61,16 @@ internal sealed class SceneVisualEffects(IGraphicsDevice device) : IDisposable
 
     /// <summary>Draws the effects met at the last step, as seen from <paramref name="camera"/>; gives how many draws it
     /// took.</summary>
-    public int Draw(Matrix4x4F view, Matrix4x4F viewProjection, WorldPosition camera)
+    public int Draw(Matrix4x4F viewProjection, WorldPosition camera)
     {
+        var draws = 0;
         foreach (var placed in effects.Values)
         {
             var world = placed.Place * Matrix4x4.CreateTranslation<float>((placed.Anchor - camera).As<float>());
-            placed.Effect.Draw(world, view, viewProjection);
+            draws += placed.Effect.Draw(world, viewProjection);
         }
 
-        return effects.Count;
+        return draws;
     }
 
     public void Dispose() => LetGoOfAll();

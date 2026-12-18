@@ -1,12 +1,11 @@
-// Fire as a volume of noise: a box is drawn, and each pixel marches its ray through the box, adding up the light of the
-// flame it passes. The flame is three dimensional noise rising with time and warped by noise of its own, cut to the
-// shape of a fire - wide at its base, torn into tongues above - and lit by its heat: white and yellow where it is
-// hottest, orange, then a deep red as it cools and fades.
+// Fire as a volume of rising, warped noise cut to a flame's shape: each pixel of a box marches its ray through it,
+// adding up the light of the heat it passes, white where hottest, then yellow, orange and a deep red.
 
 float4x4 World;             // the box, a unit cube about its middle, as placed in the view's world
 float4x4 ViewProjection;
 float3 Camera;              // where the eye is in the box's own space
-float3 Size;                // the box's size in meters
+float3 Size;                // the box's size in meters as seen
+uint Inside;                // 1 while the eye is in the box or close by: only the far faces are marched from
 float Time;                 // in seconds
 float RiseSpeed;            // how fast the flame rises, in meters a second
 float NoiseScale;           // how many of the noise's cells there are a meter
@@ -142,22 +141,23 @@ float4 FirePS(FirePixel pixel) : SV_TARGET
 {
     float3 way = normalize(pixel.InBox - Camera);
     float2 span = Through(Camera, way);
-    // Both faces are drawn: the eye outside, only where its ray enters is marched from, the far face let go.
-    if (span.y <= span.x || dot(pixel.InBox - Camera, way) > span.x + 1e-3f && span.x > 0)
+    // Both faces are drawn and one is marched from: where the ray enters it, or near and inside, where it leaves.
+    bool farFace = dot(pixel.InBox - Camera, way) > (span.x + span.y) * 0.5f;
+    if (span.y <= span.x || farFace != (Inside != 0))
     {
         discard;
     }
 
-    float step = (span.y - span.x) / Steps;
+    float stride = (span.y - span.x) / Steps;
     // Each pixel starts its march a little apart, so the steps do not show as bands.
     float jitter = Hash(uint(pixel.Position.x) * 1973u + uint(pixel.Position.y) * 9277u) * (1.0f / 4294967296.0f);
-    float meters = length(way * Size) * step;
+    float meters = length(way * Size) * stride;
     float3 light = 0;
     // How much of what lies farther on still shows through what the ray has passed: the nearer flame hides the farther.
     float through = 1;
     for (uint i = 0; i < Steps && through > 0.01f; i++)
     {
-        float3 at = Camera + way * (span.x + (i + jitter) * step);
+        float3 at = Camera + way * (span.x + (i + jitter) * stride);
         float heat = Heat(at);
         if (heat > 0.002f)
         {

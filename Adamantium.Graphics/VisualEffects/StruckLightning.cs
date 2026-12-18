@@ -19,10 +19,12 @@ internal sealed class StruckLightning : DisposableObject, ILightning
 
     private readonly IGraphicsDevice device;
     private readonly LightningEffect effect;
-    private readonly Random random;
-    private readonly LightningChannel channel;
     private readonly List<LightningSegment> grown = [];
     private readonly List<float> strokeTimes = [];
+    private Random random;
+    private LightningChannel channel;
+    private uint seededWith;
+    private Vector3F struckAt;
     private Buffer segments;
     private int segmentCount;
     private float sinceStrike;
@@ -34,8 +36,7 @@ internal sealed class StruckLightning : DisposableObject, ILightning
         this.device = device;
         Settings = settings;
         effect = ToDispose(new LightningEffect(device));
-        random = new Random((int)settings.Seed);
-        channel = new LightningChannel(random);
+        Reseed(settings.Seed);
     }
 
     public ILightningSettings Settings { get; set; }
@@ -47,26 +48,40 @@ internal sealed class StruckLightning : DisposableObject, ILightning
 
     public void Step(float deltaTime)
     {
+        var settings = Settings;
+        // A new seed or target is seen at once: the strikes start over from it.
+        if (settings.Seed != seededWith)
+        {
+            Reseed(settings.Seed);
+            striking = true;
+        }
+
+        if (settings.Target != struckAt)
+        {
+            striking = true;
+        }
+
         sinceStrike += Math.Max(deltaTime, 0f);
+        // A shorter interval cuts the wait already begun, so it does not sit out the longer one.
+        untilStrike = Math.Min(untilStrike, Math.Max(settings.Interval, 0.2f) * 1.4f);
         if (striking || sinceStrike >= untilStrike)
         {
             GrowStrike();
         }
     }
 
-    public void Draw(Matrix4x4F world, Matrix4x4F view, Matrix4x4F viewProjection)
+    public int Draw(Matrix4x4F world, Matrix4x4F viewProjection)
     {
-        var stroke = StrokeLight();
+        var stroke = MeasureStrokeLight();
         if (segmentCount == 0 || sinceStrike >= LeaderTime && stroke < 0.003f)
         {
-            return;
+            return 0;
         }
 
         var settings = Settings;
         effect.Segments.SetValue(segments.GetDeviceAddress());
         effect.World.SetValue(world);
         effect.ViewProjection.SetValue(viewProjection);
-        effect.Forward.SetValue(new Vector3F(view.M13, view.M23, view.M33));
         effect.Color.SetValue(settings.Color);
         effect.Brightness.SetValue(Math.Max(settings.Brightness, 0f));
         effect.Leader.SetValue(sinceStrike / LeaderTime);
@@ -90,6 +105,7 @@ internal sealed class StruckLightning : DisposableObject, ILightning
         {
             effect.LightningDrawPass.Apply();
             device.Draw(RibbonVertices, (uint)segmentCount);
+            return 1;
         }
         finally
         {
@@ -116,6 +132,7 @@ internal sealed class StruckLightning : DisposableObject, ILightning
     private void GrowStrike()
     {
         striking = false;
+        struckAt = Settings.Target;
         sinceStrike = 0;
         untilStrike = Math.Max(Settings.Interval, 0.2f) * (0.6f + random.NextSingle() * 0.8f);
         strokeTimes.Clear();
@@ -140,8 +157,16 @@ internal sealed class StruckLightning : DisposableObject, ILightning
         segments.SetDataAside(grown.ToArray());
     }
 
+    // The same seed grows the same strikes, one after another.
+    private void Reseed(uint seed)
+    {
+        seededWith = seed;
+        random = new Random((int)seed);
+        channel = new LightningChannel(random);
+    }
+
     // How bright the return strokes light the channel now: each flashing as it falls and fading fast, the later weaker.
-    private float StrokeLight()
+    private float MeasureStrokeLight()
     {
         var since = sinceStrike - LeaderTime;
         if (since < 0)

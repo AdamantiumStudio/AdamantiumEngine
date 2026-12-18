@@ -11,6 +11,8 @@ namespace Adamantium.Graphics.VisualEffects;
 internal sealed class MarchedFire : DisposableObject, IVolumetricFire
 {
     private const uint CubeVertices = 36;
+    private const float TimeWrap = 3600f;
+    private const float NearMargin = 0.5f;
 
     private readonly IGraphicsDevice device;
     private readonly VolumetricFireEffect effect;
@@ -27,20 +29,29 @@ internal sealed class MarchedFire : DisposableObject, IVolumetricFire
 
     public void Step(float deltaTime)
     {
-        time += Math.Max(deltaTime, 0f);
+        // Wrapped, so a float still tells one frame from the next after hours; the noise jumps once an hour.
+        time = (time + Math.Max(deltaTime, 0f)) % TimeWrap;
     }
 
-    public void Draw(Matrix4x4F world, Matrix4x4F view, Matrix4x4F viewProjection)
+    public int Draw(Matrix4x4F world, Matrix4x4F viewProjection)
     {
         var settings = Settings;
         var size = Vector3F.Max(settings.Size, new Vector3F(0.01f));
         var box = Matrix4x4.CreateScale(size) * world;
+        // In meters as seen, the entity's own scale with it: the noise and how much it hides are measured in these.
+        var seen = size * new Vector3F(
+            new Vector3F(world.M11, world.M12, world.M13).Length(),
+            new Vector3F(world.M21, world.M22, world.M23).Length(),
+            new Vector3F(world.M31, world.M32, world.M33).Length());
         var camera = Vector3F.TransformCoordinate(Vector3F.Zero, Matrix4x4F.Invert(box));
-        var inside = MathF.Abs(camera.X) < 0.5f && MathF.Abs(camera.Y) < 0.5f && MathF.Abs(camera.Z) < 0.5f;
+        // Counted inside a little before the eye is: so near a face, the near plane may cut that face away.
+        var reach = new Vector3F(0.5f) + new Vector3F(NearMargin) / seen;
+        var inside = MathF.Abs(camera.X) < reach.X && MathF.Abs(camera.Y) < reach.Y && MathF.Abs(camera.Z) < reach.Z;
         effect.World.SetValue(box);
         effect.ViewProjection.SetValue(viewProjection);
         effect.Camera.SetValue(camera);
-        effect.Size.SetValue(size);
+        effect.Inside.SetValue(inside ? 1u : 0u);
+        effect.Size.SetValue(seen);
         effect.Time.SetValue(time);
         effect.RiseSpeed.SetValue(settings.RiseSpeed);
         effect.NoiseScale.SetValue(Math.Max(settings.NoiseScale, 0.01f));
@@ -67,6 +78,7 @@ internal sealed class MarchedFire : DisposableObject, IVolumetricFire
         {
             effect.FireDrawPass.Apply();
             device.Draw(CubeVertices, 1);
+            return 1;
         }
         finally
         {

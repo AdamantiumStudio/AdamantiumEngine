@@ -1,6 +1,5 @@
-// Lightning: a bolt as segments of its channel, each a ribbon turned to the eye, drawn with a white hot core and a
-// colored glow about it. The leader grows down the channel first, dim; then the return stroke lights the whole channel
-// at once, flickering as later strokes follow it down the same path, and fades.
+// Lightning: its channel's segments as ribbons turned to the eye, a white hot core in a colored glow. A dim leader
+// grows down first; then the return strokes light the whole channel at once and fade.
 
 struct Segment
 {
@@ -13,7 +12,6 @@ Segment* Segments;
 
 float4x4 World;             // the bolt's frame as placed in the view's world, where the eye stands at its origin
 float4x4 ViewProjection;
-float3 Forward;             // the way the eye looks
 float3 Color;
 float Brightness;
 float Leader;               // how far down the channel the leader has grown, a part of its way
@@ -36,14 +34,14 @@ BoltPixel BoltVS(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID)
     float3 to = mul(float4(segment.To.xyz, 1), World).xyz;
     float2 corner = Corners[vertexId];
     float3 along = to - from;
-    float length = max(sqrt(dot(along, along)), 1e-5f);
-    float3 way = along / length;
+    float alongLength = max(sqrt(dot(along, along)), 1e-5f);
+    float3 way = along / alongLength;
     // Turned to the eye: across both its way and the way the eye looks.
-    float3 side = cross(way, Forward);
-    side = dot(side, side) > 1e-8f ? normalize(side) : float3(1, 0, 0);
-    float half = segment.From.w * Glow;
+    float3 side = cross(way, from);
+    side = dot(side, side) > 1e-12f ? normalize(side) : normalize(cross(way, abs(way.x) < 0.9f ? float3(1, 0, 0) : float3(0, 1, 0)));
+    float halfWidth = segment.From.w * Glow;
     // End to end with the next, never over it: overlapping, the light would add up into beads at every joint.
-    float3 place = lerp(from, to, corner.y) + side * corner.x * half;
+    float3 place = lerp(from, to, corner.y) + side * corner.x * halfWidth;
 
     // Reached by the leader, or not yet: a part of the way into it, lit; past it, nothing.
     float reached = saturate((Leader - segment.Arrival.x) / max(segment.Arrival.y - segment.Arrival.x, 1e-4f));

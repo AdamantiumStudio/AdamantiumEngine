@@ -359,7 +359,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             {
                 // Last, over the see-through surfaces too: they add their light to what is drawn, before the glow.
                 drawCalls += particles.Draw(ActiveCamera.ViewMatrix, ActiveCamera.ViewProjectionMatrix, cameraPosition);
-                drawCalls += visualEffects.Draw(ActiveCamera.ViewMatrix, ActiveCamera.ViewProjectionMatrix, cameraPosition);
+                drawCalls += visualEffects.Draw(ActiveCamera.ViewProjectionMatrix, cameraPosition);
             }
 
             if (!capturing)

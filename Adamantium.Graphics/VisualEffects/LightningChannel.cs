@@ -20,7 +20,7 @@ internal sealed class LightningChannel(Random random)
     public void Grow(ILightningSettings settings, List<LightningSegment> segments)
     {
         var length = settings.Target.Length();
-        if (length < 1e-3f)
+        if (!float.IsFinite(length) || length < 1e-3f)
         {
             return;
         }
@@ -59,11 +59,12 @@ internal sealed class LightningChannel(Random random)
             }
 
             // Leaning the way the strike goes, so branches reach on toward the ground rather than sideways.
-            var way = Vector3F.Normalize(Vector3F.Normalize(path[i + 1] - path[i]) + Vector3F.Normalize(to - from));
-            var slant = 0.35f + random.NextSingle() * 0.5f;
-            var aside = Aside(way);
-            var heading = Vector3F.Normalize(way * MathF.Cos(slant) + aside * MathF.Sin(slant));
             var onward = Vector3F.Normalize(to - from);
+            var leaning = Vector3F.Normalize(path[i + 1] - path[i]) + onward;
+            var way = leaning.Length() > 1e-3f ? Vector3F.Normalize(leaning) : onward;
+            var slant = 0.35f + random.NextSingle() * 0.5f;
+            var aside = PickAside(way);
+            var heading = Vector3F.Normalize(way * MathF.Cos(slant) + aside * MathF.Sin(slant));
             if (Vector3F.Dot(heading, onward) < 0.3f)
             {
                 // Never back up the way it came: turned to the other side of the channel instead.
@@ -92,9 +93,11 @@ internal sealed class LightningChannel(Random random)
                 var span = (end - start).Length();
                 // The finer the turn, the less it strays: wide bends with small kinks, not fuzz.
                 var finer = 1f - 0.6f * turn / Math.Max(turns - 1, 1);
-                var push = span * Math.Max(jaggedness, 0f) * finer * (0.4f + random.NextSingle() * 0.6f);
+                var push = span * Math.Clamp(jaggedness, 0f, 1f) * finer * (0.4f + random.NextSingle() * 0.6f);
+                var middle = (start + end) * 0.5f;
                 halved.Add(start);
-                halved.Add((start + end) * 0.5f + Aside(Vector3F.Normalize(end - start)) * push);
+                // Two ends that meet have no way between them to push square to.
+                halved.Add(span > 1e-6f ? middle + PickAside((end - start) / span) * push : middle);
             }
 
             halved.Add(points[^1]);
@@ -105,8 +108,8 @@ internal sealed class LightningChannel(Random random)
         return [.. points];
     }
 
-    // A way at random square to the given one.
-    private Vector3F Aside(Vector3F way)
+    // A way at random square to the given one, which must be of unit length.
+    private Vector3F PickAside(Vector3F way)
     {
         while (true)
         {
