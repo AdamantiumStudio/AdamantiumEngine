@@ -106,6 +106,46 @@ public class SceneParticlesTests
         });
     }
 
+    // One large flame rising slowly, seen flat: its tongue is wide at its base and narrow toward its tip, above.
+    [Test]
+    public void AFlame_NarrowsToItsTipTheWayItMoves()
+    {
+        _output.Camera.ShowProjectionAtOnce(CameraProjectionType.Ortho, new Vector2F(Size / 2f, Size / 2f));
+        var flame = StillWhiteDiscs();
+        flame.Look = ParticleLook.Flame;
+        flame.Softness = 0.2f;
+        flame.Direction = Vector3F.Up;
+        flame.Spread = 0;
+        flame.SpeedMin = 0.01f;
+        flame.SpeedMax = 0.01f;
+        flame.Drag = 0;
+        flame.SizeStart = flame.SizeMiddle = flame.SizeEnd = 1.6f;
+        // One in the pool: the first emitted fills it, and no other is drawn over it.
+        flame.Capacity = 1;
+        flame.Rate = 100;
+        AddEmitter(flame);
+
+        var pixels = Draw(TimeSpan.FromSeconds(0.2), "scene-particles-flame.png");
+
+        // A fifth of the quad above and below its middle; the frame read back has the world's up at its bottom.
+        Assert.That(LitWidth(pixels, Size / 2 + 40), Is.LessThan(LitWidth(pixels, Size / 2 - 40)),
+            "narrower toward its tip than its base");
+    }
+
+    private static int LitWidth(byte[] pixels, uint y)
+    {
+        var lit = 0;
+        for (uint x = 0; x < Size; x++)
+        {
+            if (Brightness(pixels, x, y) > 0.3f)
+            {
+                lit++;
+            }
+        }
+
+        return lit;
+    }
+
     private static ParticleEmitter StillWhiteDiscs() => new()
     {
         Shape = ParticleShape.Point, SpeedMin = 0, SpeedMax = 0, Gravity = Vector3F.Zero, Turbulence = 0,

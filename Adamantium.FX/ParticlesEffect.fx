@@ -264,11 +264,14 @@ float3 Opacity;             // at the start, the middle and the end
 float3 Size;                // in meters, at the start, the middle and the end
 float Middle;               // where along the life the middle is, in (0, 1)
 float Softness;             // how much of the disc fades out to its rim, in (0, 1]
+uint Look;                  // 0 a disc, 1 a flame's tongue pointing the way it moves
 
 struct ParticlePixel
 {
     float4 Position : SV_Position;
     float2 Corner : TEXCOORD0;
+    float2 Along : TEXCOORD1;   // the corner across and along the way it moves on the screen
+    float2 SeedAge : TEXCOORD2; // its seed in [0, 1) and its age in seconds
     float4 Color : COLOR0;
 };
 
@@ -304,15 +307,46 @@ ParticlePixel DrawVS(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceI
     ParticlePixel pixel;
     pixel.Position = mul(float4(place, 1), ViewProjection);
     pixel.Corner = corner;
+    // The way it moves, as the camera sees it: a flame's tip points there; still, it points up the camera.
+    float3 velocity = mul(float4(particle.VelocityLife.xyz, 0), World).xyz;
+    float2 onScreen = float2(dot(velocity, CameraRight), dot(velocity, CameraUp));
+    float2 way = dot(onScreen, onScreen) > 1e-8f ? normalize(onScreen) : float2(0, 1);
+    pixel.Along = float2(turned.x * way.y - turned.y * way.x, dot(turned, way));
+    pixel.SeedAge = float2((asuint(particle.SizeTurnSpin.w) >> 8) * (1.0f / 16777216.0f), particle.PositionAge.w);
     pixel.Color = float4(ColorAlongLife(t), AlongLife(Opacity, t));
     return pixel;
+}
+
+// Smooth noise along one axis, in [-1, 1].
+float Wobble(float x)
+{
+    float cell = floor(x);
+    float part = x - cell;
+    float from = Hash(asuint(cell) * 747796405u) * (2.0f / 4294967296.0f) - 1.0f;
+    float to = Hash(asuint(cell + 1.0f) * 747796405u) * (2.0f / 4294967296.0f) - 1.0f;
+    return lerp(from, to, part * part * (3.0f - 2.0f * part));
+}
+
+// A flame's tongue: round at its base, narrowing to a tip the way it moves, its sides licked by noise as it lives.
+float FlameCoverage(float2 along, float2 seedAge)
+{
+    float height = saturate(along.y * 0.5f + 0.5f);
+    float flicker = seedAge.x * 97.0f - seedAge.y * 6.0f;
+    float across = along.x + (Wobble(height * 3.0f + flicker) * 0.35f + Wobble(height * 7.0f + flicker * 1.7f) * 0.15f) * height;
+    float width = 0.75f * sqrt(1.0f - height) * (0.6f + 0.4f * smoothstep(0.0f, 0.35f, height));
+    float side = abs(across) / max(width, 1e-3f);
+    float edge = 1.0f - smoothstep(1.0f - Softness, 1.0f, side);
+    float base = smoothstep(0.0f, 0.2f, height);
+    return edge * base * (1.0f - height * 0.35f);
 }
 
 [shader("fragment")]
 float4 DrawPS(ParticlePixel pixel) : SV_TARGET
 {
     float distance = length(pixel.Corner);
-    float coverage = 1.0f - smoothstep(1.0f - Softness, 1.0f, distance);
+    float coverage = Look == 1
+        ? FlameCoverage(pixel.Along, pixel.SeedAge)
+        : 1.0f - smoothstep(1.0f - Softness, 1.0f, distance);
     float alpha = pixel.Color.a * coverage;
     // Premultiplied: added or laid over by the blend the system draws with.
     return float4(pixel.Color.rgb * alpha, alpha);

@@ -118,6 +118,7 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
         effect.Size.SetValue(new Vector3F(settings.SizeStart, settings.SizeMiddle, settings.SizeEnd));
         effect.Middle.SetValue(Math.Clamp(settings.Middle, 0.01f, 0.99f));
         effect.Softness.SetValue(Math.Clamp(settings.Softness, 0.01f, 1f));
+        effect.Look.SetValue((uint)settings.Look);
 
         // What the draw sets is given back after it, so what is drawn next finds the device as it left it.
         var vertexType = device.VertexType;

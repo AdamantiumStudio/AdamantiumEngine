@@ -95,6 +95,9 @@ public interface IParticleSettings
     /// <summary>How much of a particle fades out toward its rim: near 0 a hard disc, 1 soft from its center.</summary>
     float Softness { get; }
 
+    /// <summary>What a particle looks like within its quad: a disc, or a flame's tongue.</summary>
+    ParticleLook Look { get; }
+
     /// <summary>The seed of its randomness: the same settings and seed play the same way.</summary>
     uint Seed { get; }
 }

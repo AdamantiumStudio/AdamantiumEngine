@@ -41,6 +41,7 @@ public partial class ParticleEmitter : ActivatableComponent, IParticleSettings
         Middle = 0.3f;
         IsAdditive = true;
         Softness = 1;
+        Look = ParticleLook.Flame;
         Seed = 1;
         IsPlaying = true;
     }
@@ -168,6 +169,10 @@ public partial class ParticleEmitter : ActivatableComponent, IParticleSettings
     /// <inheritdoc/>
     [Bindable]
     public partial float Softness { get; set; }
+
+    /// <inheritdoc/>
+    [Bindable]
+    public partial ParticleLook Look { get; set; }
 
     /// <inheritdoc/>
     [Bindable]

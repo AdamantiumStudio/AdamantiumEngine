@@ -67,5 +67,7 @@ public class ParticleTestSettings : IParticleSettings
 
     public float Softness { get; set; } = 0.01f;
 
+    public ParticleLook Look { get; set; } = ParticleLook.Disc;
+
     public uint Seed { get; set; } = 7;
 }

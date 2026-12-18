@@ -6,8 +6,11 @@
   curl-noise swirl, size, color and opacity along their life, added or laid over what is behind. `Burst` emits a
   number at once on top of the rate; `IsQuiet` tells when none can be living any more. `IsFlat` keeps them in the
   emitter's plane, as a 2D effect wants; `Settings` is replaced whole by one who copies them as they change.
-- `ParticleEmitter`, a component whose fields are those settings, a fire as it is made: the Forward+ pass steps the
-  scene's emitters before the frame and draws their particles after its surfaces, before the glow, in 2D and 3D alike.
+  `Look` draws each one a disc or a flame's tongue: round at its base, narrowing to a tip the way it moves, its sides
+  licked by noise as it lives - drawn by the shader, with no texture.
+- `ParticleEmitter`, a component whose fields are those settings, a fire of flame tongues as it is made: the Forward+
+  pass steps the scene's emitters before the frame and draws their particles after its surfaces, before the glow, in 2D
+  and 3D alike.
 
 ### Removed
 
