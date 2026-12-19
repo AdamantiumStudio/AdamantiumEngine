@@ -30,7 +30,7 @@ namespace Adamantium.Engine.GraphicsTests
         {
             const int count = 64;
             var device = GpuFixture.CreateRenderDevice();
-            var gd = (GraphicsDevice)device;
+            var gd = (VulkanGraphicsDevice)device;
             var compiled = Adamantium.EffectsCompiler.EffectCompiler.Compile("""
                 StructuredBuffer<uint> In;
                 RWStructuredBuffer<uint> Out;
@@ -86,7 +86,7 @@ namespace Adamantium.Engine.GraphicsTests
             });
         }
 
-        private static Adamantium.Graphics.Buffer Storage(GraphicsDevice device, int count) =>
+        private static Adamantium.Graphics.Buffer Storage(VulkanGraphicsDevice device, int count) =>
             Adamantium.Graphics.Buffer.New(device, (ulong)(count * sizeof(uint)), BufferUsageFlags.StorageBuffer,
                 MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
 
@@ -97,7 +97,7 @@ namespace Adamantium.Engine.GraphicsTests
         {
             const int count = 64;
             var device = GpuFixture.CreateRenderDevice();
-            var gd = (GraphicsDevice)device;
+            var gd = (VulkanGraphicsDevice)device;
             var compiled = Adamantium.EffectsCompiler.EffectCompiler.Compile("""
                 StructuredBuffer<uint> In;
                 RWStructuredBuffer<uint> Out;
@@ -160,7 +160,7 @@ namespace Adamantium.Engine.GraphicsTests
         public void TexelsAShaderWrites_CopiedIntoATexture_FillItsLevels()
         {
             const uint side = 4;
-            var gd = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+            var gd = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
             var compiled = Adamantium.EffectsCompiler.EffectCompiler.Compile("""
                 RWStructuredBuffer<uint> Texels;
                 [numthreads(16, 1, 1)]
@@ -222,7 +222,7 @@ namespace Adamantium.Engine.GraphicsTests
         public void TexelsAShaderWrites_CopiedIntoAVolume_FillItsSlices()
         {
             const uint side = 4;
-            var gd = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+            var gd = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
             var compiled = Adamantium.EffectsCompiler.EffectCompiler.Compile("""
                 RWStructuredBuffer<uint> Texels;
                 Texture3D<float4> Volume;
@@ -290,7 +290,7 @@ namespace Adamantium.Engine.GraphicsTests
         [TestCase(BufferUsageFlags.StorageBuffer | BufferUsageFlags.TransferSrc, 63u, TestName = "ABufferSmallerThanTheLevel_IsRefused")]
         public void CopyIntoTexture_RefusesABufferItCannotCopy(BufferUsageFlags usage, uint size)
         {
-            var gd = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+            var gd = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
             using var texels = Adamantium.Graphics.Buffer.New(gd, size, usage, MemoryPropertyFlags.DeviceLocal);
             using var texture = Texture.New(gd, new TextureDescription
             {
@@ -310,7 +310,7 @@ namespace Adamantium.Engine.GraphicsTests
         [Test]
         public void ComputeWhoseRecordingThrows_KeepsNothing_AndTheNextStillRuns()
         {
-            var gd = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+            var gd = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
             void Failing() => gd.SubmitCompute(() => throw new InvalidOperationException("the recording's own mistake"));
 
             Assert.That(Failing, Throws.InvalidOperationException);
@@ -343,7 +343,7 @@ namespace Adamantium.Engine.GraphicsTests
             var main = GpuFixture.Main;
             var device = GpuFixture.CreateRenderDevice();
 
-            var gd = (GraphicsDevice)device;   // Dispatch/DrawIndirect/BufferBarrier live on the concrete device
+            var gd = (VulkanGraphicsDevice)device;   // Dispatch/DrawIndirect/BufferBarrier live on the concrete device
             // DISPOSED, both of them: a test that leaves its effect and its buffer behind leaves live objects on a device
             // it is about to destroy, and the next test's device creation then dies in the same process.
             using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "ComputeSmoke.fx"), device);
@@ -401,7 +401,7 @@ namespace Adamantium.Engine.GraphicsTests
 
             var main = GpuFixture.Main;
             var device = GpuFixture.CreateRenderDevice();
-            var gd = (GraphicsDevice)device;
+            var gd = (VulkanGraphicsDevice)device;
 
             var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "StrokeExpand.fx"), device);
             var pass = effect.Techniques[0].Passes[0];
@@ -521,7 +521,7 @@ namespace Adamantium.Engine.GraphicsTests
 
             var main = GpuFixture.Main;
             var device = GpuFixture.CreateRenderDevice();
-            var gd = (GraphicsDevice)device;
+            var gd = (VulkanGraphicsDevice)device;
 
             var expand = Effect.CompileFromFile(Path.Combine("EffectsData", "StrokeExpand.fx"), device);
             var expandPass = expand.Techniques[0].Passes[0];
@@ -575,7 +575,7 @@ namespace Adamantium.Engine.GraphicsTests
             device.SetScissors(sc);
             device.VertexType = typeof(StrokeVertex);
             device.SetVertexBuffer(vertsBuf);
-            device.PrimitiveTopology = PrimitiveTopology.TriangleStrip;   // ribbon: 2 verts/point
+            device.PrimitiveTopology = PrimitiveType.TriangleStrip;   // ribbon: 2 verts/point
             drawPass.Apply();
             device.Draw(verts, 1);
             device.EndDraw();
@@ -597,7 +597,7 @@ namespace Adamantium.Engine.GraphicsTests
 
             var main = GpuFixture.Main;
             var device = GpuFixture.CreateRenderDevice();
-            var gd = (GraphicsDevice)device;
+            var gd = (VulkanGraphicsDevice)device;
 
             var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "AtomicAppend.fx"), device);
             var pass = effect.Techniques[0].Passes[0];
@@ -667,7 +667,7 @@ namespace Adamantium.Engine.GraphicsTests
         {
             var main = GpuFixture.Main;
             var device = GpuFixture.CreateRenderDevice();
-            var gd = (GraphicsDevice)device;
+            var gd = (VulkanGraphicsDevice)device;
 
             var fill = Effect.CompileFromFile(Path.Combine("EffectsData", "IndirectDraw.fx"), device);
             var fillPass = fill.Techniques[0].Passes[0];
@@ -714,7 +714,7 @@ namespace Adamantium.Engine.GraphicsTests
             device.SetViewports(vp);
             device.SetScissors(sc);
             device.VertexType = typeof(StrokeVertex);
-            device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+            device.PrimitiveTopology = PrimitiveType.TriangleList;
             drawPass.Apply();
             gd.DrawIndirect(verts, indirect);
             device.EndDraw();
@@ -736,7 +736,7 @@ namespace Adamantium.Engine.GraphicsTests
 
             var main = GpuFixture.Main;
             var device = GpuFixture.CreateRenderDevice();
-            var gd = (GraphicsDevice)device;
+            var gd = (VulkanGraphicsDevice)device;
 
             var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "DashCut.fx"), device);
             var pass = effect.Techniques[0].Passes[0];
@@ -803,7 +803,7 @@ namespace Adamantium.Engine.GraphicsTests
 
         }
 
-        private static Adamantium.Graphics.Buffer MakeBuffer(GraphicsDevice gd, float[] data)
+        private static Adamantium.Graphics.Buffer MakeBuffer(VulkanGraphicsDevice gd, float[] data)
         {
             var buf = Adamantium.Graphics.Buffer.New(gd, (ulong)(data.Length * sizeof(float)),
                 BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress,

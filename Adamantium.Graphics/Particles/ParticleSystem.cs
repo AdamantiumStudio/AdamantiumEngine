@@ -128,7 +128,7 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
         var depthTest = device.DepthTestEnabled;
         var depthWrite = device.DepthWriteEnable;
         device.VertexType = null;
-        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+        device.PrimitiveTopology = PrimitiveType.TriangleList;
         device.CullMode = CullMode.None;
         // Added, its coverage summed too, so a frame that keeps its coverage in alpha counts the light as covering it.
         device.ColorBlendEquation = settings.IsAdditive ? ColorBlendEquations.Sum : ColorBlendEquations.Premultiplied;

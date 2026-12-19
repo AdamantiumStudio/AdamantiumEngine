@@ -43,7 +43,7 @@ public class SkinningTests
     private static Vector4F[] Bend(Matrix4x4F[] palette, Vector4F[] indices)
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
+        var gd = (VulkanGraphicsDevice)device;
         using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "SkinningProbe.fx"), device);
         var pass = effect.Techniques[0].Passes[0];
 
@@ -81,7 +81,7 @@ public class SkinningTests
         return bent;
     }
 
-    private static Buffer Storage<T>(GraphicsDevice device, T[] data) where T : unmanaged
+    private static Buffer Storage<T>(VulkanGraphicsDevice device, T[] data) where T : unmanaged
     {
         var buffer = Buffer.New(device, (ulong)(data.Length * Unsafe.SizeOf<T>()),
             BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress,

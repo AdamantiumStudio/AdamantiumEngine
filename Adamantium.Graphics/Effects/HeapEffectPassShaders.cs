@@ -11,7 +11,7 @@ namespace Adamantium.Graphics.Effects;
 /// sampler reads its sampler embedded in the shaders - the only way the heap takes one of a Y'CbCr conversion.</summary>
 internal sealed class HeapEffectPassShaders : EffectPassShaders
 {
-    internal HeapEffectPassShaders(GraphicsDevice device, EffectData data, EffectData.Pass pass, string effectName,
+    internal HeapEffectPassShaders(VulkanGraphicsDevice device, EffectData data, EffectData.Pass pass, string effectName,
         string techniqueName, string passName, YCbCrConversion[] conversions)
         : base(device, data, pass, effectName, techniqueName, passName, conversions)
     {

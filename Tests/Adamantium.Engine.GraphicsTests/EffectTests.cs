@@ -47,7 +47,7 @@ namespace Adamantium.Engine.GraphicsTests
         [Test]
         public void TheMainDevicesFrameEnd_LeavesARenderDevicesConstantsAlone()
         {
-            var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+            var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
             using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "FontEffect.fx"), device);
             var pool = device.CurrentBufferPool;
             var first = pool.Allocate(64, 16);
@@ -236,7 +236,7 @@ technique T { pass P { ComputeShader = CS; } }
             var compiled = EffectCompiler.Compile(source, "UnboundBuffer.fx");
             Assert.That(compiled.HasErrors, Is.False, string.Join("\n", compiled.Logger.Messages));
             var device = GpuFixture.CreateRenderDevice();
-            var gd = (GraphicsDevice)device;
+            var gd = (VulkanGraphicsDevice)device;
             using var effect = new Effect(device, compiled.EffectData);
             var pass = effect.Techniques[0].Passes[0];
             using var output = Adamantium.Graphics.Buffer.New(gd, 16,

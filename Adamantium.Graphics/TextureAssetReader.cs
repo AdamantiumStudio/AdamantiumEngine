@@ -11,7 +11,7 @@ public class TextureAssetReader : IAssetReader
 {
     public Task<object> ReadAssetAsync(IAssetService assets, AssetReaderParameters parameters)
     {
-        var device = (GraphicsDevice)assets.Satellites.Get<IGraphicsDeviceService>().ResourceLoaderDevice;
+        var device = (VulkanGraphicsDevice)assets.Satellites.Get<IGraphicsDeviceService>().ResourceLoaderDevice;
         var options = parameters.Options as TextureLoadOptions ?? new TextureLoadOptions();
         if (parameters.Data != null)
         {

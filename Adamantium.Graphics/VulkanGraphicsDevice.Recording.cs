@@ -8,7 +8,7 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
-public partial class GraphicsDevice
+public partial class VulkanGraphicsDevice
 {
     private readonly ConcurrentQueue<RecordedCommands> _retiredRecordings = new();
     private RecordedCommands _recording;
@@ -113,7 +113,7 @@ public partial class GraphicsDevice
             Hash((ulong)type.GetHashCode());
         }
 
-        Hash(((ulong)(uint)PrimitiveTopology.GetHashCode() << 32) | (uint)MSAALevel);
+        Hash(((ulong)(uint)PrimitiveTopology << 32) | (uint)MSAALevel);
         Hash(((ulong)(uint)PolygonMode << 32) | (uint)CullMode);
         Hash(((ulong)(uint)FrontFace << 32) | (uint)DepthCompareFunction);
         Hash((DepthWriteEnable ? 1UL : 0) | (DepthTestEnabled ? 2UL : 0) | (DepthBoundsTestEnabled ? 4UL : 0)
@@ -316,13 +316,13 @@ public partial class GraphicsDevice
         }
     }
 
-    private sealed class RecordedCommands(GraphicsDevice device, CommandBuffer buffer, EffectPass.DynamicBufferPool constants,
+    private sealed class RecordedCommands(VulkanGraphicsDevice device, CommandBuffer buffer, EffectPass.DynamicBufferPool constants,
         uint frame) : IRecordedCommands
     {
         private long epoch;
         private int targets;
 
-        public GraphicsDevice Device => device;
+        public VulkanGraphicsDevice Device => device;
 
         public CommandBuffer Buffer => buffer;
 

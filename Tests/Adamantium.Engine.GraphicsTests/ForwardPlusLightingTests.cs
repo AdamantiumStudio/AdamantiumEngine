@@ -468,7 +468,7 @@ public partial class ForwardPlusLightingTests
 
         var bare = Frame("forward-plus-skybox-none.png");
         using var picture = SolidPng(4, 255, 255, 255);
-        _texture = Texture.Load((Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice, picture, LinearPicture);
+        _texture = Texture.Load((VulkanGraphicsDevice)_rendering.GraphicsDevice, picture, LinearPicture);
         AddSkybox(_texture);
         var flat = Frame("forward-plus-skybox-flat.png");
 
@@ -551,7 +551,7 @@ public partial class ForwardPlusLightingTests
         sun.Transform.Rotation =
             Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(behind ? 135 : -135)).As<double>();
         lights.AddLight(sun);
-        var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
+        var device = (VulkanGraphicsDevice)_rendering.GraphicsDevice;
         // Every normal leant halfway up the picture, (0, 0.71, 0.71), or along its right, (0.71, 0, 0.71).
         using var leaning = turned ? SolidPng(4, 218, 128, 218) : SolidPng(4, 128, 218, 218);
         using var map = Adamantium.Graphics.Texture.Load(device, leaning, LinearPicture);
@@ -627,7 +627,7 @@ public partial class ForwardPlusLightingTests
     public void ACubeFile_IsDrawnWithItsRightOnTheRight(double yawDegrees, bool rightBrighter)
     {
         using var file = new MemoryStream(LeftToRightSkyboxFile());
-        _texture = Texture.Load((Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice, file, LinearPicture);
+        _texture = Texture.Load((VulkanGraphicsDevice)_rendering.GraphicsDevice, file, LinearPicture);
         AddSkybox(_texture);
         var pixels = BackgroundFrame(yawDegrees, 1e9f, $"forward-plus-left-to-right-skybox-{yawDegrees}.png");
         var left = BrightnessAt(pixels, 2, (int)Size / 2);
@@ -785,7 +785,7 @@ public partial class ForwardPlusLightingTests
     [Test]
     public void AColorPicture_IsReadThroughAnSrgbFormat_AndADataOneAsItIs()
     {
-        var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
+        var device = (VulkanGraphicsDevice)_rendering.GraphicsDevice;
         using var colorPicture = CheckerPng(16);
         using var dataPicture = CheckerPng(16);
         using var colors = Adamantium.Graphics.Texture.Load(device, colorPicture, SrgbPicture);
@@ -805,7 +805,7 @@ public partial class ForwardPlusLightingTests
     [TestCase(false, 32768)]
     public void ASixteenBitPicture_OfColors_IsDecodedAsItIsCopied(bool srgb, int expected)
     {
-        var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
+        var device = (VulkanGraphicsDevice)_rendering.GraphicsDevice;
         using var image = Image.New2D(4, 4, SurfaceFormat.R16G16B16A16.UNorm);
         var values = new ushort[4 * 4 * 4];
         Array.Fill(values, (ushort)32768);
@@ -902,7 +902,7 @@ public partial class ForwardPlusLightingTests
         }
 
         using var picture = CheckerPng(256);
-        var device = (Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice;
+        var device = (VulkanGraphicsDevice)_rendering.GraphicsDevice;
         using var texture = withMipmaps
             ? Adamantium.Graphics.Texture.Load(device, picture, SrgbPicture)
             : Adamantium.Graphics.Texture.Load(device, picture, new TextureLoadOptions { GenerateMipmaps = false });
@@ -946,7 +946,7 @@ public partial class ForwardPlusLightingTests
     private Texture StudioSkybox()
     {
         using var file = new MemoryStream(StudioSkyboxFile());
-        _texture = Texture.Load((Adamantium.Graphics.GraphicsDevice)_rendering.GraphicsDevice, file, LinearPicture);
+        _texture = Texture.Load((VulkanGraphicsDevice)_rendering.GraphicsDevice, file, LinearPicture);
         return _texture;
     }
 

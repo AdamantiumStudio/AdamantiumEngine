@@ -21,7 +21,7 @@ public class MemoryFallbackTests
     [Test]
     public void UploadBuffer_WhenTheWindowIsFull_TakesSystemMemory()
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
         var window = FindWindowType(device, out var windowHeapSize);
         if (window == null || windowHeapSize > 1024UL * 1024 * 1024)
         {
@@ -75,7 +75,7 @@ public class MemoryFallbackTests
     [Test]
     public void MemoryTheGpuRefuses_IsOutOfDeviceMemory_AndComesBackOnceGiven()
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
         var main = device.MainDevice;
         try
         {
@@ -107,7 +107,7 @@ public class MemoryFallbackTests
     [TestCase(3)]
     public void AnHdrTargetTheGpuRefuses_IsOutOfDeviceMemory(int givenFirst)
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
         var main = device.MainDevice;
         try
         {
@@ -149,7 +149,7 @@ public class MemoryFallbackTests
     [Test]
     public void ABlockMadeForOneLargeAllocation_GoesBackToTheDriver_ASharedOneStays()
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
         using var allocator = new DeviceMemoryAllocator(device);
         var type = FindSystemType(device);
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
@@ -178,7 +178,7 @@ public class MemoryFallbackTests
     [Test]
     public void SharedBlocksLeftEmpty_GoBackToTheDriver_ButOne()
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
         using var allocator = new DeviceMemoryAllocator(device);
         var type = FindSystemType(device);
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
@@ -200,7 +200,7 @@ public class MemoryFallbackTests
     [Test]
     public void ASharedBlockWaitingToGoBack_IsTakenBackByTheNextThatNeedsOne()
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
         using var allocator = new DeviceMemoryAllocator(device);
         var type = FindSystemType(device);
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
@@ -254,7 +254,7 @@ public class MemoryFallbackTests
         return allocations;
     }
 
-    private static uint? FindSystemType(GraphicsDevice device)
+    private static uint? FindSystemType(VulkanGraphicsDevice device)
     {
         var properties = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();
         for (var t = 0; t < properties.MemoryTypeCount; t++)
@@ -269,7 +269,7 @@ public class MemoryFallbackTests
         return null;
     }
 
-    private static uint? FindWindowType(GraphicsDevice device, out ulong heapSize)
+    private static uint? FindWindowType(VulkanGraphicsDevice device, out ulong heapSize)
     {
         var properties = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();
         var wanted = MemoryPropertyFlags.DeviceLocal | MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;

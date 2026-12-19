@@ -21,7 +21,7 @@ public class SharedSurfaceLatchTests
     [Test]
     public void ANewFrame_IsHandedOutOnce_WhoeverAsks()
     {
-        var device = (GraphicsDevice)CreateSharingDevice();
+        var device = (VulkanGraphicsDevice)CreateSharingDevice();
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
 
         Assert.That(surface.LatchNewFrame(), Is.Zero, "nothing produced yet");
@@ -40,7 +40,7 @@ public class SharedSurfaceLatchTests
     public void ANewFrame_IsCopiedOnce_AndReleasedToTheProducerOnlyByTheCopy()
     {
         var device = CreateSharingDevice();
-        var gd = (GraphicsDevice)device;
+        var gd = (VulkanGraphicsDevice)device;
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_latch");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
@@ -70,7 +70,7 @@ public class SharedSurfaceLatchTests
     public void AnImport_CopiesTheFrame_AndReleasesItToTheProducer()
     {
         var device = CreateSharingDevice();
-        var gd = (GraphicsDevice)device;
+        var gd = (VulkanGraphicsDevice)device;
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_import_latch");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
@@ -92,7 +92,7 @@ public class SharedSurfaceLatchTests
     public void OfTwoSurfaces_TheNewestFrameIsCopied_AndBothAreGivenBack()
     {
         var device = CreateSharingDevice();
-        var gd = (GraphicsDevice)device;
+        var gd = (VulkanGraphicsDevice)device;
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_two_buffers");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm, bufferCount: 2);
@@ -126,7 +126,7 @@ public class SharedSurfaceLatchTests
     public void ASurfaceOfTheSameDevice_IsTakenAsItIs_CopiedAndGivenBack()
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
+        var gd = (VulkanGraphicsDevice)device;
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_in_device");
         using var surface = SharedSurface.CreateInDevice(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm, bufferCount: 2);
@@ -159,7 +159,7 @@ public class SharedSurfaceLatchTests
     public void ASurfaceOfTheSameDevice_DisposedByItsProducer_LastsUntilTheTakerLetsGo()
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
+        var gd = (VulkanGraphicsDevice)device;
         var surface = SharedSurface.CreateInDevice(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
         var taken = SharedSurface.Import(device, surface.Descriptor);
         Produce(gd, surface, 1);
@@ -196,7 +196,7 @@ public class SharedSurfaceLatchTests
         device.DeviceWaitIdle();
     }
 
-    private static void Produce(GraphicsDevice device, SharedSurface surface, ulong frame)
+    private static void Produce(VulkanGraphicsDevice device, SharedSurface surface, ulong frame)
     {
         var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {

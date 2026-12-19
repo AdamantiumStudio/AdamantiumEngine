@@ -49,7 +49,7 @@ public class MultiDrawIndirectTests
     public void ManyDrawsFromOneIndirectCommand_EachDrawsWithItsOwnFirstInstance()
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
+        var gd = (VulkanGraphicsDevice)device;
         Assume.That(device.MainDevice.IsMultiDrawIndirectEnabled, "the device has no multiDrawIndirect");
         Assert.That(device.MainDevice.MaxDrawIndirectCount, Is.GreaterThan(1u));
 
@@ -78,7 +78,7 @@ public class MultiDrawIndirectTests
         device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
         device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
         device.VertexType = null;
-        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+        device.PrimitiveTopology = PrimitiveType.TriangleList;
         effect.Techniques[0].Passes[0].Apply();
         gd.DrawIndirect(indirect, 16, 2);
         device.EndDraw();
@@ -104,7 +104,7 @@ public class MultiDrawIndirectTests
     public void CommandsPastTheBuffer_OrOffTheirBoundary_AreRefused()
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
+        var gd = (VulkanGraphicsDevice)device;
         var compiled = Adamantium.EffectsCompiler.EffectCompiler.Compile(Shader, "MultiDrawIndirect.fx");
         using var effect = new Effect(device, compiled.EffectData);
         using var indirect = Adamantium.Graphics.Buffer.New(gd, 32, BufferUsageFlags.IndirectBuffer,

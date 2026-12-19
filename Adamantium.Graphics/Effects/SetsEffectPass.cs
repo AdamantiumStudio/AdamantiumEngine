@@ -23,7 +23,7 @@ internal sealed class SetsEffectPass : EffectPass
 
     private protected override unsafe void ApplyResources()
     {
-        var device = (GraphicsDevice)graphicsDevice;
+        var device = (VulkanGraphicsDevice)graphicsDevice;
         var hashing = device.IsHashing;
         var swallowing = device.IsSwallowing;
         var linker = (EffectResourceLinker)Effect.ResourceLinker;

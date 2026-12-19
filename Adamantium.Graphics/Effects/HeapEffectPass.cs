@@ -27,7 +27,7 @@ internal sealed class HeapEffectPass : EffectPass
         var resourceLinker = (EffectResourceLinker)Effect.ResourceLinker;
         var size = pass.PushDataSize;
         byte* push = stackalloc byte[(int)size];
-        var device = (GraphicsDevice)graphicsDevice;
+        var device = (VulkanGraphicsDevice)graphicsDevice;
         var heap = (IDescriptorHeapManager)device.DescriptorManager;
         var hashing = device.IsHashing;
         var swallowing = device.IsSwallowing;

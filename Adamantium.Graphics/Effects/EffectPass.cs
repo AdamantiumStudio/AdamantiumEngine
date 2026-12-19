@@ -59,7 +59,7 @@ public abstract class EffectPass : DisposableObject, IEffectPass
     /// <inheritdoc />
     public bool ResourcesBound { get; private set; } = true;
 
-    private protected DynamicBufferPool CurrentBufferPool => ((GraphicsDevice)graphicsDevice).CurrentBufferPool;
+    private protected DynamicBufferPool CurrentBufferPool => ((VulkanGraphicsDevice)graphicsDevice).CurrentBufferPool;
 
     /// <summary>Applies this pass: binds each stage's shader, uploads dirty constant buffers and binds its resources.
     /// </summary>
@@ -241,7 +241,7 @@ public abstract class EffectPass : DisposableObject, IEffectPass
             return;
         }
 
-        ((GraphicsDevice)graphicsDevice).BindShaders(shaders.BindStages, shaders.BindShaders, shaders.InputPatchSize);
+        ((VulkanGraphicsDevice)graphicsDevice).BindShaders(shaders.BindStages, shaders.BindShaders, shaders.InputPatchSize);
         graphicsDevice.ShadersBound(shaders);
     }
 

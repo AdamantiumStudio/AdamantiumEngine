@@ -23,11 +23,12 @@ using EffectTechnique = Adamantium.Graphics.Core.EffectsFramework.EffectTechniqu
 using Semaphore = Adamantium.Vulkan.Core.Semaphore;
 using Exception = System.Exception;
 using Image = Adamantium.Vulkan.Core.Image;
+using VkPrimitiveTopology = Adamantium.Vulkan.Core.PrimitiveTopology;
 
 namespace Adamantium.Graphics;
 
 [ViewModel]
-public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
+public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 {
     private static int _fenceWaitMeasurers;
     private object _locker = new object();
@@ -198,7 +199,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     private readonly HashSet<GraphicsResource> _graphicsResources = new HashSet<GraphicsResource>();
     private readonly object _graphicsResourcesLock = new();
 
-    private GraphicsDevice(MainGraphicsDevice mainDevice, GraphicsDeviceType deviceType)
+    private VulkanGraphicsDevice(MainGraphicsDevice mainDevice, GraphicsDeviceType deviceType)
     {
         if (deviceType == GraphicsDeviceType.ResourceLoader)
         {
@@ -2269,7 +2270,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         if (!_stateInitialized || _cRasterizerDiscard != RasterizerDiscardEnabled)
         { commandBuffer.SetRasterizerDiscardEnable(RasterizerDiscardEnabled); _cRasterizerDiscard = RasterizerDiscardEnabled; }
         if (!_stateInitialized || _cTopology != PrimitiveTopology)
-        { commandBuffer.SetPrimitiveTopology(PrimitiveTopology); _cTopology = PrimitiveTopology; }
+        { commandBuffer.SetPrimitiveTopology((VkPrimitiveTopology)PrimitiveTopology); _cTopology = PrimitiveTopology; }
         if (!_isMeshShaderBound && (_isTessellating || PrimitiveTopology == PrimitiveType.PatchList))
         {
             SetTessellationState(commandBuffer);
@@ -2887,7 +2888,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         return RenderFinishedSemaphores[CurrentFrame];
     }
 
-    public static implicit operator Device(GraphicsDevice device)
+    public static implicit operator Device(VulkanGraphicsDevice device)
     {
         return device.LogicalDevice;
     }
@@ -2967,6 +2968,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     internal static IGraphicsDevice Create(MainGraphicsDevice device, GraphicsDeviceType deviceType)
     {
-        return new GraphicsDevice(device, deviceType);
+        return new VulkanGraphicsDevice(device, deviceType);
     }
 }

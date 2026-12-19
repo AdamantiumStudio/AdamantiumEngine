@@ -47,7 +47,7 @@ public class VertexBufferTests
         _device.MSAALevel = _presenter.MSAALevel;
         _device.Presenter = _presenter;
         _device.CullMode = CullMode.None;
-        ((GraphicsDevice)_device).ColorBlendEnabled = false;
+        ((VulkanGraphicsDevice)_device).ColorBlendEnabled = false;
     }
 
     [TearDown]
@@ -81,7 +81,7 @@ public class VertexBufferTests
         Assert.That(_device.BeginDraw(), Is.True);
         _device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
         _device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
-        _device.PrimitiveTopology = isIndexed ? PrimitiveTopology.TriangleList : PrimitiveTopology.TriangleStrip;
+        _device.PrimitiveTopology = isIndexed ? PrimitiveType.TriangleList : PrimitiveType.TriangleStrip;
         if (!areTypesSetLast)
         {
             _device.SetVertexTypes(typeof(Corner), typeof(Instance));

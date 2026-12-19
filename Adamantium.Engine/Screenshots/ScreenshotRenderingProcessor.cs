@@ -201,7 +201,7 @@ public sealed class ScreenshotRenderingProcessor : RenderingProcessor
         _effect.World.SetValue(world);
         _effect.Albedo.SetValue(AlbedoOf(material));
         _effect.TextureIndex.SetValue(texture != null
-            ? ((GraphicsDevice)GraphicsDevice).DescriptorManager.TextureIndex(texture)
+            ? ((VulkanGraphicsDevice)GraphicsDevice).DescriptorManager.TextureIndex(texture)
             : 0u);
         (texture != null ? _effect.ScreenshotTexturedPass : _effect.ScreenshotColoredPass).Apply();
         var state = new RenderState(false, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,

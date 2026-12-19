@@ -17,9 +17,9 @@ using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 using Serilog;
 using Buffer = Adamantium.Graphics.Buffer;
-using GraphicsDevice = Adamantium.Graphics.GraphicsDevice;
 using HdrRenderTarget = Adamantium.Graphics.HdrRenderTarget;
 using Texture = Adamantium.Graphics.Texture;
+using VulkanGraphicsDevice = Adamantium.Graphics.VulkanGraphicsDevice;
 
 namespace Adamantium.Engine.EntityServices;
 
@@ -39,7 +39,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private const float HiddenLineShare = 0.4f;
 
     // A collider's lines drawn through whatever hides them, leaving the depth as it was.
-    private static readonly RenderState HiddenLines = new(false, CullModeFlagBits.None, false, false, null);
+    private static readonly RenderState HiddenLines = new(false, CullMode.None, false, false, null);
 
     private static readonly BufferUsageFlags StorageUsage =
         BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
@@ -276,7 +276,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         SetFrameParameters(camera, viewport, frame, directional, count, lights);
         SetEnvironment(camera);
 
-        var device = (GraphicsDevice)GraphicsDevice;
+        var device = (VulkanGraphicsDevice)GraphicsDevice;
         // A view drawn before it this frame - a capture's face - has read the lists the pass writes anew.
         device.BufferBarrier(clusterCounts[frame],
             PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
@@ -789,8 +789,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         long corners = mesh.HasIndices ? mesh.Indices.Length : mesh.Points?.Length ?? 0;
         return (meshData.TopologyOverride ?? mesh.MeshTopology) switch
         {
-            PrimitiveTopology.TriangleList => corners / 3,
-            PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan => Math.Max(corners - 2, 0),
+            PrimitiveType.TriangleList => corners / 3,
+            PrimitiveType.TriangleStrip or PrimitiveType.TriangleFan => Math.Max(corners - 2, 0),
             _ => 0
         };
     }
@@ -829,7 +829,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         try
         {
-            var state = new RenderState(true, CullModeFlagBits.None, meshData.DepthTestEnabled,
+            var state = new RenderState(true, CullMode.None, meshData.DepthTestEnabled,
                 !overShaded && meshData.DepthWriteEnabled, meshData.TopologyOverride);
             var vertexType = skinned ? meshData.ResolveVertexType() : typeof(MeshVertex);
             geometryCache.GetOrCreate(meshData.Mesh, vertexType).Draw(GraphicsDevice, state);

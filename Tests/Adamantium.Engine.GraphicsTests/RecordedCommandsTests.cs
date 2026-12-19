@@ -179,7 +179,7 @@ public class RecordedCommandsTests
                 device.SetVertexBuffer(vertices);
                 var recording = device.BeginRecording(null);
                 device.VertexType = null;
-                device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+                device.PrimitiveTopology = PrimitiveType.TriangleList;
                 effect.Techniques[0].Passes[0].Apply();
                 device.Draw(3, 1);
                 device.EndRecording();
@@ -217,7 +217,7 @@ public class RecordedCommandsTests
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
         device.CullMode = CullMode.None;
-        ((GraphicsDevice)device).ColorBlendEnabled = false;
+        ((VulkanGraphicsDevice)device).ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
         device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
@@ -236,7 +236,7 @@ public class RecordedCommandsTests
     {
         public void Tool(float x, float y)
         {
-            var gd = (GraphicsDevice)device;
+            var gd = (VulkanGraphicsDevice)device;
             gd.ColorBlendEnabled = true;
             gd.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
             device.DepthTestEnabled = true;
@@ -246,7 +246,7 @@ public class RecordedCommandsTests
 
         public void Recorded()
         {
-            var gd = (GraphicsDevice)device;
+            var gd = (VulkanGraphicsDevice)device;
             gd.ColorBlendEnabled = false;
             device.DepthTestEnabled = false;
             device.DepthWriteEnable = false;
@@ -263,7 +263,7 @@ public class RecordedCommandsTests
             effect.Parameters["Joints"].SetValue(device.UploadFrameData<Matrix4x4F>([]));
             effect.Parameters["Instances"].SetValue(device.UploadFrameData<float>(instance));
             device.VertexType = typeof(MeshVertex);
-            device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+            device.PrimitiveTopology = PrimitiveType.TriangleList;
             effect.Techniques["Basic"].Passes[pass].Apply();
             if (indices != default)
             {
@@ -271,7 +271,7 @@ public class RecordedCommandsTests
             }
             else
             {
-                ((GraphicsDevice)device).Draw(vertices, (uint)Corners.Length, 1);
+                ((VulkanGraphicsDevice)device).Draw(vertices, (uint)Corners.Length, 1);
             }
         }
     }

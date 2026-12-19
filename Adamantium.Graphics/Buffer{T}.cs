@@ -27,7 +27,7 @@ namespace Adamantium.Graphics
         /// Gets the content of this texture to an array of data.
         /// </summary>
         /// <returns>An array of data.</returns>
-        /// <remarks>This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice" />.
+        /// <remarks>This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
         /// This method creates internally a staging resource if this texture is not already a staging resource, copies to it and map it to memory. Use method with explicit staging resource
         /// for optimal performances.</remarks>
         public T[] GetData()

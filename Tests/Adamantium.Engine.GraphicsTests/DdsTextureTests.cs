@@ -19,7 +19,7 @@ public class DdsTextureTests
 {
     private const ImageUsageFlagBits CopyableUsage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferSrcBit;
 
-    private static GraphicsDevice Device => (GraphicsDevice)GpuFixture.Main.ResourceLoaderDevice;
+    private static VulkanGraphicsDevice Device => (VulkanGraphicsDevice)GpuFixture.Main.ResourceLoaderDevice;
 
     private static string Asset(string name)
     {

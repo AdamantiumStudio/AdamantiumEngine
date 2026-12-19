@@ -246,7 +246,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
         var blend = GraphicsDevice.ColorBlendEquation;
         GraphicsDevice.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
         geometry.GetOrCreate(RingSquare, typeof(MeshVertex))
-            .Draw(GraphicsDevice, new RenderState(false, CullModeFlagBits.None, false, false, null), 1);
+            .Draw(GraphicsDevice, new RenderState(false, CullMode.None, false, false, null), 1);
         GraphicsDevice.ColorBlendEquation = blend;
     }
 
@@ -283,7 +283,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
         GraphicsDevice.DepthClampEnable = GraphicsDevice.MainDevice.IsDepthClampEnabled;
         try
         {
-            var state = new RenderState(false, CullModeFlagBits.None, true, grid.ShowsFloor, null);
+            var state = new RenderState(false, CullMode.None, true, grid.ShowsFloor, null);
             geometry.GetOrCreate(RingSquare, typeof(MeshVertex)).Draw(GraphicsDevice, state, 1);
         }
         finally
@@ -546,7 +546,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
             if (inFront)
             {
                 var data = head.Data;
-                var state = new RenderState(data.IsWireFrame, CullModeFlagBits.None, false, false, data.TopologyOverride);
+                var state = new RenderState(data.IsWireFrame, CullMode.None, false, false, data.TopologyOverride);
                 geometry.GetOrCreate(data.Mesh, data.ResolveVertexType()).Draw(GraphicsDevice, state, drawnInstances);
             }
             else
@@ -591,8 +591,8 @@ public class ToolsOverlayProcessor : RenderingProcessor
         effect.BasicSdfLineInstancedPass.Apply();
 
         var state = inFront
-            ? new RenderState(false, CullModeFlagBits.None, false, false, null)
-            : new RenderState(false, CullModeFlagBits.None, data.DepthTestEnabled, data.DepthWriteEnabled, null);
+            ? new RenderState(false, CullMode.None, false, false, null)
+            : new RenderState(false, CullMode.None, data.DepthTestEnabled, data.DepthWriteEnabled, null);
         var blend = GraphicsDevice.ColorBlendEquation;
         GraphicsDevice.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
         geometry.GetOrCreate(RibbonOf(data.Mesh), data.ResolveVertexType()).Draw(GraphicsDevice, state, instances);

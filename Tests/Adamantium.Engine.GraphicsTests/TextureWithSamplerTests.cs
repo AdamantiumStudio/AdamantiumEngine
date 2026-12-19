@@ -92,12 +92,12 @@ public class TextureWithSamplerTests
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
         device.CullMode = CullMode.None;
-        ((GraphicsDevice)device).ColorBlendEnabled = false;
+        ((VulkanGraphicsDevice)device).ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
         device.SetScissors(new Rectangle<int>(0, 0, (int)width, Cell));
         device.VertexType = null;
-        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+        device.PrimitiveTopology = PrimitiveType.TriangleList;
         for (var i = 0; i < pictures.Length; i++)
         {
             device.SetViewports(new Viewport<float>(i * Cell, 0, Cell, Cell, 0, 1));

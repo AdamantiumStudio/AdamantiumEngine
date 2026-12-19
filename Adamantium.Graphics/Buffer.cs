@@ -30,7 +30,7 @@ namespace Adamantium.Graphics
         private VulkanBuffer VulkanBuffer;
         private DeviceMemoryAllocator.MemoryAllocation _allocation;
 
-        private DeviceMemoryAllocator Allocator => ((GraphicsDevice)GraphicsDevice).MemoryAllocator;
+        private DeviceMemoryAllocator Allocator => ((VulkanGraphicsDevice)GraphicsDevice).MemoryAllocator;
 
         public override ulong DeviceMemoryBytes => _allocation?.Block == null ? 0 : _allocation.Size;
 
@@ -49,7 +49,7 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Initializes a new instance of the <see cref="Adamantium.Graphics.Buffer" /> class.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="memoryFlags">Memory flags.</param>
         /// <param name="bufferFlags">Type of the buffer.</param>
         /// <param name="sharingMode">Sharing mode.</param>
@@ -231,7 +231,7 @@ namespace Adamantium.Graphics
         /// </summary>
         /// <typeparam name="TData">The type of the T data.</typeparam>
         /// <remarks>
-        /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+        /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
         /// This method creates internally a staging resource if this texture is not already a staging resource, copies to it and map it to memory. Use method with explicit staging resource
         /// for optimal performances.</remarks>
         public TData[] GetData<TData>() where TData : struct
@@ -250,7 +250,7 @@ namespace Adamantium.Graphics
         /// in native memory as in managed memory (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
         /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
         /// <remarks>
-        /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+        /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
         /// </remarks>
         public unsafe void GetData<TData>(ref TData toData) where TData : struct
         {
@@ -272,7 +272,7 @@ namespace Adamantium.Graphics
         /// (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
         /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
         /// <remarks>
-        /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+        /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
         /// </remarks>
         public unsafe void GetData<TData>(TData[] toData) where TData : struct
         {
@@ -290,7 +290,7 @@ namespace Adamantium.Graphics
         /// <exception cref="System.ArgumentException"><paramref name="toData"/> is larger than the buffer.</exception>
         /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
         /// <remarks>
-        /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+        /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
         /// </remarks>
         public unsafe void GetData(DataPointer toData)
         {
@@ -476,7 +476,7 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="description">The description of the buffer.</param>
         /// <param name="count">How many elements the buffer holds.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
@@ -489,7 +489,7 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="bufferSize">Size of the buffer in bytes.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
@@ -503,7 +503,7 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="elementCount">Number of T elements in this buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
@@ -529,7 +529,7 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="bufferSize">Size of the buffer in bytes.</param>
         /// <param name="elementSize">Size of an element in the buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
@@ -546,7 +546,7 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="bufferSize">Size of the buffer in bytes.</param>
         /// <param name="elementSize">Size of an element in the buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
@@ -560,7 +560,7 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <typeparam name="T">Type of the buffer, to get the sizeof from.</typeparam>
         /// <param name="value">The initial value of this buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
@@ -587,7 +587,7 @@ namespace Adamantium.Graphics
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
         /// <typeparam name="T">Type of the buffer, to get the sizeof from.</typeparam>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="initialValue">The initial value of this buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
@@ -601,7 +601,7 @@ namespace Adamantium.Graphics
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
         /// <typeparam name="T">Type of the buffer, to get the sizeof from.</typeparam>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="initialValue">The initial value of this buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
@@ -627,7 +627,7 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance from a byte array.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="initialValue">The initial value of this buffer.</param>
         /// <param name="elementSize">Size of an element. Must be equal to 2 or 4 for an index buffer, or to the size of a struct for a structured/typed buffer. Can be set to 0 for other buffers.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
@@ -652,7 +652,7 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="dataPointer">The data pointer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
@@ -665,7 +665,7 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="dataPointer">The data pointer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>

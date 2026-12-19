@@ -7,7 +7,7 @@ public class GraphicsDeviceFactory : IGraphicsDeviceFactory
 {
     public IGraphicsDevice Create(MainGraphicsDevice mainDevice, GraphicsDeviceType deviceType)
     {
-        return GraphicsDevice.Create(mainDevice, deviceType);
+        return VulkanGraphicsDevice.Create(mainDevice, deviceType);
     }
 
     public IDescriptorManager CreateDescriptorManager(IGraphicsDevice device, DescriptorModel model)
@@ -22,6 +22,6 @@ public class GraphicsDeviceFactory : IGraphicsDeviceFactory
 
     public IEffectPassShaderCache CreateEffectPassShaderCache(IGraphicsDevice device, DescriptorModel model)
     {
-        return new EffectPassShaderCache((GraphicsDevice)device, model);
+        return new EffectPassShaderCache((VulkanGraphicsDevice)device, model);
     }
 }

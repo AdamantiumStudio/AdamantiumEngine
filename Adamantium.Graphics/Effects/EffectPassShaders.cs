@@ -18,7 +18,7 @@ internal abstract class EffectPassShaders : IDisposable
     /// <summary>How many effect passes hold these shaders; the cache counts them.</summary>
     internal int References;
 
-    private protected readonly GraphicsDevice graphicsDevice;
+    private protected readonly VulkanGraphicsDevice graphicsDevice;
     private protected readonly EffectData effectData;
     private protected readonly string passName;
     private protected readonly ShaderStageFlagBits[] stages;
@@ -30,7 +30,7 @@ internal abstract class EffectPassShaders : IDisposable
     private readonly SamplerYcbcrConversion[] madeConversions;
     private bool isCreated;
 
-    private protected EffectPassShaders(GraphicsDevice device, EffectData data, EffectData.Pass pass, string effectName,
+    private protected EffectPassShaders(VulkanGraphicsDevice device, EffectData data, EffectData.Pass pass, string effectName,
         string techniqueName, string passName, YCbCrConversion[] conversions)
     {
         graphicsDevice = device;

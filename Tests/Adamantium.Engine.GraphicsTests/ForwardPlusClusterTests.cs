@@ -72,7 +72,7 @@ public class ForwardPlusClusterTests
     private static (int[] Counts, int[] Lists) AssignLights(int directional, params float[][] lights)
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
+        var gd = (VulkanGraphicsDevice)device;
         using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "ForwardPlusEffect.fx"), device);
         var pass = effect.Techniques["ForwardPlus"].Passes["AssignLights"];
 

@@ -1,6 +1,5 @@
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.EntityServices;
 
@@ -23,7 +22,7 @@ public static class OverTargetDrawing
         var depthWrite = device.DepthWriteEnable;
         device.ColorBlendEquation = blendEquation;
         device.VertexType = null;
-        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+        device.PrimitiveTopology = PrimitiveType.TriangleList;
         device.PolygonMode = FillMode.Solid;
         device.CullMode = CullMode.None;
         device.DepthTestEnabled = false;

@@ -152,7 +152,7 @@ public class FontRenderer : GraphicsResource
         SetPaints(atlas);
         GraphicsDevice.VertexType = vertexType;
         GraphicsDevice.SetVertexBuffer(glyphs);   // the component's own buffer, uploaded from the FROZEN glyph run (no live layout)
-        GraphicsDevice.PrimitiveTopology = PrimitiveTopology.TriangleStrip;
+        GraphicsDevice.PrimitiveTopology = PrimitiveType.TriangleStrip;
         fontEffect.FontBatchRenderMsdfPass.Apply();   // direct text is never stroked - both text paths pass no stroke
 
         GraphicsDevice.Draw(4, count);   // 4 strip verts x glyph instances
@@ -188,7 +188,7 @@ public class FontRenderer : GraphicsResource
         SetTargetOrigin();
         SetPaints(atlas);
         GraphicsDevice.VertexType = null;
-        GraphicsDevice.PrimitiveTopology = PrimitiveTopology.TriangleStrip;
+        GraphicsDevice.PrimitiveTopology = PrimitiveType.TriangleStrip;
         fontEffect.FontBatchRenderMsdfBatchInstancedPass.Apply();
         GraphicsDevice.Draw(4, glyphCount, 0, 0);   // 4 strip verts x glyphCount instances; address already at this segment
     }

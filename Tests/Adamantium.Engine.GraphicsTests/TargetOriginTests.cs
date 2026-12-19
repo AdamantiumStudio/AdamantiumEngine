@@ -22,7 +22,7 @@ public class TargetOriginTests
     public void ViewportsAndScissors_StayInTheSurfacesCoordinates_AndANewFrameStartsAtZero()
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
+        var gd = (VulkanGraphicsDevice)device;
         var prms = new PresentationParameters(PresenterType.RenderTarget, 64, 64, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, prms, "target_origin");
         device.SetRenderTargets(presenter.RenderTarget);

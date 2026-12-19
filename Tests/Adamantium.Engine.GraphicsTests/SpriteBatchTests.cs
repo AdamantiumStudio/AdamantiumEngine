@@ -170,11 +170,11 @@ public class SpriteBatchTests
         });
     }
 
-    private static byte[] Render(Action<SpriteBatch, Texture, Texture, GraphicsDevice> draw, bool depthTest = false,
-        uint capacity = 4096, Action<SpriteBatch, Texture, Texture, GraphicsDevice> next = null)
+    private static byte[] Render(Action<SpriteBatch, Texture, Texture, VulkanGraphicsDevice> draw, bool depthTest = false,
+        uint capacity = 4096, Action<SpriteBatch, Texture, Texture, VulkanGraphicsDevice> next = null)
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
+        var gd = (VulkanGraphicsDevice)device;
         using var red = Solid(gd, Red);
         using var blue = Solid(gd, Blue);
         using var batch = new SpriteBatch(device, capacity);
@@ -209,7 +209,7 @@ public class SpriteBatchTests
         return bytes;
     }
 
-    private static Texture Solid(GraphicsDevice device, Color color)
+    private static Texture Solid(VulkanGraphicsDevice device, Color color)
     {
         using var image = Image.New2D(4, 4, Format.R8G8B8A8_UNORM);
         var texels = new byte[image.TotalSizeInBytes];

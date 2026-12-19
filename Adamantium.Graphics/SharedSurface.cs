@@ -196,7 +196,7 @@ public sealed unsafe class SharedSurface : Texture
         ulong total = 0;
         foreach (var region in regions)
         {
-            Adamantium.Graphics.GraphicsDevice.CheckRegion(this, region, pixelSize, inPlanes: true);
+            VulkanGraphicsDevice.CheckRegion(this, region, pixelSize, inPlanes: true);
             total += (ulong)region.Pixels.Length;
         }
 

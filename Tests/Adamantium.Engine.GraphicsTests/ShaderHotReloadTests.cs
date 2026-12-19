@@ -444,14 +444,14 @@ technique Sampling { pass Run { ComputeShader = SampleCS; } }
 
     private static Adamantium.Graphics.Buffer NewOutput(IGraphicsDevice device)
     {
-        return Adamantium.Graphics.Buffer.New((GraphicsDevice)device, Count * sizeof(uint),
+        return Adamantium.Graphics.Buffer.New((VulkanGraphicsDevice)device, Count * sizeof(uint),
             BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress,
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.DeviceLocal);
     }
 
     private static int[] Run(IGraphicsDevice device, IEffectPass pass, Adamantium.Graphics.Buffer output)
     {
-        var graphicsDevice = (GraphicsDevice)device;
+        var graphicsDevice = (VulkanGraphicsDevice)device;
         var parameters = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, parameters, "hot_reload");
         device.SetRenderTargets(presenter.RenderTarget);

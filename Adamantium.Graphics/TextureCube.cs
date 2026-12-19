@@ -66,7 +66,7 @@ public class TextureCube : Texture
 
     /// <summary>A cube of the six square pictures in <paramref name="files"/>, one face each, of one size and format.
     /// </summary>
-    public static TextureCube Load(GraphicsDevice device,
+    public static TextureCube Load(VulkanGraphicsDevice device,
         string[] files,
         ImageUsageFlagBits usage = ImageUsageFlagBits.SampledBit,
         ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal)
