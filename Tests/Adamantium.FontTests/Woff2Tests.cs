@@ -1,4 +1,9 @@
+using System;
+using System.Buffers.Binary;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using Adamantium.Core.Compression;
 using Adamantium.Fonts;
 using NUnit.Framework;
 
@@ -20,6 +25,27 @@ namespace Adamantium.FontTests
         public void LoadWoff2Font()
         {
             var typeFace = Typeface.LoadFont(WoffFonts.Sarabun_Regular, 3);
+        }
+
+        // A stream that unpacks to more than its tables' lengths is refused there, not unpacked to its end.
+        [Test]
+        public void AStreamLongerThanItsTables_IsRefused()
+        {
+            var font = File.ReadAllBytes(Path.Combine(TestContext.CurrentContext.TestDirectory, WoffFonts.Sarabun_Regular));
+            var compressedLength = BinaryPrimitives.ReadInt32BigEndian(font.AsSpan(20));
+            var start = font.Length - compressedLength;
+            var tables = Brotli.Decode(font.AsSpan(start, compressedLength));
+
+            var longer = new byte[tables.Length + 4096];
+            tables.CopyTo(longer, 0);
+            var packed = new byte[BrotliEncoder.GetMaxCompressedLength(longer.Length)];
+            Assert.That(BrotliEncoder.TryCompress(longer, packed, out var packedLength, 9, 22), Is.True);
+            var damaged = font.AsSpan(0, start).ToArray().Concat(packed.AsSpan(0, packedLength).ToArray()).ToArray();
+            BinaryPrimitives.WriteInt32BigEndian(damaged.AsSpan(8), damaged.Length);
+            BinaryPrimitives.WriteInt32BigEndian(damaged.AsSpan(20), packedLength);
+
+            var error = Assert.Throws<InvalidDataException>(() => Typeface.LoadFont(damaged, 3));
+            Assert.That(error.Message, Does.Contain($"{tables.Length} bytes"));
         }
         
         [Test]

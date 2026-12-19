@@ -88,6 +88,23 @@ public class BrotliTests
         Assert.That(Brotli.Decode(Pack([], 11, 22)), Is.Empty);
     }
 
+    // RFC 7932 9.2: the bits that fill the last byte are zero, or the stream is not valid.
+    [Test]
+    public void FillBitsThatAreNotZero_AreRefused()
+    {
+        for (var bit = 3; bit < 8; bit++)
+        {
+            var stream = (byte)(0x06 | (1 << bit));
+            Assert.Throws<InvalidDataException>(() => Brotli.Decode([stream]), $"fill bit {bit}");
+        }
+    }
+
+    [Test]
+    public void ANegativeMostLength_IsRefused()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => Brotli.Decode([0x06], -1));
+    }
+
     [Test]
     public void AStreamThatEndsEarly_IsRefused_AtEveryLength()
     {

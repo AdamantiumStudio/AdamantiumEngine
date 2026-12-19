@@ -26,8 +26,8 @@ internal ref partial struct BrotliDecoder
     public BrotliDecoder(ReadOnlySpan<byte> input, int maximumLength)
     {
         _input = input;
-        _maximumLength = maximumLength;
-        _output = new byte[Math.Min(Math.Max(input.Length * 4, 256), maximumLength)];
+        _maximumLength = Math.Min(maximumLength, Array.MaxLength);
+        _output = new byte[Math.Min(Math.Max(input.Length * 4L, 256), _maximumLength)];
         _distance0 = 4;
         _distance1 = 11;
         _distance2 = 15;
@@ -83,6 +83,7 @@ internal ref partial struct BrotliDecoder
             }
         }
 
+        Align();
         return _output.AsSpan(0, _written).ToArray();
     }
 
@@ -159,7 +160,7 @@ internal ref partial struct BrotliDecoder
         if (length > _output.Length - _written)
         {
             var size = Math.Max((long)_output.Length * 2, (long)_written + length);
-            Array.Resize(ref _output, (int)Math.Min(size, Math.Min(_maximumLength, Array.MaxLength)));
+            Array.Resize(ref _output, (int)Math.Min(size, _maximumLength));
         }
     }
 

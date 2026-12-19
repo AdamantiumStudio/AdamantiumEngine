@@ -19,6 +19,7 @@ namespace Adamantium.Fonts.Parsers
         
         private Woff2Header header;
         private List<FontCollectionEntry> fontEntries;
+        private long tablesLength;
 
         private static Dictionary<byte, string> knownTableTags;
 
@@ -217,11 +218,14 @@ namespace Adamantium.Fonts.Parsers
 
                 fontEntry.Tables[i] = table;
             }
+
+            tablesLength = expectedOffset;
         }
 
         private FontStreamReader DecompressStream()
         {
-            return new FontStreamReader(Brotli.Decode(reader.ReadBytes(header.TotalCompressedSize, true)));
+            var compressed = reader.ReadBytes(header.TotalCompressedSize, true);
+            return new FontStreamReader(Brotli.Decode(compressed, (int)Math.Min(tablesLength, Array.MaxLength)));
         }
 
         private TableDirectory[] ConvertFontCollection()
