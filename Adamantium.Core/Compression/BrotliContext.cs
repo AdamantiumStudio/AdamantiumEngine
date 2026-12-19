@@ -8,11 +8,13 @@ internal static class BrotliContext
     /// <summary>The bytes a mode is looked up in.</summary>
     internal const int ModeSize = 512;
 
-    /// <summary>By mode - 0 LSB6, 1 MSB6, 2 UTF8, 3 Signed - the context's part of the last byte, then of the one before.</summary>
-    internal static readonly byte[] Lookup = LookupOf();
+    private static readonly byte[] LookupTable = LookupOf();
+
+    internal static ReadOnlySpan<byte> Lookup => LookupTable;
 
     private static byte[] LookupOf()
     {
+        // By mode - 0 LSB6, 1 MSB6, 2 UTF8, 3 Signed - the context's part of the last byte, then of the one before.
         var lookup = new byte[4 * ModeSize];
         for (var value = 0; value < 256; value++)
         {

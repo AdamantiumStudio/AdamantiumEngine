@@ -74,7 +74,7 @@ internal ref partial struct BrotliDecoder
         var commandsLeft = commands.Remaining;
         var distancesLeft = distances.Remaining;
         ref var literalRow = ref MemoryMarshal.GetArrayDataReference(literalMap);
-        ref var lookup = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(BrotliContext.Lookup), modes[0] * BrotliContext.ModeSize);
+        ref var lookup = ref Unsafe.Add(ref MemoryMarshal.GetReference(BrotliContext.Lookup), modes[0] * BrotliContext.ModeSize);
         var isOneTree = IsOneTree(literalMap, 0);
         var distanceRow = 0;
         while (true)
@@ -96,6 +96,7 @@ internal ref partial struct BrotliDecoder
             var copy = (copyLength & LengthMask) + reader.ReadBits(copyLength >>> 24);
             if (insert > end - written)
             {
+                reader.CheckEnd();
                 throw Invalid("more literals than its meta-block holds");
             }
 
@@ -109,7 +110,7 @@ internal ref partial struct BrotliDecoder
                     reader = _reader;
                     literalsLeft = literals.Remaining;
                     literalRow = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(literalMap), 64 * literals.Type);
-                    lookup = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(BrotliContext.Lookup),
+                    lookup = ref Unsafe.Add(ref MemoryMarshal.GetReference(BrotliContext.Lookup),
                         modes[literals.Type] * BrotliContext.ModeSize);
                     isOneTree = IsOneTree(literalMap, literals.Type);
                 }
@@ -170,6 +171,7 @@ internal ref partial struct BrotliDecoder
                     };
                     if (distance <= 0)
                     {
+                        reader.CheckEnd();
                         throw Invalid("a distance of zero or less");
                     }
                 }
@@ -198,6 +200,7 @@ internal ref partial struct BrotliDecoder
 
                 if (copy > end - written)
                 {
+                    reader.CheckEnd();
                     throw Invalid("a copy longer than its meta-block holds");
                 }
 

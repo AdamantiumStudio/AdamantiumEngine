@@ -59,7 +59,7 @@ internal ref struct BrotliBitReader
         _count -= count;
     }
 
-    /// <summary>The symbol of the codeword that comes next; every code of Brotli is complete, so one always does.</summary>
+    /// <summary>The symbol of the codeword that comes next.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int ReadSymbol(in PrefixCode code)
     {
@@ -69,7 +69,11 @@ internal ref struct BrotliBitReader
         }
 
         var symbol = code.Decode(_bits, out var length);
-        Debug.Assert(symbol >= 0);
+        if (symbol < 0)
+        {
+            ThrowNoCodeword();
+        }
+
         _bits >>= length;
         _count -= length;
         return symbol;
@@ -170,4 +174,8 @@ internal ref struct BrotliBitReader
     [DoesNotReturn]
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void ThrowEndsEarly() => throw BrotliDecoder.Invalid("data that ends early");
+
+    [DoesNotReturn]
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void ThrowNoCodeword() => throw BrotliDecoder.Invalid("bits that begin no codeword");
 }
