@@ -16,6 +16,7 @@ internal sealed class MarchedFire : DisposableObject, IVolumetricFire
 
     private readonly IGraphicsDevice device;
     private readonly VolumetricFireEffect effect;
+    private readonly ITexture noise;
     private float time;
 
     public MarchedFire(IGraphicsDevice device, IVolumetricFireSettings settings)
@@ -23,6 +24,7 @@ internal sealed class MarchedFire : DisposableObject, IVolumetricFire
         this.device = device;
         Settings = settings;
         effect = ToDispose(new VolumetricFireEffect(device));
+        noise = ToDispose(NoiseVolume.Make(device));
     }
 
     public IVolumetricFireSettings Settings { get; set; }
@@ -37,7 +39,8 @@ internal sealed class MarchedFire : DisposableObject, IVolumetricFire
     {
         var settings = Settings;
         var size = Vector3F.Max(settings.Size, new Vector3F(0.01f));
-        var box = Matrix4x4.CreateScale(size) * world;
+        // Standing on its place, as a fire on the ground does: the box's foot, its +Y face, is the entity's place.
+        var box = Matrix4x4.CreateTranslation(0f, -0.5f, 0f) * Matrix4x4.CreateScale(size) * world;
         // In meters as seen, the entity's own scale with it: the noise and how much it hides are measured in these.
         var seen = size * new Vector3F(
             new Vector3F(world.M11, world.M12, world.M13).Length(),
@@ -59,6 +62,8 @@ internal sealed class MarchedFire : DisposableObject, IVolumetricFire
         effect.Turbulence.SetValue(Math.Max(settings.Turbulence, 0f));
         effect.Brightness.SetValue(Math.Max(settings.Brightness, 0f));
         effect.Seed.SetValue(settings.Seed);
+        effect.NoiseVolume.SetResource(noise);
+        effect.NoiseSampler.SetResource(SamplerStates.LinearRepeat);
 
         // What the draw sets is given back after it, so what is drawn next finds the device as it left it.
         var vertexType = device.VertexType;

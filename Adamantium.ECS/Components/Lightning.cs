@@ -6,12 +6,13 @@ namespace Adamantium.ECS.Components;
 /// <summary>Lightning striking from its entity to a point away from it, again and again: each strike a new jagged,
 /// branching channel, its leader growing down it, then its return strokes flashing.</summary>
 [ViewModel]
-[InspectorComponent(ComponentGroups.Effects)]
+[InspectorComponent(ComponentGroups.Effects, Icon = "LightningIcon")]
 public partial class Lightning : ActivatableComponent, ILightningSettings
 {
     public Lightning()
     {
-        Target = new Vector3F(0, -8, 0);
+        // Eight meters down: the world's up is -Y.
+        Target = new Vector3F(0, 8, 0);
         Thickness = 0.015f;
         // Far brighter than white: a high dynamic range scene makes it glow.
         Brightness = 8;

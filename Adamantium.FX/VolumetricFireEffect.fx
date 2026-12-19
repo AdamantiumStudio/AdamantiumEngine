@@ -13,8 +13,12 @@ uint Detail;                // how many layers of noise, each finer
 float Turbulence;           // how much the flame is warped by noise of its own
 float Brightness;
 uint Seed;
+Texture3D<float4> NoiseVolume;   // smooth noise repeating every way, NoiseCells of its cells across
+SamplerState NoiseSampler;
 
-static const uint Steps = 64;
+static const uint Steps = 32;
+static const float NoiseCells = 16.0f;
+static const float NoiseTexelsPerCell = 4.0f;
 static const float Opacity = 14.0f; // how much a meter of the hottest flame hides of what lies behind it
 
 struct FirePixel
@@ -56,60 +60,80 @@ uint Hash(uint value)
     return value;
 }
 
-float Corner(int3 cell)
-{
-    uint h = Hash(asuint(cell.x) + Hash(asuint(cell.y) + Hash(asuint(cell.z) + Seed)));
-    return h * (1.0f / 4294967296.0f);
-}
-
-// Smooth noise in three dimensions, in [0, 1].
+// Smooth noise in three dimensions, in [0, 1]: one read of the volume, which repeats every NoiseCells.
 float Noise(float3 at)
 {
-    int3 cell = int3(floor(at));
-    float3 part = at - floor(at);
-    float3 s = part * part * part * (part * (part * 6.0f - 15.0f) + 10.0f);
-    float x00 = lerp(Corner(cell), Corner(cell + int3(1, 0, 0)), s.x);
-    float x10 = lerp(Corner(cell + int3(0, 1, 0)), Corner(cell + int3(1, 1, 0)), s.x);
-    float x01 = lerp(Corner(cell + int3(0, 0, 1)), Corner(cell + int3(1, 0, 1)), s.x);
-    float x11 = lerp(Corner(cell + int3(0, 1, 1)), Corner(cell + int3(1, 1, 1)), s.x);
-    return lerp(lerp(x00, x10, s.y), lerp(x01, x11, s.y), s.z);
+    return NoiseVolume.SampleLevel(NoiseSampler, at * (1.0f / NoiseCells), 0).x;
 }
 
-// Layers of noise, each twice as fine and half as strong, in about [0, 1].
-float Layers(float3 at, uint count)
+// The flame's shape at a point: its outline, base, moved out or in by spread times layers of noise, each twice as
+// fine and half as strong. Layers stop once the rest could not change what the shape gives: fully lit or dark.
+// A layer finer than a pixel, footprint meters across, fades to its average: it would show only as flicker.
+float Shape(float3 at, uint count, float base, float spread, float footprint)
 {
+    // How many of the volume's texels the first layer puts in a pixel: each finer layer twice as many.
+    float texels = footprint * NoiseScale * NoiseTexelsPerCell;
+    float weight = 1.0f - exp2(-float(count));
     float sum = 0;
     float strength = 0.5f;
-    float weight = 0;
+    // Each seed reads the volume from a place of its own.
+    at += float3(Hash(Seed), Hash(Seed ^ 0x9e3779b9u), Hash(Seed ^ 0x7f4a7c15u)) * (NoiseCells / 4294967296.0f);
     for (uint i = 0; i < count; i++)
     {
-        sum += Noise(at) * strength;
-        weight += strength;
-        at = at * 2.03f + float3(17.1f, 31.7f, 5.3f);
+        float fade = saturate(2.0f - log2(max(texels, 1e-6f)));
+        if (fade <= 0.0f)
+        {
+            // This layer and every finer one at their average.
+            sum += (strength * 2.0f - exp2(-float(count))) * 0.5f;
+            break;
+        }
+
+        sum += lerp(0.5f, Noise(at), fade) * strength;
         strength *= 0.5f;
+        texels *= 2.03f;
+        float rest = strength * 2.0f - exp2(-float(count));
+        float lowest = base + (sum / weight - 0.5f) * 2.0f * spread;
+        float highest = lowest + rest / weight * 2.0f * spread;
+        // At a third or more the flame is at its full heat; at or below nothing, it is not lit at all.
+        if (lowest >= 1.0f / 3.0f || highest <= 0.0f)
+        {
+            return lowest;
+        }
+
+        at = at * 2.03f + float3(17.1f, 31.7f, 5.3f);
     }
 
-    return sum / max(weight, 1e-4f);
+    return base + (sum / weight - 0.5f) * 2.0f * spread;
 }
 
 // How hot the flame is at a point of the box, in [0, 1]: noise rising with time, warped, cut to a fire's shape.
-float Heat(float3 inBox)
+float Heat(float3 inBox, float footprint)
 {
-    float height = inBox.y + 0.5f;
-    // The noise's cells drawn out upward, so the flame tears into tall tongues rather than round puffs.
-    float3 meters = inBox * Size * float3(1.0f, 0.5f, 1.0f);
-    float3 at = (meters - float3(0, Time * RiseSpeed * 0.5f, 0)) * NoiseScale;
-    // Warped by slower noise of its own, the flame curls and licks instead of only sliding up.
-    float3 slow = at * 0.5f + float3(0, Time * 0.4f, 0);
-    float3 warp = float3(Layers(slow, 2), Layers(slow + float3(7.3f, 0, 2.1f), 2), Layers(slow + float3(3.7f, 0, 9.2f), 2));
-    float noise = Layers(at + (warp - 0.5f) * Turbulence * 2.0f, clamp(Detail, 1u, 8u));
-    // Rounded at its foot, widest a little above it, narrowing to the tips.
+    // The world's up is -Y: the base is the box's +Y face.
+    float height = 0.5f - inBox.y;
     float across = length(inBox.xz * 2.0f);
     float reach = 0.8f * pow(saturate(1.0f - height), 0.8f) * smoothstep(-0.1f, 0.15f, height);
-    float shape = reach - across + (noise - 0.5f) * 2.6f * (0.3f + 0.9f * height);
+    // Gone before the box's faces, so no tongue is ever cut flat by them: the box only bounds the march.
+    float side = max(abs(inBox.x), abs(inBox.z));
+    float inside = smoothstep(0.5f, 0.36f, side) * smoothstep(0.0f, 0.12f, height) * smoothstep(1.0f, 0.78f, height);
+    float spread = 1.3f * (0.3f + 0.9f * height);
+    // Where even the strongest noise could not light it, no noise is worked out at all.
+    if (inside <= 0.0f || reach - across + spread <= 0.0f)
+    {
+        return 0.0f;
+    }
+
+    // The noise's cells drawn out upward, so the flame tears into tall tongues rather than round puffs.
+    float3 meters = inBox * Size * float3(1.0f, 0.5f, 1.0f);
+    float3 at = (meters + float3(0, Time * RiseSpeed * 0.5f, 0)) * NoiseScale;
+    // Warped sideways by slower noise of its own, the flame curls and licks instead of only sliding up.
+    float3 slow = at * 0.5f + float3(0, Time * 0.4f, 0);
+    float2 warp = float2(Noise(slow), Noise(slow + float3(7.3f, 0, 2.1f))) - 0.5f;
+    // Rounded at its foot, widest a little above it, narrowing to the tips.
+    float shape = Shape(at + float3(warp.x, 0, warp.y) * Turbulence * 2.0f, clamp(Detail, 1u, 8u), reach - across, spread, footprint);
     float flame = smoothstep(0.0f, 0.04f, shape);
     // Hottest deep inside and low down, cooling toward its edges and as it rises.
-    return 0.9f * flame * saturate(shape * 3.0f) * saturate(1.15f - height * 1.2f);
+    return 0.9f * flame * saturate(shape * 3.0f) * saturate(1.15f - height * 1.2f) * inside;
 }
 
 // The light of heat in [0, 1], in linear light: a deep red, orange, yellow, then white where it is hottest.
@@ -140,6 +164,8 @@ float2 Through(float3 from, float3 way)
 float4 FirePS(FirePixel pixel) : SV_TARGET
 {
     float3 way = normalize(pixel.InBox - Camera);
+    // How many meters a pixel spans for each meter of the box along the ray: worked out before any pixel is let go.
+    float pixelSpread = max(length(ddx(way)), length(ddy(way))) * max(max(Size.x, Size.y), Size.z);
     float2 span = Through(Camera, way);
     // Both faces are drawn and one is marched from: where the ray enters it, or near and inside, where it leaves.
     bool farFace = dot(pixel.InBox - Camera, way) > (span.x + span.y) * 0.5f;
@@ -158,7 +184,7 @@ float4 FirePS(FirePixel pixel) : SV_TARGET
     for (uint i = 0; i < Steps && through > 0.01f; i++)
     {
         float3 at = Camera + way * (span.x + (i + jitter) * stride);
-        float heat = Heat(at);
+        float heat = Heat(at, pixelSpread * (span.x + (i + jitter) * stride));
         if (heat > 0.002f)
         {
             float passed = exp(-heat * Opacity * meters);

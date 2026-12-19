@@ -6,7 +6,7 @@ namespace Adamantium.ECS.Components;
 /// <summary>Particles its entity emits from where it is, simulated and drawn on the card; its fields are the whole of
 /// what they do and look like, a fire as it is made.</summary>
 [ViewModel]
-[InspectorComponent(ComponentGroups.Effects)]
+[InspectorComponent(ComponentGroups.Effects, Icon = "ParticleEmitterIcon")]
 public partial class ParticleEmitter : ActivatableComponent, IParticleSettings
 {
     public ParticleEmitter()

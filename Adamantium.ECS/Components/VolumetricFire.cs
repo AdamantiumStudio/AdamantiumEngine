@@ -4,9 +4,9 @@ using Adamantium.MVVM;
 namespace Adamantium.ECS.Components;
 
 /// <summary>A fire burning in a box on its entity, drawn as a volume of rising noise: real depth seen from every side.
-/// Its base is the box's bottom, the entity's place the box's middle.</summary>
+/// It stands on the entity's place: the box's foot is there, the flame rising above it.</summary>
 [ViewModel]
-[InspectorComponent(ComponentGroups.Effects)]
+[InspectorComponent(ComponentGroups.Effects, Icon = "VolumetricFireIcon")]
 public partial class VolumetricFire : ActivatableComponent, IVolumetricFireSettings
 {
     public VolumetricFire()

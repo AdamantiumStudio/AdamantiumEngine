@@ -15,7 +15,7 @@ using Image = Adamantium.Imaging.Image;
 namespace Adamantium.Engine.GraphicsTests;
 
 /// <summary>A scene's volumetric fires and lightning drawn by the Forward+ pass, seen flat, two meters across the frame;
-/// the frame read back has the world's up at its bottom.</summary>
+/// the world's up, -Y, is the frame's top.</summary>
 [TestFixture]
 public class SceneVisualEffectsTests
 {
@@ -24,6 +24,8 @@ public class SceneVisualEffectsTests
     private const int Blue = 2;
     // In pixels a meter.
     private const float Scale = Size / 2f;
+    // A meter below the center: a fire two meters tall standing there fills the frame from its foot to its tips.
+    private static readonly WorldPosition FireStandsAt = new(0, 1, 0);
 
     private Universe _universe;
     private OffscreenOutput _output;
@@ -60,11 +62,37 @@ public class SceneVisualEffectsTests
         GpuFixture.ReleaseRenderDevices();
     }
 
+    // A fire fades out before its box's faces, so it is never cut flat by them: by its sides, its top and its foot,
+    // nothing lights in any frame for a second.
+    [Test]
+    public void AVolumetricFire_FadesOutBeforeItsBoxFaces()
+    {
+        Add(new VolumetricFire { Size = new Vector3F(1, 2, 1) }, FireStandsAt);
+
+        var pixels = DrawBrightest(TimeSpan.FromSeconds(1), "scene-volumetric-fire-faces.png");
+
+        var left = (uint)(Size / 2 - 0.49f * Scale);
+        var right = (uint)(Size / 2 + 0.49f * Scale);
+        var brightestAtFaces = 0f;
+        for (var y = Row(0.98f); y <= Row(-0.98f); y++)
+        {
+            brightestAtFaces = Math.Max(brightestAtFaces, Math.Max(Brightness(pixels, left, y), Brightness(pixels, right, y)));
+        }
+
+        for (var x = left; x <= right; x++)
+        {
+            brightestAtFaces = Math.Max(brightestAtFaces,
+                Math.Max(Brightness(pixels, x, Row(0.98f)), Brightness(pixels, x, Row(-0.98f))));
+        }
+
+        Assert.That(brightestAtFaces, Is.LessThan(0.02f));
+    }
+
     // A fire two meters tall about the center: wide, bright and warm low down, narrower and dimmer high up.
     [Test]
     public void AVolumetricFire_BurnsWideAndHotAtItsBaseNarrowingAbove()
     {
-        Add(new VolumetricFire());
+        Add(new VolumetricFire(), FireStandsAt);
 
         var pixels = Draw(TimeSpan.FromSeconds(0.5), "scene-volumetric-fire.png");
 
@@ -84,7 +112,7 @@ public class SceneVisualEffectsTests
     public void AVolumetricFire_BurnsSeenFromItsSide()
     {
         LookFrom(new WorldPosition(6, 0, 0));
-        Add(new VolumetricFire());
+        Add(new VolumetricFire(), FireStandsAt);
 
         var pixels = Draw(TimeSpan.FromSeconds(0.5), "scene-volumetric-fire-side.png");
 
@@ -95,7 +123,7 @@ public class SceneVisualEffectsTests
     [Test]
     public void AVolumetricFire_MovesAsTimeGoesOn()
     {
-        Add(new VolumetricFire());
+        Add(new VolumetricFire(), FireStandsAt);
 
         var before = Draw(TimeSpan.FromSeconds(0.4), "scene-volumetric-fire-before.png");
         var after = Draw(TimeSpan.FromSeconds(0.4), "scene-volumetric-fire-after.png");
@@ -117,14 +145,14 @@ public class SceneVisualEffectsTests
     [Test]
     public void Lightning_LightsAChannelFromItsEntityToItsTarget()
     {
-        Add(new Lightning { Target = new Vector3F(0, -2, 0), Interval = 0.3f, Branching = 0 },
-            new WorldPosition(0, 1, 0));
+        Add(new Lightning { Target = new Vector3F(0, 2, 0), Interval = 0.3f, Branching = 0 },
+            new WorldPosition(0, -1, 0));
 
         var pixels = DrawBrightest(TimeSpan.FromSeconds(1), "scene-lightning.png");
 
         var lit = 0;
         var rows = 0;
-        for (var y = Row(-0.8f); y <= Row(0.8f); y++)
+        for (var y = Row(0.8f); y <= Row(-0.8f); y++)
         {
             rows++;
             if (LitWidth(pixels, y) > 0)
@@ -154,8 +182,8 @@ public class SceneVisualEffectsTests
         _universe.EntityWorld.EntityManager.AddEntity(entity, _universe.EntityWorld.MainScene);
     }
 
-    // The row of the frame at a height in meters above the center.
-    private static uint Row(float height) => (uint)(Size / 2 + height * Scale);
+    // The row of the frame at a height in meters above the center: the world's up is -Y, the frame's top.
+    private static uint Row(float height) => (uint)(Size / 2 - height * Scale);
 
     // The universe keeps time by its own clock: the effects live as long as the frames are drawn for.
     private byte[] Draw(TimeSpan lasting, string savedAs)
