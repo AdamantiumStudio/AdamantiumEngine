@@ -5,7 +5,7 @@ namespace Adamantium.Engine.Rendering;
 
 /// <summary>An emitter's particle system, and the point of the world its particles are reckoned from, so they keep
 /// their precision far from the world's origin.</summary>
-internal sealed class EmitterParticles(IParticleSystem system, WorldPosition anchor)
+internal sealed class ParticleData(IParticleSystem system, WorldPosition anchor)
 {
     public IParticleSystem System { get; } = system;
 
