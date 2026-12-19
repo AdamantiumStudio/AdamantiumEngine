@@ -64,6 +64,7 @@ namespace Adamantium.FontTests
         public void ATransformedLengthThatIsNotUIntBase128_IsRefused()
         {
             SarabunTables(out var font, out _, out var transformedLengthAt);
+            Assert.That(transformedLengthAt, Is.GreaterThanOrEqualTo(0), "the font has a transformed table");
             font[transformedLengthAt] = 0x80;
 
             var error = Assert.Throws<InvalidDataException>(() => Typeface.LoadFont(font, 3));

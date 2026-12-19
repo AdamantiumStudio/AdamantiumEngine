@@ -5,7 +5,6 @@ using System.Linq;
 using System.Text;
 using Adamantium.Core.Compression;
 using Adamantium.Fonts.Common;
-using Adamantium.Fonts.Exceptions;
 using Adamantium.Fonts.Extensions;
 using Adamantium.Fonts.Tables;
 using Adamantium.Fonts.Tables.WOFF;
@@ -410,14 +409,14 @@ namespace Adamantium.Fonts.Parsers
 
             if (FontReader.Position != flagStreamStartAt)
             {
-                throw new ParserException($"Reader position after points stream is not equals to calculated one");
+                throw new InvalidDataException("The glyf table's point counts do not end where its flags begin");
             }
 
             byte[] flagStream = FontReader.ReadBytes(flagStreamSize, true);
             
             if (FontReader.Position != glyphStreamStartAt)
             {
-                throw new ParserException($"Reader position after flags stream is not equals to calculated one");
+                throw new InvalidDataException("The glyf table's flags do not end where its coordinates begin");
             }
 
             var compositeGlyphs = tempGlyphs.Where(x => x.NumContours < 0).ToArray();
