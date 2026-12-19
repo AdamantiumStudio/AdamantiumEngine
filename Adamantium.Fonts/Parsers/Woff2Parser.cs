@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using Adamantium.Core.Compression;
 using Adamantium.Fonts.Common;
 using Adamantium.Fonts.Exceptions;
 using Adamantium.Fonts.Extensions;
@@ -221,24 +221,7 @@ namespace Adamantium.Fonts.Parsers
 
         private FontStreamReader DecompressStream()
         {
-            using (var compressedStream = new MemoryStream(reader.ReadBytes(header.TotalCompressedSize, true)))
-            {
-                var decompressedStream = new FontStreamReader();
-                try
-                {
-                    using (var brotli = new BrotliStream(compressedStream, CompressionMode.Decompress))
-                    {
-                        brotli.CopyTo(decompressedStream);
-                        decompressedStream.Position = 0;
-                    }
-                }
-                catch (Exception e)
-                {
-                    Typeface.AddErrorMessage(e.Message);
-                }
-
-                return decompressedStream;
-            }
+            return new FontStreamReader(Brotli.Decode(reader.ReadBytes(header.TotalCompressedSize, true)));
         }
 
         private TableDirectory[] ConvertFontCollection()
