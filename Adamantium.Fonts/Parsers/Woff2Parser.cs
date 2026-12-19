@@ -194,11 +194,12 @@ namespace Adamantium.Fonts.Parsers
 
                 table.PreprocessingTransform = (byte)((flags >> 6) & 0x3);
 
-                if (reader.ReadUIntBase128(out var origLength))
+                if (!reader.ReadUIntBase128(out var origLength))
                 {
-                    table.OrigLength = origLength;
+                    throw new ParserException($"The length of table {table.Name} is not a valid UIntBase128");
                 }
 
+                table.OrigLength = origLength;
                 table.ExpectedOffset = expectedOffset;
 
                 // A transformed table - glyf and loca under any transform but 3, any other under any but 0 - is followed
@@ -206,8 +207,13 @@ namespace Adamantium.Fonts.Parsers
                 var transformed = table.Name is "glyf" or "loca"
                     ? table.PreprocessingTransform != 3
                     : table.PreprocessingTransform != 0;
-                if (transformed && reader.ReadUIntBase128(out var length))
+                if (transformed)
                 {
+                    if (!reader.ReadUIntBase128(out var length))
+                    {
+                        throw new ParserException($"The transformed length of table {table.Name} is not a valid UIntBase128");
+                    }
+
                     table.TransformLength = length;
                     expectedOffset += table.TransformLength;
                 }
@@ -225,7 +231,13 @@ namespace Adamantium.Fonts.Parsers
         private FontStreamReader DecompressStream()
         {
             var compressed = reader.ReadBytes(header.TotalCompressedSize, true);
-            return new FontStreamReader(Brotli.Decode(compressed, (int)Math.Min(tablesLength, Array.MaxLength)));
+            var tables = Brotli.Decode(compressed, (int)Math.Min(tablesLength, Array.MaxLength));
+            if (tables.Length != tablesLength)
+            {
+                throw new ParserException($"The compressed stream holds {tables.Length} bytes, its tables {tablesLength}");
+            }
+
+            return new FontStreamReader(tables);
         }
 
         private TableDirectory[] ConvertFontCollection()

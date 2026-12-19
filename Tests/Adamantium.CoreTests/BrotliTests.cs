@@ -100,6 +100,16 @@ public class BrotliTests
     }
 
     [Test]
+    public void DataAfterTheEnd_IsRefused()
+    {
+        Assert.Throws<InvalidDataException>(() => Brotli.Decode([0x06, 0x00]));
+        Assert.Throws<InvalidDataException>(() => Brotli.Decode([0x06, 0xFF, 0xFF]));
+        var packed = Pack(Text(300, 6), 9, 18);
+        Assert.Throws<InvalidDataException>(() => Brotli.Decode([.. packed, 0]));
+        Assert.Throws<InvalidDataException>(() => Brotli.Decode([.. packed, .. new byte[20]]));
+    }
+
+    [Test]
     public void ANegativeMostLength_IsRefused()
     {
         Assert.Throws<ArgumentOutOfRangeException>(() => Brotli.Decode([0x06], -1));
