@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text;
+using Adamantium.Core.Compression;
 using Adamantium.Fonts.Common;
-using Adamantium.Fonts.Exceptions;
 using Adamantium.Fonts.Extensions;
 using Adamantium.Fonts.Tables;
 using Adamantium.Fonts.Tables.WOFF;
@@ -19,6 +18,7 @@ namespace Adamantium.Fonts.Parsers
         
         private Woff2Header header;
         private List<FontCollectionEntry> fontEntries;
+        private long tablesLength;
 
         private static Dictionary<byte, string> knownTableTags;
 
@@ -193,11 +193,12 @@ namespace Adamantium.Fonts.Parsers
 
                 table.PreprocessingTransform = (byte)((flags >> 6) & 0x3);
 
-                if (reader.ReadUIntBase128(out var origLength))
+                if (!reader.ReadUIntBase128(out var origLength))
                 {
-                    table.OrigLength = origLength;
+                    throw new InvalidDataException($"The length of table {table.Name} is not a valid UIntBase128");
                 }
 
+                table.OrigLength = origLength;
                 table.ExpectedOffset = expectedOffset;
 
                 // A transformed table - glyf and loca under any transform but 3, any other under any but 0 - is followed
@@ -205,8 +206,13 @@ namespace Adamantium.Fonts.Parsers
                 var transformed = table.Name is "glyf" or "loca"
                     ? table.PreprocessingTransform != 3
                     : table.PreprocessingTransform != 0;
-                if (transformed && reader.ReadUIntBase128(out var length))
+                if (transformed)
                 {
+                    if (!reader.ReadUIntBase128(out var length))
+                    {
+                        throw new InvalidDataException($"The transformed length of table {table.Name} is not a valid UIntBase128");
+                    }
+
                     table.TransformLength = length;
                     expectedOffset += table.TransformLength;
                 }
@@ -217,28 +223,20 @@ namespace Adamantium.Fonts.Parsers
 
                 fontEntry.Tables[i] = table;
             }
+
+            tablesLength = expectedOffset;
         }
 
         private FontStreamReader DecompressStream()
         {
-            using (var compressedStream = new MemoryStream(reader.ReadBytes(header.TotalCompressedSize, true)))
+            var compressed = reader.ReadBytes(header.TotalCompressedSize, true);
+            var tables = Brotli.Decode(compressed, (int)Math.Min(tablesLength, Array.MaxLength));
+            if (tables.Length != tablesLength)
             {
-                var decompressedStream = new FontStreamReader();
-                try
-                {
-                    using (var brotli = new BrotliStream(compressedStream, CompressionMode.Decompress))
-                    {
-                        brotli.CopyTo(decompressedStream);
-                        decompressedStream.Position = 0;
-                    }
-                }
-                catch (Exception e)
-                {
-                    Typeface.AddErrorMessage(e.Message);
-                }
-
-                return decompressedStream;
+                throw new InvalidDataException($"The compressed stream holds {tables.Length} bytes, its tables {tablesLength}");
             }
+
+            return new FontStreamReader(tables);
         }
 
         private TableDirectory[] ConvertFontCollection()
@@ -411,14 +409,14 @@ namespace Adamantium.Fonts.Parsers
 
             if (FontReader.Position != flagStreamStartAt)
             {
-                throw new ParserException($"Reader position after points stream is not equals to calculated one");
+                throw new InvalidDataException("The glyf table's point counts do not end where its flags begin");
             }
 
             byte[] flagStream = FontReader.ReadBytes(flagStreamSize, true);
             
             if (FontReader.Position != glyphStreamStartAt)
             {
-                throw new ParserException($"Reader position after flags stream is not equals to calculated one");
+                throw new InvalidDataException("The glyf table's flags do not end where its coordinates begin");
             }
 
             var compositeGlyphs = tempGlyphs.Where(x => x.NumContours < 0).ToArray();

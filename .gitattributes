@@ -15,3 +15,6 @@ Tests/Adamantium.Pulsar.Tests/Flac/*.flac binary
 # MP3 files of LAME and shine, and ffmpeg's decoding of each, made by ffmpeg 8.0; intensity44 is cbr128 with
 # intensity stereo turned on in its frames' headers.
 Tests/Adamantium.Pulsar.Tests/Mp3/* binary
+
+# Brotli's static dictionary, RFC 7932 appendix A byte for byte.
+Adamantium.Core/Compression/BrotliDictionary.bin binary
