@@ -15,6 +15,53 @@ namespace Adamantium.EngineTests;
 /// colliders, and the chains of a body and of the world.</summary>
 public partial class PhysicsServiceTests
 {
+    // A box held up by a hook of the game's own, pushing it against its weight each step: it hangs where it was put, and
+    // falls once the hook is taken away.
+    [Test]
+    public void AStepHookOfTheGames_IsToldOfEachStep_UntilTakenAway()
+    {
+        UseSteppedPhysics();
+        AddGround();
+        var box = AddBox("Box", new WorldPosition(0, -3, 0), 0.5);
+        var foundBefore = _physics.TryFindBody(box, out _);
+        Assert.Throws<InvalidOperationException>(() => _physics.AddStepHook(new HoldingUp(BodyId.None)));
+        Play();
+        Frame(FrameSeconds);
+
+        var found = _physics.TryFindBody(box, out var body);
+        var hook = new HoldingUp(body);
+        _physics.AddStepHook(hook);
+        _physics.SetLinearVelocity(box, Vector3F.Zero);
+        Frame(FrameSeconds);
+        var put = box.Transform.Position.Y;
+        Frames(0.5);
+        var held = box.Transform.Position.Y;
+        var steps = hook.Steps;
+        _physics.RemoveStepHook(hook);
+        Frames(0.3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(foundBefore, Is.False, "no game plays");
+            Assert.That(found, Is.True);
+            Assert.That(steps, Is.GreaterThan(30));
+            Assert.That(held, Is.EqualTo(put).Within(0.01));
+            Assert.That(hook.Steps, Is.EqualTo(steps), "told of no step more");
+            Assert.That(box.Transform.Position.Y, Is.GreaterThan(put + 0.2), "it falls");
+        });
+    }
+
+    private sealed class HoldingUp(BodyId body) : IStepHook
+    {
+        public int Steps;
+
+        public void OnStep(StepActions step)
+        {
+            Steps++;
+            step.ApplyForce(body, -step.Gravity * step.MassOf(body));
+        }
+    }
+
     // A box on the ground, a ray from above: the box first, then the ground past it.
     [Test]
     public void ARay_MeetsTheEntityAndItsCollider_AndPassesTheOneExcepted()

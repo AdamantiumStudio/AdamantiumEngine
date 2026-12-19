@@ -167,6 +167,27 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
     public void ApplyRadialImpulse(WorldPosition center, float radius, float strength) =>
         RequireGame().ApplyRadialImpulse(center, radius, strength);
 
+    /// <inheritdoc/>
+    public bool TryFindBody(Entity entity, out BodyId body)
+    {
+        body = BodyId.None;
+        return entity != null && FindProcessor() is { } processor && processor.TryFindBody(entity, out body);
+    }
+
+    /// <inheritdoc/>
+    public void AddStepHook(IStepHook hook)
+    {
+        ArgumentNullException.ThrowIfNull(hook);
+        RequireGame().AddStepHook(hook);
+    }
+
+    /// <inheritdoc/>
+    public void RemoveStepHook(IStepHook hook)
+    {
+        ArgumentNullException.ThrowIfNull(hook);
+        _simulation?.RemoveStepHook(hook);
+    }
+
     /// <summary>The frame of the game playing: the physics processor brings the bodies up to the scene, the simulation
     /// steps, the contacts are told, the physics processor stands the entities - then every processor's own frame.
     /// </summary>

@@ -104,6 +104,22 @@ public interface IPhysicsService : IGameService
     /// it.</summary>
     void WakeUp(in BoundingBox<double> area);
 
+    /// <summary>Whether the physics moves <paramref name="entity"/> in the game playing, and its body there: for code
+    /// that works on the simulation itself, a step hook (<see cref="AddStepHook"/>). False while no game plays. A body
+    /// made anew - its entity disabled and enabled, its rigid body changed - has a new id: found again each frame, not
+    /// kept from the start.</summary>
+    bool TryFindBody(Entity entity, out BodyId body);
+
+    /// <summary>Has <paramref name="hook"/> told of each step of the game playing, before the step is solved, on the
+    /// thread that steps (<see cref="IStepHook"/>): what pushes the bodies by rules of its own, a vehicle's wheels say.
+    /// It goes with the game's simulation when the game stops; added from the world's thread, it is first told of the
+    /// step after the frame's.</summary>
+    /// <exception cref="InvalidOperationException">No game plays.</exception>
+    void AddStepHook(IStepHook hook);
+
+    /// <summary>Tells <paramref name="hook"/> of no step more; nothing while no game plays.</summary>
+    void RemoveStepHook(IStepHook hook);
+
     /// <summary>An explosion: <see cref="PhysicsSimulation.ApplyRadialImpulse"/>.</summary>
     void ApplyRadialImpulse(WorldPosition center, float radius, float strength);
 
