@@ -1,4 +1,6 @@
 using System;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Adamantium.Core.Compression;
 
@@ -7,6 +9,9 @@ internal ref partial struct BrotliDecoder
 {
     private const int LiteralAlphabet = 256;
     private const int CommandAlphabet = 704;
+    private const int LengthMask = (1 << 24) - 1;
+
+    private static readonly ulong[] LengthsOfCommands = CommandLengths();
 
     private static ReadOnlySpan<int> InsertBase =>
         [0, 1, 2, 3, 4, 5, 6, 8, 10, 14, 18, 26, 34, 50, 66, 98, 130, 194, 322, 578, 1090, 2114, 6210, 22594];
@@ -24,17 +29,18 @@ internal ref partial struct BrotliDecoder
 
     private static ReadOnlySpan<sbyte> ShortDistanceOffsets => [0, 0, 0, 0, -1, 1, -2, 2, -3, 3, -1, 1, -2, 2, -3, 3];
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void DecodeMetaBlock(int length)
     {
         var literals = ReadBlockCategory();
         var commands = ReadBlockCategory();
         var distances = ReadBlockCategory();
-        var postfix = ReadBits(2);
-        var direct = ReadBits(4) << postfix;
+        var postfix = _reader.ReadBits(2);
+        var direct = _reader.ReadBits(4) << postfix;
         var modes = new byte[literals.Types];
         for (var index = 0; index < modes.Length; index++)
         {
-            modes[index] = (byte)ReadBits(2);
+            modes[index] = (byte)_reader.ReadBits(2);
         }
 
         var literalTrees = ReadCount256();
@@ -44,47 +50,90 @@ internal ref partial struct BrotliDecoder
         var literalCodes = ReadPrefixCodes(literalTrees, LiteralAlphabet);
         var commandCodes = ReadPrefixCodes(commands.Types, CommandAlphabet);
         var distanceCodes = ReadPrefixCodes(distanceTrees, 16 + direct + (48 << postfix));
+        _reader.CheckEnd();
 
-        var end = _written + length;
-        var literalMapAt = 0;
-        var mode = modes[0];
-        var distanceMapAt = 0;
+        // Every index below is within its array by what is checked as it is read: a context below 64, a tree below the
+        // count of trees, a type below the count of types, and output only up to the meta-block's end.
+        ref var distanceMapStart = ref MemoryMarshal.GetArrayDataReference(distanceMap);
+        ref var literalCodesStart = ref MemoryMarshal.GetArrayDataReference(literalCodes);
+        ref var commandCodesStart = ref MemoryMarshal.GetArrayDataReference(commandCodes);
+        ref var distanceCodesStart = ref MemoryMarshal.GetArrayDataReference(distanceCodes);
+        var output = _output;
+        ref var outputStart = ref MemoryMarshal.GetArrayDataReference(output);
+
+        var reader = _reader;
+        var written = _written;
+        var end = written + length;
+        var last = written > 0 ? output[written - 1] : 0;
+        var beforeLast = written > 1 ? output[written - 2] : 0;
+        var distance0 = _distance0;
+        var distance1 = _distance1;
+        var distance2 = _distance2;
+        var distance3 = _distance3;
+        var literalsLeft = literals.Remaining;
+        var commandsLeft = commands.Remaining;
+        var distancesLeft = distances.Remaining;
+        ref var literalRow = ref MemoryMarshal.GetArrayDataReference(literalMap);
+        ref var lookup = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(BrotliContext.Lookup), modes[0] * BrotliContext.ModeSize);
+        var isOneTree = IsOneTree(literalMap, 0);
+        var distanceRow = 0;
         while (true)
         {
-            if (commands.Remaining == 0)
+            if (commandsLeft == 0)
             {
+                _reader = reader;
                 SwitchBlock(ref commands);
+                reader = _reader;
+                commandsLeft = commands.Remaining;
             }
 
-            commands.Remaining--;
-            var command = ReadSymbol(commandCodes[commands.Type]);
-            var range = command >> 6;
-            var insertCode = InsertCodeBase[range] + ((command >> 3) & 7);
-            var copyCode = CopyCodeBase[range] + (command & 7);
-            var insert = InsertBase[insertCode] + ReadBits(InsertExtra[insertCode]);
-            var copy = CopyBase[copyCode] + ReadBits(CopyExtra[copyCode]);
-            if (insert > end - _written)
+            commandsLeft--;
+            var command = reader.ReadSymbol(in Unsafe.Add(ref commandCodesStart, commands.Type));
+            var lengths = Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(LengthsOfCommands), command);
+            var insertLength = (int)lengths;
+            var copyLength = (int)(lengths >> 32);
+            var insert = (insertLength & LengthMask) + reader.ReadBits(insertLength >>> 24);
+            var copy = (copyLength & LengthMask) + reader.ReadBits(copyLength >>> 24);
+            if (insert > end - written)
             {
                 throw Invalid("more literals than its meta-block holds");
             }
 
-            for (var index = 0; index < insert; index++)
+            var insertEnd = written + insert;
+            while (written < insertEnd)
             {
-                if (literals.Remaining == 0)
+                if (literalsLeft == 0)
                 {
+                    _reader = reader;
                     SwitchBlock(ref literals);
-                    literalMapAt = 64 * literals.Type;
-                    mode = modes[literals.Type];
+                    reader = _reader;
+                    literalsLeft = literals.Remaining;
+                    literalRow = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(literalMap), 64 * literals.Type);
+                    lookup = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(BrotliContext.Lookup),
+                        modes[literals.Type] * BrotliContext.ModeSize);
+                    isOneTree = IsOneTree(literalMap, literals.Type);
                 }
 
-                literals.Remaining--;
-                var last = _written > 0 ? _output[_written - 1] : 0;
-                var beforeLast = _written > 1 ? _output[_written - 2] : 0;
-                var tree = literalMap[literalMapAt + BrotliContext.Of(mode, last, beforeLast)];
-                _output[_written++] = (byte)ReadSymbol(literalCodes[tree]);
+                // The literals up to the end of the insert or of the block, whichever comes first.
+                var runEnd = written + Math.Min(literalsLeft, insertEnd - written);
+                literalsLeft -= runEnd - written;
+                if (isOneTree)
+                {
+                    reader = ReadLiterals(reader, ref Unsafe.Add(ref outputStart, written), runEnd - written,
+                        in Unsafe.Add(ref literalCodesStart, literalRow));
+                }
+                else
+                {
+                    reader = ReadLiterals(reader, ref Unsafe.Add(ref outputStart, written), runEnd - written, last,
+                        beforeLast, ref lookup, ref literalRow, ref literalCodesStart);
+                }
+
+                written = runEnd;
+                last = Unsafe.Add(ref outputStart, written - 1);
+                beforeLast = written > 1 ? Unsafe.Add(ref outputStart, written - 2) : 0;
             }
 
-            if (_written == end)
+            if (written == end)
             {
                 break;
             }
@@ -93,67 +142,122 @@ internal ref partial struct BrotliDecoder
             int distance;
             if (command < 128)
             {
-                distance = _distance0;
+                distance = distance0;
             }
             else
             {
-                if (distances.Remaining == 0)
+                if (distancesLeft == 0)
                 {
+                    _reader = reader;
                     SwitchBlock(ref distances);
-                    distanceMapAt = 4 * distances.Type;
+                    reader = _reader;
+                    distancesLeft = distances.Remaining;
+                    distanceRow = 4 * distances.Type;
                 }
 
-                distances.Remaining--;
-                var tree = distanceMap[distanceMapAt + (copy > 4 ? 3 : copy - 2)];
-                distanceCode = ReadSymbol(distanceCodes[tree]);
-                distance = DistanceOf(distanceCode, postfix, direct);
+                distancesLeft--;
+                var tree = Unsafe.Add(ref distanceMapStart, distanceRow + (copy > 4 ? 3 : copy - 2));
+                distanceCode = reader.ReadSymbol(in Unsafe.Add(ref distanceCodesStart, tree));
+                if (distanceCode < 16)
+                {
+                    distance = distanceCode switch
+                    {
+                        0 => distance0,
+                        1 => distance1,
+                        2 => distance2,
+                        3 => distance3,
+                        _ => (distanceCode < 10 ? distance0 : distance1) + ShortDistanceOffsets[distanceCode],
+                    };
+                    if (distance <= 0)
+                    {
+                        throw Invalid("a distance of zero or less");
+                    }
+                }
+                else
+                {
+                    distance = DistanceOf(ref reader, distanceCode, postfix, direct);
+                }
             }
 
-            var reach = Math.Min(_windowSize, _written);
+            var reach = Math.Min(_windowSize, written);
             if (distance > reach)
             {
-                WriteDictionaryWord(copy, distance - reach - 1, end);
+                written = WriteDictionaryWord(output, written, end, copy, distance - reach - 1);
+                last = written > 0 ? output[written - 1] : 0;
+                beforeLast = written > 1 ? output[written - 2] : 0;
             }
             else
             {
                 if (distanceCode != 0)
                 {
-                    _distance3 = _distance2;
-                    _distance2 = _distance1;
-                    _distance1 = _distance0;
-                    _distance0 = distance;
+                    distance3 = distance2;
+                    distance2 = distance1;
+                    distance1 = distance0;
+                    distance0 = distance;
                 }
 
-                CopyBack(distance, copy, end);
+                if (copy > end - written)
+                {
+                    throw Invalid("a copy longer than its meta-block holds");
+                }
+
+                CopyBack(output, written, distance, copy);
+                written += copy;
+                last = Unsafe.Add(ref outputStart, written - 1);
+                beforeLast = Unsafe.Add(ref outputStart, written - 2);
             }
 
-            if (_written == end)
+            if (written == end)
             {
                 break;
             }
         }
+
+        _reader = reader;
+        _written = written;
+        _distance0 = distance0;
+        _distance1 = distance1;
+        _distance2 = distance2;
+        _distance3 = distance3;
     }
 
-    private int DistanceOf(int code, int postfix, int direct)
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static BrotliBitReader ReadLiterals(BrotliBitReader reader, ref byte output, int count, in PrefixCode code)
     {
-        if (code < 16)
+        for (; count > 0; count--)
         {
-            var distance = code switch
-            {
-                0 => _distance0,
-                1 => _distance1,
-                2 => _distance2,
-                3 => _distance3,
-                _ => (code < 10 ? _distance0 : _distance1) + ShortDistanceOffsets[code],
-            };
-            if (distance <= 0)
-            {
-                throw Invalid("a distance of zero or less");
-            }
-
-            return distance;
+            output = (byte)reader.ReadSymbol(in code);
+            output = ref Unsafe.Add(ref output, 1);
         }
 
+        return reader;
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static BrotliBitReader ReadLiterals(BrotliBitReader reader, ref byte output, int count, int last, int beforeLast,
+        ref byte lookup, ref byte trees, ref PrefixCode codes)
+    {
+        for (; count > 0; count--)
+        {
+            var context = Unsafe.Add(ref lookup, last) | Unsafe.Add(ref lookup, 256 + beforeLast);
+            beforeLast = last;
+            last = reader.ReadSymbol(in Unsafe.Add(ref codes, Unsafe.Add(ref trees, context)));
+            output = (byte)last;
+            output = ref Unsafe.Add(ref output, 1);
+        }
+
+        return reader;
+    }
+
+    private static bool IsOneTree(byte[] literalMap, int type)
+    {
+        var row = literalMap.AsSpan(64 * type, 64);
+        return !row.ContainsAnyExcept(row[0]);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static int DistanceOf(ref BrotliBitReader reader, int code, int postfix, int direct)
+    {
         if (code < 16 + direct)
         {
             return code - 15;
@@ -164,47 +268,90 @@ internal ref partial struct BrotliDecoder
         var high = rest >> postfix;
         var low = rest & ((1 << postfix) - 1);
         var offset = ((2 + (high & 1)) << bits) - 4;
-        return ((offset + ReadBits(bits)) << postfix) + low + direct + 1;
+        return ((offset + reader.ReadBits(bits)) << postfix) + low + direct + 1;
     }
 
-    private void CopyBack(int distance, int length, int end)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void CopyBack(byte[] output, int at, int distance, int length)
     {
-        if (length > end - _written)
+        if (distance >= sizeof(ulong) && length <= 2 * sizeof(ulong) && at <= output.Length - 2 * sizeof(ulong))
         {
-            throw Invalid("a copy longer than its meta-block holds");
+            // Sixteen bytes, whatever the length: those past it are written over before anything reads them.
+            ref var to = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(output), at);
+            ref var from = ref Unsafe.Subtract(ref to, distance);
+            Unsafe.WriteUnaligned(ref to, Unsafe.ReadUnaligned<ulong>(ref from));
+            Unsafe.WriteUnaligned(ref Unsafe.Add(ref to, sizeof(ulong)),
+                Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref from, sizeof(ulong))));
+            return;
         }
 
-        var from = _written - distance;
-        if (distance >= length)
-        {
-            _output.AsSpan(from, length).CopyTo(_output.AsSpan(_written));
-        }
-        else
-        {
-            for (var index = 0; index < length; index++)
-            {
-                _output[_written + index] = _output[from + index];
-            }
-        }
-
-        _written += length;
+        CopyBackLonger(output, at, distance, length);
     }
 
-    private void WriteDictionaryWord(int length, int wordId, int end)
+    [MethodImpl(MethodImplOptions.NoInlining | MethodImplOptions.AggressiveOptimization)]
+    private static void CopyBackLonger(byte[] output, int at, int distance, int length)
+    {
+        ref var to = ref Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(output), at);
+        ref var from = ref Unsafe.Subtract(ref to, distance);
+        if (distance >= sizeof(ulong) && length <= output.Length - at - sizeof(ulong))
+        {
+            if (length >= 64 && distance >= length)
+            {
+                Unsafe.CopyBlockUnaligned(ref to, ref from, (uint)length);
+                return;
+            }
+
+            // Eight bytes at a time, the last up to seven past the copy: they are written over before anything reads them.
+            for (var copied = 0; copied < length; copied += sizeof(ulong))
+            {
+                Unsafe.WriteUnaligned(ref Unsafe.Add(ref to, copied), Unsafe.ReadUnaligned<ulong>(ref Unsafe.Add(ref from, copied)));
+            }
+
+            return;
+        }
+
+        if (distance == 1)
+        {
+            MemoryMarshal.CreateSpan(ref to, length).Fill(from);
+            return;
+        }
+
+        for (var index = 0; index < length; index++)
+        {
+            Unsafe.Add(ref to, index) = Unsafe.Add(ref from, index);
+        }
+    }
+
+    private static int WriteDictionaryWord(byte[] output, int written, int end, int length, int wordId)
     {
         Span<byte> word = stackalloc byte[BrotliTransform.LongestWord];
-        var written = BrotliDictionary.Write(length, wordId, word);
-        if (written < 0)
+        var wordLength = BrotliDictionary.Write(length, wordId, word);
+        if (wordLength < 0)
         {
             throw Invalid("a dictionary word that does not exist");
         }
 
-        if (written > end - _written)
+        if (wordLength > end - written)
         {
             throw Invalid("a dictionary word longer than its meta-block holds");
         }
 
-        word[..written].CopyTo(_output.AsSpan(_written));
-        _written += written;
+        word[..wordLength].CopyTo(output.AsSpan(written));
+        return written + wordLength;
+    }
+
+    private static ulong[] CommandLengths()
+    {
+        var lengths = new ulong[CommandAlphabet];
+        for (var command = 0; command < CommandAlphabet; command++)
+        {
+            var insertCode = InsertCodeBase[command >> 6] + ((command >> 3) & 7);
+            var copyCode = CopyCodeBase[command >> 6] + (command & 7);
+            var insert = (uint)(InsertBase[insertCode] | InsertExtra[insertCode] << 24);
+            var copy = (uint)(CopyBase[copyCode] | CopyExtra[copyCode] << 24);
+            lengths[command] = insert | (ulong)copy << 32;
+        }
+
+        return lengths;
     }
 }

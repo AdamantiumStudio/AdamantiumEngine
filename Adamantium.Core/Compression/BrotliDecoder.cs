@@ -4,17 +4,14 @@ using System.Runtime.CompilerServices;
 
 namespace Adamantium.Core.Compression;
 
-/// <summary>One Brotli stream being decoded: its bits, its headers and prefix codes (RFC 7932 3, 9).</summary>
+/// <summary>One Brotli stream being decoded: its headers and prefix codes (RFC 7932 3, 9).</summary>
 internal ref partial struct BrotliDecoder
 {
     private const int BlockCountAlphabet = 26;
     private const int CodeLengthAlphabet = 18;
 
-    private readonly ReadOnlySpan<byte> _input;
     private readonly int _maximumLength;
-    private ulong _bits;
-    private int _bitCount;
-    private int _position;
+    private BrotliBitReader _reader;
     private byte[] _output;
     private int _written;
     private int _windowSize;
@@ -25,9 +22,9 @@ internal ref partial struct BrotliDecoder
 
     public BrotliDecoder(ReadOnlySpan<byte> input, int maximumLength)
     {
-        _input = input;
+        _reader = new BrotliBitReader(input);
         _maximumLength = Math.Min(maximumLength, Array.MaxLength);
-        _output = new byte[Math.Min(Math.Max(input.Length * 4L, 256), _maximumLength)];
+        _output = GC.AllocateUninitializedArray<byte>((int)Math.Min(Math.Max(input.Length * 4L, 256), _maximumLength));
         _distance0 = 4;
         _distance1 = 11;
         _distance2 = 15;
@@ -48,13 +45,13 @@ internal ref partial struct BrotliDecoder
         _windowSize = (1 << ReadWindowBits()) - 16;
         while (true)
         {
-            var isLast = ReadBits(1) == 1;
-            if (isLast && ReadBits(1) == 1)
+            var isLast = _reader.ReadBits(1) == 1;
+            if (isLast && _reader.ReadBits(1) == 1)
             {
                 break;
             }
 
-            var nibbles = ReadBits(2);
+            var nibbles = _reader.ReadBits(2);
             if (nibbles == 3)
             {
                 SkipMetadata();
@@ -67,40 +64,47 @@ internal ref partial struct BrotliDecoder
             }
 
             var length = ReadMetaBlockLength(nibbles + 4);
+            var isUncompressed = !isLast && _reader.ReadBits(1) == 1;
+            _reader.CheckEnd();
             Reserve(length);
-            if (!isLast && ReadBits(1) == 1)
+            if (isUncompressed)
             {
-                Align();
-                ReadBytes(_output.AsSpan(_written, length));
+                _reader.Align();
+                _reader.ReadBytes(_output.AsSpan(_written, length));
                 _written += length;
                 continue;
             }
 
             DecodeMetaBlock(length);
+            _reader.CheckEnd();
             if (isLast)
             {
                 break;
             }
         }
 
-        Align();
-        return _output.AsSpan(0, _written).ToArray();
+        _reader.Align();
+        _reader.CheckEnd();
+        return _written == _output.Length ? _output : CopyOf(_output.AsSpan(0, _written));
     }
+
+    /// <summary>The exception of data that is not a Brotli stream, telling <paramref name="what"/> in it is not.</summary>
+    internal static InvalidDataException Invalid(string what) => new($"The Brotli data is not valid: {what}.");
 
     private int ReadWindowBits()
     {
-        if (ReadBits(1) == 0)
+        if (_reader.ReadBits(1) == 0)
         {
             return 16;
         }
 
-        var bits = ReadBits(3);
+        var bits = _reader.ReadBits(3);
         if (bits != 0)
         {
             return 17 + bits;
         }
 
-        bits = ReadBits(3);
+        bits = _reader.ReadBits(3);
         if (bits == 1)
         {
             throw Invalid("a window size of the large-window extension");
@@ -114,7 +118,7 @@ internal ref partial struct BrotliDecoder
         var length = 0;
         for (var index = 0; index < nibbles; index++)
         {
-            var nibble = ReadBits(4);
+            var nibble = _reader.ReadBits(4);
             if (index == nibbles - 1 && nibbles > 4 && nibble == 0)
             {
                 throw Invalid("a meta-block length with a needless last nibble");
@@ -128,16 +132,16 @@ internal ref partial struct BrotliDecoder
 
     private void SkipMetadata()
     {
-        if (ReadBits(1) != 0)
+        if (_reader.ReadBits(1) != 0)
         {
             throw Invalid("a reserved bit set");
         }
 
-        var bytes = ReadBits(2);
+        var bytes = _reader.ReadBits(2);
         var length = 0;
         for (var index = 0; index < bytes; index++)
         {
-            var value = ReadBits(8);
+            var value = _reader.ReadBits(8);
             if (index == bytes - 1 && bytes > 1 && value == 0)
             {
                 throw Invalid("a metadata length with a needless last byte");
@@ -146,8 +150,8 @@ internal ref partial struct BrotliDecoder
             length |= value << (8 * index);
         }
 
-        Align();
-        SkipBytes(bytes > 0 ? length + 1 : 0);
+        _reader.Align();
+        _reader.SkipBytes(bytes > 0 ? length + 1 : 0);
     }
 
     private void Reserve(int length)
@@ -160,19 +164,28 @@ internal ref partial struct BrotliDecoder
         if (length > _output.Length - _written)
         {
             var size = Math.Max((long)_output.Length * 2, (long)_written + length);
-            Array.Resize(ref _output, (int)Math.Min(size, _maximumLength));
+            var grown = GC.AllocateUninitializedArray<byte>((int)Math.Min(size, _maximumLength));
+            _output.AsSpan(0, _written).CopyTo(grown);
+            _output = grown;
         }
+    }
+
+    private static byte[] CopyOf(ReadOnlySpan<byte> bytes)
+    {
+        var copy = GC.AllocateUninitializedArray<byte>(bytes.Length);
+        bytes.CopyTo(copy);
+        return copy;
     }
 
     private int ReadCount256()
     {
-        if (ReadBits(1) == 0)
+        if (_reader.ReadBits(1) == 0)
         {
             return 1;
         }
 
-        var bits = ReadBits(3);
-        return bits == 0 ? 2 : (1 << bits) + 1 + ReadBits(bits);
+        var bits = _reader.ReadBits(3);
+        return bits == 0 ? 2 : (1 << bits) + 1 + _reader.ReadBits(bits);
     }
 
     private BrotliBlockCategory ReadBlockCategory()
@@ -190,7 +203,7 @@ internal ref partial struct BrotliDecoder
 
     private void SwitchBlock(ref BrotliBlockCategory category)
     {
-        var symbol = ReadSymbol(category.TypeCode);
+        var symbol = _reader.ReadSymbol(category.TypeCode);
         var type = symbol switch
         {
             0 => category.Previous,
@@ -207,10 +220,10 @@ internal ref partial struct BrotliDecoder
         category.Remaining = ReadBlockCount(category.CountCode);
     }
 
-    private int ReadBlockCount(PrefixCode code)
+    private int ReadBlockCount(in PrefixCode code)
     {
-        var symbol = ReadSymbol(code);
-        return BlockCountBase[symbol] + ReadBits(BlockCountExtra[symbol]);
+        var symbol = _reader.ReadSymbol(code);
+        return BlockCountBase[symbol] + _reader.ReadBits(BlockCountExtra[symbol]);
     }
 
     private PrefixCode[] ReadPrefixCodes(int count, int alphabetSize)
@@ -226,7 +239,7 @@ internal ref partial struct BrotliDecoder
 
     private PrefixCode ReadPrefixCode(int alphabetSize)
     {
-        var skip = ReadBits(2);
+        var skip = _reader.ReadBits(2);
         return skip == 1 ? ReadSimplePrefixCode(alphabetSize) : ReadComplexPrefixCode(alphabetSize, skip);
     }
 
@@ -238,11 +251,11 @@ internal ref partial struct BrotliDecoder
             bits++;
         }
 
-        var count = ReadBits(2) + 1;
+        var count = _reader.ReadBits(2) + 1;
         Span<int> symbols = stackalloc int[4];
         for (var index = 0; index < count; index++)
         {
-            symbols[index] = ReadBits(bits);
+            symbols[index] = _reader.ReadBits(bits);
             if (symbols[index] >= alphabetSize)
             {
                 throw Invalid("a symbol beyond its alphabet");
@@ -263,7 +276,7 @@ internal ref partial struct BrotliDecoder
         {
             2 => [1, 1],
             3 => [1, 2, 2],
-            _ => ReadBits(1) == 0 ? [2, 2, 2, 2] : [1, 2, 3, 3],
+            _ => _reader.ReadBits(1) == 0 ? [2, 2, 2, 2] : [1, 2, 3, 3],
         };
         var lengths = new int[alphabetSize];
         for (var index = 0; index < count; index++)
@@ -274,6 +287,7 @@ internal ref partial struct BrotliDecoder
         return Canonical(lengths);
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private PrefixCode ReadComplexPrefixCode(int alphabetSize, int skip)
     {
         Span<int> codeLengthLengths = stackalloc int[CodeLengthAlphabet];
@@ -306,7 +320,7 @@ internal ref partial struct BrotliDecoder
         space = 32768;
         while (symbol < alphabetSize && space > 0)
         {
-            var code = ReadSymbol(lengthCode);
+            var code = _reader.ReadSymbol(lengthCode);
             if (code < 16)
             {
                 lengths[symbol++] = code;
@@ -334,7 +348,7 @@ internal ref partial struct BrotliDecoder
                 repeat = (repeat - 2) << extra;
             }
 
-            repeat += ReadBits(extra) + 3;
+            repeat += _reader.ReadBits(extra) + 3;
             var added = repeat - before;
             if (added > alphabetSize - symbol)
             {
@@ -359,12 +373,7 @@ internal ref partial struct BrotliDecoder
 
     private int ReadCodeLengthLength()
     {
-        if (_bitCount < 4)
-        {
-            Fill();
-        }
-
-        var next = (int)(_bits & 15);
+        var next = _reader.PeekBits(4);
         var (value, length) = (next & 3) switch
         {
             0 => (0, 2),
@@ -372,7 +381,7 @@ internal ref partial struct BrotliDecoder
             2 => (3, 2),
             _ => (next & 7) == 3 ? (2, 3) : next == 7 ? (1, 4) : (5, 4),
         };
-        Drop(length);
+        _reader.SkipBits(length);
         return value;
     }
 
@@ -396,6 +405,7 @@ internal ref partial struct BrotliDecoder
         return code;
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private byte[] ReadContextMap(int size, int trees)
     {
         var map = new byte[size];
@@ -404,18 +414,18 @@ internal ref partial struct BrotliDecoder
             return map;
         }
 
-        var runs = ReadBits(1) == 1 ? ReadBits(4) + 1 : 0;
+        var runs = _reader.ReadBits(1) == 1 ? _reader.ReadBits(4) + 1 : 0;
         var code = ReadPrefixCode(trees + runs);
         for (var at = 0; at < size;)
         {
-            var symbol = ReadSymbol(code);
+            var symbol = _reader.ReadSymbol(code);
             if (symbol == 0)
             {
                 at++;
             }
             else if (symbol <= runs)
             {
-                var zeros = (1 << symbol) + ReadBits(symbol);
+                var zeros = (1 << symbol) + _reader.ReadBits(symbol);
                 if (zeros > size - at)
                 {
                     throw Invalid("a context map run past its end");
@@ -429,7 +439,7 @@ internal ref partial struct BrotliDecoder
             }
         }
 
-        if (ReadBits(1) == 1)
+        if (_reader.ReadBits(1) == 1)
         {
             InverseMoveToFront(map);
         }
@@ -454,103 +464,4 @@ internal ref partial struct BrotliDecoder
             order[0] = value;
         }
     }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Fill()
-    {
-        while (_bitCount <= 56 && _position < _input.Length)
-        {
-            _bits |= (ulong)_input[_position++] << _bitCount;
-            _bitCount += 8;
-        }
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private void Drop(int count)
-    {
-        if (count > _bitCount)
-        {
-            throw Invalid("data that ends early");
-        }
-
-        _bits >>= count;
-        _bitCount -= count;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int ReadBits(int count)
-    {
-        if (_bitCount < count)
-        {
-            Fill();
-        }
-
-        var value = (int)(_bits & ((1UL << count) - 1));
-        Drop(count);
-        return value;
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int ReadSymbol(in PrefixCode code)
-    {
-        if (_bitCount < 15)
-        {
-            Fill();
-        }
-
-        var symbol = code.Decode(_bits, out var length);
-        if (symbol < 0)
-        {
-            throw Invalid("bits that begin no codeword");
-        }
-
-        Drop(length);
-        return symbol;
-    }
-
-    private void Align()
-    {
-        if (ReadBits(_bitCount & 7) != 0)
-        {
-            throw Invalid("fill bits that are not zero");
-        }
-    }
-
-    private void ReadBytes(Span<byte> destination)
-    {
-        var at = 0;
-        for (; at < destination.Length && _bitCount >= 8; at++)
-        {
-            destination[at] = (byte)_bits;
-            _bits >>= 8;
-            _bitCount -= 8;
-        }
-
-        var rest = destination.Length - at;
-        if (rest > _input.Length - _position)
-        {
-            throw Invalid("data that ends early");
-        }
-
-        _input.Slice(_position, rest).CopyTo(destination[at..]);
-        _position += rest;
-    }
-
-    private void SkipBytes(int count)
-    {
-        for (; count > 0 && _bitCount >= 8; count--)
-        {
-            _bits >>= 8;
-            _bitCount -= 8;
-        }
-
-        if (count > _input.Length - _position)
-        {
-            throw Invalid("data that ends early");
-        }
-
-        _position += count;
-    }
-
-    private static InvalidDataException Invalid(string what) => new($"The Brotli data is not valid: {what}.");
 }

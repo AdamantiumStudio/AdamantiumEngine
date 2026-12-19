@@ -64,6 +64,7 @@ public readonly struct PrefixCode
     /// each the one after the last, made one longer at each longer length. Symbol i has <paramref name="lengths"/>[i]
     /// bits; 0 is no codeword. The words are in the symbols' order. False where the lengths are more than bits of them
     /// can tell apart.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static bool TryCanonical(ReadOnlySpan<int> lengths, out PrefixCodeWord[] words)
     {
         words = null;
@@ -109,6 +110,7 @@ public readonly struct PrefixCode
     /// <summary>The code of <paramref name="words"/>; false where one is a prefix of another, or one is not of 0 to
     /// <see cref="LongestCode"/> bits or of a symbol from 0 to 2^24, or the tables would be more than 2^26 entries.
     /// A single codeword of no bits is a code of one symbol, read in no bits.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     public static bool TryCreate(ReadOnlySpan<PrefixCodeWord> words, PrefixBitOrder order, out PrefixCode code)
     {
         code = default;
@@ -180,27 +182,27 @@ public readonly struct PrefixCode
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public int Decode(ulong next, out int length)
     {
-        // A codeword of the first bits, the most of any code, at once; a longer one apart, not to swell its callers.
+        // A codeword of the first bits at once, a longer one through the tables after: both within the caller, as a call
+        // in its loop would put what the loop holds in registers out to the stack.
         var index = (int)(next >> _firstShift) & _firstMask;
         var entry = Unsafe.Add(ref MemoryMarshal.GetArrayDataReference(_entries), index);
-        if (entry > 0)
+        if (entry <= 0)
         {
-            length = entry & ((1 << LengthBits) - 1);
-            return entry >> LengthBits;
+            entry = DecodeLonger(next, entry);
         }
 
-        return DecodeLonger(next, entry, out length);
+        length = entry & ((1 << LengthBits) - 1);
+        return entry >> LengthBits;
     }
 
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private int DecodeLonger(ulong next, int entry, out int length)
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int DecodeLonger(ulong next, int entry)
     {
         ref var entries = ref MemoryMarshal.GetArrayDataReference(_entries);
         var consumed = _firstBits;
         if (entry == 0)
         {
-            length = 0;
-            return _onlySymbol;
+            return _onlySymbol << LengthBits;
         }
 
         var start = (-1 - entry) >> TableBitsBits;
@@ -213,14 +215,12 @@ public readonly struct PrefixCode
             var found = Unsafe.Add(ref entries, start + index);
             if (found > 0)
             {
-                length = found & ((1 << LengthBits) - 1);
-                return found >> LengthBits;
+                return found;
             }
 
             if (found == 0)
             {
-                length = 0;
-                return -1;
+                return -1 << LengthBits;
             }
 
             var link = -1 - found;
@@ -232,6 +232,7 @@ public readonly struct PrefixCode
 
     // One table of the words that share their first bits: theirs that are no longer than it looked up at once, the
     // others in tables of their own, linked from it.
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private static bool Fill(ReadOnlySpan<PrefixCodeWord> words, int[] sorted, Pending table, PrefixBitOrder order,
         Entries entries, Stack<Pending> pending, out int bits)
     {

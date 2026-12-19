@@ -48,6 +48,31 @@ public class BrotliTests
         Assert.That(Crc32(BrotliContext.Signed.ToArray()), Is.EqualTo(0x0dd7a0d6u));
     }
 
+    // Section 7.1: the context of each mode, by the last byte and the one before, as the lookup gives it.
+    [Test]
+    public void ContextLookup_IsTheSpecifications()
+    {
+        for (var last = 0; last < 256; last++)
+        {
+            for (var beforeLast = 0; beforeLast < 256; beforeLast++)
+            {
+                int[] expected =
+                [
+                    last & 0x3f,
+                    last >> 2,
+                    BrotliContext.Utf8Last[last] | BrotliContext.Utf8BeforeLast[beforeLast],
+                    BrotliContext.Signed[last] << 3 | BrotliContext.Signed[beforeLast],
+                ];
+                for (var mode = 0; mode < 4; mode++)
+                {
+                    var row = mode * BrotliContext.ModeSize;
+                    var actual = BrotliContext.Lookup[row + last] | BrotliContext.Lookup[row + 256 + beforeLast];
+                    Assert.That(actual, Is.EqualTo(expected[mode]), $"mode {mode}, bytes {last} and {beforeLast}");
+                }
+            }
+        }
+    }
+
     public static IEnumerable<TestCaseData> Samples()
     {
         foreach (var (name, _) in Inputs())

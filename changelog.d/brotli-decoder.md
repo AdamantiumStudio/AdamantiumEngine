@@ -4,6 +4,11 @@
   and its transforms. It runs everywhere .NET runs, the browser included, where `BrotliStream` throws
   `PlatformNotSupportedException`.
 
+### Changed
+
+- `PrefixCode.Decode` looks a longer codeword up within its caller, not through a call: a decoding loop keeps what it
+  holds in registers. Its tables are built fully optimized from the first call.
+
 ### Fixed
 
 - WOFF2 fonts failed to load in the browser: `Woff2Parser` unpacked through `BrotliStream` and swallowed its error into

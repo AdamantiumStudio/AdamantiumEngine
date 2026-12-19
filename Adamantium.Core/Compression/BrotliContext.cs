@@ -5,14 +5,27 @@ namespace Adamantium.Core.Compression;
 /// <summary>Which literal code of a block comes next, by the two bytes before it (RFC 7932 7.1).</summary>
 internal static class BrotliContext
 {
-    /// <summary>The context of the next literal in <paramref name="mode"/>: 0 LSB6, 1 MSB6, 2 UTF8, 3 Signed.</summary>
-    public static int Of(int mode, int last, int beforeLast) => mode switch
+    /// <summary>The bytes a mode is looked up in.</summary>
+    internal const int ModeSize = 512;
+
+    /// <summary>By mode - 0 LSB6, 1 MSB6, 2 UTF8, 3 Signed - the context's part of the last byte, then of the one before.</summary>
+    internal static readonly byte[] Lookup = LookupOf();
+
+    private static byte[] LookupOf()
     {
-        0 => last & 0x3f,
-        1 => last >> 2,
-        2 => Utf8Last[last] | Utf8BeforeLast[beforeLast],
-        _ => Signed[last] << 3 | Signed[beforeLast],
-    };
+        var lookup = new byte[4 * ModeSize];
+        for (var value = 0; value < 256; value++)
+        {
+            lookup[value] = (byte)(value & 0x3f);
+            lookup[ModeSize + value] = (byte)(value >> 2);
+            lookup[2 * ModeSize + value] = Utf8Last[value];
+            lookup[2 * ModeSize + 256 + value] = Utf8BeforeLast[value];
+            lookup[3 * ModeSize + value] = (byte)(Signed[value] << 3);
+            lookup[3 * ModeSize + 256 + value] = Signed[value];
+        }
+
+        return lookup;
+    }
 
     internal static ReadOnlySpan<byte> Utf8Last =>
     [
