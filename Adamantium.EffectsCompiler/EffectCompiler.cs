@@ -22,10 +22,11 @@ namespace Adamantium.EffectsCompiler
       /// <param name="macros">The macrosArgs.</param>
       /// <param name="includeDirectoryList">The include directory list.</param>
       /// <param name="allowDynamicCompiling">Whether or not to allow dynamic compilation.</param>
+      /// <param name="targets">What the shaders are compiled to.</param>
       /// <returns>The result of compilation.</returns>
-      public static EffectCompilerResult CompileFromFile(string filePath, List<EffectData.ShaderMacro> macros = null, List<string> includeDirectoryList = null, bool allowDynamicCompiling = false)
+      public static EffectCompilerResult CompileFromFile(string filePath, List<EffectData.ShaderMacro> macros = null, List<string> includeDirectoryList = null, bool allowDynamicCompiling = false, EffectTargets targets = EffectTargets.Spirv)
       {
-         return Compile(File.ReadAllText(filePath, Encoding.UTF8), filePath, macros, includeDirectoryList, allowDynamicCompiling);
+         return Compile(File.ReadAllText(filePath, Encoding.UTF8), filePath, macros, includeDirectoryList, allowDynamicCompiling, targets);
       }
 
       /// <summary>
@@ -36,17 +37,18 @@ namespace Adamantium.EffectsCompiler
       /// <param name="macrosArgs">The macrosArgs.</param>
       /// <param name="includeDirectoryList">The include directory list.</param>
       /// <param name="allowDynamicCompiling">Whether or not to allow dynamic compilation.</param>
+      /// <param name="targets">What the shaders are compiled to.</param>
       /// <returns>The result of compilation.</returns>
-      public static EffectCompilerResult Compile(string sourceCode, string filePath, List<EffectData.ShaderMacro> macrosArgs = null, List<string> includeDirectoryList = null, bool allowDynamicCompiling = false)
+      public static EffectCompilerResult Compile(string sourceCode, string filePath, List<EffectData.ShaderMacro> macrosArgs = null, List<string> includeDirectoryList = null, bool allowDynamicCompiling = false, EffectTargets targets = EffectTargets.Spirv)
       {
          using var compiler = new EffectCompilerInternal();
-         return compiler.Compile(sourceCode, filePath, macrosArgs, includeDirectoryList, allowDynamicCompiling);
+         return compiler.Compile(sourceCode, filePath, macrosArgs, includeDirectoryList, allowDynamicCompiling, targets);
       }
 
-      public static EffectCompilerResult Compile(string sourceCode, string filePath, ImmutableArray<ShaderFileInfo> includes, List<EffectData.ShaderMacro> macrosArgs = null, List<string> includeDirectoryList = null)
+      public static EffectCompilerResult Compile(string sourceCode, string filePath, ImmutableArray<ShaderFileInfo> includes, List<EffectData.ShaderMacro> macrosArgs = null, List<string> includeDirectoryList = null, EffectTargets targets = EffectTargets.Spirv)
       {
          using var compiler = new EffectCompilerInternal();
-         return compiler.Compile(sourceCode, filePath, includes, macrosArgs, includeDirectoryList);
+         return compiler.Compile(sourceCode, filePath, includes, macrosArgs, includeDirectoryList, targets);
       }
 
       /// <summary>

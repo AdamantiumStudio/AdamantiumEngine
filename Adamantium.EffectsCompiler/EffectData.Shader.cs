@@ -22,11 +22,11 @@ public sealed partial class EffectData
         [Key(2)]
         public EffectStage Stage;
 
-        /// <summary>What the bytecode was compiled to: <see cref="EffectCompiler.SpirvProfile"/>.</summary>
+        /// <summary>What the bytecode was compiled to: <see cref="EffectCompiler.SpirvProfile"/>; null with no SPIR-V.</summary>
         [Key(3)]
         public string Level;
 
-        /// <summary>The SPIR-V.</summary>
+        /// <summary>The SPIR-V; null when the effect was not compiled for <see cref="EffectTargets.Spirv"/>.</summary>
         [Key(4)]
         public byte[] Bytecode;
 
@@ -42,6 +42,10 @@ public sealed partial class EffectData
         /// stage, or a hull shader with no input per control point.</summary>
         [Key(7)]
         public uint InputPatchSize;
+
+        /// <summary>The same entry point in WGSL, laid out as the SPIR-V's parameters; null without <see cref="EffectTargets.Wgsl"/>.</summary>
+        [Key(8)]
+        public string Wgsl;
 
         public override string ToString() => $"{Stage} shader '{EntryPoint}' {Level}";
     }

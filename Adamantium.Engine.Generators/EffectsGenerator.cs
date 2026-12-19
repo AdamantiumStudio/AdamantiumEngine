@@ -43,8 +43,10 @@ public class EffectsGenerator : IIncrementalGenerator
                 pair.Right.GlobalOptions.TryGetValue("build_property.projectdir", out var projectDir);
                 pair.Right.GlobalOptions.TryGetValue("build_property.adamantiumslangpath", out var slangPath);
                 pair.Right.GlobalOptions.TryGetValue("build_property.adamantiumshaderhotreload", out var hotReload);
+                pair.Right.GlobalOptions.TryGetValue("build_property.adamantiumshadertargets", out var targets);
                 return (AssemblyName: pair.Left.AssemblyName, ProjectDir: projectDir, SlangPath: slangPath,
                     HotReload: string.Equals(hotReload, "true", System.StringComparison.OrdinalIgnoreCase),
+                    Targets: targets ?? string.Empty,
                     Inherited: GetInheritedMembers(pair.Left));
             });
 
@@ -70,10 +72,19 @@ public class EffectsGenerator : IIncrementalGenerator
                 return;
             }
 
+            // The class generated here is a Vulkan effect, which cannot be created without its SPIR-V.
+            if (!TryParseTargets(place.Targets, out var targets) || !targets.HasFlag(EffectTargets.Spirv))
+            {
+                CreateDiagnostic(ref spc, file.name,
+                    $"AdamantiumShaderTargets is '{place.Targets}': name Spirv, or Spirv and Wgsl split by ';' or ','.",
+                    DiagnosticSeverity.Error);
+                return;
+            }
+
             try
             {
                 var text = file.content;
-                var compilerResult = EffectCompiler.Compile(text, file.name, includes);
+                var compilerResult = EffectCompiler.Compile(text, file.name, includes, targets: targets);
                 if (compilerResult.HasErrors)
                 {
                     CreateDiagnostics(ref spc, compilerResult, file.name, file.path);
@@ -90,7 +101,7 @@ public class EffectsGenerator : IIncrementalGenerator
                 {
                     if (place.HotReload)
                     {
-                        compilerResult.EffectData.Description.Arguments = SourceOf(file.path, includes, compilerResult.Includes);
+                        compilerResult.EffectData.Description.Arguments = SourceOf(file.path, includes, compilerResult.Includes, targets);
                     }
 
                     var @namespace = ComposeNamespace(place.AssemblyName, place.ProjectDir, file.path);
@@ -105,8 +116,35 @@ public class EffectsGenerator : IIncrementalGenerator
         });
     }
 
+    private static bool TryParseTargets(string text, out EffectTargets targets)
+    {
+        targets = 0;
+        foreach (var name in text.Split(new[] { ';', ',' }, System.StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (name.Trim().Length == 0)
+            {
+                continue;
+            }
+
+            if (!System.Enum.TryParse<EffectTargets>(name.Trim(), ignoreCase: true, out var target)
+                || !System.Enum.IsDefined(typeof(EffectTargets), target))
+            {
+                return false;
+            }
+
+            targets |= target;
+        }
+
+        if (targets == 0)
+        {
+            targets = EffectTargets.Spirv;
+        }
+
+        return true;
+    }
+
     private static EffectData.CompilerArguments SourceOf(string effectPath, IEnumerable<ShaderFileInfo> offered,
-        IReadOnlyList<string> pulledIn)
+        IReadOnlyList<string> pulledIn, EffectTargets targets)
     {
         return new EffectData.CompilerArguments
         {
@@ -117,7 +155,8 @@ public class EffectsGenerator : IIncrementalGenerator
                 .Where(directory => !string.IsNullOrEmpty(directory))
                 .Distinct(System.StringComparer.OrdinalIgnoreCase)
                 .ToList(),
-            Includes = pulledIn.ToList()
+            Includes = pulledIn.ToList(),
+            Targets = targets
         };
     }
 

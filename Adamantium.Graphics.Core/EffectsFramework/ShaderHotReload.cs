@@ -449,7 +449,8 @@ public sealed class ShaderHotReload : IDisposable
             FilePath = arguments.FilePath,
             Macros = arguments.Macros,
             IncludeDirectoryList = arguments.IncludeDirectoryList,
-            Includes = result.Includes.ToList()
+            Includes = result.Includes.ToList(),
+            Targets = arguments.Targets
         };
 
         lock (sync)
@@ -481,7 +482,7 @@ public sealed class ShaderHotReload : IDisposable
             {
                 List<string> directories = [Path.GetDirectoryName(Path.GetFullPath(arguments.FilePath)), .. arguments.IncludeDirectoryList ?? []];
                 return EffectCompiler.Compile(File.ReadAllText(arguments.FilePath), arguments.FilePath,
-                    HeadersIn(directories), arguments.Macros);
+                    HeadersIn(directories), arguments.Macros, targets: arguments.Targets);
             }
             catch (IOException) when (attempt < SaveAttempts && File.Exists(arguments.FilePath))
             {
