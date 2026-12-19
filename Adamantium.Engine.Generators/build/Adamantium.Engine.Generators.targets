@@ -14,6 +14,8 @@
     <CompilerVisibleProperty Include="ProjectDir" />
     <CompilerVisibleProperty Include="AdamantiumSlangPath" />
     <CompilerVisibleProperty Include="AdamantiumShaderHotReload" />
+    <!-- Spirv (the default), Wgsl or both, split by ';' or ','. -->
+    <CompilerVisibleProperty Include="AdamantiumShaderTargets" />
   </ItemGroup>
 
   <!-- The headers of the projects this one references, at any depth, can be included by its effects; its own come first.

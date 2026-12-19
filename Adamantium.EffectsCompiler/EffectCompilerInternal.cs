@@ -23,21 +23,27 @@ internal sealed class EffectCompilerInternal : IDisposable
     private string sourceDirectory;
     private string slangSource;
     private EffectData.Technique technique;
+    private EffectTargets targets;
+
+    private const string WgslDerivativesAnywhere = "diagnostic(off, derivative_uniformity);\n";
+    private const uint SpirvMagic = 0x07230203;
 
     /// <summary>Compiles the effect at <paramref name="filePath"/>.</summary>
     public EffectCompilerResult CompileFromFile(string filePath, List<EffectData.ShaderMacro> macros = null,
-        List<string> includeDirectoryList = null, bool allowDynamicCompiling = false) =>
+        List<string> includeDirectoryList = null, bool allowDynamicCompiling = false,
+        EffectTargets targets = EffectTargets.Spirv) =>
         Compile(File.ReadAllText(filePath, Encoding.UTF8), filePath, macros, includeDirectoryList,
-            allowDynamicCompiling);
+            allowDynamicCompiling, targets);
 
     /// <summary>Compiles the effect <paramref name="sourceCode"/> of <paramref name="filePath"/>, its includes found
     /// beside it; <paramref name="macrosArgs"/> are defined for Slang. With <paramref name="allowDynamicCompiling"/> the
     /// effect keeps what it was compiled from, to compile it again.</summary>
     public EffectCompilerResult Compile(string sourceCode, string filePath,
         List<EffectData.ShaderMacro> macrosArgs = null, List<string> includeDirectoryList = null,
-        bool allowDynamicCompiling = false)
+        bool allowDynamicCompiling = false, EffectTargets targets = EffectTargets.Spirv)
     {
         macros = macrosArgs ?? [];
+        this.targets = Checked(targets);
         InternalCompile(sourceCode, filePath);
 
         var result = new EffectCompilerResult(effectData, logger, resolvedIncludes);
@@ -48,7 +54,8 @@ internal sealed class EffectCompilerInternal : IDisposable
                 FilePath = filePath,
                 Macros = [.. macros],
                 IncludeDirectoryList = [.. includeDirectoryList ?? []],
-                Includes = [.. resolvedIncludes]
+                Includes = [.. resolvedIncludes],
+                Targets = this.targets
             };
         }
 
@@ -58,12 +65,27 @@ internal sealed class EffectCompilerInternal : IDisposable
     /// <summary>Compiles the effect <paramref name="sourceCode"/> of <paramref name="filePath"/> with
     /// <paramref name="includes"/> as the files it may include.</summary>
     public EffectCompilerResult Compile(string sourceCode, string filePath, ImmutableArray<ShaderFileInfo> includes,
-        List<EffectData.ShaderMacro> macrosArgs = null, List<string> includeDirectoryList = null)
+        List<EffectData.ShaderMacro> macrosArgs = null, List<string> includeDirectoryList = null,
+        EffectTargets targets = EffectTargets.Spirv)
     {
         macros = macrosArgs ?? [];
         this.includes = includes;
+        this.targets = Checked(targets);
         InternalCompile(sourceCode, filePath);
         return new EffectCompilerResult(effectData, logger, resolvedIncludes);
+    }
+
+    private static bool IsSpirv(byte[] code) =>
+        code.Length >= 4 && BitConverter.ToUInt32(code, 0) == SpirvMagic;
+
+    private static EffectTargets Checked(EffectTargets targets)
+    {
+        if (targets == 0 || (targets & ~(EffectTargets.Spirv | EffectTargets.Wgsl)) != 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(targets), targets, "Name at least one target, and only known ones.");
+        }
+
+        return targets;
     }
 
     /// <summary>The reflection of <paramref name="shader"/>'s SPIR-V.</summary>
@@ -241,6 +263,34 @@ internal sealed class EffectCompilerInternal : IDisposable
             }
 
             var shader = CreateEffectShader(stage, result);
+            if (targets.HasFlag(EffectTargets.Wgsl))
+            {
+                // Its errors stand at the source lines that cause them, so another pass of the entry point adds none.
+                var wgsl = slangCompiler.CompileWgsl(slangSource, entryPoint, stage.SlangStage, ResolveSlangInclude);
+                if (wgsl.HasErrors || wgsl.Bytecode == null)
+                {
+                    ReportSlangErrors(wgsl.Errors, stage, "WGSL");
+                }
+                else if (IsSpirv(wgsl.Bytecode))
+                {
+                    // The Target option replaces the format the Slang shim sets; a Slang that stops doing so gives SPIR-V.
+                    logger.Error($"{stage.Stage} shader '{stage.EntryPoint}': WGSL: Slang gave SPIR-V instead.",
+                        stage.Location);
+                }
+                else
+                {
+                    // WGSL refuses ddx/ddy under a branch on a varying, which SPIR-V allows and every effect does; the
+                    // directive gives WebGPU the same rule. Slang has no option that writes it.
+                    shader.Wgsl = WgslDerivativesAnywhere + Encoding.UTF8.GetString(wgsl.Bytecode).TrimEnd('\0');
+                }
+            }
+
+            if (!targets.HasFlag(EffectTargets.Spirv))
+            {
+                shader.Bytecode = null;
+                shader.Level = null;
+            }
+
             if (logger.Messages.Count > errorsBefore)
             {
                 failedShaders[key] = null;
@@ -259,13 +309,14 @@ internal sealed class EffectCompilerInternal : IDisposable
         }
     }
 
-    private void ReportSlangErrors(string errors, EffectStageSource stage)
+    private void ReportSlangErrors(string errors, EffectStageSource stage, string target = null)
     {
+        var label = target == null ? string.Empty : $"{target}: ";
         var all = SlangErrorBlocks(errors ?? string.Empty);
         var blocks = all.Where(block => !IsWarning(block)).ToList();
         if (blocks.Count == 0)
         {
-            logger.Error($"{stage.Stage} shader '{stage.EntryPoint}': Slang failed" +
+            logger.Error($"{stage.Stage} shader '{stage.EntryPoint}': {label}Slang failed" +
                          (all.Count == 0 ? " and said no more." : $", warning only:\n{string.Join("\n", all)}"),
                 stage.Location);
             return;
@@ -284,7 +335,7 @@ internal sealed class EffectCompilerInternal : IDisposable
         {
             var location = IsMissingEntryPoint(block) ? null : SlangLocation(block);
             var at = location ?? stage.Location;
-            var text = IsMissingEntryPoint(block) && hints.Count > 0 ? $"{block}\n{string.Join("\n", hints)}" : block;
+            var text = label + (IsMissingEntryPoint(block) && hints.Count > 0 ? $"{block}\n{string.Join("\n", hints)}" : block);
             if (reportedSlangErrors.Add((text, at)))
             {
                 logger.Error(location == null ? $"{stage.Stage} shader '{stage.EntryPoint}': {text}" : text, at);
