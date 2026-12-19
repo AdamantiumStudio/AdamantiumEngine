@@ -478,8 +478,9 @@ public unsafe class Texture : GraphicsResource, ITexture
         region.ImageSubresource.BaseArrayLayer = 0;
         region.ImageSubresource.LayerCount = 1;
         region.ImageOffset = new Offset3D() { X = 0, Y = 0, Z = 0};
-        region.ImageExtent = new Extent3D() {Width = description.Width, Height = Description.Height, Depth = 1}; 
-            
+        // Every slice of a volume, not only its first.
+        region.ImageExtent = new Extent3D() {Width = description.Width, Height = Description.Height, Depth = description.Depth};
+
         commandBuffer.CopyBufferToImage(buffer, image, ImageLayout.TransferDstOptimal, 1, region);
         GraphicsDevice.EndSingleTimeCommand(commandBuffer);
     }

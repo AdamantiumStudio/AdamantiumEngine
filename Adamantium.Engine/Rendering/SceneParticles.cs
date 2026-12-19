@@ -15,7 +15,7 @@ internal sealed class SceneParticles(IGraphicsDevice device) : IDisposable
     // A frame longer than this, after a pause or a stall, moves the particles by this much only.
     private const double LongestStep = 0.1;
 
-    private readonly Dictionary<ParticleEmitter, EmitterParticles> systems = [];
+    private readonly Dictionary<ParticleEmitter, ParticleData> systems = [];
     private readonly HashSet<ParticleEmitter> met = [];
     private readonly List<ParticleEmitter> gone = [];
     private TimeSpan steppedAt;
@@ -72,7 +72,7 @@ internal sealed class SceneParticles(IGraphicsDevice device) : IDisposable
         met.Add(emitter);
         if (!systems.TryGetValue(emitter, out var particles))
         {
-            particles = new EmitterParticles(IParticleSystem.Create(device, emitter), entity.Transform.WorldPosition);
+            particles = new ParticleData(IParticleSystem.Create(device, emitter), entity.Transform.WorldPosition);
             systems.Add(emitter, particles);
         }
 
