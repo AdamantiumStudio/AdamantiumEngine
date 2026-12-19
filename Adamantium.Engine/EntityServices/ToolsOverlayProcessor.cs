@@ -395,14 +395,14 @@ public class ToolsOverlayProcessor : RenderingProcessor
         var colorMask = GraphicsDevice.ColorComponentFlags;
         GraphicsDevice.StencilTestEnabled = true;
         GraphicsDevice.StencilReference = ++outlineMark;
-        GraphicsDevice.StencilCompareOp = CompareOp.Always;
-        GraphicsDevice.StencilPassOp = StencilOp.Replace;
+        GraphicsDevice.StencilCompareOp = CompareFunction.Always;
+        GraphicsDevice.StencilPassOp = StencilOperation.Replace;
         GraphicsDevice.StencilWriteMask = 0xFF;
         GraphicsDevice.ColorComponentFlags = 0;
         DrawParts(ActiveCamera.ViewProjectionMatrix, true, Look.Mask);
 
-        GraphicsDevice.StencilCompareOp = CompareOp.NotEqual;
-        GraphicsDevice.StencilPassOp = StencilOp.Keep;
+        GraphicsDevice.StencilCompareOp = CompareFunction.NotEqual;
+        GraphicsDevice.StencilPassOp = StencilOperation.Unchanged;
         GraphicsDevice.StencilWriteMask = 0;
         GraphicsDevice.ColorComponentFlags = colorMask;
         var pixels = points * ActiveCamera.PixelsPerPoint;

@@ -114,7 +114,7 @@ public class FontRenderer : GraphicsResource
     /// write their depth where <paramref name="writesDepth"/>.</summary>
     public void DrawLayoutDirect(SamplerState samplerState, Buffer<FontItem> glyphs, uint count, FontAtlas atlas, float fontSize, Color foreground, Matrix4x4F mvp, float opacity,
         Vector4F clipBox = default, Vector4F clipRadii = default, ulong effects = 0, int effectHead = -1,
-        CompareOp depthCompare = CompareOp.Always, bool writesDepth = true)
+        CompareFunction depthCompare = CompareFunction.Always, bool writesDepth = true)
     {
         if (count == 0) return;
 
@@ -162,7 +162,7 @@ public class FontRenderer : GraphicsResource
     // on the GPU by the transform table. instancesAddress is pre-offset to this segment's slice. Tested against the depth
     // already drawn by depthCompare - always passing by default - writing theirs where writesDepth, as DrawLayoutDirect.
     public void DrawBatch(SamplerState samplerState, FontAtlas atlas, ulong instancesAddress, ulong transformsAddress,
-        uint glyphCount, Matrix4x4F projection, CompareOp depthCompare = CompareOp.Always, bool writesDepth = true)
+        uint glyphCount, Matrix4x4F projection, CompareFunction depthCompare = CompareFunction.Always, bool writesDepth = true)
     {
         if (glyphCount == 0) return;
 

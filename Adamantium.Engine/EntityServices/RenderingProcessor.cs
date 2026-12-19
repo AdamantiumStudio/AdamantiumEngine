@@ -16,15 +16,14 @@ namespace Adamantium.Engine.EntityServices;
 
 public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
 {
-    private const ColorComponentFlagBits AllChannels = ColorComponentFlagBits.RBit | ColorComponentFlagBits.GBit
-                                                       | ColorComponentFlagBits.BBit | ColorComponentFlagBits.ABit;
+    private const ColorWriteMask AllChannels = ColorWriteMask.All;
 
     private readonly IRenderTarget[] sideTarget = new IRenderTarget[1];
     private readonly IRenderTarget[] returnTarget = new IRenderTarget[1];
     // The frames left for targets beside them, the last left on top, with what is given back on return.
-    private readonly Stack<(IRenderTarget Target, Color ClearColor, ColorComponentFlagBits Channels)> leftFrames = new();
-    private Viewport[] keptViewports = [];
-    private Rect2D[] keptScissors = [];
+    private readonly Stack<(IRenderTarget Target, Color ClearColor, ColorWriteMask Channels)> leftFrames = new();
+    private Viewport<float>[] savedViewports = [];
+    private Rectangle<int>[] savedScissors = [];
 
     protected IGraphicsDeviceService GraphicsDeviceService;
     protected IGraphicsDevice GraphicsDevice { get; set; }
@@ -99,22 +98,22 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
     }
 
     /// <summary>See <see cref="OverTargetDrawing.DrawOverTarget"/>, on the processor's device.</summary>
-    protected void DrawOverTarget(IEffectPass pass, ColorBlendEquationEXT blendEquation, uint instances = 1) =>
+    protected void DrawOverTarget(IEffectPass pass, BlendEquation blendEquation, uint instances = 1) =>
         GraphicsDevice.DrawOverTarget(pass, blendEquation, instances);
 
     /// <summary><paramref name="pass"/> over the whole of <paramref name="target"/>, beside the frame - without depth or
     /// samples, the frame's rendering suspended already - replacing what it holds or, <paramref name="adding"/>, blended
     /// over it; then <paramref name="target"/> is left to be read, and the device's target, depth, samples, viewport and
     /// scissor are as they were. For a frame of one target: the device tells its current one only.</summary>
-    protected void DrawInto(IRenderTarget target, IEffectPass pass, ColorBlendEquationEXT blendEquation, bool adding)
+    protected void DrawInto(IRenderTarget target, IEffectPass pass, BlendEquation blendEquation, bool adding)
     {
         var device = GraphicsDevice;
         var output = device.CurrentRenderTarget;
         var depth = device.CurrentDepthStencilBuffer;
         var samples = device.MSAALevel;
         var clearColor = device.ClearColor;
-        SaveState(device.CurrentViewports, ref keptViewports);
-        SaveState(device.CurrentScissors, ref keptScissors);
+        SaveState(device.CurrentViewports, ref savedViewports);
+        SaveState(device.CurrentScissors, ref savedScissors);
         if (adding)
         {
             device.TransitionToBlend(target);
@@ -129,10 +128,8 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
         device.SetDepthBuffer(null);
         device.MSAALevel = MSAALevel.None;
         device.ClearColor = Colors.Transparent;
-        device.SetViewports(new Viewport
-            { X = 0, Y = 0, Width = target.Width, Height = target.Height, MinDepth = 0, MaxDepth = 1 });
-        device.SetScissors(new Rect2D
-            { Offset = new Offset2D(), Extent = new Extent2D { Width = target.Width, Height = target.Height } });
+        device.SetViewports(new Viewport<float>(0, 0, target.Width, target.Height, 0, 1));
+        device.SetScissors(new Rectangle<int>(0, 0, (int)target.Width, (int)target.Height));
         device.BeginRendering(device.CurrentCommandBuffer, continueRendering: adding);
         try
         {
@@ -147,8 +144,8 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
             device.SetDepthBuffer(depth);
             device.MSAALevel = samples;
             device.ClearColor = clearColor;
-            device.SetViewports(keptViewports);
-            device.SetScissors(keptScissors);
+            device.SetViewports(savedViewports);
+            device.SetScissors(savedScissors);
         }
     }
 

@@ -67,8 +67,8 @@ public class SkinningTests
             pass.Apply();
             gd.Dispatch((uint)indices.Length);
             gd.BufferBarrier(output,
-                PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                PipelineStages.Host, MemoryAccess.HostRead);
         }), Is.True);
         device.EndDraw();
         device.Submit();

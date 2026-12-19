@@ -41,8 +41,8 @@ public sealed class RenderGeometry : DisposableObject
 
         device.VertexType = VertexType;
         device.PrimitiveTopology = state.TopologyOverride ?? Topology;
-        device.PolygonMode = state.WireFrame ? PolygonMode.Line : PolygonMode.Fill;
-        device.CullMode = state.CullMode;
+        device.PolygonMode = state.WireFrame ? FillMode.Wireframe : FillMode.Solid;
+        device.CullMode = (CullMode)state.CullMode;
         device.DepthTestEnabled = state.DepthTest;
         device.DepthWriteEnable = state.DepthWrite;
 

@@ -91,16 +91,16 @@ public class TextureWithSamplerTests
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
-        device.CullMode = CullModeFlagBits.None;
+        device.CullMode = CullMode.None;
         ((GraphicsDevice)device).ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
-        device.SetScissors(new Rect2D { Extent = new Extent2D { Width = width, Height = Cell } });
+        device.SetScissors(new Rectangle<int>(0, 0, (int)width, Cell));
         device.VertexType = null;
         device.PrimitiveTopology = PrimitiveTopology.TriangleList;
         for (var i = 0; i < pictures.Length; i++)
         {
-            device.SetViewports(new Viewport { X = i * Cell, Width = Cell, Height = Cell, MinDepth = 0, MaxDepth = 1 });
+            device.SetViewports(new Viewport<float>(i * Cell, 0, Cell, Cell, 0, 1));
             effect.Parameters["Picture"].SetResource(pictures[i]);
             effect.Techniques[0].Passes[0].Apply();
             device.Draw(3, 1);

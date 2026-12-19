@@ -464,8 +464,8 @@ technique Sampling { pass Run { ComputeShader = SampleCS; } }
             pass.Apply();
             graphicsDevice.Dispatch((Count + 63) / 64);
             graphicsDevice.BufferBarrier(output,
-                PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                PipelineStages.Host, MemoryAccess.HostRead);
         }), Is.True);
         device.EndDraw();
         device.Submit();

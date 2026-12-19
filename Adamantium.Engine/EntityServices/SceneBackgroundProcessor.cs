@@ -190,8 +190,8 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
             PipelineStageFlagBits2.ColorAttachmentOutputBit, level, 1);
         var samples = device.MSAALevel;
         device.MSAALevel = MSAALevel.None;
-        device.SetViewports(new Viewport { X = 0, Y = 0, Width = width, Height = height, MinDepth = 0, MaxDepth = 1 });
-        device.SetScissors(new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = width, Height = height } });
+        device.SetViewports(new Viewport<float>(0, 0, width, height, 0, 1));
+        device.SetScissors(new Rectangle<int>(0, 0, (int)width, (int)height));
         device.BeginRendering(cube, level);
         try
         {

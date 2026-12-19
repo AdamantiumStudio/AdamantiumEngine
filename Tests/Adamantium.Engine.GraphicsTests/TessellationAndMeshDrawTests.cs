@@ -255,8 +255,8 @@ public class TessellationAndMeshDrawTests
         device.ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
-        device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
-        device.SetScissors(new Rect2D { Extent = new Extent2D { Width = Size, Height = Size } });
+        device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
+        device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
         effect.Techniques[technique].Passes[0].Apply();
         draw();
         device.EndDraw();

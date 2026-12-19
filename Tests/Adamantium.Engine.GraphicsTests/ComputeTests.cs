@@ -66,8 +66,8 @@ namespace Adamantium.Engine.GraphicsTests
                 effect.Techniques[0].Passes[0].Apply();
                 gd.Dispatch(1);
                 gd.BufferBarrier(output,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.Host, MemoryAccess.HostRead);
             }), Is.True);
             device.EndDraw();
             device.Submit();
@@ -127,8 +127,8 @@ namespace Adamantium.Engine.GraphicsTests
                 effect.Techniques[0].Passes[0].Apply();
                 gd.Dispatch(1);
                 gd.BufferBarrier(output,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.Host, MemoryAccess.HostRead);
             });
 
             // Two in a row, each with its own constant: the second's does not overwrite the first's.
@@ -369,8 +369,8 @@ namespace Adamantium.Engine.GraphicsTests
                 pass.Apply();
                 gd.Dispatch(groups);
                 gd.BufferBarrier(output,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.Host, MemoryAccess.HostRead);
             }), Is.True);
             device.EndDraw();
             device.Submit();
@@ -435,8 +435,8 @@ namespace Adamantium.Engine.GraphicsTests
                 pass.Apply();
                 gd.Dispatch(groups);
                 gd.BufferBarrier(outBuf,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.Host, MemoryAccess.HostRead);
             }), Is.True);
             device.EndDraw();
             device.Submit();
@@ -555,10 +555,10 @@ namespace Adamantium.Engine.GraphicsTests
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.MSAALevel = presenter.MSAALevel;
             device.Presenter = presenter;
-            device.CullMode = CullModeFlagBits.None;   // compute winding isn't guaranteed; don't cull either face
+            device.CullMode = CullMode.None;   // compute winding isn't guaranteed; don't cull either face
 
-            var vp = new Viewport { Width = 64, Height = 64, MinDepth = 0, MaxDepth = 1 };
-            var sc = new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = 64, Height = 64 } };
+            var vp = new Viewport<float>(0, 0, 64, 64, 0, 1);
+            var sc = new Rectangle<int>(0, 0, 64, 64);
 
             uint groups = ((uint)pointCount + 63) / 64;
             // The frame running without a GPU or validation error is the assertion; geometry is checked by
@@ -568,8 +568,8 @@ namespace Adamantium.Engine.GraphicsTests
                 expandPass.Apply();
                 gd.Dispatch(groups);
                 gd.BufferBarrier(vertsBuf,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.VertexAttributeInputBit, AccessFlagBits2.VertexAttributeReadBit);
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.VertexAttributeInput, MemoryAccess.VertexAttributeRead);
             }), Is.True);
             device.SetViewports(vp);
             device.SetScissors(sc);
@@ -630,11 +630,11 @@ namespace Adamantium.Engine.GraphicsTests
                 pass.Apply();
                 gd.Dispatch(groups);
                 gd.BufferBarrier(output,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.Host, MemoryAccess.HostRead);
                 gd.BufferBarrier(counter,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.Host, MemoryAccess.HostRead);
             }), Is.True);
             device.EndDraw();
             device.Submit();
@@ -695,21 +695,21 @@ namespace Adamantium.Engine.GraphicsTests
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.MSAALevel = presenter.MSAALevel;
             device.Presenter = presenter;
-            device.CullMode = CullModeFlagBits.None;
+            device.CullMode = CullMode.None;
 
-            var vp = new Viewport { Width = 64, Height = 64, MinDepth = 0, MaxDepth = 1 };
-            var sc = new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = 64, Height = 64 } };
+            var vp = new Viewport<float>(0, 0, 64, 64, 0, 1);
+            var sc = new Rectangle<int>(0, 0, 64, 64);
 
             Assert.That(device.BeginDraw(beforeRenderPass: cmd =>
             {
                 fillPass.Apply();
                 gd.Dispatch(1);
                 gd.BufferBarrier(indirect,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.DrawIndirectBit, AccessFlagBits2.IndirectCommandReadBit);
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.DrawIndirect, MemoryAccess.IndirectCommandRead);
                 gd.BufferBarrier(verts,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.VertexAttributeInputBit, AccessFlagBits2.VertexAttributeReadBit);
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.VertexAttributeInput, MemoryAccess.VertexAttributeRead);
             }), Is.True);
             device.SetViewports(vp);
             device.SetScissors(sc);
@@ -774,11 +774,11 @@ namespace Adamantium.Engine.GraphicsTests
                 pass.Apply();
                 gd.Dispatch(1);
                 gd.BufferBarrier(indirect,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.Host, MemoryAccess.HostRead);
                 gd.BufferBarrier(output,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.Host, MemoryAccess.HostRead);
             }), Is.True);
             device.EndDraw();
             device.Submit();

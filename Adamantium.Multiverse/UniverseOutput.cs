@@ -101,9 +101,7 @@ namespace Adamantium.Multiverse
         protected UniverseOutput(IEventAggregator eventAggregator)
         {
             EventAggregator = eventAggregator;
-            Viewport = new Viewport();
-            Viewport.MaxDepth = 1.0f;
-            Scissor = new Rect2D();
+            Viewport = new Viewport<float>(0, 0, 0, 0, 0, 1);
             GenerateWindowName();
             Id = Guid.NewGuid();
         }
@@ -116,9 +114,9 @@ namespace Adamantium.Multiverse
             DepthFormat depthFormat = DepthFormat.Depth32Stencil8X24, 
             MSAALevel msaaLevel = MSAALevel.X4);
 
-        public Rect2D Scissor { get; protected set; }
+        public Rectangle<int> Scissor { get; protected set; }
 
-        public Viewport Viewport { get; protected set; }
+        public Viewport<float> Viewport { get; protected set; }
         
         public GraphicsPresenter Presenter { get; protected set; }
 
@@ -344,13 +342,8 @@ namespace Adamantium.Multiverse
 
         protected void UpdateViewportAndScissor(uint width, uint height)
         {
-            Viewport.Width = width;
-            Viewport.Height = height;
-
-            Scissor.Extent = new Extent2D();
-            Scissor.Extent.Width = width;
-            Scissor.Extent.Height = height;
-            Scissor.Offset = new Offset2D();
+            Viewport = Viewport with { Width = width, Height = height };
+            Scissor = new Rectangle<int>(0, 0, (int)width, (int)height);
 
             lock (camerasLock)
             {

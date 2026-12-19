@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Effects;
+using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
@@ -77,7 +78,7 @@ public partial class GraphicsDevice
 
     private unsafe void HashHandle(void* handle) => Hash((ulong)handle);
 
-    private void HashViewportsAndScissors(ReadOnlySpan<Viewport> viewports, ReadOnlySpan<Rect2D> scissors)
+    private void HashViewportsAndScissors(ReadOnlySpan<Viewport<float>> viewports, ReadOnlySpan<Rectangle<int>> scissors)
     {
         foreach (var v in viewports)
         {
@@ -87,7 +88,8 @@ public partial class GraphicsDevice
 
         foreach (var s in scissors)
         {
-            HashScissor(s);
+            Hash(((ulong)(uint)s.X << 32) | (uint)s.Y);
+            Hash(((ulong)(uint)s.Width << 32) | (uint)s.Height);
         }
     }
 
@@ -111,7 +113,7 @@ public partial class GraphicsDevice
             Hash((ulong)type.GetHashCode());
         }
 
-        Hash(((ulong)PrimitiveTopology << 32) | (uint)MSAALevel);
+        Hash(((ulong)(uint)PrimitiveTopology.GetHashCode() << 32) | (uint)MSAALevel);
         Hash(((ulong)(uint)PolygonMode << 32) | (uint)CullMode);
         Hash(((ulong)(uint)FrontFace << 32) | (uint)DepthCompareFunction);
         Hash((DepthWriteEnable ? 1UL : 0) | (DepthTestEnabled ? 2UL : 0) | (DepthBoundsTestEnabled ? 4UL : 0)
@@ -125,11 +127,15 @@ public partial class GraphicsDevice
         Hash(((ulong)StencilWriteMask << 32) | StencilReference);
         Hash((ulong)(SampleMask?.GetHashCode() ?? 0));
         Hash((ulong)ColorComponentFlags);
-        var blend = ColorBlendEquation;
-        Hash(((ulong)(uint)blend.SrcColorBlendFactor << 32) | (uint)blend.DstColorBlendFactor);
-        Hash(((ulong)(uint)blend.ColorBlendOp << 32) | (uint)blend.SrcAlphaBlendFactor);
-        Hash(((ulong)(uint)blend.DstAlphaBlendFactor << 32) | (uint)blend.AlphaBlendOp);
+        HashBlend(ColorBlendEquation);
         HashTargetsBlend();
+    }
+
+    private void HashBlend(BlendEquation blend)
+    {
+        Hash(((ulong)(uint)blend.SourceColor << 32) | (uint)blend.DestinationColor);
+        Hash(((ulong)(uint)blend.ColorOperation << 32) | (uint)blend.SourceAlpha);
+        Hash(((ulong)(uint)blend.DestinationAlpha << 32) | (uint)blend.AlphaOperation);
     }
 
     // The targets of the pass and how each blends, when they blend apart.
@@ -142,9 +148,7 @@ public partial class GraphicsDevice
 
         foreach (var each in equations)
         {
-            Hash(((ulong)(uint)each.SrcColorBlendFactor << 32) | (uint)each.DstColorBlendFactor);
-            Hash(((ulong)(uint)each.ColorBlendOp << 32) | (uint)each.SrcAlphaBlendFactor);
-            Hash(((ulong)(uint)each.DstAlphaBlendFactor << 32) | (uint)each.AlphaBlendOp);
+            HashBlend(each);
         }
     }
 

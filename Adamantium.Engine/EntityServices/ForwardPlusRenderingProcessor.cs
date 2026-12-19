@@ -93,7 +93,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private Vector3F ambient;
 
     // The weighted sums add up; the coverage is laid over what the layers before covered.
-    private static readonly ColorBlendEquationEXT[] WeightedBlends =
+    private static readonly BlendEquation[] WeightedBlends =
         [ColorBlendEquations.Sum, ColorBlendEquations.Premultiplied];
 
     private readonly Dictionary<(Skeleton Skeleton, Matrix4x4F Mesh), (uint First, uint Count)> framePalettes = new();
@@ -268,7 +268,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
     // The lights of the view seen through camera over viewport, listed for each of its clusters by the compute pass, and
     // the environment it is lit by; gives how many lights it has. Outside rendering.
-    private int PrepareView(Camera camera, Viewport viewport)
+    private int PrepareView(Camera camera, Viewport<float> viewport)
     {
         var frame = (int)(GraphicsDevice.CurrentFrame % (uint)clusterCounts.Length);
         var count = CollectLights(camera, out var directional);
@@ -279,19 +279,19 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var device = (GraphicsDevice)GraphicsDevice;
         // A view drawn before it this frame - a capture's face - has read the lists the pass writes anew.
         device.BufferBarrier(clusterCounts[frame],
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit,
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit);
+            PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
         device.BufferBarrier(clusterLists[frame],
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit,
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit);
+            PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
         effect.ForwardPlusAssignLightsPass.Apply();
         device.Dispatch((ClusterCount + 63) / 64);
         device.BufferBarrier(clusterCounts[frame],
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit);
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+            PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
         device.BufferBarrier(clusterLists[frame],
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit);
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+            PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
         return count;
     }
 
@@ -407,7 +407,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         return count;
     }
 
-    private void SetFrameParameters(Camera camera, Viewport viewport, int frame, int directional, int count, ulong lights)
+    private void SetFrameParameters(Camera camera, Viewport<float> viewport, int frame, int directional, int count, ulong lights)
     {
         var near = Math.Max(camera.ZNear, 1e-3f);
         var far = Math.Max(Math.Min(camera.ZFar, ClusterFar), near * 2);
@@ -540,7 +540,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     }
 
     // One step of the glow: the source read into the copy, which it replaces or is added to.
-    private void DrawGlowStep(IEffectPass pass, ITexture source, IRenderTarget copy, ColorBlendEquationEXT blend,
+    private void DrawGlowStep(IEffectPass pass, ITexture source, IRenderTarget copy, BlendEquation blend,
         bool adding)
     {
         toneMapEffect.GlowSource.SetValue(GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(source));
@@ -1059,9 +1059,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         ReleaseWeightedLayers();
         weightedSums = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            Format.R16G16B16A16_SFLOAT, ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, "See-through sums");
+            Format.R16G16B16A16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through sums");
         weightedCoverage = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            Format.R16_SFLOAT, ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, "See-through coverage");
+            Format.R16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through coverage");
     }
 
     // Each by the device that made it, which may no longer be the processor's.

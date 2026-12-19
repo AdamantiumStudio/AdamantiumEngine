@@ -129,7 +129,7 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
         var depthWrite = device.DepthWriteEnable;
         device.VertexType = null;
         device.PrimitiveTopology = PrimitiveTopology.TriangleList;
-        device.CullMode = CullModeFlagBits.None;
+        device.CullMode = CullMode.None;
         // Added, its coverage summed too, so a frame that keeps its coverage in alpha counts the light as covering it.
         device.ColorBlendEquation = settings.IsAdditive ? ColorBlendEquations.Sum : ColorBlendEquations.Premultiplied;
         device.DepthTestEnabled = true;
@@ -267,8 +267,8 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
     }
 
     private void Settle(Buffer buffer) => device.BufferBarrier(buffer,
-        PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-        PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderReadBit | AccessFlagBits2.ShaderWriteBit);
+        PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+        PipelineStages.ComputeShader, MemoryAccess.ShaderRead | MemoryAccess.ShaderWrite);
 
     private void SettleAll()
     {
@@ -284,25 +284,25 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
         foreach (var buffer in new[] { particles, firstLiving, secondLiving })
         {
             device.BufferBarrier(buffer,
-                PipelineStageFlagBits2.VertexShaderBit, AccessFlagBits2.ShaderReadBit,
-                PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderReadBit | AccessFlagBits2.ShaderWriteBit);
+                PipelineStages.VertexShader, MemoryAccess.ShaderRead,
+                PipelineStages.ComputeShader, MemoryAccess.ShaderRead | MemoryAccess.ShaderWrite);
         }
 
         device.BufferBarrier(arguments,
-            PipelineStageFlagBits2.DrawIndirectBit, AccessFlagBits2.IndirectCommandReadBit,
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit);
+            PipelineStages.DrawIndirect, MemoryAccess.IndirectCommandRead,
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
     }
 
     private void HandToTheDraw()
     {
         device.BufferBarrier(arguments,
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-            PipelineStageFlagBits2.DrawIndirectBit, AccessFlagBits2.IndirectCommandReadBit);
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+            PipelineStages.DrawIndirect, MemoryAccess.IndirectCommandRead);
         foreach (var buffer in new[] { particles, firstLiving, secondLiving })
         {
             device.BufferBarrier(buffer,
-                PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                PipelineStageFlagBits2.VertexShaderBit, AccessFlagBits2.ShaderReadBit);
+                PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                PipelineStages.VertexShader, MemoryAccess.ShaderRead);
         }
     }
 }

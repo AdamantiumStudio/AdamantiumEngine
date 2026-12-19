@@ -3,6 +3,7 @@ using System.Threading.Tasks;
 using Adamantium.Core;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
+using Adamantium.Mathematics;
 using Adamantium.MVVM;
 using Adamantium.Vulkan.Core;
 
@@ -48,7 +49,7 @@ public abstract partial class GraphicsPresenter : DisposableObject
 
     public IDepthStencilBuffer DepthBuffer =>
         depthBuffers == null || depthBuffers.Length == 0 ? null : depthBuffers[FrameSlot % depthBuffers.Length];
-    public Viewport Viewport { get; protected set; }
+    public Viewport<float> Viewport { get; protected set; }
         
     public PresenterType PresenterType { get; private set; }
         
@@ -105,15 +106,7 @@ public abstract partial class GraphicsPresenter : DisposableObject
 
     private void CreateViewPort()
     {
-        Viewport = new Viewport
-        {
-            X = 0,
-            Y = 0,
-            Width = Description.Width,
-            Height = Description.Height,
-            MinDepth = 0.0f,
-            MaxDepth = 1.0f
-        };
+        Viewport = new Viewport<float>(0, 0, Description.Width, Description.Height, 0, 1);
     }
         
     /// <summary>

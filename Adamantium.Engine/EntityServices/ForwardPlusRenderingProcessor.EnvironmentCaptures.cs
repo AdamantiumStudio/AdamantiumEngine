@@ -155,7 +155,7 @@ public partial class ForwardPlusRenderingProcessor
         var scissors = device.CurrentScissors.ToArray();
         var samples = device.MSAALevel;
         var clearColor = device.ClearColor;
-        var viewport = new Viewport { X = 0, Y = 0, Width = side, Height = side, MinDepth = 0, MaxDepth = 1 };
+        var viewport = new Viewport<float>(0, 0, side, side, 0, 1);
         capturing = true;
         try
         {
@@ -172,7 +172,7 @@ public partial class ForwardPlusRenderingProcessor
                 ActiveCamera = camera;
                 PrepareView(camera, viewport);
                 device.SetViewports(viewport);
-                device.SetScissors(new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = side, Height = side } });
+                device.SetScissors(new Rectangle<int>(0, 0, (int)side, (int)side));
                 device.TransitionToRenderTarget(captureFace);
                 device.BeginRendering(device.CurrentCommandBuffer);
                 try
@@ -240,7 +240,7 @@ public partial class ForwardPlusRenderingProcessor
 
         ReleaseCaptureFace();
         captureFace = GraphicsDevice.CreateRenderTarget(side, side, MSAALevel.None, Format.R16G16B16A16_SFLOAT,
-            ImageUsageFlagBits.TransferSrcBit, ImageLayout.ColorAttachmentOptimal, "Environment capture face");
+            TextureUsage.CopySource, TextureLayout.ColorTarget, "Environment capture face");
         captureDepth = GraphicsDevice.CreateDepthBuffer(side, side, DepthFormat.Depth32Stencil8X24, MSAALevel.None,
             name: "Environment capture depth");
     }

@@ -34,12 +34,12 @@ public interface IDrawableDevice
     void FrameEnded();
 
     /// <summary>Blocks until the device has completed all pending work (e.g. before reading a target back).</summary>
-    Result DeviceWaitIdle();
+    GraphicsResult DeviceWaitIdle();
 
     /// <summary>Blocks until every frame THIS device still has in flight has retired. The VkDevice is shared by every
     /// window and by the resource loader, so <see cref="DeviceWaitIdle"/> to rebuild one window's swapchain also stops
     /// the other windows and any upload in progress; this waits on this device's own frame fences and nothing else.</summary>
-    Result WaitForFramesInFlight(ulong timeout);
+    GraphicsResult WaitForFramesInFlight(ulong timeout);
 
     void Draw(ulong vertexCount, uint instanceCount, uint firstVertex = 0, uint firstInstance = 0);
     
@@ -74,41 +74,41 @@ public interface IDynamicStateDevice
     
     bool ColorBlendEnabled { get; set; }
     
-    ColorComponentFlagBits ColorComponentFlags { get; set; }
+    ColorWriteMask ColorComponentFlags { get; set; }
     
     MSAALevel MSAALevel { get; set; }
         
     bool AlphaToCoverageEnable { get; set; }
     
-    PolygonMode PolygonMode { get; set; }
-    
-    CullModeFlagBits CullMode { get; set; }
+    FillMode PolygonMode { get; set; }
+
+    CullMode CullMode { get; set; }
     
     bool IsWireFrame { get; set; }
         
-    VkSampleMask[] SampleMask { get; set; }
+    uint[] SampleMask { get; set; }
 
     Single LineWidth { get; set; }
 
-    FrontFace FrontFace { get; set; }
+    WindingOrder FrontFace { get; set; }
 
-    /// <summary>How many control points make one patch of a <see cref="Vulkan.Core.PrimitiveTopology.PatchList"/>: what
+    /// <summary>How many control points make one patch of a <see cref="PrimitiveType.PatchList"/>: what
     /// a tessellated pass draws. From 1 to the device's maxTessellationPatchSize, and the size of the input patch of
     /// the pass's hull shader.</summary>
     uint PatchControlPoints { get; set; }
 
     /// <summary>Where the domain shader's tessellation coordinates start: the corner of the domain at (0, 0).</summary>
-    TessellationDomainOrigin TessellationDomainOrigin { get; set; }
+    TessellationOrigin TessellationDomainOrigin { get; set; }
 
-    ColorBlendEquationEXT ColorBlendEquation { get; set; }
+    BlendEquation ColorBlendEquation { get; set; }
 
     /// <summary>How each color target blends, in the order they were set, when they blend apart; null, or a target past
     /// its end, blends by <see cref="ColorBlendEquation"/>.</summary>
-    ColorBlendEquationEXT[] TargetBlendEquations { get; set; }
+    BlendEquation[] TargetBlendEquations { get; set; }
     
     bool DepthWriteEnable { get; set; }
 
-    CompareOp DepthCompareFunction { get; set; }
+    CompareFunction DepthCompareFunction { get; set; }
 
     bool DepthBoundsTestEnabled { get; set; }
         
@@ -133,9 +133,9 @@ public interface IDynamicStateDevice
 
     /// <summary>Stencil comparison, the value compared against, and what a passing fragment writes back - for marking
     /// COVERAGE: one pass writes its reference where it drew, a later pass draws only where the mark is absent.</summary>
-    CompareOp StencilCompareOp { get; set; }
+    CompareFunction StencilCompareOp { get; set; }
 
-    StencilOp StencilPassOp { get; set; }
+    StencilOperation StencilPassOp { get; set; }
 
     uint StencilReference { get; set; }
 
@@ -145,19 +145,19 @@ public interface IDynamicStateDevice
 
     bool LogicOperationsEnabled { get; set; }
         
-    LogicOp LogicOperation { get; set; }
-    
-    public void SetViewports(params System.ReadOnlySpan<Viewport> viewports);
+    LogicOperation LogicOperation { get; set; }
 
-    public void SetScissors(params System.ReadOnlySpan<Rect2D> scissors);
+    public void SetViewports(params System.ReadOnlySpan<Viewport<float>> viewports);
+
+    public void SetScissors(params System.ReadOnlySpan<Rectangle<int>> scissors);
 
     /// <summary>The viewports set last, in the coordinates they were given in: a view of the device's own, not a copy,
     /// valid until they are set again.</summary>
-    System.ReadOnlySpan<Viewport> CurrentViewports { get; }
+    System.ReadOnlySpan<Viewport<float>> CurrentViewports { get; }
 
     /// <summary>The scissors set last, in the coordinates they were given in: a view of the device's own, not a copy,
     /// valid until they are set again.</summary>
-    System.ReadOnlySpan<Rect2D> CurrentScissors { get; }
+    System.ReadOnlySpan<Rectangle<int>> CurrentScissors { get; }
 
     bool RasterizerDiscardEnabled { get; set; }
 
@@ -167,7 +167,7 @@ public interface IDynamicStateDevice
     /// <summary>Resets depth only, not stencil, to <paramref name="depth"/> inside one rectangle of the attachment,
     /// mid-pass; the rectangle is in the coordinates scissors are given in. By default the farthest a scene's depth has:
     /// 0, the depth being reversed.</summary>
-    void ClearDepthInRect(Rect2D rect, float depth = 0f);
+    void ClearDepthInRect(Rectangle<int> area, float depth = 0f);
 
     /// <summary>Suspends the render pass mid-frame, so transfer work goes into the same command buffer. Pair with
     /// <see cref="ResumeRendering"/>.</summary>
@@ -199,8 +199,8 @@ public interface IDynamicStateDevice
     void DrawIndirect(IBuffer indirectBuffer, ulong offset, uint drawCount, uint stride = 16);
 
     /// <summary>A buffer memory barrier on the current frame's command buffer.</summary>
-    void BufferBarrier(IBuffer buffer, PipelineStageFlagBits2 srcStage, AccessFlagBits2 srcAccess,
-        PipelineStageFlagBits2 dstStage, AccessFlagBits2 dstAccess);
+    void BufferBarrier(IBuffer buffer, PipelineStages srcStage, MemoryAccess srcAccess,
+        PipelineStages dstStage, MemoryAccess dstAccess);
 
     /// <summary>Where the top-left corner of the target being drawn into lies in the coordinates viewports and scissors
     /// are given in; zero unless the target holds one region of the surface.</summary>
@@ -438,7 +438,7 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
 
     Semaphore GetRenderFinishedSemaphore();
 
-    PrimitiveTopology PrimitiveTopology { get; set; }
+    PrimitiveType PrimitiveTopology { get; set; }
     
     /// <summary>The structure of the vertices drawn, the first buffer's when there are several; null for none.</summary>
     Type VertexType { get; set; }
@@ -456,15 +456,15 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
         uint height, 
         DepthFormat format, 
         MSAALevel msaa,
-        ImageAspectFlagBits imageAspect = ImageAspectFlagBits.DepthBit,
+        TextureAspects imageAspect = TextureAspects.Depth,
         string name = "");
     
     IRenderTarget CreateRenderTarget(UInt32 width, 
         UInt32 height, 
         MSAALevel msaa, 
         SurfaceFormat format, 
-        ImageUsageFlagBits usage = ImageUsageFlagBits.TransferSrcBit,
-        ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal,
+        TextureUsage usage = TextureUsage.CopySource,
+        TextureLayout desiredLayout = TextureLayout.ColorTarget,
         string name = "");
 
     ITexture CreateTextureFromImage(Image image,
@@ -472,8 +472,8 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
         UInt32 height, 
         MSAALevel msaa, 
         SurfaceFormat format, 
-        ImageUsageFlagBits usage = ImageUsageFlagBits.TransferSrcBit,
-        ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal,
+        TextureUsage usage = TextureUsage.CopySource,
+        TextureLayout desiredLayout = TextureLayout.ColorTarget,
         string name = "");
 
     ITexture CreateTexture(TextureDescription description, byte[] pixelData);

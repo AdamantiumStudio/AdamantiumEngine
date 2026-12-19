@@ -87,11 +87,11 @@ public class RecordedCommandsTests
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.MSAALevel = presenter.MSAALevel;
             device.Presenter = presenter;
-            device.CullMode = CullModeFlagBits.None;
+            device.CullMode = CullMode.None;
 
             Assert.That(device.BeginDraw(), Is.True);
-            device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
-            device.SetScissors(new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = Size, Height = Size } });
+            device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
+            device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
 
             drawn.Tool(0.5f, -0.5f);
 
@@ -216,12 +216,12 @@ public class RecordedCommandsTests
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
-        device.CullMode = CullModeFlagBits.None;
+        device.CullMode = CullMode.None;
         ((GraphicsDevice)device).ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
-        device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
-        device.SetScissors(new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = Size, Height = Size } });
+        device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
+        device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
         draw();
         device.EndDraw();
         device.Submit();
