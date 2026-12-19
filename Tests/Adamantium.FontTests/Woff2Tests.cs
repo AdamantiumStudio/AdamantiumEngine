@@ -4,7 +4,6 @@ using System.IO;
 using System.IO.Compression;
 using Adamantium.Core.Compression;
 using Adamantium.Fonts;
-using Adamantium.Fonts.Exceptions;
 using NUnit.Framework;
 
 namespace Adamantium.FontTests
@@ -31,7 +30,7 @@ namespace Adamantium.FontTests
         [Test]
         public void AStreamLongerThanItsTables_IsRefused()
         {
-            var tables = SarabunTables(out var font, out var start);
+            var tables = SarabunTables(out var font, out var start, out _);
             var damaged = WithTables(font, start, [.. tables, .. new byte[4096]]);
 
             var error = Assert.Throws<InvalidDataException>(() => Typeface.LoadFont(damaged, 3));
@@ -42,10 +41,10 @@ namespace Adamantium.FontTests
         [Test]
         public void AStreamShorterThanItsTables_IsRefused()
         {
-            var tables = SarabunTables(out var font, out var start);
+            var tables = SarabunTables(out var font, out var start, out _);
             var damaged = WithTables(font, start, tables[..^100]);
 
-            var error = Assert.Throws<ParserException>(() => Typeface.LoadFont(damaged, 3));
+            var error = Assert.Throws<InvalidDataException>(() => Typeface.LoadFont(damaged, 3));
             Assert.That(error.Message, Does.Contain($"{tables.Length - 100} bytes, its tables {tables.Length}"));
         }
 
@@ -53,14 +52,25 @@ namespace Adamantium.FontTests
         [Test]
         public void ATableLengthThatIsNotUIntBase128_IsRefused()
         {
-            SarabunTables(out var font, out _);
+            SarabunTables(out var font, out _, out _);
             Assert.That(font[48] & 0x3F, Is.LessThan(63), "the first table has a known tag; its length follows its flags");
             font[49] = 0x80;
 
-            Assert.Throws<ParserException>(() => Typeface.LoadFont(font, 3));
+            var error = Assert.Throws<InvalidDataException>(() => Typeface.LoadFont(font, 3));
+            Assert.That(error.Message, Does.StartWith("The length of table").And.Contain("is not a valid UIntBase128"));
         }
 
-        private static byte[] SarabunTables(out byte[] font, out int start)
+        [Test]
+        public void ATransformedLengthThatIsNotUIntBase128_IsRefused()
+        {
+            SarabunTables(out var font, out _, out var transformedLengthAt);
+            font[transformedLengthAt] = 0x80;
+
+            var error = Assert.Throws<InvalidDataException>(() => Typeface.LoadFont(font, 3));
+            Assert.That(error.Message, Does.StartWith("The transformed length of table glyf is not a valid UIntBase128"));
+        }
+
+        private static byte[] SarabunTables(out byte[] font, out int start, out int transformedLengthAt)
         {
             font = File.ReadAllBytes(Path.Combine(TestContext.CurrentContext.TestDirectory, WoffFonts.Sarabun_Regular));
             Assert.That(BinaryPrimitives.ReadUInt32BigEndian(font.AsSpan(4)), Is.EqualTo(0x00010000u), "one TrueType font");
@@ -68,6 +78,7 @@ namespace Adamantium.FontTests
             Assert.That(BinaryPrimitives.ReadInt32BigEndian(font.AsSpan(40)), Is.Zero, "no private data after the stream");
             var tableCount = BinaryPrimitives.ReadUInt16BigEndian(font.AsSpan(12));
             start = 48;
+            transformedLengthAt = -1;
             for (var table = 0; table < tableCount; table++)
             {
                 var flags = font[start++];
@@ -78,6 +89,7 @@ namespace Adamantium.FontTests
                 var transformed = known is 10 or 11 ? transform != 3 : transform != 0;
                 if (transformed)
                 {
+                    transformedLengthAt = transformedLengthAt < 0 ? start : transformedLengthAt;
                     SkipUIntBase128(font, ref start);
                 }
             }

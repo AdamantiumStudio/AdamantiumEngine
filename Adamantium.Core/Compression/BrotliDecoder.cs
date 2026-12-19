@@ -84,11 +84,6 @@ internal ref partial struct BrotliDecoder
         }
 
         Align();
-        if (_bitCount != 0 || _position != _input.Length)
-        {
-            throw Invalid("data after the end of the stream");
-        }
-
         return _output.AsSpan(0, _written).ToArray();
     }
 

@@ -99,14 +99,16 @@ public class BrotliTests
         }
     }
 
+    // Bytes after the stream are not read, as the reference decoder's BrotliDecoderDecompress, and WOFF2 with it, does.
     [Test]
-    public void DataAfterTheEnd_IsRefused()
+    public void DataAfterTheEnd_IsNotRead()
     {
-        Assert.Throws<InvalidDataException>(() => Brotli.Decode([0x06, 0x00]));
-        Assert.Throws<InvalidDataException>(() => Brotli.Decode([0x06, 0xFF, 0xFF]));
-        var packed = Pack(Text(300, 6), 9, 18);
-        Assert.Throws<InvalidDataException>(() => Brotli.Decode([.. packed, 0]));
-        Assert.Throws<InvalidDataException>(() => Brotli.Decode([.. packed, .. new byte[20]]));
+        Assert.That(Brotli.Decode([0x06, 0x00]), Is.Empty);
+        Assert.That(Brotli.Decode([0x06, 0xFF, 0xFF]), Is.Empty);
+        var data = Text(300, 6);
+        var packed = Pack(data, 9, 18);
+        Assert.That(Brotli.Decode([.. packed, 0]), Is.EqualTo(data));
+        Assert.That(Brotli.Decode([.. packed, .. RandomBytes(20, 1)]), Is.EqualTo(data));
     }
 
     [Test]

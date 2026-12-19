@@ -196,7 +196,7 @@ namespace Adamantium.Fonts.Parsers
 
                 if (!reader.ReadUIntBase128(out var origLength))
                 {
-                    throw new ParserException($"The length of table {table.Name} is not a valid UIntBase128");
+                    throw new InvalidDataException($"The length of table {table.Name} is not a valid UIntBase128");
                 }
 
                 table.OrigLength = origLength;
@@ -211,7 +211,7 @@ namespace Adamantium.Fonts.Parsers
                 {
                     if (!reader.ReadUIntBase128(out var length))
                     {
-                        throw new ParserException($"The transformed length of table {table.Name} is not a valid UIntBase128");
+                        throw new InvalidDataException($"The transformed length of table {table.Name} is not a valid UIntBase128");
                     }
 
                     table.TransformLength = length;
@@ -234,7 +234,7 @@ namespace Adamantium.Fonts.Parsers
             var tables = Brotli.Decode(compressed, (int)Math.Min(tablesLength, Array.MaxLength));
             if (tables.Length != tablesLength)
             {
-                throw new ParserException($"The compressed stream holds {tables.Length} bytes, its tables {tablesLength}");
+                throw new InvalidDataException($"The compressed stream holds {tables.Length} bytes, its tables {tablesLength}");
             }
 
             return new FontStreamReader(tables);
