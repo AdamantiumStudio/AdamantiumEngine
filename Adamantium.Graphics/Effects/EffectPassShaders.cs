@@ -11,12 +11,9 @@ namespace Adamantium.Graphics.Effects;
 /// effect of that data on any render device, and fixed once made. How the resources reach the shaders - the descriptor
 /// heap or descriptor sets - is up to the implementation the device chose.
 /// </summary>
-internal abstract class EffectPassShaders : IDisposable
+internal abstract class EffectPassShaders : IEffectPassShaders
 {
     private protected const ulong LayoutSeed = 0xCBF29CE484222325UL;
-
-    /// <summary>How many effect passes hold these shaders; the cache counts them.</summary>
-    internal int References;
 
     private protected readonly VulkanGraphicsDevice graphicsDevice;
     private protected readonly EffectData effectData;
@@ -57,22 +54,6 @@ internal abstract class EffectPassShaders : IDisposable
     /// the pass's resources; null for one that samples linearly, clamped at the edges. Each set of them is shaders of its
     /// own: the samplers are fixed in them.</summary>
     public YCbCrConversion[] Conversions { get; }
-
-    /// <summary>How many textures with samplers <paramref name="pass"/> reads: what <see cref="Conversions"/> holds.
-    /// </summary>
-    public static int TexturesWithSamplersOf(EffectData.Pass pass)
-    {
-        var count = 0;
-        foreach (var resource in pass.Resources)
-        {
-            if (resource.Type == EffectParameterType.TextureWithSampler)
-            {
-                count++;
-            }
-        }
-
-        return count;
-    }
 
     /// <summary>Why the device cannot run the pass; null when it can.</summary>
     public string UnsupportedReason { get; }

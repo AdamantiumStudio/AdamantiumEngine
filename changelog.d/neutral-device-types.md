@@ -16,9 +16,8 @@
 - The Vulkan device is `VulkanGraphicsDevice`, no longer `GraphicsDevice`. It turns the engine's types into Vulkan's
   only as it records the commands, into objects it reuses: a scissor set no longer makes three objects.
 - Nothing casts an `IGraphicsDevice` to `VulkanGraphicsDevice` any more: everything goes through the interface.
-  `IGraphicsDevice` gains `DescriptorManager`, `RegisteredResourceCount`, a `Draw` of a vertex buffer and
-  `CreateEffectPassShaderCache`, which leaves `IGraphicsDeviceFactory`. `Texture.Load` and `TextureCube.Load` take an
-  `IGraphicsDevice`. The device hands itself to the effect passes it makes.
+  `IGraphicsDevice` gains `DescriptorManager`, `RegisteredResourceCount` and a `Draw` of a vertex buffer.
+  `Texture.Load` and `TextureCube.Load` take an `IGraphicsDevice`. The device hands itself to the effect passes it makes.
 - `IDeviceMemoryAllocator.Allocate` gives an `IMemoryAllocation`, and disposing it gives the memory back; the allocator
   tells its `BytesInBlocks`. `DeviceMemoryAllocator.Free` and `VulkanGraphicsDevice.MemoryAllocator` are gone. The
   allocation's memory is still Vulkan's `DeviceMemory`, and the memory types it is asked for are Vulkan's.

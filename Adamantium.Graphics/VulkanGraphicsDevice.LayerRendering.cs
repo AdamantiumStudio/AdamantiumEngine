@@ -6,7 +6,7 @@ namespace Adamantium.Graphics;
 
 // Rendering into the layers of a texture's level - every face of a cube at once - and copying into one of them, or into
 // a texture from a buffer.
-public partial class VulkanGraphicsDevice
+internal partial class VulkanGraphicsDevice
 {
     public void CopyIntoTexture(IBuffer source, ITexture target)
     {

@@ -18,7 +18,7 @@ namespace Adamantium.Graphics.Effects;
 /// shares; how the resources reach them - the descriptor heap or descriptor sets - is up to the implementation the device
 /// chose.
 /// </summary>
-public abstract class EffectPass : DisposableObject, IEffectPass
+internal abstract class EffectPass : DisposableObject, IEffectPass
 {
     /// <summary>
     /// The parent effect of this pass.
@@ -108,7 +108,7 @@ public abstract class EffectPass : DisposableObject, IEffectPass
             conversions[i] = ConversionOf(texturesWithSamplers[i], linker);
         }
 
-        shaders = GetShaderCache().Acquire(Effect.Data, pass, Effect.Name, Technique?.Name, Name, conversions);
+        shaders = AcquireShaders(conversions);
         held.Add(shaders);
         if (shaders.UnsupportedReason != null)
         {
@@ -188,7 +188,7 @@ public abstract class EffectPass : DisposableObject, IEffectPass
     /// </summary>
     public void PrepareData()
     {
-        shaders = GetShaderCache().Acquire(Effect.Data, pass, Effect.Name, Technique?.Name, Name);
+        shaders = AcquireShaders(null);
         held.Add(shaders);
         ReleasePrevious();
 
@@ -283,8 +283,10 @@ public abstract class EffectPass : DisposableObject, IEffectPass
         base.Dispose(disposeManagedResources);
     }
 
-    private EffectPassShaderCache GetShaderCache() =>
-        (EffectPassShaderCache)graphicsDevice.MainDevice.EffectPassShaders;
+    private EffectPassShaders AcquireShaders(YCbCrConversion[] conversions) =>
+        (EffectPassShaders)GetShaderCache().Acquire(Effect.Data, pass, Effect.Name, Technique?.Name, Name, conversions);
+
+    private IEffectPassShaderCache GetShaderCache() => graphicsDevice.MainDevice.EffectPassShaders;
 
     private void ReleaseShaders()
     {

@@ -28,7 +28,7 @@ using VkPrimitiveTopology = Adamantium.Vulkan.Core.PrimitiveTopology;
 namespace Adamantium.Graphics;
 
 [ViewModel]
-public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
+internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 {
     private object _locker = new object();
     private bool _withheld;
@@ -777,9 +777,12 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             : new SetsEffectPass(this, logger, effect, technique, pass, name);
     }
 
-    public IEffectPassShaderCache CreateEffectPassShaderCache(DescriptorModel model)
+    public IEffectPassShaders CreateEffectPassShaders(EffectData data, EffectData.Pass pass, string effectName,
+        string techniqueName, string passName, YCbCrConversion[] conversions)
     {
-        return new EffectPassShaderCache(this, model);
+        return MainDevice.DescriptorModel == DescriptorModel.Sets
+            ? new SetsEffectPassShaders(this, data, pass, effectName, techniqueName, passName, conversions)
+            : new HeapEffectPassShaders(this, data, pass, effectName, techniqueName, passName, conversions);
     }
 
     // Which pass shaders the CURRENT command buffer already has bound. A pass applied again for the next draw of the same
@@ -797,12 +800,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     /// <summary>Remember that these shaders of a pass are now bound.</summary>
     public void ShadersBound(object shaders) => _boundShaderPass = shaders;
 
-    public void BindShader(CommandBuffer cmd, ShaderStageFlagBits stage, ShaderEXT shader)
-    {
-        cmd.BindShadersEXT(1, stage, shader);
-    }
-
-    public void BindShaders(CommandBuffer cmd, ShaderStageFlagBits[] stages, ShaderEXT[] shaders)
+    private static void BindShaders(CommandBuffer cmd, ShaderStageFlagBits[] stages, ShaderEXT[] shaders)
     {
         cmd.BindShadersEXT((uint)stages.Length, stages, shaders);
     }
@@ -848,9 +846,6 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     // Serializes shader creation for parallel callers such as the test runner; static because all render devices share
     // one VkDevice and one cache folder.
     private static readonly object ShaderCreateLock = new();
-
-    public ShaderEXT CreateShader(ShaderCreateInfoEXT shaderCreateInfo, string name = null) =>
-        CreateShaders([shaderCreateInfo], [name], [0])[0];
 
     /// <summary>Creates shaders in one call - how linked ones must be made. The binary cache takes only binaries made for
     /// the same <paramref name="layouts"/>, and gives a group either all of its shaders or none.</summary>
@@ -923,7 +918,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         }
     }
 
-    public void DestroyShader(ShaderEXT shaderObject)
+    internal void DestroyShader(ShaderEXT shaderObject)
     {
         LogicalDevice.DestroyShaderEXT(shaderObject);
     }

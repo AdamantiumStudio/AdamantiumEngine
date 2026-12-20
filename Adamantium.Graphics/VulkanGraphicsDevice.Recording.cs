@@ -8,7 +8,7 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
-public partial class VulkanGraphicsDevice
+internal partial class VulkanGraphicsDevice
 {
     private readonly ConcurrentQueue<RecordedCommands> _retiredRecordings = new();
     private RecordedCommands _recording;

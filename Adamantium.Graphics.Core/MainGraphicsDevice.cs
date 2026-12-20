@@ -374,7 +374,7 @@ public class MainGraphicsDevice : DisposableBase
 
         ResourceLoaderDevice = CreateResourceLoaderDevice();
         DescriptorManager = _graphicsDeviceFactory.CreateDescriptorManager(ResourceLoaderDevice, DescriptorModel);
-        EffectPassShaders = ResourceLoaderDevice.CreateEffectPassShaderCache(DescriptorModel);
+        EffectPassShaders = _graphicsDeviceFactory.CreateEffectPassShaderCache(ResourceLoaderDevice);
     }
 
     public void RemoveDevice(IGraphicsDevice device)

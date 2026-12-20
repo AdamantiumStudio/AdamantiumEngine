@@ -271,14 +271,9 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     
     IEffectPass CreateEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name);
 
-    /// <summary>The shaders of effect passes for <paramref name="model"/>, which <see cref="MainGraphicsDevice"/> owns.</summary>
-    IEffectPassShaderCache CreateEffectPassShaderCache(DescriptorModel model);
-
-    void BindShader(CommandBuffer cmd, ShaderStageFlagBits stage, ShaderEXT shader);
-
-    /// <summary>Bind a pass.s stages in ONE call. vkCmdBindShadersEXT takes arrays; binding them one at a time cost a
-    /// marshaled call per stage, four times per pass switch, on every frame.</summary>
-    void BindShaders(CommandBuffer cmd, ShaderStageFlagBits[] stages, ShaderEXT[] shaders);
+    /// <summary>The shaders of <paramref name="pass"/> for these Y'CbCr conversions, unmade until their Create; <see cref="MainGraphicsDevice.EffectPassShaders"/> shares them.</summary>
+    IEffectPassShaders CreateEffectPassShaders(EffectData data, EffectData.Pass pass, string effectName,
+        string techniqueName, string passName, YCbCrConversion[] conversions);
 
     /// <summary>Are these shader objects of a pass already bound to the current command buffer? A run of draws of one
     /// material, or of effects of the same data, re-bound the same handles per draw, and every bind is a marshaled call.
@@ -399,12 +394,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     public void UnmapMemory(DeviceMemory memory);
     
     public IEffectPass CurrentEffectPass { get; set; }
-
-    /// <param name="shaderCreateInfo">What the shader is made from.</param>
-    /// <param name="name">Readable identity of the shader (effect.technique.pass.stage) - names its binary-cache file.</param>
-    ShaderEXT CreateShader(ShaderCreateInfoEXT shaderCreateInfo, string name = null);
-
-    void DestroyShader(ShaderEXT shaderObject);
 
     CommandBuffer BeginSingleTimeCommand();
 
