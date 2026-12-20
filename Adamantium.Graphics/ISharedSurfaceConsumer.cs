@@ -2,7 +2,7 @@ using Adamantium.Graphics.Core;
 
 namespace Adamantium.Graphics;
 
-/// <summary>Whoever shows the frames a <see cref="SharedSurfaceProducer"/> makes: a panel of the UI in this process, a
+/// <summary>Whoever shows the frames a shared-surface producer makes: a panel of the UI in this process, a
 /// channel to another process.</summary>
 public interface ISharedSurfaceConsumer
 {

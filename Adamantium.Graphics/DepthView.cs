@@ -6,8 +6,6 @@ namespace Adamantium.Graphics;
 /// stencil too, and a shader samples one aspect. The image stays the buffer's.</summary>
 internal sealed class DepthView : Texture
 {
-    internal override bool SharesItsImage => true;
-
     public DepthView(DepthStencilBuffer buffer)
         : base(buffer.GraphicsDevice, DepthOf(buffer.Description), 0, view => buffer.Implementation.CreateView(view),
             buffer.Name)

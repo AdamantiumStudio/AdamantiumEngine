@@ -22,6 +22,9 @@ public interface ITextureImplementation : IDisposable
     /// <summary>Makes each level below the first from the one above.</summary>
     void FillMipmaps();
 
+    /// <summary>Copies the first <paramref name="layers"/> layers of every level into <paramref name="destination"/>.</summary>
+    void CopyLayersTo(ITexture destination, uint layers, TextureLayout destinationLayout);
+
     /// <summary>Takes the whole image to <paramref name="layout"/> and waits for it.</summary>
     void TransitionLayout(TextureLayout layout);
 

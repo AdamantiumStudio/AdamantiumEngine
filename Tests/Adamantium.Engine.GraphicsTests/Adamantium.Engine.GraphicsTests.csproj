@@ -102,6 +102,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\Adamantium.Graphics.Core\Adamantium.Graphics.Core.csproj" />
     <ProjectReference Include="..\..\Adamantium.Graphics\Adamantium.Graphics.csproj" />
+    <ProjectReference Include="..\..\Adamantium.Graphics.Vulkan\Adamantium.Graphics.Vulkan.csproj" />
     <ProjectReference Include="..\..\Adamantium.Imaging\Adamantium.Imaging.csproj" />
     <!-- Under its own alias: these tests live in Adamantium.Engine.*, where the engine's own types (its TextLayout) would
          hide the graphics' ones the font tests mean. -->
