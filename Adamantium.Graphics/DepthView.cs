@@ -17,7 +17,7 @@ internal sealed class DepthView : Texture
 
     private static TextureDescription DepthOf(TextureDescription description)
     {
-        description.ImageAspect = ImageAspectFlagBits.DepthBit;
+        description.ImageAspect = TextureAspects.Depth;
         return description;
     }
 }

@@ -18,7 +18,7 @@ namespace Adamantium.Engine.GraphicsTests;
 [TestFixture]
 public class DdsTextureTests
 {
-    private const ImageUsageFlagBits CopyableUsage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferSrcBit;
+    private const TextureUsage CopyableUsage = TextureUsage.Sampled | TextureUsage.CopySource;
 
     private static IGraphicsDevice Device => GpuFixture.Main.ResourceLoaderDevice;
 

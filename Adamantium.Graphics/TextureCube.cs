@@ -12,7 +12,7 @@ public class TextureCube : Texture
 {
     private const uint Faces = 6;
 
-    internal TextureCube(IGraphicsDevice device, Image image, ImageUsageFlagBits usage, ImageLayout desiredLayout)
+    internal TextureCube(IGraphicsDevice device, Image image, TextureUsage usage, TextureLayout desiredLayout)
         : base(device, image, usage, desiredLayout)
     {
     }
@@ -26,7 +26,7 @@ public class TextureCube : Texture
     /// into a level at a time - every face at once, after the device's <c>BeginRendering</c> of a level - and read whole
     /// as a cube; <paramref name="usage"/> adds to what it is used for - copied into, say.</summary>
     public static TextureCube New(IGraphicsDevice device, uint size, uint mipLevels, SurfaceFormat format,
-        string name = "", ImageUsageFlagBits usage = 0)
+        string name = "", TextureUsage usage = TextureUsage.None)
     {
         var description = new TextureDescription
         {
@@ -35,16 +35,14 @@ public class TextureCube : Texture
             Depth = 1,
             Dimension = TextureDimension.TextureCube,
             ArrayLayers = Faces,
-            Usage = ImageUsageFlagBits.ColorAttachmentBit | ImageUsageFlagBits.SampledBit | usage,
+            Usage = TextureUsage.ColorTarget | TextureUsage.Sampled | usage,
             Format = format,
-            Flags = ImageCreateFlagBits.CubeCompatibleBit,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageTiling = ImageTiling.Optimal,
-            ImageType = ImageType._2d,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageTiling = TextureTiling.Optimal,
             MipLevels = Math.Max(1u, mipLevels),
-            SharingMode = SharingMode.Exclusive,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
+            SharingMode = TextureSharing.Exclusive,
+            ImageAspect = TextureAspects.Color,
             Samples = MSAALevel.None
         };
         return new TextureCube(device, description, name);
@@ -61,15 +59,15 @@ public class TextureCube : Texture
             image.GetPixelBuffer(face, 0).SetPixels(pixel);
         }
 
-        return new TextureCube(device, image, ImageUsageFlagBits.SampledBit, ImageLayout.ShaderReadOnlyOptimal);
+        return new TextureCube(device, image, TextureUsage.Sampled, TextureLayout.ShaderRead);
     }
 
     /// <summary>A cube of the six square pictures in <paramref name="files"/>, one face each, of one size and format.
     /// </summary>
     public static TextureCube Load(IGraphicsDevice device,
         string[] files,
-        ImageUsageFlagBits usage = ImageUsageFlagBits.SampledBit,
-        ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal)
+        TextureUsage usage = TextureUsage.Sampled,
+        TextureLayout desiredLayout = TextureLayout.ColorTarget)
     {
         if (files.Length != Faces)
             throw new ArgumentOutOfRangeException(nameof(files), "Texture cube should have exactly 6 files");

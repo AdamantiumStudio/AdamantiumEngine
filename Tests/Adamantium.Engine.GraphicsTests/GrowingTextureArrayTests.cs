@@ -29,11 +29,10 @@ public class GrowingTextureArrayTests
             MipLevels = levels,
             Samples = MSAALevel.None,
             Format = Format.R8G8B8A8_UNORM,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource,
             Dimension = TextureDimension.Texture2D,
         };
         return new GrowingTextureArray(device, description, maxCapacity);
@@ -52,7 +51,7 @@ public class GrowingTextureArrayTests
 
         using var buffer = Buffer.New(device, pixels, BufferUsageFlags.TransferSrc,
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
-        texture.TransitionImageLayout(ImageLayout.TransferDstOptimal);
+        texture.TransitionImageLayout(TextureLayout.CopyDestination);
         var commandBuffer = device.BeginSingleTimeCommand();
         var region = new BufferImageCopy
         {
@@ -66,7 +65,7 @@ public class GrowingTextureArrayTests
         };
         commandBuffer.CopyBufferToImage(buffer, texture, ImageLayout.TransferDstOptimal, 1, region);
         device.EndSingleTimeCommand(commandBuffer);
-        texture.TransitionImageLayout(ImageLayout.ShaderReadOnlyOptimal);
+        texture.TransitionImageLayout(TextureLayout.ShaderRead);
     }
 
     private static byte[] FirstPixel(Texture texture, uint layer)

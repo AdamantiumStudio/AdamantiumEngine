@@ -12,13 +12,13 @@ public interface ITexture : INamedObject
     uint Height { get; }
     uint Depth { get; }
     SurfaceFormat SurfaceFormat { get; }
-    ImageLayout ImageLayout { get; set; }
+    TextureLayout Layout { get; set; }
     ulong TotalSizeInBytes { get; }
     unsafe IntPtr ManagedPointer { get; }
     unsafe void* NativePointer { get; }
     MSAALevel MSAALevel { get; }
     
-    ImageAspectFlagBits ImageAspect { get; }
+    TextureAspects ImageAspect { get; }
 
     /// <summary>The conversion a texture of Y'CbCr is turned to RGB by as it is sampled - through a texture-with-sampler
     /// parameter only; null for any other.</summary>

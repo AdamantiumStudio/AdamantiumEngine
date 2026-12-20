@@ -115,7 +115,7 @@ public sealed class GrowingTextureArray : DisposableObject
             return;
         }
 
-        var sourceLayout = source.ImageLayout;
+        var sourceLayout = (ImageLayout)source.Layout;
         var commandBuffer = _device.BeginSingleTimeCommand();
         _device.InsertImageMemoryBarrier(commandBuffer, source, AccessFlagBits2.ShaderReadBit,
             AccessFlagBits2.TransferReadBit, sourceLayout, ImageLayout.TransferSrcOptimal,
@@ -138,23 +138,23 @@ public sealed class GrowingTextureArray : DisposableObject
         }
 
         _device.InsertImageMemoryBarrier(commandBuffer, destination, AccessFlagBits2.TransferWriteBit,
-            AccessFlagBits2.ShaderReadBit, ImageLayout.TransferDstOptimal, _description.DesiredImageLayout,
+            AccessFlagBits2.ShaderReadBit, ImageLayout.TransferDstOptimal, (ImageLayout)_description.DesiredImageLayout,
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit);
         _device.EndSingleTimeCommand(commandBuffer);
     }
 
     private void CopyLevelZero(Texture source, Texture destination, uint layers)
     {
-        var sourceLayout = source.ImageLayout;
-        source.TransitionImageLayout(ImageLayout.TransferSrcOptimal);
-        destination.TransitionImageLayout(ImageLayout.TransferDstOptimal);
+        var sourceLayout = source.Layout;
+        source.TransitionImageLayout(TextureLayout.CopySource);
+        destination.TransitionImageLayout(TextureLayout.CopyDestination);
 
         var commandBuffer = _device.BeginSingleTimeCommand();
         commandBuffer.CopyImage(source.GetImage(), ImageLayout.TransferSrcOptimal, destination.GetImage(),
             ImageLayout.TransferDstOptimal, 1, LayerCopy(layers, 0, source.Width, source.Height));
         _device.EndSingleTimeCommand(commandBuffer);
 
-        if (sourceLayout is not (ImageLayout.Undefined or ImageLayout.Preinitialized))
+        if (sourceLayout is not (TextureLayout.Undefined or TextureLayout.Preinitialized))
         {
             source.TransitionImageLayout(sourceLayout);
         }

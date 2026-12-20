@@ -5,7 +5,7 @@ namespace Adamantium.Graphics.Core.Extensions;
 
 public static class TextureExtensions
 {
-    public static void TransitionImageLayout(this ITexture texture, ImageLayout newLayout)
+    public static void TransitionImageLayout(this ITexture texture, TextureLayout newLayout)
     {
         var commandBuffer = texture.GraphicsDevice.BeginSingleTimeCommand();
         texture.RecordLayoutTransition(commandBuffer, newLayout);
@@ -13,12 +13,14 @@ public static class TextureExtensions
     }
 
     /// <summary>Records into <paramref name="commandBuffer"/> the barrier that takes the texture to
-    /// <paramref name="newLayout"/>, so it runs with the rest of that buffer's work rather than in a submit of its own.</summary>
-    public static void RecordLayoutTransition(this ITexture texture, CommandBuffer commandBuffer, ImageLayout newLayout)
+    /// <paramref name="layout"/>, so it runs with the rest of that buffer's work rather than in a submit of its own.</summary>
+    public static void RecordLayoutTransition(this ITexture texture, CommandBuffer commandBuffer, TextureLayout layout)
     {
+        var oldLayout = (ImageLayout)texture.Layout;
+        var newLayout = (ImageLayout)layout;
         var imageMemoryBarrier = new ImageMemoryBarrier2
         {
-            OldLayout = texture.ImageLayout,
+            OldLayout = oldLayout,
             NewLayout = newLayout,
             SrcQueueFamilyIndex = Constants.VK_QUEUE_FAMILY_IGNORED,
             DstQueueFamilyIndex = Constants.VK_QUEUE_FAMILY_IGNORED,
@@ -50,7 +52,7 @@ public static class TextureExtensions
         PipelineStageFlagBits2 sourceStage;
         PipelineStageFlagBits2 destinationStage;
 
-        switch (texture.ImageLayout)
+        switch (oldLayout)
         {
             case ImageLayout.Undefined:
                 // Image layout is undefined (or does not matter)
@@ -113,7 +115,7 @@ public static class TextureExtensions
                 break;
             default:
                 throw new ArgumentException(
-                    $"Transferring from {texture.ImageLayout} image layout is not supported yet");
+                    $"Transferring from {texture.Layout} image layout is not supported yet");
         }
 
         switch (newLayout)
@@ -173,7 +175,7 @@ public static class TextureExtensions
             ImageMemoryBarrierCount = 1
         });
 
-        texture.ImageLayout = newLayout;
+        texture.Layout = layout;
     }
 
     public static void BlitImage(this IGraphicsDevice graphicsDevice, CommandBuffer commandBuffer, ITexture srcTexture, ITexture dstTexture)
@@ -205,7 +207,7 @@ public static class TextureExtensions
             AccessFlagBits2.ColorAttachmentWriteBit,
             AccessFlagBits2.TransferReadBit,
             //ImageLayout.ColorAttachmentOptimal,
-            srcTexture.ImageLayout,
+            (ImageLayout)srcTexture.Layout,
             ImageLayout.TransferSrcOptimal,
             PipelineStageFlagBits2.ColorAttachmentOutputBit,
             PipelineStageFlagBits2.AllTransferBit
@@ -224,10 +226,10 @@ public static class TextureExtensions
         );
 
         commandBuffer.BlitImage(
-            srcTexture.GetImage(), 
-            srcTexture.ImageLayout, 
+            srcTexture.GetImage(),
+            (ImageLayout)srcTexture.Layout,
             dstTexture.GetImage(),
-            dstTexture.ImageLayout, 
+            (ImageLayout)dstTexture.Layout,
             1, 
             blit, 
             Filter.Linear);

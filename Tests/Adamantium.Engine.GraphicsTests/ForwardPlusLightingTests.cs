@@ -793,8 +793,8 @@ public partial class ForwardPlusLightingTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(colors.Description.Format, Is.EqualTo(Adamantium.Vulkan.Core.Format.R8G8B8A8_SRGB));
-            Assert.That(data.Description.Format, Is.EqualTo(Adamantium.Vulkan.Core.Format.R8G8B8A8_UNORM));
+            Assert.That(colors.Description.Format.Value, Is.EqualTo(Adamantium.Vulkan.Core.Format.R8G8B8A8_SRGB));
+            Assert.That(data.Description.Format.Value, Is.EqualTo(Adamantium.Vulkan.Core.Format.R8G8B8A8_UNORM));
             Assert.That(colors.Description.MipLevels, Is.EqualTo(5u), "an sRGB format is halved too");
         });
     }
@@ -821,7 +821,7 @@ public partial class ForwardPlusLightingTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(texture.Description.Format, Is.EqualTo(Adamantium.Vulkan.Core.Format.R16G16B16A16_UNORM));
+            Assert.That(texture.Description.Format.Value, Is.EqualTo(Adamantium.Vulkan.Core.Format.R16G16B16A16_UNORM));
             Assert.That((int)pixels[0], Is.InRange(expected - 20, expected + 20), "the red");
             Assert.That((int)pixels[3], Is.EqualTo(32768), "the alpha, as it is");
         });

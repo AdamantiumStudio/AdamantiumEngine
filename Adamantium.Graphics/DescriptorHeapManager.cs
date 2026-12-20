@@ -393,7 +393,7 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
         var imageInfo = new ImageDescriptorInfoEXT
         {
             PView = texture.Info,
-            Layout = texture.ImageLayout
+            Layout = (ImageLayout)texture.Layout
         };
 
         var resourceInfo = new ResourceDescriptorInfoEXT

@@ -45,14 +45,13 @@ public sealed class HdrRenderTarget : RenderTarget
             Depth = 1,
             Dimension = TextureDimension.Texture2D,
             ArrayLayers = 1,
-            Usage = ImageUsageFlagBits.ColorAttachmentBit | ImageUsageFlagBits.SampledBit,
+            Usage = TextureUsage.ColorTarget | TextureUsage.Sampled,
             Format = Format.R16G16B16A16_SFLOAT,
-            DesiredImageLayout = ImageLayout.ColorAttachmentOptimal,
-            ImageTiling = ImageTiling.Optimal,
-            ImageType = ImageType._2d,
+            DesiredImageLayout = TextureLayout.ColorTarget,
+            ImageTiling = TextureTiling.Optimal,
             MipLevels = 1,
-            SharingMode = SharingMode.Exclusive,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
+            SharingMode = TextureSharing.Exclusive,
+            ImageAspect = TextureAspects.Color,
             Samples = samples
         };
         return new HdrRenderTarget(device, description, name);

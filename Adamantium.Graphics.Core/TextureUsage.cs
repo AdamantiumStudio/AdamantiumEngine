@@ -14,5 +14,6 @@ public enum TextureUsage : uint
     ColorTarget = 16,
     DepthStencilTarget = 32,
     Transient = 64,
-    InputAttachment = 128
+    InputAttachment = 128,
+    HostTransfer = 4194304
 }

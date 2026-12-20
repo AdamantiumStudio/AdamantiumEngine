@@ -88,7 +88,7 @@ internal sealed class HostFrameImport : IDisposable
         }
 
         _copyValue = copy;
-        target.ImageLayout = ImageLayout.ShaderReadOnlyOptimal;
+        target.Layout = TextureLayout.ShaderRead;
         if (_staging == null)
         {
             _ring.BeginCopy(slot);
@@ -122,7 +122,7 @@ internal sealed class HostFrameImport : IDisposable
     // copy takes it from there, with no transition of its own submitted and waited for.
     private void RecordCopy(IGraphicsDevice device, CommandBuffer commandBuffer, VulkanBuffer source, ITexture target)
     {
-        var sampled = target.ImageLayout == ImageLayout.ShaderReadOnlyOptimal;
+        var sampled = target.Layout == TextureLayout.ShaderRead;
         device.InsertImageMemoryBarrier(commandBuffer, target,
             sampled ? AccessFlagBits2.ShaderReadBit : AccessFlagBits2.None, AccessFlagBits2.TransferWriteBit,
             sampled ? ImageLayout.ShaderReadOnlyOptimal : ImageLayout.Undefined, ImageLayout.TransferDstOptimal,

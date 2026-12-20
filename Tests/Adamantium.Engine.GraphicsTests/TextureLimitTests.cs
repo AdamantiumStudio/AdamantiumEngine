@@ -17,16 +17,15 @@ public class TextureLimitTests
         Height = height,
         Depth = 1,
         Dimension = TextureDimension.Texture2D,
-        ImageType = ImageType._2d,
         Format = Format.R8G8B8A8_UNORM,
         MipLevels = 1,
         ArrayLayers = layers,
-        Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit,
-        ImageTiling = ImageTiling.Optimal,
-        SharingMode = SharingMode.Exclusive,
-        InitialLayout = ImageLayout.Undefined,
-        DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-        ImageAspect = ImageAspectFlagBits.ColorBit
+        Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
+        ImageTiling = TextureTiling.Optimal,
+        SharingMode = TextureSharing.Exclusive,
+        InitialLayout = TextureLayout.Undefined,
+        DesiredImageLayout = TextureLayout.ShaderRead,
+        ImageAspect = TextureAspects.Color
     };
 
     [Test]

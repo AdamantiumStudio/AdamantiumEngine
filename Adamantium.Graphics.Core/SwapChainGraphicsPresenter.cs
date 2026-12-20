@@ -529,9 +529,9 @@ public class SwapChainGraphicsPresenter : GraphicsPresenter
 
         var presenterImage = GetCurrentImage();
 
-        if (presenterImage.ImageLayout != ImageLayout.PresentSrcKhr)
+        if (presenterImage.Layout != TextureLayout.Present)
         {
-            presenterImage.TransitionImageLayout(ImageLayout.PresentSrcKhr);
+            presenterImage.TransitionImageLayout(TextureLayout.Present);
         }
             
         //GraphicsDevice.LogicalDevice.WaitForFences(1U, fence, true, ulong.MaxValue);

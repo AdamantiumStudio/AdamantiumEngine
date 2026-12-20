@@ -297,7 +297,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         TextureAspects imageAspect = TextureAspects.Depth,
         string name = "")
     {
-        return DepthStencilBuffer.New(this, width, height, format, msaa, (ImageAspectFlagBits)imageAspect, name);
+        return DepthStencilBuffer.New(this, width, height, format, msaa, imageAspect, name);
     }
 
     public IRenderTarget CreateRenderTarget(
@@ -308,8 +308,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         TextureLayout desiredLayout = TextureLayout.ColorTarget,
         string name = "")
     {
-        return RenderTarget.New(this, width, height, msaa, format, (ImageUsageFlagBits)usage, (ImageLayout)desiredLayout,
-            name);
+        return RenderTarget.New(this, width, height, msaa, format, usage, desiredLayout, name);
     }
 
     public ITexture CreateTexture(TextureDescription description, byte[] pixelData)
@@ -365,7 +364,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         using var staging = Buffer.New(this, data, BufferUsageFlags.TransferSrc,
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
         var commandBuffer = BeginSingleTimeCommand();
-        var before = texture.ImageLayout;
+        var before = (ImageLayout)texture.Layout;
         var restored = before is ImageLayout.Undefined or ImageLayout.Preinitialized
             ? ImageLayout.ShaderReadOnlyOptimal
             : before;
@@ -398,7 +397,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
                 "so a region's edges are even.", nameof(region));
         }
 
-        if (texture.ImageAspect != ImageAspectFlagBits.ColorBit)
+        if (texture.ImageAspect != TextureAspects.Color)
         {
             throw new NotSupportedException($"Only color textures take regions; this one is {texture.ImageAspect}.");
         }
@@ -468,17 +467,16 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             Depth = 1,
             Dimension = TextureDimension.Texture2D,
             ArrayLayers = 1,
-            Usage = (ImageUsageFlagBits)usage,
+            Usage = usage,
             Format = format,
-            DesiredImageLayout = (ImageLayout)desiredLayout,
-            ImageTiling = ImageTiling.Optimal,
-            ImageType = ImageType._2d,
+            DesiredImageLayout = desiredLayout,
+            ImageTiling = TextureTiling.Optimal,
             MipLevels = 1,
-            SharingMode = SharingMode.Exclusive,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
+            SharingMode = TextureSharing.Exclusive,
+            ImageAspect = TextureAspects.Color,
             Samples = msaa
         };
-        return Texture.CreateFrom(this, image, description, (ImageUsageFlagBits)usage, name);
+        return Texture.CreateFrom(this, image, description, usage, name);
     }
 
     public SurfaceKHR GetOrCreateSurface(PresentationParameters parameters)
@@ -755,14 +753,14 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         // Kept as it was, whatever layout it is in and whoever read it last - a region updated leaves the rest whole.
         var commandBuffer = CurrentCommandBuffer;
         RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.MemoryReadBit | AccessFlagBits2.MemoryWriteBit,
-            AccessFlagBits2.TransferWriteBit, texture.ImageLayout, ImageLayout.TransferDstOptimal,
+            AccessFlagBits2.TransferWriteBit, (ImageLayout)texture.Layout, ImageLayout.TransferDstOptimal,
             PipelineStageFlagBits2.AllCommandsBit, PipelineStageFlagBits2.AllTransferBit, 0, ~0U);
         commandBuffer.CopyBufferToImage(page, texture.GetImage(), ImageLayout.TransferDstOptimal, (uint)copies.Length,
             copies);
         RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
             PipelineStageFlagBits2.AllCommandsBit, 0, ~0U);
-        texture.ImageLayout = ImageLayout.ShaderReadOnlyOptimal;
+        texture.Layout = TextureLayout.ShaderRead;
     }
 
     public IEffectResourceLinker CreateEffectResourceLinker()
@@ -1187,7 +1185,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         => InsertImageMemoryBarrier(commandBuffer, texture, sourceAccessMask, destinationAccessMask,
             oldLayout, newLayout, sourceStageMask, destinationStageMask, 0, ~0U);
 
-    /// <summary>The same barrier over one range of mip levels, for building a pyramid. <see cref="ITexture.ImageLayout"/> is
+    /// <summary>The same barrier over one range of mip levels, for building a pyramid. <see cref="ITexture.Layout"/> is
     /// updated only when the range covers the whole image.</summary>
     public void InsertImageMemoryBarrier(
         CommandBuffer commandBuffer,
@@ -1224,7 +1222,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     {
         var range = new ImageSubresourceRange
         {
-            AspectMask = texture.ImageAspect,
+            AspectMask = (ImageAspectFlagBits)texture.ImageAspect,
             BaseMipLevel = baseMipLevel,
             LevelCount = levelCount,
             BaseArrayLayer = baseArrayLayer,
@@ -1251,7 +1249,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
         if (baseMipLevel == 0 && levelCount == ~0U && baseArrayLayer == 0 && layerCount == ~0U)
         {
-            texture.ImageLayout = newLayout;
+            texture.Layout = (TextureLayout)newLayout;
         }
     }
 
@@ -1265,14 +1263,14 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             barrier.SrcAccessMask = AccessFlagBits2.None;
             barrier.DstStageMask = PipelineStageFlagBits2.ColorAttachmentOutputBit;
             barrier.DstAccessMask = AccessFlagBits2.ColorAttachmentWriteBit;
-            barrier.OldLayout = renderTarget.ImageLayout;
+            barrier.OldLayout = (ImageLayout)renderTarget.Layout;
             barrier.NewLayout = ImageLayout.ColorAttachmentOptimal;
             barrier.SrcQueueFamilyIndex = Constants.VK_QUEUE_FAMILY_IGNORED;
             barrier.DstQueueFamilyIndex = Constants.VK_QUEUE_FAMILY_IGNORED;
             barrier.Image = renderTarget.GetImage();
             barrier.SubresourceRange = new ImageSubresourceRange()
             {
-                AspectMask = renderTarget.ImageAspect,
+                AspectMask = (ImageAspectFlagBits)renderTarget.ImageAspect,
                 BaseMipLevel = 0,
                 LevelCount = (~0U),
                 BaseArrayLayer = 0,
@@ -1280,7 +1278,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             };
             barriers.Add(barrier);
 
-            renderTarget.ImageLayout = ImageLayout.ColorAttachmentOptimal;
+            renderTarget.Layout = TextureLayout.ColorTarget;
         }
 
         var dependencyInfo = new DependencyInfo();
@@ -1308,7 +1306,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         barrier.Image = depthBuffer.GetImage();
         barrier.SubresourceRange = new ImageSubresourceRange()
         {
-            AspectMask =  this.depthBuffer.ImageAspect,
+            AspectMask =  (ImageAspectFlagBits)this.depthBuffer.ImageAspect,
             BaseMipLevel = 0,
             LevelCount = (~0U),
             BaseArrayLayer = 0,
@@ -1316,7 +1314,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         };
         barriers.Add(barrier);
 
-        depthBuffer.ImageLayout = ImageLayout.DepthStencilAttachmentOptimal;
+        depthBuffer.Layout = TextureLayout.DepthStencilTarget;
 
         var dependencyInfo = new DependencyInfo();
         dependencyInfo.PImageMemoryBarriers = barriers.ToArray();
@@ -1331,7 +1329,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     /// </summary>
     private void TransitionPresenterImageForPresent(CommandBuffer commandBuffer, ITexture image)
     {
-        if (image == null || image.ImageLayout == ImageLayout.PresentSrcKhr) return;
+        if (image == null || image.Layout == TextureLayout.Present) return;
 
         var barrier = new ImageMemoryBarrier2
         {
@@ -1340,14 +1338,14 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             SrcAccessMask = AccessFlagBits2.ColorAttachmentWriteBit | AccessFlagBits2.TransferWriteBit,
             DstStageMask = PipelineStageFlagBits2.BottomOfPipeBit,
             DstAccessMask = AccessFlagBits2.None,
-            OldLayout = image.ImageLayout,
+            OldLayout = (ImageLayout)image.Layout,
             NewLayout = ImageLayout.PresentSrcKhr,
             SrcQueueFamilyIndex = Constants.VK_QUEUE_FAMILY_IGNORED,
             DstQueueFamilyIndex = Constants.VK_QUEUE_FAMILY_IGNORED,
             Image = image.GetImage(),
             SubresourceRange = new ImageSubresourceRange
             {
-                AspectMask = image.ImageAspect,
+                AspectMask = (ImageAspectFlagBits)image.ImageAspect,
                 BaseMipLevel = 0,
                 LevelCount = 1,
                 BaseArrayLayer = 0,
@@ -1362,7 +1360,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         };
 
         commandBuffer.PipelineBarrier2(dependencyInfo);
-        image.ImageLayout = ImageLayout.PresentSrcKhr;
+        image.Layout = TextureLayout.Present;
     }
 
     public void TransitionImagesAfterRendering(CommandBuffer commandBuffer, params ITexture[] inputTargets)
@@ -1382,7 +1380,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             barrier.Image = renderTarget.GetImage();
             barrier.SubresourceRange = new ImageSubresourceRange()
             {
-                AspectMask = renderTarget.ImageAspect,
+                AspectMask = (ImageAspectFlagBits)renderTarget.ImageAspect,
                 BaseMipLevel = 0,
                 LevelCount = 1,
                 BaseArrayLayer = 0,
@@ -1390,7 +1388,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             };
             barriers.Add(barrier);
 
-            renderTarget.ImageLayout = ImageLayout.ShaderReadOnlyOptimal;
+            renderTarget.Layout = TextureLayout.ShaderRead;
         }
         
         var dependencyInfo = new DependencyInfo();
@@ -1418,7 +1416,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         barrier.Image = depthBuffer.GetImage();
         barrier.SubresourceRange = new ImageSubresourceRange()
         {
-            AspectMask = this.depthBuffer.ImageAspect,
+            AspectMask = (ImageAspectFlagBits)this.depthBuffer.ImageAspect,
             BaseMipLevel = 0,
             LevelCount = (~0U),
             BaseArrayLayer = 0,
@@ -1691,7 +1689,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     {
         var into = depthResolvedInto;
         RecordImageMemoryBarrier(commandBuffer, into, AccessFlagBits2.ShaderReadBit | DepthResolveWrites,
-            DepthResolveWrites, into.ImageLayout, ImageLayout.DepthStencilAttachmentOptimal,
+            DepthResolveWrites, (ImageLayout)into.Layout, ImageLayout.DepthStencilAttachmentOptimal,
             PipelineStageFlagBits2.AllGraphicsBit, DepthResolving, 0, ~0U);
         depthAttachment.ResolveMode = ResolveModeFlagBits.SampleZeroBit;
         depthAttachment.ResolveImageView = into.GetImageView();
@@ -1718,7 +1716,7 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         if (depthAttachment != null)
         {
             renderingInfo.PDepthAttachment = depthAttachment;
-            if (depthBuffer.ImageAspect.HasFlag(ImageAspectFlagBits.StencilBit))
+            if (depthBuffer.ImageAspect.HasFlag(TextureAspects.Stencil))
             {
                 renderingInfo.PStencilAttachment = depthAttachment;
             }
