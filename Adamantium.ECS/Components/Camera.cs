@@ -103,6 +103,21 @@ namespace Adamantium.ECS.Components
         /// frame with no time, or a subject changed, catches it up at once.
         /// </summary>
         public float Steadiness { get; set; } = 0.35f;
+
+        /// <summary>
+        /// How long, in seconds, a camera locked behind its subject and turned round it by hand is left where it was
+        /// turned while a game plays its scene, before it swings back behind: as a driving game's camera does. 0 leaves
+        /// it where it was turned. In the editor it stays where it is turned, whatever this is.
+        /// </summary>
+        public float ReturnDelay { get; set; } = 1.5f;
+
+        /// <summary>How long, in seconds, it takes to swing back behind its subject once <see cref="ReturnDelay"/> is
+        /// up: about two thirds of the way in this time, the rest more slowly.</summary>
+        public float ReturnTime { get; set; } = 0.5f;
+
+        // Where in its orbit it stood behind its subject before it was turned by hand in the game, and how long since.
+        private QuaternionF? restOrbit;
+        private double leftAlone;
         private double travelElapsed;
         private WorldPosition travelFrom;
         private QuaternionF travelViewFrom;
@@ -923,6 +938,7 @@ namespace Adamantium.ECS.Components
                 }
 
                 FollowSubjectSteadily(appTime.FrameTime);
+                SwingBack(appTime.FrameTime);
                 var back = OrbitBack(out var rotMatrix);
                 PlaceInOrbit(back);
 
@@ -965,6 +981,52 @@ namespace Adamantium.ECS.Components
                 GetAxisFromViewMatrix();
                 UpdateFrustum();
                 _viewProjectionMatrix = ViewMatrix * ProjectionMatrix;
+            }
+        }
+
+        private bool InPlayedScene => Owner?.Scene is { IsPlayed: true };
+
+        // Before a turn by hand in the game: where it stood behind its subject is kept, once, to swing back to.
+        private void HoldRest()
+        {
+            if (InPlayedScene && restOrbit == null)
+            {
+                restOrbit = Rotation;
+            }
+        }
+
+        // Left alone past its delay in the game, it swings back to where it stood behind its subject.
+        private void SwingBack(double seconds)
+        {
+            if (Type != CameraType.ThirdPersonLocked || !InPlayedScene)
+            {
+                restOrbit = null;
+                return;
+            }
+
+            if (restOrbit is not { } rest || ReturnDelay <= 0 || seconds <= 0)
+            {
+                return;
+            }
+
+            leftAlone += seconds;
+            if (leftAlone < ReturnDelay)
+            {
+                return;
+            }
+
+            var held = Rotation;
+            if (QuaternionF.Dot(held, rest) < 0)
+            {
+                held = -held;
+            }
+
+            var keep = Math.Exp(-seconds / Math.Max(ReturnTime, 1e-3f));
+            Rotation = QuaternionF.Normalize(QuaternionF.Slerp(held, rest, (float)(1 - keep)));
+            if (QuaternionF.Dot(Rotation, rest) > 0.9999999f)
+            {
+                Rotation = rest;
+                restOrbit = null;
             }
         }
 
@@ -1318,9 +1380,13 @@ namespace Adamantium.ECS.Components
             }
             else if (Type == CameraType.ThirdPersonLocked)
             {
+                HoldRest();
+                // Up and down about its own right, round level about its subject's up: its orbit is in its subject's axes.
                 Rotation =
                    QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(angleX)),
                       Rotation);
+                Rotation = QuaternionF.Multiply(Rotation, Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(angleY)));
+                leftAlone = 0;
             }
             else if (Type == CameraType.ThirdPersonFreeAlt)
             {
@@ -1612,6 +1678,12 @@ namespace Adamantium.ECS.Components
             {
                 TurnLevel(angle, 0);
                 return;
+            }
+
+            if (Type == CameraType.ThirdPersonLocked)
+            {
+                HoldRest();
+                leftAlone = 0;
             }
 
             Rotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(angle)), Rotation);
