@@ -154,7 +154,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     internal static void FillMipmaps(IGraphicsDevice device, CommandBuffer commands, ITexture texture, uint levels,
         uint layers, Blit blit)
     {
-        const PipelineStageFlagBits2 readers = PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit;
+        const PipelineStageFlagBits2 readers = VulkanGraphicsDevice.ShaderReaders;
         var image = texture.GetImage();
         device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.ShaderReadBit,
             AccessFlagBits2.TransferWriteBit,ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferDstOptimal,

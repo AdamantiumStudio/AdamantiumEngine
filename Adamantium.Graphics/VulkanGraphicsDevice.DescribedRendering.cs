@@ -113,7 +113,7 @@ internal partial class VulkanGraphicsDevice
         {
             RecordImageMemoryBarrier(CurrentCommandBuffer, _levelTexture, AccessFlagBits2.ColorAttachmentWriteBit,
                 AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
-                PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit, _level, 1);
+                PipelineStageFlagBits2.ColorAttachmentOutputBit, ShaderReaders, _level, 1);
         }
         else
         {
@@ -135,12 +135,12 @@ internal partial class VulkanGraphicsDevice
             ImageLayout.ColorAttachmentOptimal, ImageLayout.TransferSrcOptimal, PipelineStageFlagBits2.ColorAttachmentOutputBit,
             PipelineStageFlagBits2.AllTransferBit, 0, ~0U);
         RecordImageMemoryBarrier(commands, target, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.TransferWriteBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferDstOptimal, PipelineStageFlagBits2.FragmentShaderBit,
+            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferDstOptimal, ShaderReaders,
             PipelineStageFlagBits2.AllTransferBit, 0, 1);
         _blit.Record(commands, source.GetImage(), 0, from, 1, target.GetImage(), 0, into, 1, 1, (Filter)filter);
         RecordImageMemoryBarrier(commands, target, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
-            PipelineStageFlagBits2.FragmentShaderBit, 0, 1);
+            ShaderReaders, 0, 1);
         target.Layout = TextureLayout.ShaderRead;
         RecordImageMemoryBarrier(commands, source, AccessFlagBits2.TransferReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
             ImageLayout.TransferSrcOptimal, ImageLayout.ColorAttachmentOptimal, PipelineStageFlagBits2.AllTransferBit,
@@ -201,7 +201,7 @@ internal partial class VulkanGraphicsDevice
                     PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.ColorAttachmentOutputBit, 0, ~0U);
                 RecordImageMemoryBarrier(commands, color.ResolveTexture, AccessFlagBits2.ShaderReadBit,
                     AccessFlagBits2.ColorAttachmentWriteBit, ImageLayout.ShaderReadOnlyOptimal,
-                    ImageLayout.ColorAttachmentOptimal, PipelineStageFlagBits2.FragmentShaderBit,
+                    ImageLayout.ColorAttachmentOptimal, ShaderReaders,
                     PipelineStageFlagBits2.ColorAttachmentOutputBit, 0, ~0U);
             }
             else
@@ -209,7 +209,7 @@ internal partial class VulkanGraphicsDevice
                 RecordImageMemoryBarrier(commands, color, AccessFlagBits2.ShaderReadBit,
                     AccessFlagBits2.ColorAttachmentReadBit | AccessFlagBits2.ColorAttachmentWriteBit,
                     ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal,
-                    PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.ColorAttachmentOutputBit, 0, ~0U);
+                    ShaderReaders, PipelineStageFlagBits2.ColorAttachmentOutputBit, 0, ~0U);
             }
         }
 
@@ -236,7 +236,7 @@ internal partial class VulkanGraphicsDevice
         RecordImageMemoryBarrier(CurrentCommandBuffer, texture, AccessFlagBits2.ShaderReadBit,
             AccessFlagBits2.ColorAttachmentWriteBit | (loads ? AccessFlagBits2.ColorAttachmentReadBit : AccessFlagBits2.None),
             loads ? ImageLayout.ShaderReadOnlyOptimal : ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
-            PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ColorAttachmentOutputBit,
+            ShaderReaders | PipelineStageFlagBits2.ColorAttachmentOutputBit,
             PipelineStageFlagBits2.ColorAttachmentOutputBit, level, 1);
         _levelTexture = texture;
         _level = level;
