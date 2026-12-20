@@ -98,18 +98,25 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
     protected void DrawOverTarget(IEffectPass pass, BlendEquation blendEquation, uint instances = 1) =>
         GraphicsDevice.DrawOverTarget(pass, blendEquation, instances);
 
-    /// <summary><paramref name="pass"/> over the whole of <paramref name="target"/>, without depth, replacing what it holds or, <paramref name="adding"/>, blended over it, then left to be read; the device draws on as before.</summary>
+    /// <summary><paramref name="pass"/> over the whole of <paramref name="target"/>, without depth, replacing what it holds or, <paramref name="adding"/>, blended over it, then left to be read.</summary>
     protected void DrawInto(IRenderTarget target, IEffectPass pass, BlendEquation blendEquation, bool adding)
     {
         var device = GraphicsDevice;
-        device.BeginRenderingInto(target, null, adding ? null : Colors.Transparent);
+        device.BeginRendering(new RenderingDescription
+        {
+            Colors = new ReadOnlySpan<IRenderTarget>(in target),
+            ColorLoad = adding ? LoadAction.Load : LoadAction.Clear,
+            ClearColor = Colors.Transparent,
+        });
         try
         {
+            device.SetViewports(new Viewport<float>(0, 0, target.Width, target.Height, 0, 1));
+            device.SetScissors(new Rectangle<int>(0, 0, (int)target.Width, (int)target.Height));
             DrawOverTarget(pass, blendEquation);
         }
         finally
         {
-            device.EndRenderingInto();
+            device.EndRendering();
         }
     }
 

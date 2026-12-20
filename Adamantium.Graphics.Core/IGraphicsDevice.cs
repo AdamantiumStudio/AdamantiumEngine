@@ -28,14 +28,11 @@ public interface IDrawableDevice
     /// depth the buffer holds, for a pass tested against a scene drawn before.</summary>
     void BeginRendering(bool continueRendering = false, float depth = 0f, uint stencil = 0, bool keepDepth = false);
 
-    /// <summary>Draws from here into <paramref name="color"/> and <paramref name="depth"/>, cleared to <paramref name="clear"/> or, without it, over what an earlier drawing left in color, until <see cref="EndRenderingInto"/>: the whole texture from its corner, or, at <paramref name="origin"/>, the region of the surface it holds, viewports and scissors kept.</summary>
-    void BeginRenderingInto(IRenderTarget color, IDepthStencilBuffer depth, Color? clear, NativePoint? origin = null);
+    /// <summary>Draws from here into what <paramref name="description"/> names, at its target origin, until <see cref="EndRendering"/>, the rendering open before set aside; its viewports and scissors are set after, by the caller.</summary>
+    void BeginRendering(in RenderingDescription description);
 
-    /// <summary>Draws from here into every layer of one mip <paramref name="level"/> of <paramref name="target"/>, what it held let go, until <see cref="EndRenderingInto"/>.</summary>
-    void BeginRenderingInto(ITexture target, uint level);
-
-    /// <summary>Leaves what was drawn into to be read by shaders, and goes back to the targets, state and pass the drawing was begun over.</summary>
-    void EndRenderingInto();
+    /// <summary>Ends the rendering <see cref="BeginRendering(in RenderingDescription)"/> began, leaves its targets to be read by shaders, and goes on with the rendering set aside as it was: its targets, depth, samples, target origin, viewports and scissors.</summary>
+    void EndRendering();
 
     /// <summary>Copies <paramref name="from"/> of <paramref name="source"/>, drawn into, scaled over <paramref name="into"/> of <paramref name="target"/>'s first level, read by shaders before and after; drawing goes on.</summary>
     void CopyRegion(ITexture source, Rectangle<int> from, ITexture target, Rectangle<int> into, TextureFilter filter);

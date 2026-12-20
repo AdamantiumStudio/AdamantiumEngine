@@ -58,7 +58,7 @@ internal partial class VulkanGraphicsDevice
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
             PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit, 0, levels, 0, 1);
         if (levels > 1)
-            Texture.FillMipmaps(this, commands, target, levels, 1);
+            Texture.FillMipmaps(this, commands, target, levels, 1, _blit);
 
         target.Layout = TextureLayout.ShaderRead;
     }

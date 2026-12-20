@@ -179,14 +179,18 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
     private void DrawIntoLevel(ITexture cube, uint level, IEffectPass pass)
     {
         var device = GraphicsDevice;
-        device.BeginRenderingInto(cube, level);
+        var width = Math.Max(1u, cube.Width >> (int)level);
+        var height = Math.Max(1u, cube.Height >> (int)level);
+        device.BeginRendering(new RenderingDescription { Texture = cube, Level = level, ColorLoad = LoadAction.DontCare });
         try
         {
+            device.SetViewports(new Viewport<float>(0, 0, width, height, 0, 1));
+            device.SetScissors(new Rectangle<int>(0, 0, (int)width, (int)height));
             DrawOverTarget(pass, ColorBlendEquations.Opaque, Math.Max(1u, cube.Info.SubresourceRange.LayerCount));
         }
         finally
         {
-            device.EndRenderingInto();
+            device.EndRendering();
         }
     }
 

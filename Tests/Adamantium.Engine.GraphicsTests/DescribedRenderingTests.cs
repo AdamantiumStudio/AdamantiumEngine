@@ -14,11 +14,11 @@ using NUnit.Framework;
 namespace Adamantium.Engine.GraphicsTests;
 
 /// <summary>
-/// Drawing into a texture, a level of one or a copy in the middle of a frame leaves each its own pixels, and the frame
-/// goes on into what it was drawing into before.
+/// A rendering begun from a description, into a texture or a level of one, and a copy in the middle of a frame leave each
+/// its own pixels, the frame goes on into what it was drawing into before, and none of it allocates once warm.
 /// </summary>
 [TestFixture]
-public class DrawingIntoTests
+public class DescribedRenderingTests
 {
     private const int Size = 16;
 
@@ -36,7 +36,7 @@ public class DrawingIntoTests
         green = Cover(new Vector4F(0, 1, 0, 1));
         white = Cover(new Vector4F(1, 1, 1, 1));
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        presenter = GraphicsPresenter.Create(device, parameters, "drawing_into");
+        presenter = GraphicsPresenter.Create(device, parameters, "described_rendering");
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
@@ -56,23 +56,37 @@ public class DrawingIntoTests
     }
 
     [Test]
-    public void ANestedDrawing_LeavesTheOuterOneAndTheFrameTheirOwn()
+    public void ANestedRendering_LeavesTheOuterOneAndTheFrameTheirOwn()
     {
         var outer = NewTarget("outer");
         var inner = NewTarget("inner");
+        var originInside = default(NativePoint);
+        var originAfter = new NativePoint(-1, -1);
 
         RunFrame(() =>
         {
-            device.BeginRenderingInto(outer, null, Colors.Red);
-            device.BeginRenderingInto(inner, null, Colors.Blue);
+            Begin(outer, LoadAction.Clear, Colors.Red);
+            device.BeginRendering(new RenderingDescription
+            {
+                Colors = new ReadOnlySpan<IRenderTarget>(in inner),
+                ColorLoad = LoadAction.Clear,
+                ClearColor = Colors.Blue,
+                TargetOrigin = new NativePoint(4, 4),
+            });
+            originInside = device.TargetOrigin;
+            device.SetViewports(new Viewport<float>(4, 4, Size, Size, 0, 1));
+            device.SetScissors(new Rectangle<int>(4, 4, Size, Size));
             Fill(green);
-            device.EndRenderingInto();
-            device.EndRenderingInto();
+            device.EndRendering();
+            device.EndRendering();
+            originAfter = device.TargetOrigin;
             Fill(white);
         });
 
         Assert.Multiple(() =>
         {
+            Assert.That(originInside, Is.EqualTo(new NativePoint(4, 4)), "the inner at its origin");
+            Assert.That(originAfter, Is.EqualTo(new NativePoint(0, 0)), "the frame's origin given back");
             Assert.That(PixelAt(outer, 0, 3, 3), Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "the outer cleared red, BGRA");
             Assert.That(PixelAt(inner, 0, 3, 3), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the inner drawn green");
             Assert.That(PixelAt(presenter.RenderTarget.ResolveTexture, 0, 3, 3), Is.EqualTo(new byte[] { 255, 255, 255, 255 }),
@@ -83,11 +97,11 @@ public class DrawingIntoTests
     }
 
     [Test]
-    public void AFrameBrokenOffInsideADrawing_LeavesTheNextOneDrawingIntoTheFrame()
+    public void AFrameBrokenOffInsideARendering_LeavesTheNextOneDrawingIntoTheFrame()
     {
         var inner = NewTarget("broken_off");
         Assert.That(device.BeginDraw(), Is.True);
-        device.BeginRenderingInto(inner, null, Colors.Red);
+        Begin(inner, LoadAction.Clear, Colors.Red);
 
         RunFrame(() => Fill(white));
 
@@ -96,31 +110,33 @@ public class DrawingIntoTests
     }
 
     [Test]
-    public void DrawingOverADrawing_KeepsWhatItLeft()
+    public void ARenderingThatLoads_DrawsOverWhatTheOneBeforeLeft()
     {
         var target = NewTarget("over");
+        var frameScissor = default(Rectangle<int>);
 
         RunFrame(() =>
         {
-            device.BeginRenderingInto(target, null, Colors.Red);
-            device.EndRenderingInto();
-            device.BeginRenderingInto(target, null, null);
+            Begin(target, LoadAction.Clear, Colors.Red);
+            device.EndRendering();
+            Begin(target, LoadAction.Load, default);
             device.SetScissors(new Rectangle<int>(0, 0, Size / 2, Size));
             Fill(green);
-            device.EndRenderingInto();
+            device.EndRendering();
+            frameScissor = device.CurrentScissors[0];
         });
 
         Assert.Multiple(() =>
         {
             Assert.That(PixelAt(target, 0, 2, 3), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "drawn over");
             Assert.That(PixelAt(target, 0, Size - 2, 3), Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "left red");
-            Assert.That(device.CurrentScissors[0].Width, Is.EqualTo(Size), "the frame's scissor back");
+            Assert.That(frameScissor, Is.EqualTo(new Rectangle<int>(0, 0, Size, Size)), "the frame's scissor given back");
         });
         target.Dispose();
     }
 
     [Test]
-    public void ADrawingInsideALevel_GoesBackToTheLevel()
+    public void ARenderingInsideALevel_GoesBackToTheLevel()
     {
         var levels = Texture.New(device, Description(TextureUsage.Sampled | TextureUsage.ColorTarget | TextureUsage.CopySource, 2),
             "levels");
@@ -128,11 +144,13 @@ public class DrawingIntoTests
 
         RunFrame(() =>
         {
-            device.BeginRenderingInto(levels, 1);
-            device.BeginRenderingInto(inside, null, Colors.Red);
-            device.EndRenderingInto();
+            device.BeginRendering(new RenderingDescription { Texture = levels, Level = 1, ColorLoad = LoadAction.DontCare });
+            device.SetViewports(new Viewport<float>(0, 0, Size / 2, Size / 2, 0, 1));
+            device.SetScissors(new Rectangle<int>(0, 0, Size / 2, Size / 2));
+            Begin(inside, LoadAction.Clear, Colors.Red);
+            device.EndRendering();
             Fill(green);
-            device.EndRenderingInto();
+            device.EndRendering();
         });
 
         Assert.Multiple(() =>
@@ -184,6 +202,53 @@ public class DrawingIntoTests
         Assert.That(single.Layout, Is.EqualTo(TextureLayout.ShaderRead));
         single.Dispose();
     }
+
+    [Test]
+    public void RenderingsAndCopies_AllocateNothingOnceWarm()
+    {
+        var outer = NewTarget("outer");
+        var inner = NewTarget("inner");
+        var levels = Texture.New(device, Description(TextureUsage.Sampled | TextureUsage.ColorTarget | TextureUsage.CopySource
+                                                     | TextureUsage.CopyDestination, 2), "levels");
+        var copy = Texture.New(device, Description(TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource, 1),
+            "copy");
+        var allocated = new long[4];
+
+        for (var frame = 0; frame < allocated.Length; frame++)
+        {
+            var index = frame;
+            RunFrame(() =>
+            {
+                var before = GC.GetAllocatedBytesForCurrentThread();
+                Begin(outer, LoadAction.Clear, Colors.Red);
+                Begin(inner, LoadAction.Clear, Colors.Blue);
+                device.EndRendering();
+                device.EndRendering();
+                device.BeginRendering(new RenderingDescription { Texture = levels, Level = 1, ColorLoad = LoadAction.DontCare });
+                device.EndRendering();
+                device.CopyRegion(presenter.RenderTarget, new Rectangle<int>(0, 0, Size, Size), copy,
+                    new Rectangle<int>(0, 0, Size, Size), TextureFilter.Linear);
+                device.FillMipmaps(levels);
+                device.ResumeRendering();
+                allocated[index] = GC.GetAllocatedBytesForCurrentThread() - before;
+            });
+        }
+
+        TestContext.Out.WriteLine($"bytes a frame: {string.Join(", ", allocated)}");
+        Assert.That(allocated.Skip(2), Is.All.Zero, $"bytes a frame: {string.Join(", ", allocated)}");
+        outer.Dispose();
+        inner.Dispose();
+        levels.Dispose();
+        copy.Dispose();
+    }
+
+    private void Begin(IRenderTarget target, LoadAction load, Color clear) =>
+        device.BeginRendering(new RenderingDescription
+        {
+            Colors = new ReadOnlySpan<IRenderTarget>(in target),
+            ColorLoad = load,
+            ClearColor = clear,
+        });
 
     private Adamantium.Graphics.Buffer Cover(Vector4F color)
     {
