@@ -56,6 +56,11 @@ public sealed class SceneFile
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool ShouldSerializeUidText() => Uid != null;
 
+    /// <summary>The full name of the HUD the scene starts with, a type of the game's code; null for the game's own.
+    /// </summary>
+    [XmlAttribute("Hud")]
+    public string Hud { get; set; }
+
     /// <summary>The scene's time and how its frame is brought to the screen; null for the defaults.</summary>
     [XmlElement("Environment")]
     public SceneEnvironmentEntry Environment { get; set; }

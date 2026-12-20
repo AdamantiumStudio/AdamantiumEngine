@@ -129,6 +129,23 @@ public class SceneBuilderTests
         });
     }
 
+    // The HUD a scene's file names is the scene's, and written back; a file naming none takes it away.
+    [Test]
+    public async Task TheScenesHud_IsBuiltIntoTheScene_AndWrittenBack()
+    {
+        await Build(new SceneFile { Hud = "Drive.GameHud" });
+        var built = universe.EntityWorld.MainScene.Hud;
+        var back = SceneCapture.Capture(universe.EntityWorld.MainScene).Hud;
+        await Build(new SceneFile());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(built, Is.EqualTo("Drive.GameHud"));
+            Assert.That(back, Is.EqualTo("Drive.GameHud"));
+            Assert.That(universe.EntityWorld.MainScene.Hud, Is.Null, "a file naming none");
+        });
+    }
+
     // A skybox is kept on its entity as the components a scene keeps by type are - its asset, strength and turn - and
     // built back so, its entity shown as a skybox; the builder loads none of its cube, which what draws it loads.
     [Test]

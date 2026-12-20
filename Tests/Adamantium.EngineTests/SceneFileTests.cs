@@ -93,6 +93,19 @@ public class SceneFileTests
         Assert.That(WriteAndRead(scene).Environment, Is.EqualTo(scene.Environment));
     }
 
+    // The HUD the scene starts with is read back as written; a scene with none writes none.
+    [Test]
+    public void TheScenesHud_IsReadBack_AndOneWithNoneWritesNone()
+    {
+        var scene = new SceneFile { Hud = "Drive.GameHud" };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(WriteAndRead(scene).Hud, Is.EqualTo("Drive.GameHud"));
+            Assert.That(WriteAndRead(new SceneFile()).Hud, Is.Null);
+        });
+    }
+
     // A see-through shape keeps how its alpha counts; an opaque one, the default, writes nothing of it.
     [Test]
     public void AShapesAlphaMode_IsReadBack_AndAnOpaqueOneWritesNone()

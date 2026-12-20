@@ -48,6 +48,7 @@ public sealed class GameRun
         }
 
         var run = new GameRun(scene);
+        scene.IsPlayed = true;
         foreach (var service in services)
         {
             run._services.Add(service);
@@ -87,6 +88,7 @@ public sealed class GameRun
 
         _services.Clear();
         _failed.Clear();
+        Scene.IsPlayed = false;
     }
 
     /// <summary>Tells the services that <paramref name="component"/> of the scene played was edited, playing or paused;

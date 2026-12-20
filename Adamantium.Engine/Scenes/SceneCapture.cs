@@ -50,7 +50,10 @@ public static class SceneCapture
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        var scene = new SceneFile { Uid = source.Uid, Environment = SceneEnvironmentEntry.Of(source.Environment) };
+        var scene = new SceneFile
+        {
+            Uid = source.Uid, Environment = SceneEnvironmentEntry.Of(source.Environment), Hud = source.Hud,
+        };
         Write(scene, source.World, source.RootEntities, stands);
         return scene;
     }

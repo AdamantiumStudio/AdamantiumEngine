@@ -43,6 +43,25 @@ public class GameRunTests
         });
     }
 
+    // From its start to its stop a game plays its scene, and no other.
+    [Test]
+    public void TheScene_IsPlayed_FromTheGamesStartToItsStop()
+    {
+        var other = _world.CreateScene("Other");
+        var before = _world.MainScene.IsPlayed;
+
+        var run = GameRun.Start(_world.MainScene);
+        var playing = (_world.MainScene.IsPlayed, other.IsPlayed);
+        run.Stop();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.False);
+            Assert.That(playing, Is.EqualTo((true, false)));
+            Assert.That(_world.MainScene.IsPlayed, Is.False);
+        });
+    }
+
     [Test]
     public void TheServicesOfLeavingCode_LeaveTheWorld()
     {

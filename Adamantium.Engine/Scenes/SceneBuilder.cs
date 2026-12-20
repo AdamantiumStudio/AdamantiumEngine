@@ -93,6 +93,7 @@ public sealed class SceneBuilder
         ArgumentNullException.ThrowIfNull(models);
 
         (scene.Environment ?? new SceneEnvironmentEntry()).ApplyTo(target.Environment);
+        target.Hud = string.IsNullOrWhiteSpace(scene.Hud) ? null : scene.Hud;
         return Make(scene, models, []);
     }
 
