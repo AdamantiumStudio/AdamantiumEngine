@@ -109,7 +109,7 @@ public class EffectStageSupportTests
         device.Presenter = presenter;
 
         var applied = new Dictionary<string, string>();
-        Assert.That(device.BeginDraw(beforeRenderPass: _ =>
+        Assert.That(device.BeginDraw(beforeRenderPass: () =>
         {
             foreach (var technique in effect.Techniques)
             {

@@ -4,6 +4,7 @@ using Adamantium.Core;
 using Adamantium.Core.Shared;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core.EffectsFramework;
+using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
@@ -17,15 +18,27 @@ namespace Adamantium.Graphics.Core;
 
 public interface IDrawableDevice
 {
-    bool BeginDraw(float depth = 0f, uint stencil = 0, Action<CommandBuffer> beforeRenderPass = null);
+    /// <summary>Begins the frame; <paramref name="beforeRenderPass"/> runs before its pass opens: uploads, compute work.</summary>
+    bool BeginDraw(float depth = 0f, uint stencil = 0, Action beforeRenderPass = null);
 
     /// <summary>Why the last <see cref="BeginDraw"/> returned false (a device/surface error), else null.</summary>
     string LastFrameError { get; }
 
     /// <summary>Opens a rendering pass on the targets set; <paramref name="keepDepth"/> clears the colors but loads the
     /// depth the buffer holds, for a pass tested against a scene drawn before.</summary>
-    void BeginRendering(CommandBuffer commandBuffer, bool continueRendering = false, float depth = 0f, uint stencil = 0,
-        bool keepDepth = false);
+    void BeginRendering(bool continueRendering = false, float depth = 0f, uint stencil = 0, bool keepDepth = false);
+
+    /// <summary>Draws from here into what <paramref name="description"/> names, at its target origin, until <see cref="EndRendering"/>, the rendering open before set aside; its viewports and scissors are set after, by the caller.</summary>
+    void BeginRendering(in RenderingDescription description);
+
+    /// <summary>Ends the rendering <see cref="BeginRendering(in RenderingDescription)"/> began, leaves its targets to be read by shaders, and goes on with the rendering set aside as it was: its targets, depth, samples, target origin, viewports and scissors.</summary>
+    void EndRendering();
+
+    /// <summary>Copies <paramref name="from"/> of <paramref name="source"/>, drawn into, scaled over <paramref name="into"/> of <paramref name="target"/>'s first level, read by shaders before and after; drawing goes on.</summary>
+    void CopyRegion(ITexture source, Rectangle<int> from, ITexture target, Rectangle<int> into, TextureFilter filter);
+
+    /// <summary>Copies the whole of <paramref name="source"/>, drawn into, over the whole of <paramref name="target"/> to be shown; the source is left to be drawn into again.</summary>
+    void BlitImage(ITexture source, ITexture target);
     
     void EndDraw();
 
@@ -176,7 +189,7 @@ public interface IDynamicStateDevice
     /// <see cref="ResumeRendering"/>.</summary>
     void SuspendRendering();
 
-    /// <summary>Re-opens the pass <see cref="SuspendRendering"/> suspended, keeping what the target holds.</summary>
+    /// <summary>Re-opens the pass <see cref="SuspendRendering"/> suspended, keeping what the target holds and the depth it wrote.</summary>
     void ResumeRendering();
 
     /// <summary>Dispatches the bound compute shader; recorded outside a rendering pass.</summary>
@@ -275,14 +288,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     IEffectPassShaders CreateEffectPassShaders(EffectData data, EffectData.Pass pass, string effectName,
         string techniqueName, string passName, YCbCrConversion[] conversions);
 
-    /// <summary>Are these shader objects of a pass already bound to the current command buffer? A run of draws of one
-    /// material, or of effects of the same data, re-bound the same handles per draw, and every bind is a marshaled call.
-    /// </summary>
-    bool ShadersBoundFor(object shaders);
-
-    /// <summary>Remember that these shaders of a pass are now bound to the current command buffer.</summary>
-    void ShadersBound(object shaders);
-
     CommandBuffer CurrentCommandBuffer { get; }
 
     /// <summary>Whether this device can record draws with <see cref="BeginRecording"/> and execute them in its pass.</summary>
@@ -343,12 +348,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <summary>The value the GPU has brought <paramref name="timeline"/> to so far.</summary>
     ulong TimelineValueOf(Semaphore timeline);
 
-    /// <summary>Opens rendering into every layer of one mip <paramref name="level"/> of <paramref name="target"/> at once,
-    /// over the level's size, without depth: a draw sends each instance into its layer by
-    /// <c>SV_RenderTargetArrayIndex</c>. The level must be in <c>ColorAttachmentOptimal</c>; closed by
-    /// <c>SuspendRendering</c>.</summary>
-    void BeginRendering(ITexture target, uint level);
-
     /// <summary>Copies <paramref name="source"/>, of one sample, drawn into and left as an attachment - a target, or the
     /// texture a target of many samples is resolved into - into the first level of one <paramref name="layer"/> of
     /// <paramref name="target"/> - a face of a cube, or a plain texture's only one - which is read by shaders before and
@@ -365,11 +364,14 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// </exception>
     void CopyIntoTexture(IBuffer source, ITexture target);
 
+    /// <summary>Makes every level of <paramref name="texture"/> below the first, in every layer, from the one above, read by shaders before and after; drawing goes on.</summary>
+    void FillMipmaps(ITexture texture);
+
     /// <summary>Transitions <paramref name="target"/> to be drawn into anew: what it held is let go.</summary>
     void TransitionToRenderTarget(IRenderTarget target);
 
-    /// <summary>Transitions <paramref name="target"/>, drawn into, to be read by a shader.</summary>
-    void TransitionToShaderRead(IRenderTarget target);
+    /// <summary>Transitions <paramref name="target"/>, drawn into, to be read by a shader: the texture it resolves into, and with <paramref name="everySample"/> its own samples too.</summary>
+    void TransitionToShaderRead(IRenderTarget target, bool everySample = false);
 
     /// <summary>Transitions <paramref name="target"/>, read before, to be blended over what it holds.</summary>
     void TransitionToBlend(IRenderTarget target);

@@ -60,7 +60,7 @@ public class SkinningTests
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
 
-        Assert.That(device.BeginDraw(beforeRenderPass: _ =>
+        Assert.That(device.BeginDraw(beforeRenderPass: () =>
         {
             effect.Parameters["Palette"].SetValue(device.UploadFrameData<Matrix4x4F>(palette));
             pass.Apply();

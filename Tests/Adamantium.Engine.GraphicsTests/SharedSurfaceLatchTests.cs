@@ -183,7 +183,7 @@ public class SharedSurfaceLatchTests
 
     private static void Frame(IGraphicsDevice device, GraphicsPresenter presenter, SharedSurface surface)
     {
-        Assert.That(device.BeginDraw(beforeRenderPass: _ => surface.LatchCopy(device)), Is.True);
+        Assert.That(device.BeginDraw(beforeRenderPass: () => surface.LatchCopy(device)), Is.True);
         device.EndDraw();
         device.Submit();
         presenter.Present();

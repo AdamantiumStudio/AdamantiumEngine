@@ -239,6 +239,7 @@ internal partial class VulkanGraphicsDevice
             throw new ArgumentException("Not a finished recording of this device for this frame slot.", nameof(commands));
         }
 
+        OpenPendingRendering();
         CurrentCommandBuffer.ExecuteCommands(1, recording.Buffer);
         UnbindGraphicsShaders(CurrentCommandBuffer);
         ForgetCommandState();

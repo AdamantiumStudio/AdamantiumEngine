@@ -113,7 +113,7 @@ public class TextureRegionUpdateTests
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
         var before = VulkanInstance.RecentValidationMessages.ToArray();
-        Assert.That(device.BeginDraw(beforeRenderPass: _ => device.UploadFrameTexture(texture, regions)), Is.True);
+        Assert.That(device.BeginDraw(beforeRenderPass: () => device.UploadFrameTexture(texture, regions)), Is.True);
         device.EndDraw();
         device.Submit();
         presenter.Present();

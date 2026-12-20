@@ -4,8 +4,7 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
-// Rendering into the layers of a texture's level - every face of a cube at once - and copying into one of them, or into
-// a texture from a buffer.
+// Copying into one layer of a texture, or into a texture from a buffer.
 internal partial class VulkanGraphicsDevice
 {
     public void CopyIntoTexture(IBuffer source, ITexture target)
@@ -59,7 +58,7 @@ internal partial class VulkanGraphicsDevice
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
             PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit, 0, levels, 0, 1);
         if (levels > 1)
-            Texture.FillMipmaps(this, commands, target, levels, 1);
+            Texture.FillMipmaps(this, commands, target, levels, 1, _blit);
 
         target.Layout = TextureLayout.ShaderRead;
     }
@@ -95,20 +94,5 @@ internal partial class VulkanGraphicsDevice
         RecordImageMemoryBarrier(commands, target, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit, 0, 1, layer, 1);
-    }
-
-    public void BeginRendering(ITexture target, uint level)
-    {
-        RefuseWhileIssuingAside(nameof(BeginRendering));
-        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(level, Math.Max(1u, target.Info.SubresourceRange.LevelCount));
-        var attachment = new RenderingAttachmentInfo
-        {
-            ImageView = target.GetLevelView(level),
-            ImageLayout = ImageLayout.ColorAttachmentOptimal,
-            LoadOp = AttachmentLoadOp.DontCare,
-            StoreOp = AttachmentStoreOp.Store
-        };
-        BeginRendering(CurrentCommandBuffer, [attachment], null, Math.Max(1u, target.Width >> (int)level),
-            Math.Max(1u, target.Height >> (int)level), Math.Max(1u, target.Info.SubresourceRange.LayerCount));
     }
 }

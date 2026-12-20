@@ -10,6 +10,7 @@ using Adamantium.Vulkan.Core;
 using VulkanImage = Adamantium.Vulkan.Core.Image;
 using Image = Adamantium.Imaging.Image;
 using Color = Adamantium.Mathematics.Color;
+using Adamantium.Mathematics;
 using VkBuffer = Adamantium.Vulkan.Core.Buffer;
 
 namespace Adamantium.Graphics;
@@ -142,20 +143,16 @@ public unsafe class Texture : GraphicsResource, ITexture
     private void FillMipmaps()
     {
         var commands = GraphicsDevice.BeginSingleTimeCommand();
-        FillMipmaps(commands);
+        FillMipmaps(GraphicsDevice, commands, this, Description.MipLevels, Math.Max(1u, Description.ArrayLayers),
+            new Blit());
         GraphicsDevice.EndSingleTimeCommand(commands);
     }
 
     /// <summary>Records each level below the first as a linear blit of the one above, half its size - every texel the
     /// average of the four it covers - so a surface seen small or at a slant reads the level its pixels span instead of
     /// shimmering. Every layer at once; the texture is read by shaders before and after. Outside rendering.</summary>
-    public void FillMipmaps(CommandBuffer commands) =>
-        FillMipmaps(GraphicsDevice, commands, this, Description.MipLevels, Math.Max(1u, Description.ArrayLayers));
-
-    /// <summary>The same for any texture of <paramref name="device"/>, of <paramref name="levels"/> levels and
-    /// <paramref name="layers"/> layers.</summary>
     internal static void FillMipmaps(IGraphicsDevice device, CommandBuffer commands, ITexture texture, uint levels,
-        uint layers)
+        uint layers, Blit blit)
     {
         const PipelineStageFlagBits2 readers = PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit;
         var image = texture.GetImage();
@@ -173,17 +170,8 @@ public unsafe class Texture : GraphicsResource, ITexture
             var halfWidth = Math.Max(1, width / 2);
             var halfHeight = Math.Max(1, height / 2);
             var halfDepth = Math.Max(1, depth / 2);
-            var blit = new ImageBlit
-            {
-                SrcSubresource = new ImageSubresourceLayers
-                    { AspectMask = ImageAspectFlagBits.ColorBit, MipLevel = level - 1, BaseArrayLayer = 0, LayerCount = layers },
-                SrcOffsets = new[] { new Offset3D(), new Offset3D { X = width, Y = height, Z = depth } },
-                DstSubresource = new ImageSubresourceLayers
-                    { AspectMask = ImageAspectFlagBits.ColorBit, MipLevel = level, BaseArrayLayer = 0, LayerCount = layers },
-                DstOffsets = new[] { new Offset3D(), new Offset3D { X = halfWidth, Y = halfHeight, Z = halfDepth } }
-            };
-            commands.BlitImage(image, ImageLayout.TransferSrcOptimal, image, ImageLayout.TransferDstOptimal, 1,
-                blit, Filter.Linear);
+            blit.Record(commands, image, level - 1, new Rectangle<int>(0, 0, width, height), depth, image, level,
+                new Rectangle<int>(0, 0, halfWidth, halfHeight), halfDepth, layers, Filter.Linear);
             // The level above is done; the one just made is read for the next.
             device.InsertImageMemoryBarrier(commands, texture, AccessFlagBits2.TransferReadBit,
                 AccessFlagBits2.ShaderReadBit, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal,

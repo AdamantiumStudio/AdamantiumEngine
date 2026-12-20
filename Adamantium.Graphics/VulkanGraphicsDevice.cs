@@ -590,6 +590,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         }
 
         var clearRect = new ClearRect { Rect = rect, BaseArrayLayer = 0, LayerCount = 1 };
+        OpenPendingRendering();
         CurrentCommandBuffer.ClearAttachments(1, new[] { attachment }, 1, new[] { clearRect });
     }
 
@@ -794,21 +795,29 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     // An execute left the blend lost on drivers that need a draw without it first (DrawUnblendedOnce).
     private bool _blendLostByExecute;
 
-    /// <summary>Are these shaders of a pass already bound to the current command buffer?</summary>
-    public bool ShadersBoundFor(object shaders) => _stateInitialized && ReferenceEquals(_boundShaderPass, shaders);
-
-    /// <summary>Remember that these shaders of a pass are now bound.</summary>
-    public void ShadersBound(object shaders) => _boundShaderPass = shaders;
-
     private static void BindShaders(CommandBuffer cmd, ShaderStageFlagBits[] stages, ShaderEXT[] shaders)
     {
         cmd.BindShadersEXT((uint)stages.Length, stages, shaders);
     }
 
-    /// <summary>Binds a pass's stages on the buffer draws go to now - or, while a fingerprint is taken, only counts them
-    /// into it. <paramref name="inputPatchSize"/>: how many control points its hull shader reads a patch of, 0 for any.
-    /// </summary>
-    public unsafe void BindShaders(ShaderStageFlagBits[] stages, ShaderEXT[] shaders, uint inputPatchSize)
+    /// <summary>Binds a pass's shaders on the buffer draws go to now, or only counts them into a fingerprint being taken; shaders bound there already are not bound again. A pass that draws opens again the pass left for transfers first, before its resources are pushed.</summary>
+    internal void BindPassShaders(EffectPassShaders shaders)
+    {
+        if (shaders.Draws)
+        {
+            OpenPendingRendering();
+        }
+
+        if (_stateInitialized && ReferenceEquals(_boundShaderPass, shaders))
+        {
+            return;
+        }
+
+        BindShaders(shaders.BindStages, shaders.BindShaders, shaders.InputPatchSize);
+        _boundShaderPass = shaders;
+    }
+
+    private unsafe void BindShaders(ShaderStageFlagBits[] stages, ShaderEXT[] shaders, uint inputPatchSize)
     {
         _inputPatchSize = inputPatchSize;
         _isTessellating = false;
@@ -1043,11 +1052,17 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         }
     }
 
-    public void TransitionToShaderRead(IRenderTarget target)
+    public void TransitionToShaderRead(IRenderTarget target, bool everySample = false)
     {
         InsertImageMemoryBarrier(CurrentCommandBuffer, target.ResolveTexture, AccessFlagBits2.ColorAttachmentWriteBit,
             AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
             PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
+        if (everySample && !ReferenceEquals(target.ResolveTexture, target))
+        {
+            InsertImageMemoryBarrier(CurrentCommandBuffer, target, AccessFlagBits2.ColorAttachmentWriteBit,
+                AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
+                PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
+        }
     }
 
     public void TransitionToBlend(IRenderTarget target)
@@ -1058,9 +1073,11 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             PipelineStageFlagBits2.ColorAttachmentOutputBit);
     }
 
-    public void PreserveDepthBetweenPasses()
+    public void PreserveDepthBetweenPasses() => PreserveDepth(CurrentDepthStencilBuffer);
+
+    private void PreserveDepth(IDepthStencilBuffer depth)
     {
-        if (CurrentDepthStencilBuffer is not { } depth)
+        if (depth == null)
         {
             return;
         }
@@ -1201,7 +1218,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             sourceStageMask, destinationStageMask, baseMipLevel, levelCount);
     }
 
-    private static void RecordImageMemoryBarrier(
+    private void RecordImageMemoryBarrier(
         CommandBuffer commandBuffer,
         ITexture texture,
         AccessFlagBits2 sourceAccessMask,
@@ -1215,32 +1232,9 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         uint baseArrayLayer = 0,
         uint layerCount = ~0U)
     {
-        var range = new ImageSubresourceRange
-        {
-            AspectMask = (ImageAspectFlagBits)texture.ImageAspect,
-            BaseMipLevel = baseMipLevel,
-            LevelCount = levelCount,
-            BaseArrayLayer = baseArrayLayer,
-            LayerCount = layerCount
-        };
-
-        var barrier = new ImageMemoryBarrier2();
-        barrier.SrcStageMask = sourceStageMask;
-        barrier.DstStageMask = destinationStageMask;
-        barrier.SrcQueueFamilyIndex = (~0U);
-        barrier.DstQueueFamilyIndex = (~0U);
-        barrier.SrcAccessMask = sourceAccessMask;
-        barrier.DstAccessMask = destinationAccessMask;
-        barrier.OldLayout = oldLayout;
-        barrier.NewLayout = newLayout;
-        barrier.Image = texture.GetImage();
-        barrier.SubresourceRange = range;
-
-        commandBuffer.PipelineBarrier2(new DependencyInfo
-        {
-            PImageMemoryBarriers = new[] { barrier },
-            ImageMemoryBarrierCount = 1
-        });
+        _barrier.Record(commandBuffer, texture.GetImage(), (ImageAspectFlagBits)texture.ImageAspect, sourceAccessMask,
+            destinationAccessMask, oldLayout, newLayout, sourceStageMask, destinationStageMask, baseMipLevel, levelCount,
+            baseArrayLayer, layerCount);
 
         if (baseMipLevel == 0 && levelCount == ~0U && baseArrayLayer == 0 && layerCount == ~0U)
         {
@@ -1446,10 +1440,13 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         return "\nValidation layer messages leading up to it:\n  - " + string.Join("\n  - ", messages);
     }
 
-    public bool BeginDraw(float depth = 0f, uint stencil = 0, Action<CommandBuffer> beforeRenderPass = null)
+    public bool BeginDraw(float depth = 0f, uint stencil = 0, Action beforeRenderPass = null)
     {
-        // A frame broken off before its EndDraw leaves nothing resolving into this one.
+        // A frame broken off before its EndDraw leaves nothing resolving into this one, nor anything drawn into.
         StopResolvingDepth();
+        LetGoOfSetAside();
+        _renderingOpen = false;
+        _resumePending = false;
         _recordingFrame = true;
         CanPresent = false;
         LastFrameError = null;
@@ -1558,7 +1555,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
         // Out-of-render-pass work (e.g. shared-surface latch copies) must be recorded here, before BeginRendering,
         // so a later in-pass draw can sample the result the SAME frame (no latency).
-        beforeRenderPass?.Invoke(commandBuffer);
+        beforeRenderPass?.Invoke();
 
         BeginRendering(commandBuffer, false, depth, stencil);
 
@@ -1575,7 +1572,11 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         if (!EnableDynamicRendering) return;
 
         RefuseWhileIssuingAside(nameof(SuspendRendering));
+        _resumePending = false;
+        if (!_renderingOpen) return;
+
         CurrentCommandBuffer.EndRendering();
+        _renderingOpen = false;
     }
 
     /// <summary>Re-open the pass suspended by <see cref="SuspendRendering"/>. LoadOp is Load, so the color and depth
@@ -1584,98 +1585,68 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     {
         if (!EnableDynamicRendering) return;
 
-        BeginRendering(CurrentCommandBuffer, continueRendering: true);
+        PreserveDepth(depthBuffer);
+        if (_levelTexture != null)
+        {
+            BeginLevelRendering(_levelTexture.GetLevelView(_level), AttachmentLoadOp.Load, default);
+        }
+        else
+        {
+            BeginRendering(CurrentCommandBuffer, continueRendering: true);
+        }
     }
 
-    public void BeginRendering(CommandBuffer commandBuffer, bool continueRendering = false, float depth = 0f, uint stencil = 0,
+    public void BeginRendering(bool continueRendering = false, float depth = 0f, uint stencil = 0, bool keepDepth = false)
+        => BeginRendering(CurrentCommandBuffer, continueRendering, depth, stencil, keepDepth);
+
+    private void BeginRendering(CommandBuffer commandBuffer, bool continueRendering = false, float depth = 0f, uint stencil = 0,
         bool keepDepth = false)
     {
+        var load = continueRendering ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear;
+        OpenRendering(commandBuffer, load, ClearColor, keepDepth ? AttachmentLoadOp.Load : load, depth, stencil);
+    }
+
+    private void OpenRendering(CommandBuffer commandBuffer, AttachmentLoadOp colorLoad, Color clearColor,
+        AttachmentLoadOp depthLoad, float clearDepth, uint clearStencil)
+    {
         RefuseWhileIssuingAside(nameof(BeginRendering));
-        var clearColorValue = new ClearValue
+        if (!EnableDynamicRendering)
         {
-            Color = new ClearColorValue
-            {
-                Float32 = ClearColor.ToVector4().ToArray()
-            }
-        };
-
-        var clearDepthValue = new ClearValue
-        {
-            DepthStencil = new ClearDepthStencilValue
-            {
-                Depth = depth,
-                Stencil = stencil
-            }
-        };
-        
-        var loadOperation = continueRendering ? AttachmentLoadOp.Load : AttachmentLoadOp.Clear;
-
-        if (EnableDynamicRendering)
-        {
-            var colorAttachments = new RenderingAttachmentInfo[renderTargets.Length];
-            for (var i = 0; i < renderTargets.Length; i++)
-            {
-                var renderTarget = renderTargets[i];
-                var colorAttachmentInfo = new RenderingAttachmentInfo();
-                colorAttachmentInfo.ImageLayout = ImageLayout.ColorAttachmentOptimal;
-                colorAttachmentInfo.LoadOp = loadOperation;
-                colorAttachmentInfo.StoreOp = AttachmentStoreOp.Store;
-                colorAttachmentInfo.ClearValue = clearColorValue;
-                if (renderTarget.MSAALevel != MSAALevel.None)
-                {
-                    colorAttachmentInfo.ImageView = renderTarget.GetImageView();
-                    colorAttachmentInfo.ResolveImageView = renderTarget.ResolveTexture.GetImageView();
-                    colorAttachmentInfo.ResolveMode = ResolveModeFlagBits.AverageBit;
-                    colorAttachmentInfo.ResolveImageLayout = ImageLayout.ColorAttachmentOptimal;
-                }
-                else
-                {
-                    colorAttachmentInfo.ImageView = renderTarget.GetImageView();
-                }
-                colorAttachments[i] = colorAttachmentInfo;
-            }
-
-            var width = renderTargets[0].Width;
-            var height = renderTargets[0].Height;
-
-            RenderingAttachmentInfo depthAttachmentInfo = null;
-            if (depthBuffer != null)
-            {
-                depthAttachmentInfo = new RenderingAttachmentInfo();
-                depthAttachmentInfo.ImageView = depthBuffer.GetImageView();
-                depthAttachmentInfo.ImageLayout = ImageLayout.DepthStencilAttachmentOptimal;
-                depthAttachmentInfo.ResolveMode = ResolveModeFlagBits.None;
-                depthAttachmentInfo.LoadOp = keepDepth ? AttachmentLoadOp.Load : loadOperation;
-                depthAttachmentInfo.StoreOp = AttachmentStoreOp.Store;
-                depthAttachmentInfo.ClearValue = clearDepthValue;
-                if (ReferenceEquals(depthBuffer, depthResolvedFrom))
-                {
-                    ResolveDepthAsRenderingEnds(commandBuffer, depthAttachmentInfo);
-                }
-            }
-
-            // InsertImageMemoryBarrier(commandBuffer,
-            //     renderTargets[0],
-            //     0,
-            //     AccessFlagBits.ColorAttachmentWriteBit,
-            //     ImageLayout.Undefined,
-            //     ImageLayout.ColorAttachmentOptimal,
-            //     PipelineStageFlagBits.TopOfPipeBit,
-            //     PipelineStageFlagBits.ColorAttachmentOutputBit
-            // );
-            //
-            // InsertImageMemoryBarrier(commandBuffer,
-            //     depthBuffer,
-            //     0,
-            //     AccessFlagBits.DepthStencilAttachmentWriteBit,
-            //     ImageLayout.Undefined,
-            //     ImageLayout.DepthStencilAttachmentOptimal,
-            //     PipelineStageFlagBits.EarlyFragmentTestsBit | PipelineStageFlagBits.LateFragmentTestsBit,
-            //     PipelineStageFlagBits.EarlyFragmentTestsBit | PipelineStageFlagBits.LateFragmentTestsBit
-            // );
-
-            BeginRendering(commandBuffer, colorAttachments, depthAttachmentInfo, width, height, 1);
+            return;
         }
+
+        _attachments.SetClear(clearColor, clearDepth, clearStencil);
+        for (var i = 0; i < renderTargets.Length; i++)
+        {
+            var renderTarget = renderTargets[i];
+            var attachment = _attachments.Color(i);
+            attachment.ImageView = renderTarget.GetImageView();
+            attachment.ImageLayout = ImageLayout.ColorAttachmentOptimal;
+            attachment.LoadOp = colorLoad;
+            attachment.StoreOp = AttachmentStoreOp.Store;
+            if (renderTarget.MSAALevel != MSAALevel.None)
+            {
+                attachment.ResolveImageView = renderTarget.ResolveTexture.GetImageView();
+                attachment.ResolveMode = ResolveModeFlagBits.AverageBit;
+                attachment.ResolveImageLayout = ImageLayout.ColorAttachmentOptimal;
+            }
+        }
+
+        if (depthBuffer != null)
+        {
+            var depthAttachment = _attachments.Depth();
+            depthAttachment.ImageView = depthBuffer.GetImageView();
+            depthAttachment.ImageLayout = ImageLayout.DepthStencilAttachmentOptimal;
+            depthAttachment.LoadOp = depthLoad;
+            depthAttachment.StoreOp = AttachmentStoreOp.Store;
+            if (ReferenceEquals(depthBuffer, depthResolvedFrom))
+            {
+                ResolveDepthAsRenderingEnds(commandBuffer, depthAttachment);
+            }
+        }
+
+        BeginRendering(commandBuffer, renderTargets.Length, depthBuffer != null, renderTargets[0].Width,
+            renderTargets[0].Height, 1);
     }
 
     // The depth buffer's first sample written into depthResolvedInto as the rendering beginning ends - a copy cannot take
@@ -1694,31 +1665,16 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     // Opens rendering into the attachments over width by height, into every one of their layers at once. The depth
     // buffer, if any, is attached as the stencil too when it has one: a buffer of depth alone has none to attach.
-    private void BeginRendering(CommandBuffer commandBuffer, RenderingAttachmentInfo[] colorAttachments,
-        RenderingAttachmentInfo depthAttachment, uint width, uint height, uint layers)
+    private void BeginRendering(CommandBuffer commandBuffer, int colorCount, bool withDepth, uint width, uint height,
+        uint layers)
     {
-        var renderingInfo = new RenderingInfo();
-        if (SupportsRecordedCommands)
-        {
-            renderingInfo.Flags = RenderingFlagBits.ContentsInlineBitKhr | RenderingFlagBits.ContentsSecondaryCommandBuffersBit;
-        }
-
-        renderingInfo.RenderArea = new Rect2D();
-        renderingInfo.RenderArea.Extent = new Extent2D(){ Width = width, Height = height};
-        renderingInfo.RenderArea.Offset = new Offset2D();
-        renderingInfo.PColorAttachments = colorAttachments;
-        renderingInfo.ColorAttachmentCount = (uint)colorAttachments.Length;
-        if (depthAttachment != null)
-        {
-            renderingInfo.PDepthAttachment = depthAttachment;
-            if (depthBuffer.ImageAspect.HasFlag(TextureAspects.Stencil))
-            {
-                renderingInfo.PStencilAttachment = depthAttachment;
-            }
-        }
-
-        renderingInfo.LayerCount = layers;
-        commandBuffer.BeginRendering(renderingInfo);
+        var flags = SupportsRecordedCommands
+            ? RenderingFlagBits.ContentsInlineBitKhr | RenderingFlagBits.ContentsSecondaryCommandBuffersBit
+            : 0;
+        var withStencil = withDepth && (depthBuffer.ImageAspect & TextureAspects.Stencil) != 0;
+        _attachments.Begin(commandBuffer, flags, colorCount, withDepth, withStencil, width, height, layers);
+        _renderingOpen = true;
+        _resumePending = false;
         DescriptorManager.BindTo(this);
     }
 
@@ -1757,7 +1713,13 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
         if (EnableDynamicRendering)
         {
-            commandBuffer.EndRendering();
+            if (_renderingOpen)
+            {
+                commandBuffer.EndRendering();
+            }
+
+            _renderingOpen = false;
+            _resumePending = false;
 
             //InsertMemoryBarrier();
             // TransitionImagesAfterRendering(commandBuffer, renderTargets);
@@ -2199,6 +2161,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     private void SetDrawingState(CommandBuffer commandBuffer)
     {
+        OpenPendingRendering();
         // Viewport/scissor: only when they actually differ from what this command buffer was last told. They vary per clip
         // region, but a run of draws under ONE clip - which is what a batch segment is - re-sent the same rect every time.
         if (!_stateInitialized || viewportsArray.Length != _cViewportCount || (viewportsArray.Length == 1 && viewportsArray[0] != _cViewport) || viewportsArray.Length > 1)

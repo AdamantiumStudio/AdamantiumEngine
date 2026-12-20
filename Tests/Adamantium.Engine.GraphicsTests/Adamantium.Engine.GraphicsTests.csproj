@@ -17,6 +17,7 @@
     <None Remove="EffectsData\DashCut.fx" />
     <None Remove="EffectsData\SkinningProbe.fx" />
     <None Remove="EffectsData\FontEffect.fx" />
+    <None Remove="EffectsData\ClipFill.fx" />
   </ItemGroup>
 
   <ItemGroup>
@@ -37,6 +38,9 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="EffectsData\StrokeDraw.fx">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+    <Content Include="EffectsData\ClipFill.fx">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
     <Content Include="EffectsData\AtomicAppend.fx">

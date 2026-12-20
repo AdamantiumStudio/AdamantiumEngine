@@ -60,7 +60,7 @@ namespace Adamantium.Engine.GraphicsTests
             device.MSAALevel = presenter.MSAALevel;
             device.Presenter = presenter;
 
-            Assert.That(device.BeginDraw(beforeRenderPass: _ =>
+            Assert.That(device.BeginDraw(beforeRenderPass: () =>
             {
                 effect.Techniques[0].Passes[0].Apply();
                 device.Dispatch(1);
@@ -360,7 +360,7 @@ namespace Adamantium.Engine.GraphicsTests
             device.Presenter = presenter;
 
             uint groups = (count + 63) / 64;
-            Assert.That(device.BeginDraw(beforeRenderPass: cmd =>
+            Assert.That(device.BeginDraw(beforeRenderPass: () =>
             {
                 pass.Apply();
                 device.Dispatch(groups);
@@ -425,7 +425,7 @@ namespace Adamantium.Engine.GraphicsTests
             device.Presenter = presenter;
 
             uint groups = ((uint)pointCount + 63) / 64;
-            Assert.That(device.BeginDraw(beforeRenderPass: cmd =>
+            Assert.That(device.BeginDraw(beforeRenderPass: () =>
             {
                 pass.Apply();
                 device.Dispatch(groups);
@@ -557,7 +557,7 @@ namespace Adamantium.Engine.GraphicsTests
             uint groups = ((uint)pointCount + 63) / 64;
             // The frame running without a GPU or validation error is the assertion; geometry is checked by
             // StrokeExpand_StraightSegments_MatchCpu.
-            Assert.That(device.BeginDraw(beforeRenderPass: cmd =>
+            Assert.That(device.BeginDraw(beforeRenderPass: () =>
             {
                 expandPass.Apply();
                 device.Dispatch(groups);
@@ -618,7 +618,7 @@ namespace Adamantium.Engine.GraphicsTests
             device.Presenter = presenter;
 
             uint groups = (count + 63) / 64;
-            Assert.That(device.BeginDraw(beforeRenderPass: cmd =>
+            Assert.That(device.BeginDraw(beforeRenderPass: () =>
             {
                 pass.Apply();
                 device.Dispatch(groups);
@@ -692,7 +692,7 @@ namespace Adamantium.Engine.GraphicsTests
             var vp = new Viewport<float>(0, 0, 64, 64, 0, 1);
             var sc = new Rectangle<int>(0, 0, 64, 64);
 
-            Assert.That(device.BeginDraw(beforeRenderPass: cmd =>
+            Assert.That(device.BeginDraw(beforeRenderPass: () =>
             {
                 fillPass.Apply();
                 device.Dispatch(1);
@@ -760,7 +760,7 @@ namespace Adamantium.Engine.GraphicsTests
             device.MSAALevel = presenter.MSAALevel;
             device.Presenter = presenter;
 
-            Assert.That(device.BeginDraw(beforeRenderPass: cmd =>
+            Assert.That(device.BeginDraw(beforeRenderPass: () =>
             {
                 pass.Apply();
                 device.Dispatch(1);
