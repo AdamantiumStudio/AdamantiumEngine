@@ -1041,13 +1041,13 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         var commands = CurrentCommandBuffer;
         InsertImageMemoryBarrier(commands, target, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
             ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
-            PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ColorAttachmentOutputBit,
+            ShaderReaders | PipelineStageFlagBits2.ColorAttachmentOutputBit,
             PipelineStageFlagBits2.ColorAttachmentOutputBit);
         if (!ReferenceEquals(target.ResolveTexture, target))
         {
             InsertImageMemoryBarrier(commands, target.ResolveTexture, AccessFlagBits2.ShaderReadBit,
                 AccessFlagBits2.ColorAttachmentWriteBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
-                PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ColorAttachmentOutputBit,
+                ShaderReaders | PipelineStageFlagBits2.ColorAttachmentOutputBit,
                 PipelineStageFlagBits2.ColorAttachmentOutputBit);
         }
     }
@@ -1056,12 +1056,12 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     {
         InsertImageMemoryBarrier(CurrentCommandBuffer, target.ResolveTexture, AccessFlagBits2.ColorAttachmentWriteBit,
             AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
-            PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
+            PipelineStageFlagBits2.ColorAttachmentOutputBit, ShaderReaders);
         if (everySample && !ReferenceEquals(target.ResolveTexture, target))
         {
             InsertImageMemoryBarrier(CurrentCommandBuffer, target, AccessFlagBits2.ColorAttachmentWriteBit,
                 AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
-                PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
+                PipelineStageFlagBits2.ColorAttachmentOutputBit, ShaderReaders);
         }
     }
 
@@ -1069,7 +1069,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     {
         InsertImageMemoryBarrier(CurrentCommandBuffer, target, AccessFlagBits2.ShaderReadBit,
             AccessFlagBits2.ColorAttachmentReadBit | AccessFlagBits2.ColorAttachmentWriteBit,
-            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal, PipelineStageFlagBits2.FragmentShaderBit,
+            ImageLayout.ShaderReadOnlyOptimal, ImageLayout.ColorAttachmentOptimal, ShaderReaders,
             PipelineStageFlagBits2.ColorAttachmentOutputBit);
     }
 
@@ -1088,6 +1088,10 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             AccessFlagBits2.DepthStencilAttachmentReadBit | AccessFlagBits2.DepthStencilAttachmentWriteBit,
             ImageLayout.DepthStencilAttachmentOptimal, ImageLayout.DepthStencilAttachmentOptimal, depthTests, depthTests);
     }
+
+    /// <summary>The stages whose shaders read a texture: what a texture made readable waits for and is waited on by.</summary>
+    internal const PipelineStageFlagBits2 ShaderReaders =
+        PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit;
 
     // A resolve of depth is done in the color output stage, its writes of the color attachment kind.
     private const PipelineStageFlagBits2 DepthResolving = PipelineStageFlagBits2.EarlyFragmentTestsBit
@@ -1360,7 +1364,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             var barrier = new ImageMemoryBarrier2();
             barrier.SrcStageMask = PipelineStageFlagBits2.ColorAttachmentOutputBit;
             barrier.SrcAccessMask = AccessFlagBits2.ColorAttachmentWriteBit;
-            barrier.DstStageMask = PipelineStageFlagBits2.FragmentShaderBit;
+            barrier.DstStageMask = ShaderReaders;
             barrier.DstAccessMask = AccessFlagBits2.ShaderReadBit;
             barrier.OldLayout = ImageLayout.ColorAttachmentOptimal;
             barrier.NewLayout = ImageLayout.ShaderReadOnlyOptimal;
@@ -1396,7 +1400,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         var barrier = new ImageMemoryBarrier2();
         barrier.SrcStageMask = PipelineStageFlagBits2.EarlyFragmentTestsBit | PipelineStageFlagBits2.LateFragmentTestsBit;
         barrier.SrcAccessMask = AccessFlagBits2.DepthStencilAttachmentWriteBit;
-        barrier.DstStageMask = PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit;
+        barrier.DstStageMask = ShaderReaders;
         barrier.DstAccessMask = AccessFlagBits2.None;
         barrier.OldLayout = ImageLayout.Undefined;
         barrier.NewLayout = ImageLayout.DepthStencilReadOnlyOptimal;

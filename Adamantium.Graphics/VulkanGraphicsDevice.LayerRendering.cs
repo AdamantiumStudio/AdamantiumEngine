@@ -44,8 +44,7 @@ internal partial class VulkanGraphicsDevice
             }
         });
         RecordImageMemoryBarrier(commands, target, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.TransferWriteBit,
-            ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
-            PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit,
+            ImageLayout.Undefined, ImageLayout.TransferDstOptimal, ShaderReaders,
             PipelineStageFlagBits2.AllTransferBit, 0, levels, 0, 1);
         var copy = new BufferImageCopy
         {
@@ -56,7 +55,7 @@ internal partial class VulkanGraphicsDevice
         commands.CopyBufferToImage(source.GetBuffer(), target.GetImage(), ImageLayout.TransferDstOptimal, 1, copy);
         RecordImageMemoryBarrier(commands, target, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
-            PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit, 0, levels, 0, 1);
+            ShaderReaders, 0, levels, 0, 1);
         if (levels > 1)
             Texture.FillMipmaps(this, commands, target, levels, 1, _blit);
 
@@ -73,7 +72,7 @@ internal partial class VulkanGraphicsDevice
             PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.AllTransferBit, 0, ~0U);
         RecordImageMemoryBarrier(commands, target, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.TransferWriteBit,
             ImageLayout.Undefined, ImageLayout.TransferDstOptimal,
-            PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit, 0, 1, layer, 1);
+            ShaderReaders, PipelineStageFlagBits2.AllTransferBit, 0, 1, layer, 1);
         var copy = new ImageCopy
         {
             SrcSubresource = new ImageSubresourceLayers { AspectMask = ImageAspectFlagBits.ColorBit, LayerCount = 1 },
@@ -93,6 +92,6 @@ internal partial class VulkanGraphicsDevice
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.ColorAttachmentOutputBit, 0, ~0U);
         RecordImageMemoryBarrier(commands, target, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
-            PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit, 0, 1, layer, 1);
+            PipelineStageFlagBits2.AllTransferBit, ShaderReaders, 0, 1, layer, 1);
     }
 }
