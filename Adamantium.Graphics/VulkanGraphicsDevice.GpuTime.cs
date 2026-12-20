@@ -3,7 +3,7 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
-public partial class VulkanGraphicsDevice
+internal partial class VulkanGraphicsDevice
 {
     private QueryPool _gpuTimestamps;
     private bool[] _gpuTimed;

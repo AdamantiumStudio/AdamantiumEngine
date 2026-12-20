@@ -6,7 +6,7 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
-public partial class VulkanGraphicsDevice
+internal partial class VulkanGraphicsDevice
 {
     // An aside compute's own constants, each pool kept until the work it went with is done.
     private const ulong AsideConstantsPage = 128 * 1024;

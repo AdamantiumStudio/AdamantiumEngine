@@ -1,9 +1,7 @@
 ﻿using System;
-using System.Buffers;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Threading;
 using Adamantium.Core;
 using Adamantium.Core.Shared;
@@ -30,12 +28,11 @@ using VkPrimitiveTopology = Adamantium.Vulkan.Core.PrimitiveTopology;
 namespace Adamantium.Graphics;
 
 [ViewModel]
-public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
+internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 {
     private object _locker = new object();
     private bool _withheld;
     private volatile bool _recordingFrame;
-    private readonly Dictionary<IShader, ShaderEXT> _madeShaders = new(ReferenceEqualityComparer.Instance);
     public Guid DeviceId { get; private set; }
 
     private CommandBuffer[] commandBuffers;
@@ -803,35 +800,6 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     /// <summary>Remember that these shaders of a pass are now bound.</summary>
     public void ShadersBound(object shaders) => _boundShaderPass = shaders;
 
-    public void BindShader(CommandBuffer cmd, ShaderStages stage, IShader shader)
-    {
-        cmd.BindShadersEXT(1, (ShaderStageFlagBits)stage, shader == null ? null : HandleOf(shader));
-    }
-
-    public void BindShaders(CommandBuffer cmd, ShaderStages[] stages, IShader[] shaders)
-    {
-        if (stages.Length != shaders.Length)
-        {
-            throw new ArgumentException("Every stage needs its shader, or null for none.", nameof(shaders));
-        }
-
-        var handles = ArrayPool<ShaderEXT>.Shared.Rent(shaders.Length);
-        try
-        {
-            for (var i = 0; i < shaders.Length; i++)
-            {
-                handles[i] = shaders[i] == null ? null : HandleOf(shaders[i]);
-            }
-
-            cmd.BindShadersEXT((uint)stages.Length, MemoryMarshal.Cast<ShaderStages, ShaderStageFlagBits>(stages),
-                handles.AsSpan(0, shaders.Length));
-        }
-        finally
-        {
-            ArrayPool<ShaderEXT>.Shared.Return(handles, clearArray: true);
-        }
-    }
-
     private static void BindShaders(CommandBuffer cmd, ShaderStageFlagBits[] stages, ShaderEXT[] shaders)
     {
         cmd.BindShadersEXT((uint)stages.Length, stages, shaders);
@@ -878,38 +846,6 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     // Serializes shader creation for parallel callers such as the test runner; static because all render devices share
     // one VkDevice and one cache folder.
     private static readonly object ShaderCreateLock = new();
-
-    public IShader CreateShader(ShaderDescription description)
-    {
-        var info = new ShaderCreateInfoEXT
-        {
-            Flags = description.WithoutTaskShader ? ShaderCreateFlagBitsEXT.NoTaskShaderBitExt : 0,
-            Stage = (ShaderStageFlagBits)description.Stage,
-            NextStage = (ShaderStageFlagBits)description.NextStages,
-            CodeType = ShaderCodeTypeEXT.SpirvExt,
-            CodeSize = (uint)description.Code.Length,
-            PCode = description.Code,
-            PName = description.EntryPoint
-        };
-        var handle = CreateShaders([info], [description.Name], [0])[0];
-        var shader = new VulkanShader(description.Stage);
-        lock (_madeShaders)
-        {
-            _madeShaders.Add(shader, handle);
-        }
-
-        return shader;
-    }
-
-    private ShaderEXT HandleOf(IShader shader)
-    {
-        lock (_madeShaders)
-        {
-            return _madeShaders.TryGetValue(shader, out var handle)
-                ? handle
-                : throw new ArgumentException("The shader was not made by this device.", nameof(shader));
-        }
-    }
 
     /// <summary>Creates shaders in one call - how linked ones must be made. The binary cache takes only binaries made for
     /// the same <paramref name="layouts"/>, and gives a group either all of its shaders or none.</summary>
@@ -980,20 +916,6 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             if (shader != null)
                 DestroyShader(shader);
         }
-    }
-
-    public void DestroyShader(IShader shader)
-    {
-        ShaderEXT handle;
-        lock (_madeShaders)
-        {
-            if (!_madeShaders.Remove(shader, out handle))
-            {
-                throw new ArgumentException("The shader was not made by this device.", nameof(shader));
-            }
-        }
-
-        DestroyShader(handle);
     }
 
     internal void DestroyShader(ShaderEXT shaderObject)
@@ -2954,16 +2876,6 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     protected override void Dispose(bool disposeManagedResources)
     {
         base.Dispose(disposeManagedResources);
-
-        lock (_madeShaders)
-        {
-            foreach (var handle in _madeShaders.Values)
-            {
-                DestroyShader(handle);
-            }
-
-            _madeShaders.Clear();
-        }
 
         if (_holdsGraphicsQueue)
         {

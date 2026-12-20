@@ -18,7 +18,7 @@ namespace Adamantium.Graphics.Effects;
 /// shares; how the resources reach them - the descriptor heap or descriptor sets - is up to the implementation the device
 /// chose.
 /// </summary>
-public abstract class EffectPass : DisposableObject, IEffectPass
+internal abstract class EffectPass : DisposableObject, IEffectPass
 {
     /// <summary>
     /// The parent effect of this pass.

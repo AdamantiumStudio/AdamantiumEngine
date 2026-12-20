@@ -275,12 +275,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     IEffectPassShaders CreateEffectPassShaders(EffectData data, EffectData.Pass pass, string effectName,
         string techniqueName, string passName, YCbCrConversion[] conversions);
 
-    /// <summary>Binds a shader this device made to its stage; null leaves the stage empty.</summary>
-    void BindShader(CommandBuffer cmd, ShaderStages stage, IShader shader);
-
-    /// <summary>Binds shaders this device made, one a stage, in one call; a null shader leaves its stage empty.</summary>
-    void BindShaders(CommandBuffer cmd, ShaderStages[] stages, IShader[] shaders);
-
     /// <summary>Are these shader objects of a pass already bound to the current command buffer? A run of draws of one
     /// material, or of effects of the same data, re-bound the same handles per draw, and every bind is a marshaled call.
     /// </summary>
@@ -400,12 +394,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     public void UnmapMemory(DeviceMemory memory);
     
     public IEffectPass CurrentEffectPass { get; set; }
-
-    /// <summary>Makes a shader that reads no bound resources; this device binds and destroys it, or destroys it when disposed.</summary>
-    IShader CreateShader(ShaderDescription description);
-
-    /// <summary>Destroys a shader this device made.</summary>
-    void DestroyShader(IShader shader);
 
     CommandBuffer BeginSingleTimeCommand();
 
