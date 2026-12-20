@@ -23,3 +23,5 @@
   tells its `BytesInBlocks`. `DeviceMemoryAllocator.Free` and `VulkanGraphicsDevice.MemoryAllocator` are gone. The
   allocation's memory is still Vulkan's `DeviceMemory`, and the memory types it is asked for are Vulkan's.
 - Drawing a vertex buffer before any effect pass is applied throws, as the other draws do.
+- How long a frame waited on its fence is `IGraphicsDevice.LastFenceWaitMs`, each device's own and always measured; the
+  static `LastFenceWaitMs` and `MeasureFenceWait` of the Vulkan device are gone.

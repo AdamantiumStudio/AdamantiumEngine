@@ -297,6 +297,8 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// queues ran in between counts too. 0 when the device cannot time.</summary>
     double LastGpuFrameMs { get; }
 
+    double LastFenceWaitMs { get; }
+
     /// <summary>Sends the draws that follow into a secondary command buffer for this frame slot instead of the frame's
     /// own, until <see cref="EndRecording"/>: <paramref name="into"/> recorded over when it is this device's recording for
     /// this slot, else a new one. Only inside the render pass, and only draws: nothing that ends the pass or changes its
