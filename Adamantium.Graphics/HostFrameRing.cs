@@ -178,7 +178,7 @@ internal sealed unsafe class HostFrameRing : IDisposable
                 Depth = 1
             }
         };
-        var target = _readback != null ? (VulkanBuffer)_readback[slot] : _slots[slot].Buffer;
+        var target = _readback != null ? _readback[slot].GetBuffer() : _slots[slot].Buffer;
         commandBuffer.CopyImageToBuffer(frame.GetImage(), ImageLayout.TransferSrcOptimal, target, 1, region);
         commandBuffer.PipelineBarrier2(new DependencyInfo
         {

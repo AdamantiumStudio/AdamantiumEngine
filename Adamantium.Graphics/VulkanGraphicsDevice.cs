@@ -371,7 +371,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.MemoryWriteBit,
             AccessFlagBits2.TransferWriteBit, before, ImageLayout.TransferDstOptimal,
             PipelineStageFlagBits2.AllCommandsBit, PipelineStageFlagBits2.AllTransferBit, 0, ~0U);
-        commandBuffer.CopyBufferToImage(staging, texture.GetImage(), ImageLayout.TransferDstOptimal,
+        commandBuffer.CopyBufferToImage(staging.GetBuffer(), texture.GetImage(), ImageLayout.TransferDstOptimal,
             (uint)copies.Length, copies);
         RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferWriteBit,
             AccessFlagBits2.MemoryReadBit | AccessFlagBits2.MemoryWriteBit, ImageLayout.TransferDstOptimal, restored,
@@ -476,8 +476,14 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             ImageAspect = TextureAspects.Color,
             Samples = msaa
         };
-        return Texture.CreateFrom(this, image, description, usage, name);
+        return Texture.CreateFrom(this, description, texture => VulkanTextureImplementation.Borrow(texture, image, true),
+            usage, name);
     }
+
+    public ITextureImplementation CreateTextureImplementation(ITexture texture) =>
+        new VulkanTextureImplementation(texture);
+
+    public IBufferImplementation CreateBufferImplementation(IBuffer buffer) => new VulkanBufferImplementation(buffer);
 
     public SurfaceKHR GetOrCreateSurface(PresentationParameters parameters)
     {
@@ -756,7 +762,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.MemoryReadBit | AccessFlagBits2.MemoryWriteBit,
             AccessFlagBits2.TransferWriteBit, (ImageLayout)texture.Layout, ImageLayout.TransferDstOptimal,
             PipelineStageFlagBits2.AllCommandsBit, PipelineStageFlagBits2.AllTransferBit, 0, ~0U);
-        commandBuffer.CopyBufferToImage(page, texture.GetImage(), ImageLayout.TransferDstOptimal, (uint)copies.Length,
+        commandBuffer.CopyBufferToImage(page.GetBuffer(), texture.GetImage(), ImageLayout.TransferDstOptimal, (uint)copies.Length,
             copies);
         RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferWriteBit, AccessFlagBits2.ShaderReadBit,
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,

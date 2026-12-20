@@ -1,7 +1,6 @@
 using System;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics
 {
@@ -12,14 +11,14 @@ namespace Adamantium.Graphics
     public class Buffer<T> : Buffer where T : struct
     {
         internal Buffer(IGraphicsDevice device, BufferUsageFlags bufferFlags, DataPointer dataPointer,
-            MemoryPropertyFlags memoryFlags, SharingMode sharingMode = SharingMode.Exclusive)
-            : base(device, bufferFlags, dataPointer, memoryFlags, sharingMode)
+            MemoryPropertyFlags memoryFlags)
+            : base(device, bufferFlags, dataPointer, memoryFlags)
         {
         }
 
-        internal Buffer(IGraphicsDevice device, BufferCreateInfo bufferInfo, ulong count,
+        internal Buffer(IGraphicsDevice device, BufferUsageFlags bufferFlags, ulong size, ulong count,
             MemoryPropertyFlags memoryFlags)
-            : base(device, bufferInfo, count, memoryFlags)
+            : base(device, bufferFlags, size, count, memoryFlags)
         {
         }
 

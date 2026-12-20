@@ -134,8 +134,8 @@ internal abstract class EffectPassShaders : IEffectPassShaders
             return SamplerStates.LinearClampToEdge.Info;
         }
 
-        madeConversions[index] ??= Texture.CreateConversion(graphicsDevice, conversion);
-        return Texture.YCbCrSamplerInfoOf(graphicsDevice, conversion, madeConversions[index]);
+        madeConversions[index] ??= VulkanTextureImplementation.CreateConversion(graphicsDevice, conversion);
+        return VulkanTextureImplementation.YCbCrSamplerInfoOf(graphicsDevice, conversion, madeConversions[index]);
     }
 
     /// <summary>Where <paramref name="resource"/>, a texture with a sampler, is in <see cref="Conversions"/>.</summary>

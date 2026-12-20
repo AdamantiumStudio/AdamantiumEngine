@@ -356,7 +356,7 @@ public partial class ForwardPlusRenderingProcessor
             BoxFromView = boxFromView,
             CubeFromBox = cubeFromBox,
             HalfSizeBlend = new Vector4F(half, Math.Max(capture.BlendDistance, 0f)),
-            ReflectionLevels = Math.Max(1u, capture.Reflection.Info.SubresourceRange.LevelCount)
+            ReflectionLevels = Math.Max(1u, capture.Reflection.Description.MipLevels)
         };
     }
 

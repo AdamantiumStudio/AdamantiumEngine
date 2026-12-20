@@ -470,6 +470,12 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
         TextureLayout desiredLayout = TextureLayout.ColorTarget,
         string name = "");
 
+    /// <summary>The image of <paramref name="texture"/> on this device, not made yet.</summary>
+    ITextureImplementation CreateTextureImplementation(ITexture texture);
+
+    /// <summary>The memory of <paramref name="buffer"/> on this device, not made yet.</summary>
+    IBufferImplementation CreateBufferImplementation(IBuffer buffer);
+
     ITexture CreateTextureFromImage(Image image,
         UInt32 width, 
         UInt32 height, 
