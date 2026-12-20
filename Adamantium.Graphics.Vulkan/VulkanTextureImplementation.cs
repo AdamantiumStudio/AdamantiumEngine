@@ -54,7 +54,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
 
     public DeviceMemory Memory => _memory;
 
-    public bool IsViewOfAnotherTexture { get; private set; }
+    public bool SharesImageOfAnotherTexture { get; private set; }
 
     public IntPtr NativePointer => Image == null ? IntPtr.Zero : (IntPtr)Image.NativePointer;
 
@@ -297,7 +297,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
     public ITextureImplementation CreateView(ITexture view)
     {
         var made = Borrow(view, Image, true);
-        made.IsViewOfAnotherTexture = true;
+        made.SharesImageOfAnotherTexture = true;
         return made;
     }
 
@@ -306,7 +306,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
         {
             View = GetLevelView(level),
             Info = GetLevelViewInfo(level),
-            IsViewOfAnotherTexture = true
+            SharesImageOfAnotherTexture = true
         };
 
     /// <summary>A view of one mip level and every layer of it, made on first use and kept; a cube's is an array of faces.</summary>
