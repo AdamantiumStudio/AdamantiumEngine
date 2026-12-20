@@ -60,4 +60,56 @@ public partial class ForwardPlusLightingTests
 
         Assert.That(green, Is.EqualTo(0), "pixels of the box the collider's lines are drawn over");
     }
+
+    // A model's collider on its root, its mesh on a part under it, as an imported car's: what the part hides of the
+    // collider is drawn dimmed through it, as through a mesh of the collider's own entity.
+    [Test]
+    public void TheHiddenLinesOfAModelsCollider_AreDrawnThroughItsParts()
+    {
+        var eye = _output.Camera;
+        eye.Owner.Transform.Position = new WorldPosition(-3, -6, -9);
+        eye.SetFreeLookAt(new WorldPosition(4, 0, 4));
+        _processor.ShowsSelectedColliders = true;
+
+        var onItsOwnMesh = GreenOf(colliderOnRoot: false, "forward-plus-collider-on-its-mesh.png");
+        var onTheModelsRoot = GreenOf(colliderOnRoot: true, "forward-plus-collider-on-a-models-root.png");
+
+        Assert.That(onTheModelsRoot, Is.EqualTo(onItsOwnMesh).Within(5).Percent,
+            $"collider lines drawn: {onTheModelsRoot} on the model's root, {onItsOwnMesh} on its own mesh");
+    }
+
+    // The pixels of a selected blue box its collider's lines are drawn over, the collider on the box's root or on the box.
+    private int GreenOf(bool colliderOnRoot, string savedAs)
+    {
+        var scene = _universe.EntityWorld.MainScene;
+        var model = new Entity(null, "Model");
+        model.Transform.Position = new WorldPosition(4, 0, 4);
+        // A bare mesh, as a model's part is: a shape template would give the part a collider of its own.
+        var body = new Entity(model, "Body");
+        body.AddComponent(new MeshData { Mesh = new CubeShape { Size = new Vector3<double>(4, 3, 4) }.Build() });
+        body.AddComponent(new Material { DiffuseColor = new Vector4F(0, 0, 0, 1), Emission = new Vector4F(0.1f, 0.1f, 0.7f, 0) });
+        (colliderOnRoot ? model : body).AddComponent(new BoxCollider { Size = new Vector3F(4, 3, 4) });
+        _universe.EntityWorld.EntityManager.AddEntity(model, scene);
+        RunFrame();
+        scene.Selection.Select([colliderOnRoot ? model : body]);
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            RunFrame();
+        }
+
+        var pixels = Pixels(_output.ReadFrame(), savedAs);
+        var green = 0;
+        for (var pixel = 0; pixel < pixels.Length; pixel += 4)
+        {
+            if (pixels[pixel + 1] > pixels[pixel] + 20 && pixels[pixel + 1] > 40)
+            {
+                green++;
+            }
+        }
+
+        scene.Selection.Select([]);
+        _universe.EntityWorld.EntityManager.RemoveEntity(model);
+        RunFrame();
+        return green;
+    }
 }
