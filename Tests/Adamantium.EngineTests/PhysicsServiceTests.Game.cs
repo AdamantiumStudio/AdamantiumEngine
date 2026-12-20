@@ -51,17 +51,6 @@ public partial class PhysicsServiceTests
         });
     }
 
-    private sealed class HoldingUp(BodyId body) : IStepHook
-    {
-        public int Steps;
-
-        public void OnStep(StepActions step)
-        {
-            Steps++;
-            step.ApplyForce(body, -step.Gravity * step.MassOf(body));
-        }
-    }
-
     // A box on the ground, a ray from above: the box first, then the ground past it.
     [Test]
     public void ARay_MeetsTheEntityAndItsCollider_AndPassesTheOneExcepted()
