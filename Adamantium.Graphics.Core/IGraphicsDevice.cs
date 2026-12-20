@@ -275,14 +275,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     IEffectPassShaders CreateEffectPassShaders(EffectData data, EffectData.Pass pass, string effectName,
         string techniqueName, string passName, YCbCrConversion[] conversions);
 
-    /// <summary>Are these shader objects of a pass already bound to the current command buffer? A run of draws of one
-    /// material, or of effects of the same data, re-bound the same handles per draw, and every bind is a marshaled call.
-    /// </summary>
-    bool ShadersBoundFor(object shaders);
-
-    /// <summary>Remember that these shaders of a pass are now bound to the current command buffer.</summary>
-    void ShadersBound(object shaders);
-
     CommandBuffer CurrentCommandBuffer { get; }
 
     /// <summary>Whether this device can record draws with <see cref="BeginRecording"/> and execute them in its pass.</summary>

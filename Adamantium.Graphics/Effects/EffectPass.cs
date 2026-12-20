@@ -227,16 +227,7 @@ internal abstract class EffectPass : DisposableObject, IEffectPass
         }
     }
 
-    private protected void BindShaders()
-    {
-        if (graphicsDevice.ShadersBoundFor(shaders))
-        {
-            return;
-        }
-
-        graphicsDevice.BindShaders(shaders.BindStages, shaders.BindShaders, shaders.InputPatchSize);
-        graphicsDevice.ShadersBound(shaders);
-    }
+    private protected void BindShaders() => graphicsDevice.BindPassShaders(shaders);
 
     private void DeclareResource(EffectData.ResourceParameter declared, Logger logger)
     {

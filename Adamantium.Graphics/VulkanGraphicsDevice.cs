@@ -794,21 +794,24 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     // An execute left the blend lost on drivers that need a draw without it first (DrawUnblendedOnce).
     private bool _blendLostByExecute;
 
-    /// <summary>Are these shaders of a pass already bound to the current command buffer?</summary>
-    public bool ShadersBoundFor(object shaders) => _stateInitialized && ReferenceEquals(_boundShaderPass, shaders);
-
-    /// <summary>Remember that these shaders of a pass are now bound.</summary>
-    public void ShadersBound(object shaders) => _boundShaderPass = shaders;
-
     private static void BindShaders(CommandBuffer cmd, ShaderStageFlagBits[] stages, ShaderEXT[] shaders)
     {
         cmd.BindShadersEXT((uint)stages.Length, stages, shaders);
     }
 
-    /// <summary>Binds a pass's stages on the buffer draws go to now - or, while a fingerprint is taken, only counts them
-    /// into it. <paramref name="inputPatchSize"/>: how many control points its hull shader reads a patch of, 0 for any.
-    /// </summary>
-    public unsafe void BindShaders(ShaderStageFlagBits[] stages, ShaderEXT[] shaders, uint inputPatchSize)
+    /// <summary>Binds a pass's shaders on the buffer draws go to now, or only counts them into a fingerprint being taken; shaders bound there already are not bound again.</summary>
+    internal void BindPassShaders(EffectPassShaders shaders)
+    {
+        if (_stateInitialized && ReferenceEquals(_boundShaderPass, shaders))
+        {
+            return;
+        }
+
+        BindShaders(shaders.BindStages, shaders.BindShaders, shaders.InputPatchSize);
+        _boundShaderPass = shaders;
+    }
+
+    private unsafe void BindShaders(ShaderStageFlagBits[] stages, ShaderEXT[] shaders, uint inputPatchSize)
     {
         _inputPatchSize = inputPatchSize;
         _isTessellating = false;
