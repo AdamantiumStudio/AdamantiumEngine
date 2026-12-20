@@ -47,8 +47,6 @@ public unsafe class Texture : GraphicsResource, ITexture
 
     public override ulong DeviceMemoryBytes => Implementation?.DeviceMemoryBytes ?? 0;
 
-    internal virtual bool SharesItsImage => false;
-
     protected Texture(IGraphicsDevice device, TextureDescription description, string name = "") : base(device, name)
     {
         _description = description;
@@ -278,7 +276,8 @@ public unsafe class Texture : GraphicsResource, ITexture
         }
     }
 
-    private protected static ulong Nv12Size(uint width, uint height) => (ulong)width * height * 3 / 2;
+    /// <summary>The bytes NV12 pixels of <paramref name="width"/>×<paramref name="height"/> take: Y', then CbCr.</summary>
+    protected static ulong Nv12Size(uint width, uint height) => (ulong)width * height * 3 / 2;
 
     private static ulong Nv12Size(TextureDescription description) => Nv12Size(description.Width, description.Height);
 
@@ -404,7 +403,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     }
 
     /// <summary>A texture of an image another owns, reached through what <paramref name="implementationOf"/> makes.</summary>
-    internal static Texture CreateFrom(
+    public static Texture CreateFrom(
         IGraphicsDevice graphicsDevice,
         TextureDescription description,
         Func<Texture, ITextureImplementation> implementationOf,

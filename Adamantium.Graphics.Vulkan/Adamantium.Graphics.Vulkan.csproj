@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Platforms>AnyCPU</Platforms>
+		<LangVersion>latestmajor</LangVersion>
+		<Configurations>Debug;Release</Configurations>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<OutputType>Library</OutputType>
+		<IsPackable>true</IsPackable>
+		<Description>The Vulkan back end of the Adamantium engine: graphics device, memory allocation, descriptors, pass shaders, texture and buffer implementations, shared surfaces.</Description>
+		<PackageTags>adamantium;engine;vulkan;graphics;rendering</PackageTags>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<AdamantiumVulkanReference Include="Adamantium.Vulkan" />
+		<QuantumBindingUtilsReference Include="QuantumBinding.Utils" />
+		<ProjectReference Include="..\Adamantium.Graphics\Adamantium.Graphics.csproj" />
+		<ProjectReference Include="..\Adamantium.Graphics.Core\Adamantium.Graphics.Core.csproj" />
+		<ProjectReference Include="..\Adamantium.Win32\Adamantium.Win32.csproj" />
+		<ProjectReference Include="..\Adamantium.MVVM.Generators\Adamantium.MVVM.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<InternalsVisibleTo Include="Adamantium.Engine.GraphicsTests" />
+	</ItemGroup>
+
+</Project>

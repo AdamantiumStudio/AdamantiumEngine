@@ -16,7 +16,8 @@ drawn by one renderer in one process.
 | `Adamantium.Fonts` | TrueType, OpenType and CFF: outlines, metrics, kerning, OpenType features; MSDF glyph atlases |
 | `Adamantium.Imaging` | PNG and APNG, JPEG, GIF, BMP, TGA, TIFF, ICO, DDS; mipmaps, format conversion, palette quantizers |
 | `Adamantium.Graphics.Core` | Devices, presenters, buffers, textures, vertex layouts, meshes, the effects framework |
-| `Adamantium.Graphics` | The Vulkan renderer: device, swap chains, memory allocation, pipelines, effects, textures, text |
+| `Adamantium.Graphics` | The renderer: textures, buffers, render targets, effects, text |
+| `Adamantium.Graphics.Vulkan` | The Vulkan back end: device, memory allocation, descriptors, pass shaders, shared surfaces |
 | `Adamantium.EffectsCompiler` | Compiles effects (`.fx`) to SPIR-V with Slang, with the reflection data the engine binds them by |
 | `Adamantium.FX` | Built-in effects: basic, font, sprite, Forward+ lighting, full-screen quad |
 | `Adamantium.Engine.Compiler` | Imports 3D models: Collada, Wavefront OBJ, 3DS |

@@ -407,7 +407,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             throw new NotSupportedException($"A compressed texture ({texture.SurfaceFormat}) takes no regions of texels.");
         }
 
-        if (texture is Texture { SharesItsImage: true })
+        if (texture.Vulkan is { IsViewOfAnotherTexture: true })
         {
             throw new ArgumentException("A view of one level shares its image; write through the texture that owns it.",
                 nameof(texture));

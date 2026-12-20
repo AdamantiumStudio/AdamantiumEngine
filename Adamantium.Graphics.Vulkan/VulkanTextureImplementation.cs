@@ -54,6 +54,8 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
 
     public DeviceMemory Memory => _memory;
 
+    public bool IsViewOfAnotherTexture { get; private set; }
+
     public IntPtr NativePointer => Image == null ? IntPtr.Zero : (IntPtr)Image.NativePointer;
 
     public ulong DeviceMemoryBytes => _imageMemoryBytes;
@@ -196,6 +198,72 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
             PipelineStageFlagBits2.AllTransferBit, readers, levels - 1, 1);
     }
 
+    public void CopyLayersTo(ITexture destination, uint layers, TextureLayout destinationLayout)
+    {
+        var levels = Math.Max(1u, Description.MipLevels);
+        var into = destination.Description;
+        if (layers > Math.Max(1u, Description.ArrayLayers) || layers > Math.Max(1u, into.ArrayLayers))
+        {
+            throw new ArgumentOutOfRangeException(nameof(layers), layers,
+                "More layers than the source or the destination holds.");
+        }
+
+        if (into.Format != Description.Format || into.Width != Description.Width || into.Height != Description.Height ||
+            Math.Max(1u, into.MipLevels) < levels)
+        {
+            throw new ArgumentException("The destination has another format or size, or fewer levels.",
+                nameof(destination));
+        }
+
+        var target = destination.Implementation;
+        if (levels == 1)
+        {
+            var restingLayout = _texture.Layout;
+            TransitionLayout(TextureLayout.CopySource);
+            target.TransitionLayout(TextureLayout.CopyDestination);
+
+            var copyCommands = Device.BeginSingleTimeCommand();
+            copyCommands.CopyImage(Image, ImageLayout.TransferSrcOptimal, destination.GetImage(),
+                ImageLayout.TransferDstOptimal, 1, LayerCopy(layers, 0, _texture.Width, _texture.Height));
+            Device.EndSingleTimeCommand(copyCommands);
+
+            if (restingLayout is not (TextureLayout.Undefined or TextureLayout.Preinitialized))
+            {
+                TransitionLayout(restingLayout);
+            }
+
+            target.TransitionLayout(destinationLayout);
+            return;
+        }
+
+        var sourceLayout = (ImageLayout)_texture.Layout;
+        var commandBuffer = Device.BeginSingleTimeCommand();
+        Device.InsertImageMemoryBarrier(commandBuffer, _texture, AccessFlagBits2.ShaderReadBit,
+            AccessFlagBits2.TransferReadBit, sourceLayout, ImageLayout.TransferSrcOptimal,
+            PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit);
+        Device.InsertImageMemoryBarrier(commandBuffer, destination, 0, AccessFlagBits2.TransferWriteBit,
+            (ImageLayout)destination.Layout, ImageLayout.TransferDstOptimal, PipelineStageFlagBits2.TopOfPipeBit,
+            PipelineStageFlagBits2.AllTransferBit);
+        for (var level = 0u; level < levels; level++)
+        {
+            commandBuffer.CopyImage(Image, ImageLayout.TransferSrcOptimal, destination.GetImage(),
+                ImageLayout.TransferDstOptimal, 1, LayerCopy(layers, level,
+                    Math.Max(1u, _texture.Width >> (int)level), Math.Max(1u, _texture.Height >> (int)level)));
+        }
+
+        if (sourceLayout is not (ImageLayout.Undefined or ImageLayout.Preinitialized))
+        {
+            Device.InsertImageMemoryBarrier(commandBuffer, _texture, AccessFlagBits2.TransferReadBit,
+                AccessFlagBits2.ShaderReadBit, ImageLayout.TransferSrcOptimal, sourceLayout,
+                PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit);
+        }
+
+        Device.InsertImageMemoryBarrier(commandBuffer, destination, AccessFlagBits2.TransferWriteBit,
+            AccessFlagBits2.ShaderReadBit, ImageLayout.TransferDstOptimal, (ImageLayout)destinationLayout,
+            PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit);
+        Device.EndSingleTimeCommand(commandBuffer);
+    }
+
     public void TransitionLayout(TextureLayout layout)
     {
         var commandBuffer = Device.BeginSingleTimeCommand();
@@ -226,13 +294,19 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
         }
     }
 
-    public ITextureImplementation CreateView(ITexture view) => Borrow(view, Image, true);
+    public ITextureImplementation CreateView(ITexture view)
+    {
+        var made = Borrow(view, Image, true);
+        made.IsViewOfAnotherTexture = true;
+        return made;
+    }
 
     public ITextureImplementation CreateLevelView(ITexture view, uint level) =>
         new VulkanTextureImplementation(view, Image, false, false)
         {
             View = GetLevelView(level),
-            Info = GetLevelViewInfo(level)
+            Info = GetLevelViewInfo(level),
+            IsViewOfAnotherTexture = true
         };
 
     /// <summary>A view of one mip level and every layer of it, made on first use and kept; a cube's is an array of faces.</summary>
@@ -386,6 +460,30 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
         ImageOffset = new Offset3D { X = x, Y = y },
         ImageExtent = new Extent3D { Width = width, Height = height, Depth = 1 }
     };
+
+    private static ImageCopy LayerCopy(uint layers, uint level, uint width, uint height)
+    {
+        return new ImageCopy
+        {
+            SrcSubresource = new ImageSubresourceLayers
+            {
+                AspectMask = ImageAspectFlagBits.ColorBit,
+                MipLevel = level,
+                BaseArrayLayer = 0,
+                LayerCount = layers,
+            },
+            DstSubresource = new ImageSubresourceLayers
+            {
+                AspectMask = ImageAspectFlagBits.ColorBit,
+                MipLevel = level,
+                BaseArrayLayer = 0,
+                LayerCount = layers,
+            },
+            SrcOffset = new Offset3D(),
+            DstOffset = new Offset3D(),
+            Extent = new Extent3D { Width = width, Height = height, Depth = 1 },
+        };
+    }
 
     private static BufferImageCopy[] CopiesOf(TextureDataRegion[] regions)
     {
