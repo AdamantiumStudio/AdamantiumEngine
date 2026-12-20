@@ -14,9 +14,9 @@ namespace Adamantium.Graphics;
 internal partial class VulkanGraphicsDevice
 {
     private readonly List<SetAsideRendering> _setAside = [];
-    private readonly ReusableBarrier _barrier = new();
-    private readonly ReusableRenderingInfo _renderingInfo = new();
-    private readonly ReusableBlit _blit = new();
+    private readonly ImageBarrier _barrier = new();
+    private readonly RenderingAttachments _attachments = new();
+    private readonly Blit _blit = new();
     private int _setAsideDepth;
     private bool _renderingOpen;
     private bool _resumePending;
@@ -247,8 +247,8 @@ internal partial class VulkanGraphicsDevice
 
     private void BeginLevelRendering(ImageView view, AttachmentLoadOp load, Color clearColor)
     {
-        _renderingInfo.SetClear(clearColor, 0, 0);
-        var attachment = _renderingInfo.Color(0);
+        _attachments.SetClear(clearColor, 0, 0);
+        var attachment = _attachments.Color(0);
         attachment.ImageView = view;
         attachment.ImageLayout = ImageLayout.ColorAttachmentOptimal;
         attachment.LoadOp = load;

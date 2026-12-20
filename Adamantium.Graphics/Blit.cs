@@ -3,8 +3,8 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
-/// <summary>One blit recorded through a description made once and filled anew each time, so a copy allocates nothing; for one thread at a time.</summary>
-internal sealed class ReusableBlit
+/// <summary>A scaled copy of an area of one image's level onto an area of another's, filled anew for each recording so it allocates nothing; for one thread at a time.</summary>
+internal sealed class Blit
 {
     private readonly ImageBlit blit = new();
     private readonly ImageSubresourceLayers source = new() { AspectMask = ImageAspectFlagBits.ColorBit };
@@ -12,7 +12,7 @@ internal sealed class ReusableBlit
     private readonly Offset3D[] sourceCorners = [new(), new()];
     private readonly Offset3D[] targetCorners = [new(), new()];
 
-    public ReusableBlit()
+    public Blit()
     {
         blit.SrcSubresource = source;
         blit.DstSubresource = target;

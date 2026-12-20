@@ -3,15 +3,15 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
-/// <summary>One image barrier recorded through descriptions made once and filled anew each time, so a barrier allocates nothing; any thread may record one.</summary>
-internal sealed class ReusableBarrier
+/// <summary>A barrier on levels and layers of one image, filled anew for each recording so it allocates nothing; any thread may record it.</summary>
+internal sealed class ImageBarrier
 {
     private readonly Lock gate = new();
     private readonly ImageSubresourceRange range = new();
     private readonly ImageMemoryBarrier2 barrier = new();
     private readonly DependencyInfo dependency = new();
 
-    public ReusableBarrier()
+    public ImageBarrier()
     {
         barrier.SrcQueueFamilyIndex = ~0U;
         barrier.DstQueueFamilyIndex = ~0U;

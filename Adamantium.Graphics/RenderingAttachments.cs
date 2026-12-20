@@ -4,8 +4,8 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
-/// <summary>The description a rendering begins with, its attachments and clear values made once and filled anew for each, so beginning one allocates nothing; for the thread that draws.</summary>
-internal sealed class ReusableRenderingInfo
+/// <summary>The color and depth attachments a rendering draws into and their clear values, filled anew for each rendering so beginning one allocates nothing; for the thread that draws.</summary>
+internal sealed class RenderingAttachments
 {
     private readonly RenderingInfo info = new();
     private readonly Extent2D extent = new();
@@ -16,7 +16,7 @@ internal sealed class ReusableRenderingInfo
     private readonly RenderingAttachmentInfo depth = new();
     private RenderingAttachmentInfo[] colors = [];
 
-    public ReusableRenderingInfo()
+    public RenderingAttachments()
     {
         info.RenderArea = new Rect2D { Offset = new Offset2D(), Extent = extent };
         colorClear.Color = new ClearColorValue { Float32 = clearChannels };

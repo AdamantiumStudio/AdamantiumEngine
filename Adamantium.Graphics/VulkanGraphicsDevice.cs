@@ -1615,11 +1615,11 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             return;
         }
 
-        _renderingInfo.SetClear(clearColor, clearDepth, clearStencil);
+        _attachments.SetClear(clearColor, clearDepth, clearStencil);
         for (var i = 0; i < renderTargets.Length; i++)
         {
             var renderTarget = renderTargets[i];
-            var attachment = _renderingInfo.Color(i);
+            var attachment = _attachments.Color(i);
             attachment.ImageView = renderTarget.GetImageView();
             attachment.ImageLayout = ImageLayout.ColorAttachmentOptimal;
             attachment.LoadOp = colorLoad;
@@ -1634,7 +1634,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
         if (depthBuffer != null)
         {
-            var depthAttachment = _renderingInfo.Depth();
+            var depthAttachment = _attachments.Depth();
             depthAttachment.ImageView = depthBuffer.GetImageView();
             depthAttachment.ImageLayout = ImageLayout.DepthStencilAttachmentOptimal;
             depthAttachment.LoadOp = depthLoad;
@@ -1672,7 +1672,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             ? RenderingFlagBits.ContentsInlineBitKhr | RenderingFlagBits.ContentsSecondaryCommandBuffersBit
             : 0;
         var withStencil = withDepth && (depthBuffer.ImageAspect & TextureAspects.Stencil) != 0;
-        _renderingInfo.Begin(commandBuffer, flags, colorCount, withDepth, withStencil, width, height, layers);
+        _attachments.Begin(commandBuffer, flags, colorCount, withDepth, withStencil, width, height, layers);
         _renderingOpen = true;
         _resumePending = false;
         DescriptorManager.BindTo(this);
