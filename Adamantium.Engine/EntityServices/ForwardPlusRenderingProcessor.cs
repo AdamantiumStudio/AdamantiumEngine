@@ -40,8 +40,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     // A collider's lines drawn through whatever hides them, leaving the depth as it was.
     private static readonly RenderState HiddenLines = new(false, CullMode.None, false, false, null);
 
-    // Its own mesh tested against the frame's depth, written nowhere: only to mark in the stencil where it is in front.
-    private static readonly RenderState OwnSurface = new(false, CullMode.None, true, false, null);
+    // What covers a collider tested against the frame's depth, written nowhere: only to mark in the stencil where it is in
+    // front.
+    private static readonly RenderState CoveringMark = new(false, CullMode.None, true, false, null);
 
     private static readonly BufferUsageFlags StorageUsage =
         BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
@@ -1121,13 +1122,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         recycled.Clear();
     }
 
-    // The stencil value a collider's own surface is marked with, a new one each collider: what an earlier one marked is
-    // not its surface.
+    // The stencil value what covers a collider is marked with, a new one each collider: what an earlier one marked does
+    // not cover it.
     private byte colliderMark;
 
-    // What is hidden of the outline first, dimmed, through the entity's OWN mesh only - a ground's collider under the
-    // ground's coarser mesh - never through anything else standing in front of it; then what is seen of it, in its own
-    // color. A collider with no mesh of its own to be hidden by shows only what is seen of it.
+    // What is hidden of the outline first, dimmed, through the entity's OWN meshes only - a ground's collider under the
+    // ground's coarser mesh, a car's under its body - never through anything else standing in front of it; then what is
+    // seen of it, in its own color. A collider with no mesh of its own to be hidden by shows only what is seen of it.
     private void DrawCollider(Entity entity, Collider collider)
     {
         if (collider.GetVisualRepresentation() is not { } outline)
@@ -1142,9 +1143,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         basicEffect.TowardEye.SetValue(ColliderTowardEye);
         try
         {
-            if (OwnSurfaceOf(entity) is { } surface)
+            FindCoveringParts(entity);
+            if (coveringParts.Count > 0)
             {
-                DrawHiddenLines(geometry, surface);
+                DrawHiddenLines(geometry, transform.WorldMatrixF);
             }
 
             basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor));
@@ -1157,16 +1159,41 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
     }
 
-    // The mesh the entity is drawn with, where it is drawn as it is: a skin bends its mesh past what the plain pass places.
-    private static Mesh OwnSurfaceOf(Entity entity) =>
-        entity.GetComponent<MeshData>() is { Mesh: { } mesh, IsEnabled: true, IsDrawn: true } data
-        && data.RenderMode != MeshRenderMode.Skinned && !data.IsWireFrame
-            ? mesh
-            : null;
+    // The parts whose meshes cover a collider: its entity and the parts under it, as a model's under its root, down to one
+    // with a collider of its own; only meshes drawn where they stand - a skin bends its mesh past what the plain pass places.
+    private readonly List<Entity> coveringParts = [];
+    private readonly Stack<Entity> coveringSearch = new();
 
-    // The stencil is marked where the entity's own surface is the nearest thing drawn - pushed toward the eye as the
-    // outline is, so it is not lost to its own depth - and the hidden lines are drawn there alone.
-    private void DrawHiddenLines(RenderGeometry outline, Mesh surface)
+    private void FindCoveringParts(Entity entity)
+    {
+        coveringParts.Clear();
+        coveringSearch.Clear();
+        coveringSearch.Push(entity);
+        while (coveringSearch.Count > 0)
+        {
+            var current = coveringSearch.Pop();
+            if (current != entity && current.GetComponent<Collider>() != null)
+            {
+                continue;
+            }
+
+            if (current.GetComponent<MeshData>() is { Mesh: not null, IsEnabled: true, IsDrawn: true } data
+                && data.RenderMode != MeshRenderMode.Skinned && !data.IsWireFrame
+                && current.Transform.GetMetadata(ActiveCamera).Computed)
+            {
+                coveringParts.Add(current);
+            }
+
+            foreach (var part in current.Dependencies.AsSpan())
+            {
+                coveringSearch.Push(part);
+            }
+        }
+    }
+
+    // The stencil is marked where the covering parts are the nearest thing drawn - pushed toward the eye as the
+    // outline is, so they are not lost to their own depth - and the hidden lines are drawn there alone.
+    private void DrawHiddenLines(RenderGeometry outline, Matrix4x4F outlineWorld)
     {
         var colorMask = GraphicsDevice.ColorComponentFlags;
         colliderMark = (byte)(colliderMark == byte.MaxValue ? 1 : colliderMark + 1);
@@ -1178,13 +1205,18 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             GraphicsDevice.StencilPassOp = StencilOperation.Replace;
             GraphicsDevice.StencilWriteMask = 0xFF;
             GraphicsDevice.ColorComponentFlags = 0;
-            basicEffect.BasicColoredPass.Apply();
-            geometryCache.GetOrCreate(surface, typeof(MeshVertex)).Draw(GraphicsDevice, OwnSurface);
+            foreach (var part in coveringParts)
+            {
+                basicEffect.Wvp.SetValue(part.Transform.GetMetadata(ActiveCamera).WorldMatrixF * ActiveCamera.ViewProjectionMatrix);
+                basicEffect.BasicColoredPass.Apply();
+                geometryCache.GetOrCreate(part.GetComponent<MeshData>().Mesh, typeof(MeshVertex)).Draw(GraphicsDevice, CoveringMark);
+            }
 
             GraphicsDevice.StencilCompareOp = CompareFunction.Equal;
             GraphicsDevice.StencilPassOp = StencilOperation.Unchanged;
             GraphicsDevice.StencilWriteMask = 0;
             GraphicsDevice.ColorComponentFlags = colorMask;
+            basicEffect.Wvp.SetValue(outlineWorld * ActiveCamera.ViewProjectionMatrix);
             basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor * HiddenLineShare));
             basicEffect.BasicColoredPass.Apply();
             outline.Draw(GraphicsDevice, HiddenLines);
