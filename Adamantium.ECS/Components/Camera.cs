@@ -1043,7 +1043,7 @@ namespace Adamantium.ECS.Components
 
         /// <summary>
         /// A camera orbiting its subject that something else moved - the move tool, an edit of its position - stays where
-        /// it was put: how far it is from the subject's center becomes its <see cref="Radius"/>, and the way to it
+        /// it was put: how far it is from the subject's center becomes its orbit's radius, and the way to it
         /// its orbit's angle, the view still on the subject. Its roll is kept.
         /// </summary>
         private void TakeOrbitFromWhereMoved()
