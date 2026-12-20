@@ -271,14 +271,15 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     
     IEffectPass CreateEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name);
 
-    /// <summary>The shaders of effect passes for <paramref name="model"/>, which <see cref="MainGraphicsDevice"/> owns.</summary>
-    IEffectPassShaderCache CreateEffectPassShaderCache(DescriptorModel model);
+    /// <summary>The shaders of <paramref name="pass"/> for these Y'CbCr conversions, unmade until their Create; <see cref="MainGraphicsDevice.EffectPassShaders"/> shares them.</summary>
+    IEffectPassShaders CreateEffectPassShaders(EffectData data, EffectData.Pass pass, string effectName,
+        string techniqueName, string passName, YCbCrConversion[] conversions);
 
-    void BindShader(CommandBuffer cmd, ShaderStageFlagBits stage, ShaderEXT shader);
+    /// <summary>Binds a shader this device made to its stage; null leaves the stage empty.</summary>
+    void BindShader(CommandBuffer cmd, ShaderStages stage, IShader shader);
 
-    /// <summary>Bind a pass.s stages in ONE call. vkCmdBindShadersEXT takes arrays; binding them one at a time cost a
-    /// marshaled call per stage, four times per pass switch, on every frame.</summary>
-    void BindShaders(CommandBuffer cmd, ShaderStageFlagBits[] stages, ShaderEXT[] shaders);
+    /// <summary>Binds shaders this device made, one a stage, in one call; a null shader leaves its stage empty.</summary>
+    void BindShaders(CommandBuffer cmd, ShaderStages[] stages, IShader[] shaders);
 
     /// <summary>Are these shader objects of a pass already bound to the current command buffer? A run of draws of one
     /// material, or of effects of the same data, re-bound the same handles per draw, and every bind is a marshaled call.
@@ -400,11 +401,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     
     public IEffectPass CurrentEffectPass { get; set; }
 
-    /// <param name="shaderCreateInfo">What the shader is made from.</param>
-    /// <param name="name">Readable identity of the shader (effect.technique.pass.stage) - names its binary-cache file.</param>
-    ShaderEXT CreateShader(ShaderCreateInfoEXT shaderCreateInfo, string name = null);
+    /// <summary>Makes a shader that reads no bound resources; this device binds and destroys it, or destroys it when disposed.</summary>
+    IShader CreateShader(ShaderDescription description);
 
-    void DestroyShader(ShaderEXT shaderObject);
+    /// <summary>Destroys a shader this device made.</summary>
+    void DestroyShader(IShader shader);
 
     CommandBuffer BeginSingleTimeCommand();
 
