@@ -45,7 +45,7 @@ public class SpriteBatch : DisposableObject
     public SpriteBatch(IGraphicsDevice graphicsDevice, UInt32 initialBatchSize = 4096)
     {
         this.graphicsDevice = graphicsDevice;
-        descriptors = ((GraphicsDevice)graphicsDevice).DescriptorManager;
+        descriptors = graphicsDevice.DescriptorManager;
         var capacity = (int)Math.Max(initialBatchSize, MinBatchSize);
         spriteItems = new SpriteBatchItem[capacity];
         sortKeys = new (float, int)[capacity];
@@ -399,7 +399,7 @@ public class SpriteBatch : DisposableObject
         graphicsDevice.VertexType = vertexType;
         graphicsDevice.SetVertexBuffer(vertexBuffer);
         effect.SpriteBatchRenderPass.Apply();
-        graphicsDevice.PrimitiveTopology = PrimitiveTopology.TriangleStrip;
+        graphicsDevice.PrimitiveTopology = PrimitiveType.TriangleStrip;
         graphicsDevice.Draw(VerticesPerSprite, spriteItemsCount, 0, first);
         spriteItemsCount = 0;
     }

@@ -16,18 +16,18 @@ internal sealed class SetsEffectPass : EffectPass
 {
     private const ulong WholeSize = ulong.MaxValue;
 
-    internal SetsEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name)
-        : base(logger, effect, technique, pass, name)
+    internal SetsEffectPass(VulkanGraphicsDevice device, Logger logger, Effect effect, EffectTechnique technique,
+        EffectData.Pass pass, string name)
+        : base(device, logger, effect, technique, pass, name)
     {
     }
 
     private protected override unsafe void ApplyResources()
     {
-        var device = (GraphicsDevice)graphicsDevice;
-        var hashing = device.IsHashing;
-        var swallowing = device.IsSwallowing;
+        var hashing = graphicsDevice.IsHashing;
+        var swallowing = graphicsDevice.IsSwallowing;
         var linker = (EffectResourceLinker)Effect.ResourceLinker;
-        var manager = (DescriptorSetManager)device.DescriptorManager;
+        var manager = (DescriptorSetManager)graphicsDevice.DescriptorManager;
         var setsShaders = (SetsEffectPassShaders)shaders;
         var infoSize = SetsEffectPassShaders.InfoSize;
         var descriptorCount = (int)pass.DescriptorCount;
@@ -50,8 +50,8 @@ internal sealed class SetsEffectPass : EffectPass
                     var backing = bound.ConstantBuffer.BackingBuffer;
                     if (hashing)
                     {
-                        device.Hash((ulong)resource.Descriptor);
-                        device.HashBytes(new ReadOnlySpan<byte>(backing.DataPointer.ToPointer(), (int)backing.Size));
+                        graphicsDevice.Hash((ulong)resource.Descriptor);
+                        graphicsDevice.HashBytes(new ReadOnlySpan<byte>(backing.DataPointer.ToPointer(), (int)backing.Size));
                     }
 
                     if (swallowing)
@@ -81,7 +81,7 @@ internal sealed class SetsEffectPass : EffectPass
 
                         if (hashing)
                         {
-                            device.Hash((ulong)sampler.NativePointer);
+                            graphicsDevice.Hash((ulong)sampler.NativePointer);
                         }
 
                         ((VkDescriptorImageInfo*)(info + element * infoSize))[0] = new VkDescriptorImageInfo
@@ -107,7 +107,7 @@ internal sealed class SetsEffectPass : EffectPass
                         var handle = buffer.GetBuffer();
                         if (hashing)
                         {
-                            device.Hash(manager.IdentityOf(buffer));
+                            graphicsDevice.Hash(manager.IdentityOf(buffer));
                         }
 
                         ((VkDescriptorBufferInfo*)(info + element * infoSize))[0] = new VkDescriptorBufferInfo
@@ -133,7 +133,7 @@ internal sealed class SetsEffectPass : EffectPass
                         var view = texture.GetImageView();
                         if (hashing)
                         {
-                            device.Hash(manager.IdentityOf(texture));
+                            graphicsDevice.Hash(manager.IdentityOf(texture));
                         }
 
                         ((VkDescriptorImageInfo*)(info + element * infoSize))[0] = new VkDescriptorImageInfo
@@ -152,7 +152,7 @@ internal sealed class SetsEffectPass : EffectPass
         {
             for (int i = 0; i < textureArrays.Length; i++)
             {
-                device.Hash(textureArrays[i].Array.Generation);
+                graphicsDevice.Hash(textureArrays[i].Array.Generation);
             }
         }
 

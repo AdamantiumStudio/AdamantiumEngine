@@ -72,16 +72,15 @@ public class ForwardPlusClusterTests
     private static (int[] Counts, int[] Lists) AssignLights(int directional, params float[][] lights)
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
         using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "ForwardPlusEffect.fx"), device);
         var pass = effect.Techniques["ForwardPlus"].Passes["AssignLights"];
 
         const BufferUsageFlags usage = BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
         const MemoryPropertyFlags readable = MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;
         var packed = lights.SelectMany(light => light).ToArray();
-        using var lightBuffer = Adamantium.Graphics.Buffer.New(gd, (ulong)(packed.Length * sizeof(float)), usage, readable);
-        using var countBuffer = Adamantium.Graphics.Buffer.New(gd, ClusterCount * sizeof(uint), usage, readable);
-        using var listBuffer = Adamantium.Graphics.Buffer.New(gd, ClusterCount * MaxLightsPerCluster * sizeof(uint), usage,
+        using var lightBuffer = Adamantium.Graphics.Buffer.New(device, (ulong)(packed.Length * sizeof(float)), usage, readable);
+        using var countBuffer = Adamantium.Graphics.Buffer.New(device, ClusterCount * sizeof(uint), usage, readable);
+        using var listBuffer = Adamantium.Graphics.Buffer.New(device, ClusterCount * MaxLightsPerCluster * sizeof(uint), usage,
             readable);
         Marshal.Copy(packed, 0, (IntPtr)(nint)lightBuffer.MapMemory(), packed.Length);
 
@@ -107,13 +106,13 @@ public class ForwardPlusClusterTests
         Assert.That(device.BeginDraw(beforeRenderPass: _ =>
         {
             pass.Apply();
-            gd.Dispatch((ClusterCount + 63) / 64);
-            gd.BufferBarrier(countBuffer,
-                PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
-            gd.BufferBarrier(listBuffer,
-                PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+            device.Dispatch((ClusterCount + 63) / 64);
+            device.BufferBarrier(countBuffer,
+                PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                PipelineStages.Host, MemoryAccess.HostRead);
+            device.BufferBarrier(listBuffer,
+                PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                PipelineStages.Host, MemoryAccess.HostRead);
         }), Is.True);
         device.EndDraw();
         device.Submit();

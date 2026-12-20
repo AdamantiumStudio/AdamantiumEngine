@@ -14,12 +14,12 @@ internal sealed class EffectPassShaderCache : IEffectPassShaderCache
 {
     private readonly object sync = new();
     private readonly Dictionary<EffectData.Pass, List<EffectPassShaders>> made = new(ReferenceEqualityComparer.Instance);
-    private readonly GraphicsDevice device;
+    private readonly VulkanGraphicsDevice device;
     private readonly DescriptorModel model;
 
     /// <summary>A cache that makes shaders on <paramref name="device"/>, for the descriptor <paramref name="model"/> it
     /// binds them with.</summary>
-    internal EffectPassShaderCache(GraphicsDevice device, DescriptorModel model)
+    internal EffectPassShaderCache(VulkanGraphicsDevice device, DescriptorModel model)
     {
         this.device = device;
         this.model = model;

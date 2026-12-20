@@ -17,7 +17,6 @@ using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 using Serilog;
 using Buffer = Adamantium.Graphics.Buffer;
-using GraphicsDevice = Adamantium.Graphics.GraphicsDevice;
 using HdrRenderTarget = Adamantium.Graphics.HdrRenderTarget;
 using Texture = Adamantium.Graphics.Texture;
 
@@ -39,7 +38,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private const float HiddenLineShare = 0.4f;
 
     // A collider's lines drawn through whatever hides them, leaving the depth as it was.
-    private static readonly RenderState HiddenLines = new(false, CullModeFlagBits.None, false, false, null);
+    private static readonly RenderState HiddenLines = new(false, CullMode.None, false, false, null);
 
     private static readonly BufferUsageFlags StorageUsage =
         BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
@@ -93,7 +92,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private Vector3F ambient;
 
     // The weighted sums add up; the coverage is laid over what the layers before covered.
-    private static readonly ColorBlendEquationEXT[] WeightedBlends =
+    private static readonly BlendEquation[] WeightedBlends =
         [ColorBlendEquations.Sum, ColorBlendEquations.Premultiplied];
 
     private readonly Dictionary<(Skeleton Skeleton, Matrix4x4F Mesh), (uint First, uint Count)> framePalettes = new();
@@ -268,7 +267,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
     // The lights of the view seen through camera over viewport, listed for each of its clusters by the compute pass, and
     // the environment it is lit by; gives how many lights it has. Outside rendering.
-    private int PrepareView(Camera camera, Viewport viewport)
+    private int PrepareView(Camera camera, Viewport<float> viewport)
     {
         var frame = (int)(GraphicsDevice.CurrentFrame % (uint)clusterCounts.Length);
         var count = CollectLights(camera, out var directional);
@@ -276,22 +275,21 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         SetFrameParameters(camera, viewport, frame, directional, count, lights);
         SetEnvironment(camera);
 
-        var device = (GraphicsDevice)GraphicsDevice;
         // A view drawn before it this frame - a capture's face - has read the lists the pass writes anew.
-        device.BufferBarrier(clusterCounts[frame],
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit,
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit);
-        device.BufferBarrier(clusterLists[frame],
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit,
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit);
+        GraphicsDevice.BufferBarrier(clusterCounts[frame],
+            PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
+        GraphicsDevice.BufferBarrier(clusterLists[frame],
+            PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
         effect.ForwardPlusAssignLightsPass.Apply();
-        device.Dispatch((ClusterCount + 63) / 64);
-        device.BufferBarrier(clusterCounts[frame],
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit);
-        device.BufferBarrier(clusterLists[frame],
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit);
+        GraphicsDevice.Dispatch((ClusterCount + 63) / 64);
+        GraphicsDevice.BufferBarrier(clusterCounts[frame],
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+            PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
+        GraphicsDevice.BufferBarrier(clusterLists[frame],
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+            PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
         return count;
     }
 
@@ -407,7 +405,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         return count;
     }
 
-    private void SetFrameParameters(Camera camera, Viewport viewport, int frame, int directional, int count, ulong lights)
+    private void SetFrameParameters(Camera camera, Viewport<float> viewport, int frame, int directional, int count, ulong lights)
     {
         var near = Math.Max(camera.ZNear, 1e-3f);
         var far = Math.Max(Math.Min(camera.ZFar, ClusterFar), near * 2);
@@ -540,7 +538,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     }
 
     // One step of the glow: the source read into the copy, which it replaces or is added to.
-    private void DrawGlowStep(IEffectPass pass, ITexture source, IRenderTarget copy, ColorBlendEquationEXT blend,
+    private void DrawGlowStep(IEffectPass pass, ITexture source, IRenderTarget copy, BlendEquation blend,
         bool adding)
     {
         toneMapEffect.GlowSource.SetValue(GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(source));
@@ -789,8 +787,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         long corners = mesh.HasIndices ? mesh.Indices.Length : mesh.Points?.Length ?? 0;
         return (meshData.TopologyOverride ?? mesh.MeshTopology) switch
         {
-            PrimitiveTopology.TriangleList => corners / 3,
-            PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan => Math.Max(corners - 2, 0),
+            PrimitiveType.TriangleList => corners / 3,
+            PrimitiveType.TriangleStrip or PrimitiveType.TriangleFan => Math.Max(corners - 2, 0),
             _ => 0
         };
     }
@@ -829,7 +827,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         try
         {
-            var state = new RenderState(true, CullModeFlagBits.None, meshData.DepthTestEnabled,
+            var state = new RenderState(true, CullMode.None, meshData.DepthTestEnabled,
                 !overShaded && meshData.DepthWriteEnabled, meshData.TopologyOverride);
             var vertexType = skinned ? meshData.ResolveVertexType() : typeof(MeshVertex);
             geometryCache.GetOrCreate(meshData.Mesh, vertexType).Draw(GraphicsDevice, state);
@@ -1059,9 +1057,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         ReleaseWeightedLayers();
         weightedSums = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            Format.R16G16B16A16_SFLOAT, ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, "See-through sums");
+            Format.R16G16B16A16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through sums");
         weightedCoverage = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            Format.R16_SFLOAT, ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, "See-through coverage");
+            Format.R16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through coverage");
     }
 
     // Each by the device that made it, which may no longer be the processor's.

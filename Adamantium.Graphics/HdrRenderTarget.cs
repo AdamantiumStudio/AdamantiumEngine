@@ -83,7 +83,7 @@ public sealed class HdrRenderTarget : RenderTarget
             while (copies.Count < MostGlowCopies && Math.Min(width, height) >= SmallestGlow)
             {
                 copies.Add(device.CreateRenderTarget(width, height, MSAALevel.None, Format.R16G16B16A16_SFLOAT,
-                    ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, $"{name} glow {copies.Count + 1}"));
+                    TextureUsage.Sampled, TextureLayout.ColorTarget, $"{name} glow {copies.Count + 1}"));
                 width /= 2;
                 height /= 2;
             }

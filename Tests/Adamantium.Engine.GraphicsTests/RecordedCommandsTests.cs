@@ -87,11 +87,11 @@ public class RecordedCommandsTests
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.MSAALevel = presenter.MSAALevel;
             device.Presenter = presenter;
-            device.CullMode = CullModeFlagBits.None;
+            device.CullMode = CullMode.None;
 
             Assert.That(device.BeginDraw(), Is.True);
-            device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
-            device.SetScissors(new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = Size, Height = Size } });
+            device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
+            device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
 
             drawn.Tool(0.5f, -0.5f);
 
@@ -179,7 +179,7 @@ public class RecordedCommandsTests
                 device.SetVertexBuffer(vertices);
                 var recording = device.BeginRecording(null);
                 device.VertexType = null;
-                device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+                device.PrimitiveTopology = PrimitiveType.TriangleList;
                 effect.Techniques[0].Passes[0].Apply();
                 device.Draw(3, 1);
                 device.EndRecording();
@@ -216,12 +216,12 @@ public class RecordedCommandsTests
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
-        device.CullMode = CullModeFlagBits.None;
-        ((GraphicsDevice)device).ColorBlendEnabled = false;
+        device.CullMode = CullMode.None;
+        device.ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
-        device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
-        device.SetScissors(new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = Size, Height = Size } });
+        device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
+        device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
         draw();
         device.EndDraw();
         device.Submit();
@@ -236,9 +236,8 @@ public class RecordedCommandsTests
     {
         public void Tool(float x, float y)
         {
-            var gd = (GraphicsDevice)device;
-            gd.ColorBlendEnabled = true;
-            gd.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
+            device.ColorBlendEnabled = true;
+            device.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
             device.DepthTestEnabled = true;
             device.DepthWriteEnable = true;
             Draw(x, y, Green, "FlatInstanced");
@@ -246,8 +245,7 @@ public class RecordedCommandsTests
 
         public void Recorded()
         {
-            var gd = (GraphicsDevice)device;
-            gd.ColorBlendEnabled = false;
+            device.ColorBlendEnabled = false;
             device.DepthTestEnabled = false;
             device.DepthWriteEnable = false;
             Draw(-0.5f, 0, Red, "LitInstanced");
@@ -263,7 +261,7 @@ public class RecordedCommandsTests
             effect.Parameters["Joints"].SetValue(device.UploadFrameData<Matrix4x4F>([]));
             effect.Parameters["Instances"].SetValue(device.UploadFrameData<float>(instance));
             device.VertexType = typeof(MeshVertex);
-            device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+            device.PrimitiveTopology = PrimitiveType.TriangleList;
             effect.Techniques["Basic"].Passes[pass].Apply();
             if (indices != default)
             {
@@ -271,7 +269,7 @@ public class RecordedCommandsTests
             }
             else
             {
-                ((GraphicsDevice)device).Draw(vertices, (uint)Corners.Length, 1);
+                device.Draw(vertices, (uint)Corners.Length, 1);
             }
         }
     }

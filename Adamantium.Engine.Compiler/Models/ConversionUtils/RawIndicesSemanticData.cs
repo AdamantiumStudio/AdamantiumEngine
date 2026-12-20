@@ -14,7 +14,6 @@ namespace Adamantium.Engine.Compiler.Models.ConversionUtils
             Offset = new Offset();
             VertexType = new List<int>();
             SmoothingGroups = new List<int>();
-            MeshTopology = PrimitiveType.Undefined;
         }
 
         public VertexSemantic Semantic { get; set; }
@@ -40,6 +39,6 @@ namespace Adamantium.Engine.Compiler.Models.ConversionUtils
         /// </summary>
         public List<int> SmoothingGroups { get; set; }
 
-        public PrimitiveType MeshTopology { get; set; }
+        public PrimitiveType? MeshTopology { get; set; }
     }
 }

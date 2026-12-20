@@ -49,7 +49,6 @@ public class MultiDrawIndirectTests
     public void ManyDrawsFromOneIndirectCommand_EachDrawsWithItsOwnFirstInstance()
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
         Assume.That(device.MainDevice.IsMultiDrawIndirectEnabled, "the device has no multiDrawIndirect");
         Assert.That(device.MainDevice.MaxDrawIndirectCount, Is.GreaterThan(1u));
 
@@ -59,7 +58,7 @@ public class MultiDrawIndirectTests
 
         // A command to skip first, so the offset is exercised: vertexCount, instanceCount, firstVertex, firstInstance.
         uint[] commands = [0, 0, 0, 0, 6, 1, 0, 0, 6, 1, 0, 1];
-        using var indirect = Adamantium.Graphics.Buffer.New(gd, (ulong)(commands.Length * sizeof(uint)),
+        using var indirect = Adamantium.Graphics.Buffer.New(device, (ulong)(commands.Length * sizeof(uint)),
             BufferUsageFlags.IndirectBuffer, MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
         indirect.SetData(commands);
 
@@ -71,16 +70,16 @@ public class MultiDrawIndirectTests
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
-        device.CullMode = CullModeFlagBits.None;
-        gd.ColorBlendEnabled = false;
+        device.CullMode = CullMode.None;
+        device.ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
-        device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
-        device.SetScissors(new Rect2D { Extent = new Extent2D { Width = Size, Height = Size } });
+        device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
+        device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
         device.VertexType = null;
-        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+        device.PrimitiveTopology = PrimitiveType.TriangleList;
         effect.Techniques[0].Passes[0].Apply();
-        gd.DrawIndirect(indirect, 16, 2);
+        device.DrawIndirect(indirect, 16, 2);
         device.EndDraw();
         device.Submit();
         presenter.Present();
@@ -104,10 +103,9 @@ public class MultiDrawIndirectTests
     public void CommandsPastTheBuffer_OrOffTheirBoundary_AreRefused()
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
         var compiled = Adamantium.EffectsCompiler.EffectCompiler.Compile(Shader, "MultiDrawIndirect.fx");
         using var effect = new Effect(device, compiled.EffectData);
-        using var indirect = Adamantium.Graphics.Buffer.New(gd, 32, BufferUsageFlags.IndirectBuffer,
+        using var indirect = Adamantium.Graphics.Buffer.New(device, 32, BufferUsageFlags.IndirectBuffer,
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, parameters, "multi_draw_indirect_refused");
@@ -119,16 +117,16 @@ public class MultiDrawIndirectTests
 
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentException>(() => gd.DrawIndirect(indirect, 2, 1), "an offset off a 4-byte boundary");
-            Assert.Throws<ArgumentException>(() => gd.DrawIndirect(indirect, 32, 1), "a command past the buffer's end");
+            Assert.Throws<ArgumentException>(() => device.DrawIndirect(indirect, 2, 1), "an offset off a 4-byte boundary");
+            Assert.Throws<ArgumentException>(() => device.DrawIndirect(indirect, 32, 1), "a command past the buffer's end");
             if (device.MainDevice.IsMultiDrawIndirectEnabled)
             {
-                Assert.Throws<ArgumentException>(() => gd.DrawIndirect(indirect, 0, 2, 8), "a stride no command fits in");
-                Assert.Throws<ArgumentException>(() => gd.DrawIndirect(indirect, 16, 2), "the second command past the end");
+                Assert.Throws<ArgumentException>(() => device.DrawIndirect(indirect, 0, 2, 8), "a stride no command fits in");
+                Assert.Throws<ArgumentException>(() => device.DrawIndirect(indirect, 16, 2), "the second command past the end");
             }
             else
             {
-                Assert.Throws<InvalidOperationException>(() => gd.DrawIndirect(indirect, 0, 2), "two draws at once");
+                Assert.Throws<InvalidOperationException>(() => device.DrawIndirect(indirect, 0, 2), "two draws at once");
             }
         });
         device.EndDraw();

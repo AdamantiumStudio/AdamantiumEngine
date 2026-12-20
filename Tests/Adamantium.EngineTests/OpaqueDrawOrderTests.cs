@@ -2,7 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Adamantium.Engine.EntityServices;
 using Adamantium.Engine.Rendering;
-using Adamantium.Vulkan.Core;
+using Adamantium.Graphics.Core;
 using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
@@ -50,6 +50,6 @@ public class OpaqueDrawOrderTests
     {
         NearestSquared = nearestSquared,
         Met = met,
-        Key = new MeshDrawKey(null, null, CullModeFlagBits.None, depthTest, depthWrite, false, null)
+        Key = new MeshDrawKey(null, null, CullMode.None, depthTest, depthWrite, false, null)
     };
 }

@@ -54,7 +54,7 @@ public interface IBuffer: IDisposable
     /// </summary>
     /// <typeparam name="TData">The type of the T data.</typeparam>
     /// <remarks>
-    /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+    /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
     /// This method creates internally a staging resource if this texture is not already a staging resource, copies to it and map it to memory. Use method with explicit staging resource
     /// for optimal performances.</remarks>
     TData[] GetData<TData>() where TData : struct;
@@ -66,7 +66,7 @@ public interface IBuffer: IDisposable
     /// <param name="toData">To data.</param>
     /// <exception cref="System.ArgumentException">When strides is different from optimal strides, and TData is not the same size as the pixel format, or Width * Height != toData.Length</exception>
     /// <remarks>
-    /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+    /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
     /// </remarks>
     void GetData<TData>(ref TData toData) where TData : struct;
 
@@ -77,7 +77,7 @@ public interface IBuffer: IDisposable
     /// <param name="toData">To data.</param>
     /// <exception cref="System.ArgumentException">When strides is different from optimal strides, and TData is not the same size as the pixel format, or Width * Height != toData.Length</exception>
     /// <remarks>
-    /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+    /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
     /// </remarks>
     void GetData<TData>(TData[] toData) where TData : struct;
 
@@ -87,7 +87,7 @@ public interface IBuffer: IDisposable
     /// <param name="toData">To data pointer.</param>
     /// <exception cref="System.ArgumentException">When strides is different from optimal strides, and TData is not the same size as the pixel format, or Width * Height != toData.Length</exception>
     /// <remarks>
-    /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+    /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
     /// </remarks>
     void GetData(DataPointer toData);
 

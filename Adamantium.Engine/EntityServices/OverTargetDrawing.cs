@@ -1,6 +1,5 @@
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.EntityServices;
 
@@ -11,7 +10,7 @@ public static class OverTargetDrawing
     /// <summary>One triangle over the whole target drawn into by <paramref name="pass"/>, blended so, neither tested
     /// against depth nor writing it; <paramref name="instances"/> of it for a pass that sends each into a layer of its
     /// own. The device's drawing state is as it was after.</summary>
-    public static void DrawOverTarget(this IGraphicsDevice device, IEffectPass pass, ColorBlendEquationEXT blendEquation,
+    public static void DrawOverTarget(this IGraphicsDevice device, IEffectPass pass, BlendEquation blendEquation,
         uint instances = 1)
     {
         var blend = device.ColorBlendEquation;
@@ -23,9 +22,9 @@ public static class OverTargetDrawing
         var depthWrite = device.DepthWriteEnable;
         device.ColorBlendEquation = blendEquation;
         device.VertexType = null;
-        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
-        device.PolygonMode = PolygonMode.Fill;
-        device.CullMode = CullModeFlagBits.None;
+        device.PrimitiveTopology = PrimitiveType.TriangleList;
+        device.PolygonMode = FillMode.Solid;
+        device.CullMode = CullMode.None;
         device.DepthTestEnabled = false;
         device.DepthWriteEnable = false;
         try

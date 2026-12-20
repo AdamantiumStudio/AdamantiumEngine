@@ -1,7 +1,6 @@
 using System;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.Rendering;
 
@@ -16,7 +15,7 @@ public sealed class RenderGeometry : DisposableObject
     private readonly IBuffer _vertexBuffer;
     private readonly IBuffer _indexBuffer;
 
-    internal RenderGeometry(IBuffer vertexBuffer, IBuffer indexBuffer, Type vertexType, PrimitiveTopology topology)
+    internal RenderGeometry(IBuffer vertexBuffer, IBuffer indexBuffer, Type vertexType, PrimitiveType topology)
     {
         _vertexBuffer = vertexBuffer == null ? null : ToDispose(vertexBuffer);
         _indexBuffer = indexBuffer == null ? null : ToDispose(indexBuffer);
@@ -27,7 +26,7 @@ public sealed class RenderGeometry : DisposableObject
     public Type VertexType { get; }
     public IBuffer VertexBuffer => _vertexBuffer;
     public IBuffer IndexBuffer => _indexBuffer;
-    public PrimitiveTopology Topology { get; }
+    public PrimitiveType Topology { get; }
     public bool HasIndices => _indexBuffer != null;
 
     /// <summary>Applies the per-object render state, sets the vertex input, and issues the draw of
@@ -41,7 +40,7 @@ public sealed class RenderGeometry : DisposableObject
 
         device.VertexType = VertexType;
         device.PrimitiveTopology = state.TopologyOverride ?? Topology;
-        device.PolygonMode = state.WireFrame ? PolygonMode.Line : PolygonMode.Fill;
+        device.PolygonMode = state.WireFrame ? FillMode.Wireframe : FillMode.Solid;
         device.CullMode = state.CullMode;
         device.DepthTestEnabled = state.DepthTest;
         device.DepthWriteEnable = state.DepthWrite;

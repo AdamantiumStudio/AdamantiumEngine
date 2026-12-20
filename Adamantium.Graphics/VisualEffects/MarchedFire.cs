@@ -73,8 +73,8 @@ internal sealed class MarchedFire : DisposableObject, IVolumetricFire
         var depthTest = device.DepthTestEnabled;
         var depthWrite = device.DepthWriteEnable;
         device.VertexType = null;
-        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
-        device.CullMode = CullModeFlagBits.None;
+        device.PrimitiveTopology = PrimitiveType.TriangleList;
+        device.CullMode = CullMode.None;
         device.ColorBlendEquation = ColorBlendEquations.Sum;
         // The eye inside, only the far faces are seen: a surface within the box would hide the whole fire behind it.
         device.DepthTestEnabled = !inside;

@@ -170,13 +170,12 @@ public class SpriteBatchTests
         });
     }
 
-    private static byte[] Render(Action<SpriteBatch, Texture, Texture, GraphicsDevice> draw, bool depthTest = false,
-        uint capacity = 4096, Action<SpriteBatch, Texture, Texture, GraphicsDevice> next = null)
+    private static byte[] Render(Action<SpriteBatch, Texture, Texture, IGraphicsDevice> draw, bool depthTest = false,
+        uint capacity = 4096, Action<SpriteBatch, Texture, Texture, IGraphicsDevice> next = null)
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
-        using var red = Solid(gd, Red);
-        using var blue = Solid(gd, Blue);
+        using var red = Solid(device, Red);
+        using var blue = Solid(device, Blue);
         using var batch = new SpriteBatch(device, capacity);
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, parameters, "sprites");
@@ -187,14 +186,14 @@ public class SpriteBatchTests
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
         device.DepthTestEnabled = depthTest;
-        gd.ColorBlendEnabled = false;
+        device.ColorBlendEnabled = false;
 
         foreach (var frame in next == null ? [draw] : new[] { draw, next })
         {
             Assert.That(device.BeginDraw(), Is.True);
-            device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
-            device.SetScissors(new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = Size, Height = Size } });
-            frame(batch, red, blue, gd);
+            device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
+            device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
+            frame(batch, red, blue, device);
             device.EndDraw();
             device.Submit();
             presenter.Present();
@@ -209,7 +208,7 @@ public class SpriteBatchTests
         return bytes;
     }
 
-    private static Texture Solid(GraphicsDevice device, Color color)
+    private static Texture Solid(IGraphicsDevice device, Color color)
     {
         using var image = Image.New2D(4, 4, Format.R8G8B8A8_UNORM);
         var texels = new byte[image.TotalSizeInBytes];

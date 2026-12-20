@@ -115,7 +115,7 @@ public class TessellationAndMeshDrawTests
         var middle = DrawMiddle(device, "Tessellated", () =>
         {
             device.VertexType = typeof(FlatVertex);
-            device.PrimitiveTopology = PrimitiveTopology.PatchList;
+            device.PrimitiveTopology = PrimitiveType.PatchList;
             device.PatchControlPoints = 3;
             device.Draw(vertices, (uint)Patch.Length);
         });
@@ -123,10 +123,10 @@ public class TessellationAndMeshDrawTests
         Assert.That(middle, Is.True);
     }
 
-    [TestCase(PrimitiveTopology.TriangleList, 3u, "PatchList")]
-    [TestCase(PrimitiveTopology.PatchList, 0u, "PatchControlPoints")]
-    [TestCase(PrimitiveTopology.PatchList, 4u, "reads patches of 3")]
-    public void ATessellatedDrawHandedWrong_IsRefusedBeforeTheDevice(PrimitiveTopology topology, uint points,
+    [TestCase(PrimitiveType.TriangleList, 3u, "PatchList")]
+    [TestCase(PrimitiveType.PatchList, 0u, "PatchControlPoints")]
+    [TestCase(PrimitiveType.PatchList, 4u, "reads patches of 3")]
+    public void ATessellatedDrawHandedWrong_IsRefusedBeforeTheDevice(PrimitiveType topology, uint points,
         string named)
     {
         var device = CreateDevice();
@@ -159,7 +159,7 @@ public class TessellationAndMeshDrawTests
         DrawMiddle(device, "Plain", () =>
         {
             device.VertexType = typeof(FlatVertex);
-            device.PrimitiveTopology = PrimitiveTopology.PatchList;
+            device.PrimitiveTopology = PrimitiveType.PatchList;
             device.PatchControlPoints = 3;
             refusal = Assert.Throws<InvalidOperationException>(() => device.Draw(vertices, (uint)Patch.Length));
         });
@@ -219,7 +219,7 @@ public class TessellationAndMeshDrawTests
 
         Assert.That(DrawMiddle(device, "Meshed", () =>
         {
-            device.PrimitiveTopology = PrimitiveTopology.PatchList;
+            device.PrimitiveTopology = PrimitiveType.PatchList;
             device.DrawMeshTasks(1);
         }), Is.True);
     }
@@ -235,10 +235,10 @@ public class TessellationAndMeshDrawTests
             Assert.Throws<ArgumentOutOfRangeException>(() => device.DrawMeshTasks(most + 1)));
     }
 
-    private static GraphicsDevice CreateDevice() => (GraphicsDevice)GpuFixture.CreateRenderDevice();
+    private static IGraphicsDevice CreateDevice() => GpuFixture.CreateRenderDevice();
 
     // Whether the middle of the target came out green.
-    private static bool DrawMiddle(GraphicsDevice device, string technique, Action draw)
+    private static bool DrawMiddle(IGraphicsDevice device, string technique, Action draw)
     {
         var compiled = EffectCompiler.Compile(Source, "Stages.fx");
         Assert.That(compiled.HasErrors, Is.False, string.Join("\n", compiled.Logger.Messages));
@@ -255,8 +255,8 @@ public class TessellationAndMeshDrawTests
         device.ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
-        device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
-        device.SetScissors(new Rect2D { Extent = new Extent2D { Width = Size, Height = Size } });
+        device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
+        device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
         effect.Techniques[technique].Passes[0].Apply();
         draw();
         device.EndDraw();

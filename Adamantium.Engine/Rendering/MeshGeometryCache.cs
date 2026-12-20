@@ -9,7 +9,6 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Vertices;
-using Adamantium.Vulkan.Core;
 using Buffer = Adamantium.Graphics.Buffer;
 
 namespace Adamantium.Engine.Rendering;
@@ -258,7 +257,7 @@ public sealed class MeshGeometryCache : DisposableObject
     private readonly record struct ContentKey(
         UInt128 Hash,
         Type VertexType,
-        PrimitiveTopology Topology,
+        PrimitiveType Topology,
         int Vertices,
         int Indices);
 }

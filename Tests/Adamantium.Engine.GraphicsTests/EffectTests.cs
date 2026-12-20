@@ -47,15 +47,15 @@ namespace Adamantium.Engine.GraphicsTests
         [Test]
         public void TheMainDevicesFrameEnd_LeavesARenderDevicesConstantsAlone()
         {
-            var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+            var device = GpuFixture.CreateRenderDevice();
             using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "FontEffect.fx"), device);
-            var pool = device.CurrentBufferPool;
-            var first = pool.Allocate(64, 16);
+            var constants = new byte[64];
+            var first = device.UploadFrameData<byte>(constants);
 
             GpuFixture.Main.OnFrameFinished();
-            var second = pool.Allocate(64, 16);
+            var second = device.UploadFrameData<byte>(constants);
 
-            Assert.That(second.Page != first.Page || second.Offset >= first.Offset + 64, Is.True,
+            Assert.That(second >= first + 64 || second + 64 <= first, Is.True,
                 "the second constants landed on the first ones");
         }
 
@@ -236,10 +236,9 @@ technique T { pass P { ComputeShader = CS; } }
             var compiled = EffectCompiler.Compile(source, "UnboundBuffer.fx");
             Assert.That(compiled.HasErrors, Is.False, string.Join("\n", compiled.Logger.Messages));
             var device = GpuFixture.CreateRenderDevice();
-            var gd = (GraphicsDevice)device;
             using var effect = new Effect(device, compiled.EffectData);
             var pass = effect.Techniques[0].Passes[0];
-            using var output = Adamantium.Graphics.Buffer.New(gd, 16,
+            using var output = Adamantium.Graphics.Buffer.New(device, 16,
                 BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress,
                 MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
             output.SetData(new Vector4F[1]);
@@ -254,10 +253,10 @@ technique T { pass P { ComputeShader = CS; } }
             Assert.That(device.BeginDraw(beforeRenderPass: _ =>
             {
                 pass.Apply();
-                gd.Dispatch(1);
-                gd.BufferBarrier(output,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                device.Dispatch(1);
+                device.BufferBarrier(output,
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.Host, MemoryAccess.HostRead);
             }), Is.True);
             device.EndDraw();
             device.Submit();

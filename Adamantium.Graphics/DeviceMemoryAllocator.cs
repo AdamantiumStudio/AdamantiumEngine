@@ -51,7 +51,7 @@ public sealed class DeviceMemoryAllocator : IDeviceMemoryAllocator
     /// are persistently mapped; <paramref name="deviceAddress"/> selects a block allocated with the BDA flag.
     /// When the device-local host-visible window is full - it is shared by every process on the GPU - the block comes
     /// from a host-visible type in system memory that <paramref name="memoryTypeBits"/> allows.</summary>
-    public MemoryAllocation Allocate(ulong size, ulong alignment, uint memoryTypeIndex, uint memoryTypeBits, bool deviceAddress)
+    public IMemoryAllocation Allocate(ulong size, ulong alignment, uint memoryTypeIndex, uint memoryTypeBits, bool deviceAddress)
     {
         if (_device.MainDevice.TakeRefusal())
         {
@@ -173,13 +173,13 @@ public sealed class DeviceMemoryAllocator : IDeviceMemoryAllocator
             wanted, _heapIndexByType[wanted], taken, _heapIndexByType[taken]);
     }
 
-    /// <summary>Returns a sub-allocation's range to its block's free list (coalescing neighbors). A block made for one
-    /// allocation larger than a shared block goes back to the driver once that allocation is freed and no frame in
-    /// flight can still read it; so does a shared block left empty, but one empty block of each kind is kept for
-    /// reuse, and a shared block waiting to go back is taken back by an allocation that needs a new one.</summary>
-    public void Free(MemoryAllocation allocation)
+    private void Free(MemoryAllocation allocation)
     {
-        if (allocation?.Block == null) return;
+        // The range goes back to its block's free list (coalescing neighbors). A block made for one allocation larger
+        // than a shared block goes back to the driver once that allocation is freed and no frame in flight can still read
+        // it; so does a shared block left empty, but one empty block of each kind is kept for reuse, and a shared block
+        // waiting to go back is taken back by an allocation that needs a new one.
+        if (allocation.Block == null) return;
         Block retired = null;
         lock (_lock)
         {
@@ -240,8 +240,7 @@ public sealed class DeviceMemoryAllocator : IDeviceMemoryAllocator
         }
     }
 
-    /// <summary>How many bytes the blocks this allocator holds take, in every heap.</summary>
-    internal ulong BytesInBlocks
+    public ulong BytesInBlocks
     {
         get
         {
@@ -280,7 +279,7 @@ public sealed class DeviceMemoryAllocator : IDeviceMemoryAllocator
         _device.Destroy(block.Memory);
     }
 
-    private MemoryAllocation MakeAllocation(Block block, ulong offset, ulong size) => new()
+    private MemoryAllocation MakeAllocation(Block block, ulong offset, ulong size) => new(this)
     {
         Block = block,
         Memory = block.Memory,
@@ -385,14 +384,18 @@ public sealed class DeviceMemoryAllocator : IDeviceMemoryAllocator
 
     internal readonly record struct FreeRange(ulong Offset, ulong Size);
 
-    /// <summary>Handle to one sub-allocation: the shared block memory, the byte offset the buffer is bound at, and (for a
-    /// host-visible block) the mapped CPU pointer to that offset. Returned by <see cref="Allocate"/>, passed to <see cref="Free"/>.</summary>
-    public sealed class MemoryAllocation
+    private sealed class MemoryAllocation(DeviceMemoryAllocator allocator) : IMemoryAllocation
     {
         internal Block Block;
-        public DeviceMemory Memory;
-        public ulong Offset;
-        public ulong Size;
-        public nuint MappedBase;   // Block.MappedBase + Offset, or 0 if the block is not host-visible
+
+        public DeviceMemory Memory { get; init; }
+
+        public ulong Offset { get; init; }
+
+        public ulong Size { get; init; }
+
+        public nuint MappedBase { get; init; }
+
+        public void Dispose() => allocator.Free(this);
     }
 }

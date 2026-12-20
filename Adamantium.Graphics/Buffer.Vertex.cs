@@ -15,7 +15,7 @@ namespace Adamantium.Graphics
             /// <summary>
             /// Creates a new Vertex buffer with <see cref="MemoryPropertyFlags.DeviceLocal"/> memoryFlags by default.
             /// </summary>
-            /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+            /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
             /// <param name="size">The size in bytes.</param>
             /// <param name="memoryFlags">The memoryFlags.</param>
             /// <returns>A Vertex buffer</returns>
@@ -28,7 +28,7 @@ namespace Adamantium.Graphics
             /// Creates a new Vertex buffer with <see cref="MemoryPropertyFlags.DeviceLocal"/> memoryFlags by default.
             /// </summary>
             /// <typeparam name="T">Type of the Vertex buffer to get the sizeof from</typeparam>
-            /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+            /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
             /// <param name="vertexBufferCount">Number of vertex in this buffer with the sizeof(T).</param>
             /// <param name="memoryFlags">The memoryFlags.</param>
             /// <returns>A Vertex buffer</returns>
@@ -41,7 +41,7 @@ namespace Adamantium.Graphics
             /// Creates a new Vertex buffer with <see cref="MemoryPropertyFlags.DeviceLocal"/> memoryFlags by default.
             /// </summary>
             /// <typeparam name="T">Type of the Vertex buffer to get the sizeof from</typeparam>
-            /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+            /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
             /// <param name="value">The value to initialize the Vertex buffer.</param>
             /// <param name="memoryFlags">The memoryFlags of this resource.</param>
             /// <returns>A Vertex buffer</returns>
@@ -53,7 +53,7 @@ namespace Adamantium.Graphics
             /// <summary>
             /// Creates a new Vertex buffer with <see cref="MemoryPropertyFlags.DeviceLocal"/> memoryFlags by default.
             /// </summary>
-            /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+            /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
             /// <param name="value">The value to initialize the Vertex buffer.</param>
             /// <param name="memoryFlags">The memoryFlags of this resource.</param>
             /// <returns>A Vertex buffer</returns>

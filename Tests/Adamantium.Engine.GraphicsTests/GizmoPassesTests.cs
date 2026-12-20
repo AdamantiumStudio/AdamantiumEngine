@@ -114,7 +114,6 @@ public class GizmoPassesTests
         Matrix4x4F[] palette, int joints) where TVertex : struct
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
         using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "BasicEffect.fx"), device);
         var parameters = effect.Parameters;
         parameters["viewProjection"].SetValue(Matrix4x4F.Identity);
@@ -130,18 +129,18 @@ public class GizmoPassesTests
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
-        device.CullMode = CullModeFlagBits.None;
-        gd.ColorBlendEnabled = false;
+        device.CullMode = CullMode.None;
+        device.ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
-        device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
-        device.SetScissors(new Rect2D { Extent = new Extent2D { Width = Size, Height = Size } });
+        device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
+        device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
         parameters["Joints"].SetValue(device.UploadFrameData<Matrix4x4F>(palette));
         parameters["Instances"].SetValue(device.UploadFrameData<float>(instances));
         device.VertexType = typeof(TVertex);
-        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+        device.PrimitiveTopology = PrimitiveType.TriangleList;
         effect.Techniques["Basic"].Passes[pass].Apply();
-        gd.Draw(vertices, (uint)quad.Length, instanceCount);
+        device.Draw(vertices, (uint)quad.Length, instanceCount);
         device.EndDraw();
         device.Submit();
         presenter.Present();

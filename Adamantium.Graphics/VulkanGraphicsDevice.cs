@@ -23,11 +23,12 @@ using EffectTechnique = Adamantium.Graphics.Core.EffectsFramework.EffectTechniqu
 using Semaphore = Adamantium.Vulkan.Core.Semaphore;
 using Exception = System.Exception;
 using Image = Adamantium.Vulkan.Core.Image;
+using VkPrimitiveTopology = Adamantium.Vulkan.Core.PrimitiveTopology;
 
 namespace Adamantium.Graphics;
 
 [ViewModel]
-public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
+public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 {
     private static int _fenceWaitMeasurers;
     private object _locker = new object();
@@ -41,16 +42,14 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     private uint frame;
         
-    [Bindable] private PrimitiveTopology primitiveTopology;
+    [Bindable] private PrimitiveType primitiveTopology;
     [Bindable] private IEffectPass currentEffectPass;
 
     // -- Drawing States
         
-    private TrackingCollection<Viewport> viewports;
-    private TrackingCollection<Rect2D> scissors;
     // Cached snapshots so SetDrawingState doesn't allocate a fresh array on every draw.
-    private Viewport[] viewportsArray = Array.Empty<Viewport>();
-    private Rect2D[] scissorsArray = Array.Empty<Rect2D>();
+    private Viewport<float>[] viewportsArray = [];
+    private Rectangle<int>[] scissorsArray = [];
     private int _originX;
     private int _originY;
     private Viewport[] _sentViewports = [];
@@ -61,33 +60,44 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     private bool _stateInitialized;
 
     // What the command buffer was last told, so unchanged viewport, scissor and blend state is not re-sent on every draw.
-    private Viewport _cViewport;
+    private Viewport<float> _cViewport;
     private uint _cViewportCount;
-    private Rect2D _cScissor;
+    private Rectangle<int> _cScissor;
     private uint _cScissorCount;
-    private ColorBlendEquationEXT _cBlendEq;
+    private BlendEquation _cBlendEq;
     private bool _cBlendEnable;
-    private ColorComponentFlagBits _cWriteMask;
+    private ColorWriteMask _cWriteMask;
     private bool _cBlendKnown;
+    private readonly ColorBlendEquationEXT _blendEquation = new();
     private ColorBlendEquationEXT[] _targetEquations = [];
     private Adamantium.Vulkan.Core.Interop.VkBool32[] _targetEnables = [];
     private ColorComponentFlagBits[] _targetMasks = [];
+    private VkSampleMask[] _vulkanSampleMask = [];
 
-    private static bool SameViewport(Viewport a, Viewport b)
-        => a.X == b.X && a.Y == b.Y && a.Width == b.Width && a.Height == b.Height && a.MinDepth == b.MinDepth && a.MaxDepth == b.MaxDepth;
+    private VkSampleMask[] VulkanSampleMask()
+    {
+        var mask = SampleMask;
+        if (mask == null) return null;
+        if (_vulkanSampleMask.Length != mask.Length) _vulkanSampleMask = new VkSampleMask[mask.Length];
+        for (var i = 0; i < mask.Length; i++) _vulkanSampleMask[i] = mask[i];
+        return _vulkanSampleMask;
+    }
 
-    private static bool SameScissor(Rect2D a, Rect2D b)
-        => a != null && b != null && (a.Offset?.X ?? 0) == (b.Offset?.X ?? 0) && (a.Offset?.Y ?? 0) == (b.Offset?.Y ?? 0)
-           && (a.Extent?.Width ?? 0) == (b.Extent?.Width ?? 0) && (a.Extent?.Height ?? 0) == (b.Extent?.Height ?? 0);
+    private static ColorBlendEquationEXT Write(BlendEquation from, ColorBlendEquationEXT into)
+    {
+        into.SrcColorBlendFactor = (BlendFactor)from.SourceColor;
+        into.DstColorBlendFactor = (BlendFactor)from.DestinationColor;
+        into.ColorBlendOp = (BlendOp)from.ColorOperation;
+        into.SrcAlphaBlendFactor = (BlendFactor)from.SourceAlpha;
+        into.DstAlphaBlendFactor = (BlendFactor)from.DestinationAlpha;
+        into.AlphaBlendOp = (BlendOp)from.AlphaOperation;
+        return into;
+    }
 
-    private static bool SameBlend(ColorBlendEquationEXT a, ColorBlendEquationEXT b)
-        => a.SrcColorBlendFactor == b.SrcColorBlendFactor && a.DstColorBlendFactor == b.DstColorBlendFactor
-           && a.ColorBlendOp == b.ColorBlendOp && a.SrcAlphaBlendFactor == b.SrcAlphaBlendFactor
-           && a.DstAlphaBlendFactor == b.DstAlphaBlendFactor && a.AlphaBlendOp == b.AlphaBlendOp;
-
-    private static bool IsStripTopology(PrimitiveTopology topology)
-        => topology is PrimitiveTopology.LineStrip or PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan
-            or PrimitiveTopology.LineStripWithAdjacency or PrimitiveTopology.TriangleStripWithAdjacency;
+    private static bool IsStripTopology(PrimitiveType topology)
+        => topology == PrimitiveType.LineStrip || topology == PrimitiveType.TriangleStrip
+            || topology == PrimitiveType.TriangleFan || topology == PrimitiveType.LineStripWithAdjacency
+            || topology == PrimitiveType.TriangleStripWithAdjacency;
     private readonly List<VertexLayout> _vertexLayouts = [];
     private VertexLayout _vertexLayout;
     private VertexLayout _cVertexLayout;
@@ -95,24 +105,24 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     private int _vertexBufferCount;
     private VertexLayout _vertexBuffersLayout;
     private bool _cRasterizerDiscard;
-    private PrimitiveTopology _cTopology;
+    private PrimitiveType _cTopology;
     private bool _isTessellating;
     private uint _inputPatchSize;
     private bool _isMeshShaderBound;
     private uint _cPatchControlPoints;
-    private TessellationDomainOrigin _cDomainOrigin;
+    private TessellationOrigin _cDomainOrigin;
     private bool _isTessellationKnown;
     private bool _isTaskShaderBound;
     private bool _cPrimitiveRestart;
     private MSAALevel _cMsaa;
     private bool _cAlphaToCoverage;
-    private PolygonMode _cPolygonMode;
+    private FillMode _cPolygonMode;
     private float _cLineWidth;
-    private CullModeFlagBits _cCullMode;
-    private FrontFace _cFrontFace;
+    private CullMode _cCullMode;
+    private WindingOrder _cFrontFace;
     private bool _cDepthWrite;
     private bool _cDepthTest;
-    private CompareOp _cDepthCompare;
+    private CompareFunction _cDepthCompare;
     private bool _cDepthBounds;
     private bool _cDepthBias;
     private float _cDepthBiasConstant;
@@ -137,11 +147,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     public Device LogicalDevice => MainDevice?.LogicalDevice;
     public GraphicsAdapter Adapter => VulkanInstance?.MainGraphicsAdapter;
 
-    // The device-memory sub-allocator is SHARED (one per logical device), owned by the MAIN device. A render-device
-    // wrapper never creates its own - it references the shared one, so no window grabs its own big host-visible BAR block
-    // (that per-window block only device.Dispose freed, so a few open windows exhausted the ~214 MB BAR heap). Mirrors
-    // the shared DescriptorManager.
-    public DeviceMemoryAllocator MemoryAllocator => (DeviceMemoryAllocator)MainDevice.MemoryAllocator;
     public GraphicsPresenter Presenter { get; set; }
 
     public Queue GraphicsQueue { get; private set; }
@@ -189,7 +194,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     private readonly HashSet<GraphicsResource> _graphicsResources = new HashSet<GraphicsResource>();
     private readonly object _graphicsResourcesLock = new();
 
-    private GraphicsDevice(MainGraphicsDevice mainDevice, GraphicsDeviceType deviceType)
+    private VulkanGraphicsDevice(MainGraphicsDevice mainDevice, GraphicsDeviceType deviceType)
     {
         if (deviceType == GraphicsDeviceType.ResourceLoader)
         {
@@ -239,9 +244,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     private void InitializePipeline()
     {
-        viewports = new TrackingCollection<Viewport>();
-        scissors = new TrackingCollection<Rect2D>();
-
         Sampler = SamplerStates.Default;
             
         ClearColor = Colors.CornflowerBlue;
@@ -316,21 +318,22 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         uint height, 
         DepthFormat format, 
         MSAALevel msaa,
-        ImageAspectFlagBits imageAspect = ImageAspectFlagBits.DepthBit,
+        TextureAspects imageAspect = TextureAspects.Depth,
         string name = "")
     {
-        return DepthStencilBuffer.New(this, width, height, format, msaa, imageAspect, name);
+        return DepthStencilBuffer.New(this, width, height, format, msaa, (ImageAspectFlagBits)imageAspect, name);
     }
 
     public IRenderTarget CreateRenderTarget(
-        uint width, 
-        uint height, 
+        uint width,
+        uint height,
         MSAALevel msaa, SurfaceFormat format,
-        ImageUsageFlagBits usage = ImageUsageFlagBits.TransferSrcBit,
-        ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal,
+        TextureUsage usage = TextureUsage.CopySource,
+        TextureLayout desiredLayout = TextureLayout.ColorTarget,
         string name = "")
     {
-        return RenderTarget.New(this, width, height, msaa, format, usage, desiredLayout, name);
+        return RenderTarget.New(this, width, height, msaa, format, (ImageUsageFlagBits)usage, (ImageLayout)desiredLayout,
+            name);
     }
 
     public ITexture CreateTexture(TextureDescription description, byte[] pixelData)
@@ -478,8 +481,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         uint height, 
         MSAALevel msaa, 
         SurfaceFormat format,
-        ImageUsageFlagBits usage = ImageUsageFlagBits.TransferSrcBit,
-        ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal,
+        TextureUsage usage = TextureUsage.CopySource,
+        TextureLayout desiredLayout = TextureLayout.ColorTarget,
         string name = "")
     {
         var description = new TextureDescription
@@ -489,9 +492,9 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             Depth = 1,
             Dimension = TextureDimension.Texture2D,
             ArrayLayers = 1,
-            Usage = usage,
+            Usage = (ImageUsageFlagBits)usage,
             Format = format,
-            DesiredImageLayout = desiredLayout,
+            DesiredImageLayout = (ImageLayout)desiredLayout,
             ImageTiling = ImageTiling.Optimal,
             ImageType = ImageType._2d,
             MipLevels = 1,
@@ -499,7 +502,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
             ImageAspect = ImageAspectFlagBits.ColorBit,
             Samples = msaa
         };
-        return Texture.CreateFrom(this, image, description, usage, name);
+        return Texture.CreateFrom(this, image, description, (ImageUsageFlagBits)usage, name);
     }
 
     public SurfaceKHR GetOrCreateSurface(PresentationParameters parameters)
@@ -520,9 +523,10 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     public bool RasterizerDiscardEnabled { get; set; }
 
-    public ColorBlendEquationEXT ColorBlendEquation { get; set; } = new ColorBlendEquationEXT();
+    public BlendEquation ColorBlendEquation { get; set; } = new(BlendingFactor.Zero, BlendingFactor.Zero,
+        BlendingOperation.Add, BlendingFactor.Zero, BlendingFactor.Zero, BlendingOperation.Add);
 
-    public ColorBlendEquationEXT[] TargetBlendEquations { get; set; }
+    public BlendEquation[] TargetBlendEquations { get; set; }
 
     public bool PrimitiveRestartEnable { get; set; }
 
@@ -530,21 +534,21 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         
     public bool AlphaToCoverageEnable { get; set; }
         
-    public PolygonMode PolygonMode { get; set; }
+    public FillMode PolygonMode { get; set; }
 
-    public CullModeFlagBits CullMode { get; set; } = CullModeFlagBits.None;
-        
+    public CullMode CullMode { get; set; } = CullMode.None;
+
     public bool IsWireFrame { get; set; }
-        
-    public VkSampleMask[] SampleMask { get; set; }
+
+    public uint[] SampleMask { get; set; }
 
     public Single LineWidth { get; set; } = 1.0f;
 
-    public FrontFace FrontFace { get; set; } = FrontFace.Clockwise;
+    public WindingOrder FrontFace { get; set; } = WindingOrder.Clockwise;
 
     public uint PatchControlPoints { get; set; }
 
-    public TessellationDomainOrigin TessellationDomainOrigin { get; set; } = TessellationDomainOrigin.UpperLeft;
+    public TessellationOrigin TessellationDomainOrigin { get; set; } = TessellationOrigin.UpperLeft;
 
     public bool DepthTestEnabled { get; set; } = true;
 
@@ -552,7 +556,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     /// <summary>How a fragment's depth is tested against the buffer's: by default the nearer passes - depth is reversed,
     /// the near plane at 1 and the far at 0, so nearer is greater.</summary>
-    public CompareOp DepthCompareFunction { get; set; } = CompareOp.GreaterOrEqual;
+    public CompareFunction DepthCompareFunction { get; set; } = CompareFunction.GreaterOrEqual;
 
     public bool DepthBoundsTestEnabled { get; set; } = false;
         
@@ -570,9 +574,9 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     /// <summary>Stencil comparison, reference, and what a passing fragment writes back - for marking COVERAGE: one pass
     /// stamps where it drew, a later pass tests against it.</summary>
-    public CompareOp StencilCompareOp { get; set; } = CompareOp.Always;
+    public CompareFunction StencilCompareOp { get; set; } = CompareFunction.Always;
 
-    public StencilOp StencilPassOp { get; set; } = StencilOp.Keep;
+    public StencilOperation StencilPassOp { get; set; } = StencilOperation.Unchanged;
 
     public uint StencilReference { get; set; }
 
@@ -587,17 +591,14 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     /// the frame left there. That assumption is what made the first version of this a frame-wide change. The rectangle is
     /// in the coordinates scissors are given in, so it is moved by <see cref="TargetOrigin"/> like them. By default the
     /// farthest a scene's depth has: 0, the depth being reversed.</summary>
-    public void ClearDepthInRect(Rect2D rect, float depth = 0f)
+    public void ClearDepthInRect(Rectangle<int> area, float depth = 0f)
     {
-        if (depthBuffer == null || rect.Extent.Width == 0 || rect.Extent.Height == 0) return;
-        if (_originX != 0 || _originY != 0)
+        if (depthBuffer == null || area.Width <= 0 || area.Height <= 0) return;
+        var rect = new Rect2D
         {
-            rect = new Rect2D
-            {
-                Offset = new Offset2D { X = rect.Offset.X - _originX, Y = rect.Offset.Y - _originY },
-                Extent = rect.Extent
-            };
-        }
+            Offset = new Offset2D { X = area.X - _originX, Y = area.Y - _originY },
+            Extent = new Extent2D { Width = (uint)area.Width, Height = (uint)area.Height }
+        };
 
         if (!ClampToRenderArea(ref rect)) return;
 
@@ -642,20 +643,17 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     public bool LogicOperationsEnabled { get; set; } = false;
         
-    public LogicOp LogicOperation { get; set; }
+    public LogicOperation LogicOperation { get; set; }
         
     public bool ColorBlendEnabled { get; set; } = true;
 
-    public ColorComponentFlagBits ColorComponentFlags { get; set; } = ColorComponentFlagBits.RBit |
-                                                                      ColorComponentFlagBits.GBit |
-                                                                      ColorComponentFlagBits.BBit |
-                                                                      ColorComponentFlagBits.ABit;
+    public ColorWriteMask ColorComponentFlags { get; set; } = ColorWriteMask.All;
 
     // A COPY, from the array the setter fills. The tracking collections these came from were written on every
     // SetViewports/SetScissors and read by nobody.
-    public Viewport[] Viewports => viewportsArray.ToArray();
+    public Viewport<float>[] Viewports => viewportsArray.ToArray();
 
-    public Rect2D[] Scissors => scissorsArray.ToArray();
+    public Rectangle<int>[] Scissors => scissorsArray.ToArray();
 
     public bool CommandBufferStarted { get; private set; }
 
@@ -801,8 +799,13 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     public IEffectPass CreateEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name)
     {
         return DescriptorManager is IDescriptorHeapManager
-            ? new HeapEffectPass(logger, effect, technique, pass, name)
-            : new SetsEffectPass(logger, effect, technique, pass, name);
+            ? new HeapEffectPass(this, logger, effect, technique, pass, name)
+            : new SetsEffectPass(this, logger, effect, technique, pass, name);
+    }
+
+    public IEffectPassShaderCache CreateEffectPassShaderCache(DescriptorModel model)
+    {
+        return new EffectPassShaderCache(this, model);
     }
 
     // Which pass shaders the CURRENT command buffer already has bound. A pass applied again for the next draw of the same
@@ -1010,9 +1013,9 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         return LogicalDevice.GetDeviceQueue(queueFamilyIndex, queueIndex);
     }
 
-    public Result DeviceWaitIdle()
+    public GraphicsResult DeviceWaitIdle()
     {
-        return MainDevice.DeviceWaitIdle();
+        return (GraphicsResult)MainDevice.DeviceWaitIdle();
     }
 
     public bool HasNoFramesInFlight
@@ -1047,11 +1050,12 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         }
     }
 
-    public Result WaitForFramesInFlight(ulong timeout)
+    public GraphicsResult WaitForFramesInFlight(ulong timeout)
     {
-        if (InFlightFences == null || InFlightFences.Length == 0) return Result.Success;
+        if (InFlightFences == null || InFlightFences.Length == 0) return GraphicsResult.Success;
 
-        return MainDevice.Observe(LogicalDevice.WaitForFences((uint)InFlightFences.Length, InFlightFences, true, timeout));
+        return (GraphicsResult)MainDevice.Observe(
+            LogicalDevice.WaitForFences((uint)InFlightFences.Length, InFlightFences, true, timeout));
     }
 
     public void TransitionToRenderTarget(IRenderTarget target)
@@ -1976,17 +1980,17 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     // layer is written for zero allocation - and taking an array here allocated a one-element one at every call site,
     // undoing that at the last step. The tracking collections went with it: nothing reads them (Viewports/Scissors below
     // answer from the arrays), so re-filling one per call was work done for nobody on the hottest path in the renderer.
-    public void SetViewports(params ReadOnlySpan<Viewport> viewports)
+    public void SetViewports(params ReadOnlySpan<Viewport<float>> viewports)
     {
         if (viewports.IsEmpty) return;
 
         // Unchanged means nothing to say: this used to marshal the viewport to the command buffer on every call, and the
         // draw that follows sends it AGAIN through SetDrawingState.
-        if (viewports.Length == 1 && viewportsArray.Length == 1 && SameViewport(viewports[0], viewportsArray[0])) return;
+        if (viewports.Length == 1 && viewportsArray.Length == 1 && viewports[0] == viewportsArray[0]) return;
 
         // Kept in an array WE own, refilled in place: a span cannot be stored, and re-allocating one per change would put
         // back the allocation this exists to remove. See CurrentViewports - it is a live view, not a snapshot.
-        if (viewportsArray.Length != viewports.Length) viewportsArray = new Viewport[viewports.Length];
+        if (viewportsArray.Length != viewports.Length) viewportsArray = new Viewport<float>[viewports.Length];
         viewports.CopyTo(viewportsArray);
 
         if (_hashing)
@@ -1996,16 +2000,16 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         }
     }
 
-    public void SetScissors(params ReadOnlySpan<Rect2D> scissors)
+    public void SetScissors(params ReadOnlySpan<Rectangle<int>> scissors)
     {
         if (scissors.IsEmpty) return;
 
         // Same as SetViewports: a run of draws under one clip asked for the same rect over and over. Measured at 166
         // bytes a call before the span, and a replayed batch segment makes TWO of them - its own clip, then the full one
         // back - which was 53% of everything a replayed segment allocated.
-        if (scissors.Length == 1 && scissorsArray.Length == 1 && SameScissor(scissors[0], scissorsArray[0])) return;
+        if (scissors.Length == 1 && scissorsArray.Length == 1 && scissors[0] == scissorsArray[0]) return;
 
-        if (scissorsArray.Length != scissors.Length) scissorsArray = new Rect2D[scissors.Length];
+        if (scissorsArray.Length != scissors.Length) scissorsArray = new Rectangle<int>[scissors.Length];
         scissors.CopyTo(scissorsArray);
 
         if (_hashing)
@@ -2018,8 +2022,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     // The most recently set viewport/scissor, so code that interrupts the pass to render to another target (the font
     // renderer's offscreen text target) can save and restore the exact clip that was active rather than resetting it
     // to the full attachment (which left the resumed pass drawing unclipped).
-    public ReadOnlySpan<Rect2D> CurrentScissors => scissorsArray;
-    public ReadOnlySpan<Viewport> CurrentViewports => viewportsArray;
+    public ReadOnlySpan<Rectangle<int>> CurrentScissors => scissorsArray;
+    public ReadOnlySpan<Viewport<float>> CurrentViewports => viewportsArray;
 
     /// <summary>Where the top-left corner of the target being drawn into lies in the coordinates viewports and scissors
     /// are given in. Zero for a target that is the whole surface; a target that holds one region of it (a layer) sets the
@@ -2043,13 +2047,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         }
     }
 
-    private ReadOnlySpan<Viewport> InTarget(Viewport[] viewports)
+    private ReadOnlySpan<Viewport> InTarget(Viewport<float>[] viewports)
     {
-        if (_originX == 0 && _originY == 0)
-        {
-            return viewports;
-        }
-
         if (_sentViewports.Length != viewports.Length)
         {
             _sentViewports = new Viewport[viewports.Length];
@@ -2070,13 +2069,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         return _sentViewports;
     }
 
-    private ReadOnlySpan<Rect2D> InTarget(Rect2D[] scissors)
+    private ReadOnlySpan<Rect2D> InTarget(Rectangle<int>[] scissors)
     {
-        if (_originX == 0 && _originY == 0)
-        {
-            return scissors;
-        }
-
         if (_sentScissors.Length != scissors.Length)
         {
             _sentScissors = new Rect2D[scissors.Length];
@@ -2084,10 +2078,10 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
         for (var i = 0; i < scissors.Length; i++)
         {
-            long x = scissors[i].Offset.X - _originX;
-            long y = scissors[i].Offset.Y - _originY;
-            long width = scissors[i].Extent.Width;
-            long height = scissors[i].Extent.Height;
+            long x = (long)scissors[i].X - _originX;
+            long y = (long)scissors[i].Y - _originY;
+            long width = scissors[i].Width;
+            long height = scissors[i].Height;
             if (x < 0)
             {
                 width += x;
@@ -2239,14 +2233,14 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     {
         // Viewport/scissor: only when they actually differ from what this command buffer was last told. They vary per clip
         // region, but a run of draws under ONE clip - which is what a batch segment is - re-sent the same rect every time.
-        if (!_stateInitialized || viewportsArray.Length != _cViewportCount || (viewportsArray.Length == 1 && !SameViewport(viewportsArray[0], _cViewport)) || viewportsArray.Length > 1)
+        if (!_stateInitialized || viewportsArray.Length != _cViewportCount || (viewportsArray.Length == 1 && viewportsArray[0] != _cViewport) || viewportsArray.Length > 1)
         {
             commandBuffer.SetViewportWithCount((uint)viewportsArray.Length, InTarget(viewportsArray));
             _cViewportCount = (uint)viewportsArray.Length;
             if (viewportsArray.Length == 1) _cViewport = viewportsArray[0];
         }
 
-        if (!_stateInitialized || scissorsArray.Length != _cScissorCount || (scissorsArray.Length == 1 && !SameScissor(scissorsArray[0], _cScissor)) || scissorsArray.Length > 1)
+        if (!_stateInitialized || scissorsArray.Length != _cScissorCount || (scissorsArray.Length == 1 && scissorsArray[0] != _cScissor) || scissorsArray.Length > 1)
         {
             commandBuffer.SetScissorWithCount((uint)scissorsArray.Length, InTarget(scissorsArray));
             _cScissorCount = (uint)scissorsArray.Length;
@@ -2276,8 +2270,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         if (!_stateInitialized || _cRasterizerDiscard != RasterizerDiscardEnabled)
         { commandBuffer.SetRasterizerDiscardEnable(RasterizerDiscardEnabled); _cRasterizerDiscard = RasterizerDiscardEnabled; }
         if (!_stateInitialized || _cTopology != PrimitiveTopology)
-        { commandBuffer.SetPrimitiveTopology(PrimitiveTopology); _cTopology = PrimitiveTopology; }
-        if (!_isMeshShaderBound && (_isTessellating || PrimitiveTopology == PrimitiveTopology.PatchList))
+        { commandBuffer.SetPrimitiveTopology((VkPrimitiveTopology)PrimitiveTopology); _cTopology = PrimitiveTopology; }
+        if (!_isMeshShaderBound && (_isTessellating || PrimitiveTopology == PrimitiveType.PatchList))
         {
             SetTessellationState(commandBuffer);
         }
@@ -2287,27 +2281,27 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         if (!_stateInitialized || _cMsaa != MSAALevel)
         {
             commandBuffer.SetRasterizationSamplesEXT((SampleCountFlagBits)MSAALevel);
-            commandBuffer.SetSampleMaskEXT((SampleCountFlagBits)MSAALevel, SampleMask);
+            commandBuffer.SetSampleMaskEXT((SampleCountFlagBits)MSAALevel, VulkanSampleMask());
             _cMsaa = MSAALevel;
         }
         if (!_stateInitialized || _cAlphaToCoverage != AlphaToCoverageEnable)
         { commandBuffer.SetAlphaToCoverageEnableEXT(AlphaToCoverageEnable); _cAlphaToCoverage = AlphaToCoverageEnable; }
-        var polygonMode = MainDevice.IsFillModeNonSolidEnabled ? PolygonMode : PolygonMode.Fill;
+        var polygonMode = MainDevice.IsFillModeNonSolidEnabled ? PolygonMode : FillMode.Solid;
         if (!_stateInitialized || _cPolygonMode != polygonMode)
-        { commandBuffer.SetPolygonModeEXT(polygonMode); _cPolygonMode = polygonMode; }
+        { commandBuffer.SetPolygonModeEXT((PolygonMode)polygonMode); _cPolygonMode = polygonMode; }
         if (!_stateInitialized || _cLineWidth != LineWidth)
         { commandBuffer.SetLineWidth(LineWidth); _cLineWidth = LineWidth; }
 
         if (!_stateInitialized || _cCullMode != CullMode)
-        { commandBuffer.SetCullMode(CullMode); _cCullMode = CullMode; }
+        { commandBuffer.SetCullMode((CullModeFlagBits)CullMode); _cCullMode = CullMode; }
         if (!_stateInitialized || _cFrontFace != FrontFace)
-        { commandBuffer.SetFrontFace(FrontFace); _cFrontFace = FrontFace; }
+        { commandBuffer.SetFrontFace((FrontFace)FrontFace); _cFrontFace = FrontFace; }
         if (!_stateInitialized || _cDepthWrite != DepthWriteEnable)
         { commandBuffer.SetDepthWriteEnable(DepthWriteEnable); _cDepthWrite = DepthWriteEnable; }
         if (!_stateInitialized || _cDepthTest != DepthTestEnabled)
         { commandBuffer.SetDepthTestEnable(DepthTestEnabled); _cDepthTest = DepthTestEnabled; }
         if (!_stateInitialized || _cDepthCompare != DepthCompareFunction)
-        { commandBuffer.SetDepthCompareOp(DepthCompareFunction); _cDepthCompare = DepthCompareFunction; }
+        { commandBuffer.SetDepthCompareOp((CompareOp)DepthCompareFunction); _cDepthCompare = DepthCompareFunction; }
         if (!_stateInitialized || _cDepthBounds != DepthBoundsTestEnabled)
         { commandBuffer.SetDepthBoundsTestEnable(DepthBoundsTestEnabled); _cDepthBounds = DepthBoundsTestEnabled; }
         if (!_stateInitialized || _cDepthBias != DepthBiasEnabled)
@@ -2329,7 +2323,8 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         { commandBuffer.SetStencilTestEnable(StencilTestEnabled); _cStencilTest = StencilTestEnabled; }
         if (StencilTestEnabled)
         {
-            commandBuffer.SetStencilOp(BothStencilFaces, StencilOp.Keep, StencilPassOp, StencilOp.Keep, StencilCompareOp);
+            commandBuffer.SetStencilOp(BothStencilFaces, StencilOp.Keep, (StencilOp)StencilPassOp, StencilOp.Keep,
+                (CompareOp)StencilCompareOp);
             commandBuffer.SetStencilCompareMask(BothStencilFaces, 0xFF);
             commandBuffer.SetStencilWriteMask(BothStencilFaces, StencilWriteMask);
             commandBuffer.SetStencilReference(BothStencilFaces, StencilReference);
@@ -2347,12 +2342,18 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         }
         else
         {
-            if (!_stateInitialized || !_cBlendKnown || !SameBlend(_cBlendEq, ColorBlendEquation))
-            { commandBuffer.SetColorBlendEquationEXT(0, 1, ColorBlendEquation); _cBlendEq = ColorBlendEquation; }
+            if (!_stateInitialized || !_cBlendKnown || _cBlendEq != ColorBlendEquation)
+            {
+                commandBuffer.SetColorBlendEquationEXT(0, 1, Write(ColorBlendEquation, _blendEquation));
+                _cBlendEq = ColorBlendEquation;
+            }
             if (!_stateInitialized || !_cBlendKnown || _cBlendEnable != (bool)ColorBlendEnabled)
             { commandBuffer.SetColorBlendEnableEXT(0, 1, ColorBlendEnabled); _cBlendEnable = ColorBlendEnabled; }
             if (!_stateInitialized || !_cBlendKnown || _cWriteMask != ColorComponentFlags)
-            { commandBuffer.SetColorWriteMaskEXT(0, 1, ColorComponentFlags); _cWriteMask = ColorComponentFlags; }
+            {
+                commandBuffer.SetColorWriteMaskEXT(0, 1, (ColorComponentFlagBits)ColorComponentFlags);
+                _cWriteMask = ColorComponentFlags;
+            }
             _cBlendKnown = true;
         }
 
@@ -2404,9 +2405,10 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         var equations = TargetBlendEquations;
         for (var i = 0; i < targets; i++)
         {
-            _targetEquations[i] = equations != null && i < equations.Length ? equations[i] : ColorBlendEquation;
+            var equation = equations != null && i < equations.Length ? equations[i] : ColorBlendEquation;
+            _targetEquations[i] = Write(equation, _targetEquations[i] ?? new ColorBlendEquationEXT());
             _targetEnables[i] = ColorBlendEnabled;
-            _targetMasks[i] = ColorComponentFlags;
+            _targetMasks[i] = (ColorComponentFlagBits)ColorComponentFlags;
         }
 
         commandBuffer.SetColorBlendEquationEXT(0, (uint)targets, _targetEquations);
@@ -2421,13 +2423,13 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         if (!_isTessellating)
         {
             throw new InvalidOperationException($"{CurrentEffectPass?.Name} does not tessellate, so it draws no " +
-                                                $"{nameof(PrimitiveTopology.PatchList)}.");
+                                                $"{nameof(PrimitiveType.PatchList)}.");
         }
 
-        if (PrimitiveTopology != PrimitiveTopology.PatchList)
+        if (PrimitiveTopology != PrimitiveType.PatchList)
         {
             throw new InvalidOperationException($"{CurrentEffectPass?.Name} tessellates, so it draws a " +
-                                                $"{nameof(PrimitiveTopology.PatchList)}, not a {PrimitiveTopology}.");
+                                                $"{nameof(PrimitiveType.PatchList)}, not a {PrimitiveTopology}.");
         }
 
         if (PatchControlPoints < 1 || PatchControlPoints > maxPatchSize)
@@ -2447,7 +2449,10 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         if (!_isTessellationKnown || _cPatchControlPoints != PatchControlPoints)
         { commandBuffer.SetPatchControlPointsEXT(PatchControlPoints); _cPatchControlPoints = PatchControlPoints; }
         if (!_isTessellationKnown || _cDomainOrigin != TessellationDomainOrigin)
-        { commandBuffer.SetTessellationDomainOriginEXT(TessellationDomainOrigin); _cDomainOrigin = TessellationDomainOrigin; }
+        {
+            commandBuffer.SetTessellationDomainOriginEXT((TessellationDomainOrigin)TessellationDomainOrigin);
+            _cDomainOrigin = TessellationDomainOrigin;
+        }
         _isTessellationKnown = true;
     }
 
@@ -2603,6 +2608,11 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     // twin of DrawIndexed; instancing (instanceCount) works identically, indices are not required.
     public void Draw(IBuffer vertexBuffer, uint vertexCount, uint instanceCount = 1)
     {
+        if (CurrentEffectPass == null)
+        {
+            throw new ArgumentNullException("Effect pass should be applied before executing draw");
+        }
+
         CheckDrawKind(isMeshTaskDraw: false);
         if (_hashing)
         {
@@ -2721,11 +2731,11 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
     /// <summary>Buffer memory barrier on the current frame's command buffer (synchronization2). Used to make a compute
     /// SSBO write visible to a later read - e.g. compute write -> vertex-attribute / indirect-command read.
     /// </summary>
-    public void BufferBarrier(IBuffer buffer, PipelineStageFlagBits2 srcStage, AccessFlagBits2 srcAccess,
-        PipelineStageFlagBits2 dstStage, AccessFlagBits2 dstAccess)
+    public void BufferBarrier(IBuffer buffer, PipelineStages srcStage, MemoryAccess srcAccess,
+        PipelineStages dstStage, MemoryAccess dstAccess)
     {
-        // BufferMemoryBarrier2 exposes the raw interop flag types (unlike ImageMemoryBarrier2, which takes the friendly
-        // enums); they implicitly-convert from ulong, so cast the enums through ulong.
+        // BufferMemoryBarrier2 takes the raw interop flag types, which implicitly convert from ulong; the values are
+        // Vulkan's own.
         var barrier = new BufferMemoryBarrier2
         {
             SrcStageMask = (ulong)srcStage,
@@ -2883,7 +2893,7 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
         return RenderFinishedSemaphores[CurrentFrame];
     }
 
-    public static implicit operator Device(GraphicsDevice device)
+    public static implicit operator Device(VulkanGraphicsDevice device)
     {
         return device.LogicalDevice;
     }
@@ -2963,6 +2973,6 @@ public partial class GraphicsDevice : DisposableObject, IGraphicsDevice
 
     internal static IGraphicsDevice Create(MainGraphicsDevice device, GraphicsDeviceType deviceType)
     {
-        return new GraphicsDevice(device, deviceType);
+        return new VulkanGraphicsDevice(device, deviceType);
     }
 }

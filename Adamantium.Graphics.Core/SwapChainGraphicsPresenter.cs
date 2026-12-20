@@ -216,7 +216,7 @@ public class SwapChainGraphicsPresenter : GraphicsPresenter
                     Height, 
                     Description.MSAALevel,
                     SurfaceFormat,
-                    desiredLayout: ImageLayout.Undefined,
+                    desiredLayout: TextureLayout.Undefined,
                     name:$"SwapchainImage_{i}");
         }
         CreateImageViews();

@@ -1,4 +1,4 @@
-using Adamantium.Vulkan.Core;
+using Adamantium.Graphics.Core;
 
 namespace Adamantium.Engine.Rendering;
 
@@ -9,10 +9,10 @@ public readonly struct RenderState
 {
     public RenderState(
         bool wireFrame,
-        CullModeFlagBits cullMode,
+        CullMode cullMode,
         bool depthTest,
         bool depthWrite,
-        PrimitiveTopology? topologyOverride)
+        PrimitiveType? topologyOverride)
     {
         WireFrame = wireFrame;
         CullMode = cullMode;
@@ -22,10 +22,10 @@ public readonly struct RenderState
     }
 
     public bool WireFrame { get; }
-    public CullModeFlagBits CullMode { get; }
+    public CullMode CullMode { get; }
     public bool DepthTest { get; }
     public bool DepthWrite { get; }
-    public PrimitiveTopology? TopologyOverride { get; }
+    public PrimitiveType? TopologyOverride { get; }
 
-    public static readonly RenderState Default = new(false, CullModeFlagBits.None, true, true, null);
+    public static readonly RenderState Default = new(false, CullMode.None, true, true, null);
 }

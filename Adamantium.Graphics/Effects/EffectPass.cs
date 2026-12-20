@@ -27,7 +27,7 @@ public abstract class EffectPass : DisposableObject, IEffectPass
 
     internal EffectTechnique Technique;
 
-    private protected readonly IGraphicsDevice graphicsDevice;
+    private protected readonly VulkanGraphicsDevice graphicsDevice;
     private protected EffectData.Pass pass;
     private protected EffectPassShaders shaders;
     private protected BoundPassResource[] resources = [];
@@ -39,27 +39,20 @@ public abstract class EffectPass : DisposableObject, IEffectPass
     private BoundPassResource[] texturesWithSamplers = [];
     private HashSet<EffectParameter> _reportedUnbound;
 
-    /// <summary>
-    ///   Initializes a new instance of the <see cref="EffectPass" /> class.
-    /// </summary>
-    /// <param name="logger">The logger used to log errors.</param>
-    /// <param name="effect"> The effect. </param>
-    /// <param name="technique">The technique. </param>
-    /// <param name="pass"> The pass. </param>
-    /// <param name="name"> The name. </param>
-    private protected EffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name)
+    private protected EffectPass(VulkanGraphicsDevice device, Logger logger, Effect effect, EffectTechnique technique,
+        EffectData.Pass pass, string name)
         : base(name)
     {
         Technique = technique;
         this.pass = pass;
         Effect = effect;
-        graphicsDevice = effect.GraphicsDevice;
+        graphicsDevice = device;
     }
 
     /// <inheritdoc />
     public bool ResourcesBound { get; private set; } = true;
 
-    private protected DynamicBufferPool CurrentBufferPool => ((GraphicsDevice)graphicsDevice).CurrentBufferPool;
+    private protected DynamicBufferPool CurrentBufferPool => graphicsDevice.CurrentBufferPool;
 
     /// <summary>Applies this pass: binds each stage's shader, uploads dirty constant buffers and binds its resources.
     /// </summary>
@@ -241,7 +234,7 @@ public abstract class EffectPass : DisposableObject, IEffectPass
             return;
         }
 
-        ((GraphicsDevice)graphicsDevice).BindShaders(shaders.BindStages, shaders.BindShaders, shaders.InputPatchSize);
+        graphicsDevice.BindShaders(shaders.BindStages, shaders.BindShaders, shaders.InputPatchSize);
         graphicsDevice.ShadersBound(shaders);
     }
 

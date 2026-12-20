@@ -30,7 +30,7 @@ public class ResourceRegistryConcurrencyTests
     [Test]
     public void ResourcesMadeAndDisposedOnManyThreads_LeaveTheRegistryAsItWas()
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.CreateRenderDevice();
         var before = device.RegisteredResourceCount;
         var start = new Barrier(Threads);
         var failures = new List<Exception>();

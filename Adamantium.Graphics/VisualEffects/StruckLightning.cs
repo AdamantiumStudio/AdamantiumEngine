@@ -96,8 +96,8 @@ internal sealed class StruckLightning : DisposableObject, ILightning
         var depthTest = device.DepthTestEnabled;
         var depthWrite = device.DepthWriteEnable;
         device.VertexType = null;
-        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
-        device.CullMode = CullModeFlagBits.None;
+        device.PrimitiveTopology = PrimitiveType.TriangleList;
+        device.CullMode = CullMode.None;
         device.ColorBlendEquation = ColorBlendEquations.Sum;
         device.DepthTestEnabled = true;
         device.DepthWriteEnable = false;

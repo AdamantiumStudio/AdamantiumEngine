@@ -57,7 +57,7 @@ public class SharedSurfaceProducerTests
         Frame(device, presenter, producer, 8, 8);
         Assert.That(ring.SurfaceAt(0).ProduceValue, Is.EqualTo(1ul), "the consumer still holds the oldest: nothing written");
 
-        GiveBack((GraphicsDevice)device, ring.SurfaceAt(0), 1);
+        GiveBack(device, ring.SurfaceAt(0), 1);
         Frame(device, presenter, producer, 8, 8);
         Assert.That(ring.SurfaceAt(0).ProduceValue, Is.EqualTo(4ul), "given back, the oldest takes the next frame");
     }
@@ -113,7 +113,7 @@ public class SharedSurfaceProducerTests
         device.DeviceWaitIdle();
     }
 
-    private static void GiveBack(GraphicsDevice device, SharedSurface surface, ulong frame)
+    private static void GiveBack(IGraphicsDevice device, SharedSurface surface, ulong frame)
     {
         var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {

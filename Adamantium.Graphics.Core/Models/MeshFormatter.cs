@@ -145,7 +145,7 @@ public sealed class MeshFormatter : IMessagePackFormatter<Mesh>
         var geometry = new MeshGeometry
         {
             Name = reader.ReadString(),
-            MeshTopology = (Vulkan.Core.PrimitiveTopology)reader.ReadInt32(),
+            MeshTopology = (PrimitiveType)reader.ReadInt32(),
             UpAxis = (UpAxis)reader.ReadInt32(),
             MaterialID = reader.ReadString(),
             Points = MeshBlobs.ReadPoints(ref reader),

@@ -185,7 +185,7 @@ namespace Adamantium.Engine.Compiler.Converter.Parsers
                     semanticData.RawIndices.AddRange(corners);
                     semanticData.VertexType.Add(indicesCount);
                     semanticData.SmoothingGroups.Add(smoothingGroup);
-                    if (semanticData.MeshTopology == PrimitiveType.Undefined)
+                    if (semanticData.MeshTopology == null)
                     {
                         var topology = indicesCount >= 3 ? PrimitiveType.TriangleList : PrimitiveType.LineList;
                         semanticData.MeshTopology = topology;

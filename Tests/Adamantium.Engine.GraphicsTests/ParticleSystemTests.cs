@@ -157,9 +157,9 @@ public class ParticleSystemTests
             beforeStep?.Invoke(step, particles);
             var emitter = Matrix4x4.CreateTranslation<float>(emitterX(step), 0, 0.5f);
             Assert.That(device.BeginDraw(beforeRenderPass: _ => particles.Step(Step, emitter)), Is.True);
-            device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
-            device.SetScissors(new Rect2D { Extent = new Extent2D { Width = Size, Height = Size } });
-            device.DepthCompareFunction = CompareOp.Always;
+            device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
+            device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
+            device.DepthCompareFunction = CompareFunction.Always;
             particles.Draw(Matrix4x4F.Identity, Matrix4x4F.Identity, Matrix4x4F.Identity);
             device.EndDraw();
             device.Submit();

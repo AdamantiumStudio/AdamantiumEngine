@@ -1,5 +1,5 @@
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.Rendering;
 
@@ -8,11 +8,11 @@ namespace Adamantium.Engine.Rendering;
 public readonly record struct MeshDrawKey(
     RenderGeometry Geometry,
     IEffectPass Pass,
-    CullModeFlagBits CullMode,
+    CullMode CullMode,
     bool DepthTest,
     bool DepthWrite,
     bool WireFrame,
-    PrimitiveTopology? Topology)
+    PrimitiveType? Topology)
 {
     /// <summary>The render state the copies are drawn with.</summary>
     public RenderState State => new(WireFrame, CullMode, DepthTest, DepthWrite, Topology);

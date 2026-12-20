@@ -21,7 +21,7 @@ internal sealed class SetsEffectPassShaders : EffectPassShaders
     // The samplers of conversions fixed in the layout, made with it; a linear one is the device's shared one.
     private readonly List<Sampler> ownSamplers = [];
 
-    internal SetsEffectPassShaders(GraphicsDevice device, EffectData data, EffectData.Pass pass, string effectName,
+    internal SetsEffectPassShaders(VulkanGraphicsDevice device, EffectData data, EffectData.Pass pass, string effectName,
         string techniqueName, string passName, YCbCrConversion[] conversions)
         : base(device, data, pass, effectName, techniqueName, passName, conversions)
     {

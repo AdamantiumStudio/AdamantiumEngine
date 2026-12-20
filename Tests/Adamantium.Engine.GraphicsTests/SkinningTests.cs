@@ -43,12 +43,11 @@ public class SkinningTests
     private static Vector4F[] Bend(Matrix4x4F[] palette, Vector4F[] indices)
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
         using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "SkinningProbe.fx"), device);
         var pass = effect.Techniques[0].Passes[0];
 
-        using var indicesBuffer = Storage(gd, indices);
-        using var output = Storage(gd, new Vector4F[indices.Length]);
+        using var indicesBuffer = Storage(device, indices);
+        using var output = Storage(device, new Vector4F[indices.Length]);
         effect.Parameters["JointCount"].SetValue((uint)palette.Length);
         effect.Parameters["Indices"].SetValue(indicesBuffer.GetDeviceAddress());
         effect.Parameters["Output"].SetValue(output.GetDeviceAddress());
@@ -65,10 +64,10 @@ public class SkinningTests
         {
             effect.Parameters["Palette"].SetValue(device.UploadFrameData<Matrix4x4F>(palette));
             pass.Apply();
-            gd.Dispatch((uint)indices.Length);
-            gd.BufferBarrier(output,
-                PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+            device.Dispatch((uint)indices.Length);
+            device.BufferBarrier(output,
+                PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                PipelineStages.Host, MemoryAccess.HostRead);
         }), Is.True);
         device.EndDraw();
         device.Submit();
@@ -81,7 +80,7 @@ public class SkinningTests
         return bent;
     }
 
-    private static Buffer Storage<T>(GraphicsDevice device, T[] data) where T : unmanaged
+    private static Buffer Storage<T>(IGraphicsDevice device, T[] data) where T : unmanaged
     {
         var buffer = Buffer.New(device, (ulong)(data.Length * Unsafe.SizeOf<T>()),
             BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress,

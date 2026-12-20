@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Adamantium.Graphics;
+using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
@@ -19,7 +20,7 @@ public class DdsTextureTests
 {
     private const ImageUsageFlagBits CopyableUsage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferSrcBit;
 
-    private static GraphicsDevice Device => (GraphicsDevice)GpuFixture.Main.ResourceLoaderDevice;
+    private static IGraphicsDevice Device => GpuFixture.Main.ResourceLoaderDevice;
 
     private static string Asset(string name)
     {

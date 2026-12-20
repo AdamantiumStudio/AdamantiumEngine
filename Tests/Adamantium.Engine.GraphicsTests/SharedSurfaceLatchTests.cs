@@ -21,7 +21,7 @@ public class SharedSurfaceLatchTests
     [Test]
     public void ANewFrame_IsHandedOutOnce_WhoeverAsks()
     {
-        var device = (GraphicsDevice)CreateSharingDevice();
+        var device = CreateSharingDevice();
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
 
         Assert.That(surface.LatchNewFrame(), Is.Zero, "nothing produced yet");
@@ -40,7 +40,6 @@ public class SharedSurfaceLatchTests
     public void ANewFrame_IsCopiedOnce_AndReleasedToTheProducerOnlyByTheCopy()
     {
         var device = CreateSharingDevice();
-        var gd = (GraphicsDevice)device;
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_latch");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
@@ -51,7 +50,7 @@ public class SharedSurfaceLatchTests
         Frame(device, presenter, surface);
         Assert.That(surface.LatchedCopy, Is.Null, "nothing produced yet");
 
-        Produce(gd, surface, 1);
+        Produce(device, surface, 1);
         Frame(device, presenter, surface);
         var copy = surface.LatchedCopy;
         Assert.That(copy, Is.Not.Null);
@@ -60,7 +59,7 @@ public class SharedSurfaceLatchTests
         Frame(device, presenter, surface);
         Assert.That(surface.LatchedCopy, Is.SameAs(copy), "the copy texture is made once, not per frame");
 
-        Produce(gd, surface, 2);
+        Produce(device, surface, 2);
         Frame(device, presenter, surface);
         Assert.That(surface.ConsumeValue, Is.EqualTo(2ul));
     }
@@ -70,7 +69,6 @@ public class SharedSurfaceLatchTests
     public void AnImport_CopiesTheFrame_AndReleasesItToTheProducer()
     {
         var device = CreateSharingDevice();
-        var gd = (GraphicsDevice)device;
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_import_latch");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
@@ -79,7 +77,7 @@ public class SharedSurfaceLatchTests
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.Presenter = presenter;
 
-        Produce(gd, surface, 1);
+        Produce(device, surface, 1);
         Frame(device, presenter, import);
 
         Assert.That(import.LatchedCopy, Is.Not.Null);
@@ -92,7 +90,6 @@ public class SharedSurfaceLatchTests
     public void OfTwoSurfaces_TheNewestFrameIsCopied_AndBothAreGivenBack()
     {
         var device = CreateSharingDevice();
-        var gd = (GraphicsDevice)device;
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_two_buffers");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm, bufferCount: 2);
@@ -103,8 +100,8 @@ public class SharedSurfaceLatchTests
 
         Assert.That(import.BufferCount, Is.EqualTo(2), "the import takes both surfaces");
 
-        Produce(gd, surface.SurfaceAt(0), 1);
-        Produce(gd, surface.SurfaceAt(1), 2);
+        Produce(device, surface.SurfaceAt(0), 1);
+        Produce(device, surface.SurfaceAt(1), 2);
         Frame(device, presenter, import);
 
         Assert.Multiple(() =>
@@ -115,7 +112,7 @@ public class SharedSurfaceLatchTests
             Assert.That(import.LatchNewFrame(), Is.Zero, "and nothing newer is left");
         });
 
-        Produce(gd, surface.SurfaceAt(0), 3);
+        Produce(device, surface.SurfaceAt(0), 3);
         Frame(device, presenter, import);
         Assert.That(surface.SurfaceAt(0).ConsumeValue, Is.EqualTo(3ul), "the next frame, written over the older one, comes through");
     }
@@ -126,7 +123,6 @@ public class SharedSurfaceLatchTests
     public void ASurfaceOfTheSameDevice_IsTakenAsItIs_CopiedAndGivenBack()
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_in_device");
         using var surface = SharedSurface.CreateInDevice(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm, bufferCount: 2);
@@ -142,8 +138,8 @@ public class SharedSurfaceLatchTests
             Assert.That(taken.SurfaceAt(1).ProduceSemaphore, Is.SameAs(surface.SurfaceAt(1).ProduceSemaphore));
         });
 
-        Produce(gd, surface.SurfaceAt(0), 1);
-        Produce(gd, surface.SurfaceAt(1), 2);
+        Produce(device, surface.SurfaceAt(0), 1);
+        Produce(device, surface.SurfaceAt(1), 2);
         Frame(device, presenter, taken);
 
         Assert.Multiple(() =>
@@ -159,10 +155,9 @@ public class SharedSurfaceLatchTests
     public void ASurfaceOfTheSameDevice_DisposedByItsProducer_LastsUntilTheTakerLetsGo()
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
         var surface = SharedSurface.CreateInDevice(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
         var taken = SharedSurface.Import(device, surface.Descriptor);
-        Produce(gd, surface, 1);
+        Produce(device, surface, 1);
 
         surface.Dispose();
 
@@ -196,7 +191,7 @@ public class SharedSurfaceLatchTests
         device.DeviceWaitIdle();
     }
 
-    private static void Produce(GraphicsDevice device, SharedSurface surface, ulong frame)
+    private static void Produce(IGraphicsDevice device, SharedSurface surface, ulong frame)
     {
         var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {

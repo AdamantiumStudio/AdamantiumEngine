@@ -46,8 +46,8 @@ public class VertexBufferTests
         _device.SetDepthBuffer(_presenter.DepthBuffer);
         _device.MSAALevel = _presenter.MSAALevel;
         _device.Presenter = _presenter;
-        _device.CullMode = CullModeFlagBits.None;
-        ((GraphicsDevice)_device).ColorBlendEnabled = false;
+        _device.CullMode = CullMode.None;
+        _device.ColorBlendEnabled = false;
     }
 
     [TearDown]
@@ -79,9 +79,9 @@ public class VertexBufferTests
         using var indices = Adamantium.Graphics.Buffer.Index.New(_device, new uint[] { 0, 1, 2, 2, 1, 3 });
 
         Assert.That(_device.BeginDraw(), Is.True);
-        _device.SetViewports(new Viewport { Width = Size, Height = Size, MinDepth = 0, MaxDepth = 1 });
-        _device.SetScissors(new Rect2D { Extent = new Extent2D { Width = Size, Height = Size } });
-        _device.PrimitiveTopology = isIndexed ? PrimitiveTopology.TriangleList : PrimitiveTopology.TriangleStrip;
+        _device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
+        _device.SetScissors(new Rectangle<int>(0, 0, Size, Size));
+        _device.PrimitiveTopology = isIndexed ? PrimitiveType.TriangleList : PrimitiveType.TriangleStrip;
         if (!areTypesSetLast)
         {
             _device.SetVertexTypes(typeof(Corner), typeof(Instance));

@@ -32,7 +32,7 @@ public class TextureLimitTests
     [Test]
     public void ATexturePastTheDevicesSide_IsRefused()
     {
-        var device = (GraphicsDevice)GpuFixture.Main.ResourceLoaderDevice;
+        var device = GpuFixture.Main.ResourceLoaderDevice;
         var side = device.Adapter.AdapterProperties.Limits.MaxImageDimension2D;
         var registered = device.RegisteredResourceCount;
 
@@ -44,7 +44,7 @@ public class TextureLimitTests
     [Test]
     public void ATexturePastTheDevicesLayers_IsRefused()
     {
-        var device = (GraphicsDevice)GpuFixture.Main.ResourceLoaderDevice;
+        var device = GpuFixture.Main.ResourceLoaderDevice;
         var layers = device.Adapter.AdapterProperties.Limits.MaxImageArrayLayers;
         var pixels = new byte[layers + 1][];
         for (var i = 0; i < pixels.Length; i++)
