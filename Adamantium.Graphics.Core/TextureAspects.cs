@@ -9,5 +9,8 @@ public enum TextureAspects : uint
     None = 0,
     Color = 1,
     Depth = 2,
-    Stencil = 4
+    Stencil = 4,
+    Plane0 = 16,
+    Plane1 = 32,
+    Plane2 = 64
 }

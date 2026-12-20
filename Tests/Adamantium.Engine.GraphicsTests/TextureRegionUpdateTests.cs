@@ -30,11 +30,10 @@ public class TextureRegionUpdateTests
             MipLevels = 2,
             Samples = MSAALevel.None,
             Format = Format.R8G8B8A8_UNORM,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource,
             Dimension = TextureDimension.Texture2D,
         };
         var black = new byte[Size * Size * 4];
@@ -79,7 +78,7 @@ public class TextureRegionUpdateTests
             Assert.That(PixelAt(array, 1, 0, 6, 6), Is.EqualTo(new byte[] { 0, 0, 0, 0 }), "right of the region");
             Assert.That(PixelAt(array, 1, 0, 4, 9), Is.EqualTo(new byte[] { 0, 0, 0, 0 }), "below the region");
             Assert.That(PixelAt(array, 0, 0, 4, 6), Is.EqualTo(new byte[] { 0, 0, 0, 0 }), "the other layer");
-            Assert.That(array.ImageLayout, Is.EqualTo(ImageLayout.ShaderReadOnlyOptimal), "ready to sample again");
+            Assert.That(array.Layout, Is.EqualTo(TextureLayout.ShaderRead), "ready to sample again");
         });
         array.Dispose();
     }
@@ -129,7 +128,7 @@ public class TextureRegionUpdateTests
         var device = GpuFixture.CreateRenderDevice();
         var array = NewArray(device);
         // Out of the sampled layout, as a copy or a general use leaves it.
-        array.TransitionImageLayout(ImageLayout.General);
+        array.TransitionImageLayout(TextureLayout.General);
 
         UploadInAFrame(device, array, [new TextureRegionUpdate(1, 0, 4, 6, 2, 3, Solid(2, 3, 255, 0, 0))]);
 
@@ -138,7 +137,7 @@ public class TextureRegionUpdateTests
             Assert.That(PixelAt(array, 1, 0, 4, 6), Is.EqualTo(new byte[] { 255, 0, 0, 255 }));
             Assert.That(PixelAt(array, 1, 0, 6, 6), Is.EqualTo(new byte[] { 0, 0, 0, 0 }), "right of the region");
             Assert.That(PixelAt(array, 0, 0, 4, 6), Is.EqualTo(new byte[] { 0, 0, 0, 0 }), "the other layer");
-            Assert.That(array.ImageLayout, Is.EqualTo(ImageLayout.ShaderReadOnlyOptimal), "ready to sample again");
+            Assert.That(array.Layout, Is.EqualTo(TextureLayout.ShaderRead), "ready to sample again");
         });
         array.Dispose();
     }
@@ -163,11 +162,10 @@ public class TextureRegionUpdateTests
             MipLevels = 1,
             Samples = MSAALevel.None,
             Format = format,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource,
             Dimension = TextureDimension.Texture2D,
         }, [new byte[Size * Size * texel]]);
 
@@ -232,11 +230,10 @@ public class TextureRegionUpdateTests
             MipLevels = 1,
             Samples = MSAALevel.None,
             Format = Format.BC1_RGBA_UNORM_BLOCK,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
             Dimension = TextureDimension.Texture2D,
         }, [new byte[Size * Size / 2]]);
         Assert.Throws<NotSupportedException>(() => device.UpdateTextureRegions(compressed,

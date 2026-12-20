@@ -30,12 +30,11 @@ internal static class FallbackTexture
             MipLevels = 1,
             Samples = MSAALevel.None,
             Format = Format.R8G8B8A8_UNORM,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            ImageTiling = ImageTiling.Optimal,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            ImageTiling = TextureTiling.Optimal,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
             Dimension = Imaging.TextureDimension.Texture2D
         }, pixels);
     }

@@ -218,7 +218,7 @@ public partial class ForwardPlusRenderingProcessor
         var home = GraphicsDevice.MainDevice.ResourceLoaderDevice ?? GraphicsDevice;
         var levels = (uint)Texture.CountMipLevels((int)side, (int)side, 1);
         capture.Snapshot = TextureCube.New(home, side, levels, Format.R16G16B16A16_SFLOAT, "Environment capture",
-            ImageUsageFlagBits.TransferSrcBit | ImageUsageFlagBits.TransferDstBit);
+            TextureUsage.CopySource | TextureUsage.CopyDestination);
         capture.Irradiance = TextureCube.New(home, CaptureIrradianceWidth, 1, Format.R16G16B16A16_SFLOAT,
             "Environment capture light");
         capture.Reflection = TextureCube.New(home, side, Math.Min(levels, CaptureReflectionLevels),

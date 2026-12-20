@@ -43,7 +43,7 @@ public sealed unsafe class SharedSurface : Texture
     private ulong _consumeSignaled;
     private Texture _copy;
     private const ulong MaxWriteBytes = int.MaxValue;
-    private const ImageUsageFlagBits ImportedTextureUsage = ImageUsageFlagBits.TransferSrcBit | ImageUsageFlagBits.SampledBit;
+    private const TextureUsage ImportedTextureUsage = TextureUsage.CopySource | TextureUsage.Sampled;
     private Buffer _writeStaging;
     private ulong _lastWritten;
     private SharedSurface[] _others = [];
@@ -264,7 +264,7 @@ public sealed unsafe class SharedSurface : Texture
             return false;
         }
 
-        var features = device.Adapter.GetExternalImageMemoryFeatures(format, ImportedTextureUsage,
+        var features = device.Adapter.GetExternalImageMemoryFeatures(format, (ImageUsageFlagBits)ImportedTextureUsage,
             ToMemoryHandleType(handleType));
         return (features & ExternalMemoryFeatureFlagBits.ImportableBit) != 0;
     }
@@ -278,7 +278,8 @@ public sealed unsafe class SharedSurface : Texture
     public static bool CanCopyFrom(IGraphicsDevice device, SurfaceFormat format, ulong modifier, int planeCount,
         uint width, uint height) =>
         CanCopyFrom(device, SharedHandleType.DmaBuf, format)
-        && device.Adapter.ImportsDmaBuf(format, ImportedTextureUsage, modifier, planeCount, width, height);
+        && device.Adapter.ImportsDmaBuf(format, (ImageUsageFlagBits)ImportedTextureUsage, modifier, planeCount, width,
+            height);
 
     /// <summary>
     /// For a producer whose frames are textures of another API on the same adapter - a D3D11 texture by its NT handle:
@@ -571,7 +572,8 @@ public sealed unsafe class SharedSurface : Texture
             layouts[i] = new SubresourceLayout { Offset = planes[i].Offset, RowPitch = planes[i].Stride };
         }
 
-        if (!device.Adapter.ImportsDmaBuf(format, ImportedTextureUsage, modifier, planes.Length, width, height))
+        if (!device.Adapter.ImportsDmaBuf(format, (ImageUsageFlagBits)ImportedTextureUsage, modifier, planes.Length,
+                width, height))
         {
             throw new NotSupportedException($"The device does not take a {width}×{height} {format} DMA-BUF of " +
                                             $"modifier 0x{modifier:X} in {planes.Length} planes.");
@@ -586,7 +588,7 @@ public sealed unsafe class SharedSurface : Texture
 
         var description = BuildDescription(width, height, format, conversion);
         description.Usage = ImportedTextureUsage;
-        description.ImageTiling = ImageTiling.DrmFormatModifierExt;
+        description.ImageTiling = TextureTiling.DrmFormatModifier;
         var imageInfo = new ExternalMemoryImageCreateInfo
         {
             HandleTypes = dmaBuf,
@@ -767,7 +769,7 @@ public sealed unsafe class SharedSurface : Texture
     private SharedSurface(IGraphicsDevice device, SharedSurface producer)
         : base(device, producer.VulkanImage,
             BuildDescription(producer.Width, producer.Height, producer.Description.Format, producer.YCbCrConversion),
-            ImageUsageFlagBits.SampledBit, producer.Name)
+            TextureUsage.Sampled, producer.Name)
     {
         _produceSemaphore = producer._produceSemaphore;
         _consumeSemaphore = producer._consumeSemaphore;
@@ -1195,7 +1197,7 @@ public sealed unsafe class SharedSurface : Texture
             PImageMemoryBarriers = new[] { barrier }
         });
         device.EndSingleTimeCommand(commandBuffer);
-        ImageLayout = ImageLayout.ShaderReadOnlyOptimal;
+        Layout = TextureLayout.ShaderRead;
     }
 
     private IntPtr ExportMemoryHandle(ExternalMemoryHandleTypeFlagBits memHandleType)
@@ -1305,7 +1307,6 @@ public sealed unsafe class SharedSurface : Texture
     {
         YCbCrConversion = conversion,
         Dimension = TextureDimension.Texture2D,
-        ImageType = ImageType._2d,
         Width = width,
         Height = height,
         Depth = 1,
@@ -1313,12 +1314,12 @@ public sealed unsafe class SharedSurface : Texture
         MipLevels = 1,
         Format = format,
         Samples = MSAALevel.None,
-        Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit,
-        SharingMode = SharingMode.Exclusive,
-        ImageTiling = ImageTiling.Optimal,
-        InitialLayout = ImageLayout.Undefined,
-        DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-        ImageAspect = ImageAspectFlagBits.ColorBit
+        Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource,
+        SharingMode = TextureSharing.Exclusive,
+        ImageTiling = TextureTiling.Optimal,
+        InitialLayout = TextureLayout.Undefined,
+        DesiredImageLayout = TextureLayout.ShaderRead,
+        ImageAspect = TextureAspects.Color
     };
 
     private static int DuplicateForImport(IntPtr handle)

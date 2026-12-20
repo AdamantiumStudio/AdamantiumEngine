@@ -280,11 +280,10 @@ internal sealed class ColorBitmapAtlas : DisposableObject
             MipLevels = Levels,
             Samples = MSAALevel.None,
             Format = Format.R8G8B8A8_UNORM,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource,
             Dimension = TextureDimension.Texture2D
         }, _maxLayers, "Color Glyph Atlas");
     }

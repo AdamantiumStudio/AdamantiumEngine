@@ -19,12 +19,12 @@ public class DepthStencilBuffer : Texture, IDepthStencilBuffer
         uint height,
         DepthFormat format,
         MSAALevel msaa,
-        ImageAspectFlagBits imageAspect = ImageAspectFlagBits.DepthBit,
+        TextureAspects imageAspect = TextureAspects.Depth,
         string name = "")
     {
-        if (imageAspect.HasFlag(ImageAspectFlagBits.DepthBit))
+        if (imageAspect.HasFlag(TextureAspects.Depth))
         {
-            imageAspect |= ImageAspectFlagBits.StencilBit;
+            imageAspect |= TextureAspects.Stencil;
         }
 
         TextureDescription description = new TextureDescription
@@ -35,13 +35,12 @@ public class DepthStencilBuffer : Texture, IDepthStencilBuffer
             Dimension = TextureDimension.Texture2D,
             ArrayLayers = 1,
             // Copied from, one sample, for a drawing to read the depth drawn before it (CopyDepthBuffer).
-            Usage = ImageUsageFlagBits.DepthStencilAttachmentBit | ImageUsageFlagBits.TransferSrcBit,
+            Usage = TextureUsage.DepthStencilTarget | TextureUsage.CopySource,
             Format = (Format)format,
-            DesiredImageLayout = ImageLayout.DepthStencilAttachmentOptimal,
-            ImageTiling = ImageTiling.Optimal,
-            ImageType = ImageType._2d,
+            DesiredImageLayout = TextureLayout.DepthStencilTarget,
+            ImageTiling = TextureTiling.Optimal,
             MipLevels = 1,
-            SharingMode = SharingMode.Exclusive,
+            SharingMode = TextureSharing.Exclusive,
             ImageAspect = imageAspect,
             Samples = msaa
         };
@@ -62,18 +61,16 @@ public class DepthStencilBuffer : Texture, IDepthStencilBuffer
             Dimension = TextureDimension.Texture2D,
             ArrayLayers = 1,
             // Resolved into as an attachment, copied into, read by shaders.
-            Usage = ImageUsageFlagBits.DepthStencilAttachmentBit | ImageUsageFlagBits.TransferDstBit
-                    | ImageUsageFlagBits.SampledBit,
+            Usage = TextureUsage.DepthStencilTarget | TextureUsage.CopyDestination | TextureUsage.Sampled,
             Format = format,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageTiling = ImageTiling.Optimal,
-            ImageType = ImageType._2d,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageTiling = TextureTiling.Optimal,
             MipLevels = 1,
-            SharingMode = SharingMode.Exclusive,
+            SharingMode = TextureSharing.Exclusive,
             ImageAspect = format.HasStencilFormat()
-                ? ImageAspectFlagBits.DepthBit | ImageAspectFlagBits.StencilBit
-                : ImageAspectFlagBits.DepthBit,
+                ? TextureAspects.Depth | TextureAspects.Stencil
+                : TextureAspects.Depth,
             Samples = MSAALevel.None
         };
 
@@ -84,7 +81,7 @@ public class DepthStencilBuffer : Texture, IDepthStencilBuffer
     {
         get
         {
-            if (IsDisposed || (Description.Usage & ImageUsageFlagBits.SampledBit) == 0)
+            if (IsDisposed || (Description.Usage & TextureUsage.Sampled) == 0)
             {
                 return null;
             }

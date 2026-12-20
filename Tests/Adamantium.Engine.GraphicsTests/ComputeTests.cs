@@ -176,10 +176,10 @@ namespace Adamantium.Engine.GraphicsTests
             using var texture = Texture.New(device, new TextureDescription
             {
                 Width = side, Height = side, Depth = 1, ArrayLayers = 1, MipLevels = 3, Samples = MSAALevel.None,
-                Format = Format.R8G8B8A8_UNORM, InitialLayout = ImageLayout.Undefined,
-                DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal, ImageType = ImageType._2d,
-                ImageAspect = ImageAspectFlagBits.ColorBit, Dimension = TextureDimension.Texture2D,
-                Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit
+                Format = Format.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
+                DesiredImageLayout = TextureLayout.ShaderRead,
+                ImageAspect = TextureAspects.Color, Dimension = TextureDimension.Texture2D,
+                Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource
             });
 
             var done = device.SubmitCompute(() =>
@@ -253,10 +253,10 @@ namespace Adamantium.Engine.GraphicsTests
             using var volume = Texture.New(device, new TextureDescription
             {
                 Width = side, Height = side, Depth = side, ArrayLayers = 1, MipLevels = 2, Samples = MSAALevel.None,
-                Format = Format.R8G8B8A8_UNORM, InitialLayout = ImageLayout.Undefined,
-                DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal, ImageType = ImageType._3d,
-                ImageAspect = ImageAspectFlagBits.ColorBit, Dimension = TextureDimension.Texture3D,
-                Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit
+                Format = Format.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
+                DesiredImageLayout = TextureLayout.ShaderRead,
+                ImageAspect = TextureAspects.Color, Dimension = TextureDimension.Texture3D,
+                Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource
             });
 
             var done = device.SubmitCompute(() =>
@@ -293,10 +293,10 @@ namespace Adamantium.Engine.GraphicsTests
             using var texture = Texture.New(device, new TextureDescription
             {
                 Width = 4, Height = 4, Depth = 1, ArrayLayers = 1, MipLevels = 1, Samples = MSAALevel.None,
-                Format = Format.R8G8B8A8_UNORM, InitialLayout = ImageLayout.Undefined,
-                DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal, ImageType = ImageType._2d,
-                ImageAspect = ImageAspectFlagBits.ColorBit, Dimension = TextureDimension.Texture2D,
-                Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit
+                Format = Format.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
+                DesiredImageLayout = TextureLayout.ShaderRead,
+                ImageAspect = TextureAspects.Color, Dimension = TextureDimension.Texture2D,
+                Usage = TextureUsage.Sampled | TextureUsage.CopyDestination
             });
 
             Assert.That(() => device.SubmitCompute(() => device.CopyIntoTexture(texels, texture)),

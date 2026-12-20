@@ -61,7 +61,7 @@ public partial class VulkanGraphicsDevice
         if (levels > 1)
             Texture.FillMipmaps(this, commands, target, levels, 1);
 
-        target.ImageLayout = ImageLayout.ShaderReadOnlyOptimal;
+        target.Layout = TextureLayout.ShaderRead;
     }
 
     public void CopyIntoLayer(ITexture source, ITexture target, uint layer)

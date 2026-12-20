@@ -39,14 +39,14 @@ public unsafe class Texture : GraphicsResource, ITexture
     public uint Depth => Description.Depth;
 
     public SurfaceFormat SurfaceFormat => Description.Format;
-    public ImageLayout ImageLayout { get; set; }
+    public TextureLayout Layout { get; set; }
     public ulong TotalSizeInBytes { get; private set; }
 
     public IntPtr ManagedPointer => new IntPtr(NativePointer);
 
     public void* NativePointer => VulkanImage.NativePointer;
     public MSAALevel MSAALevel => Description.Samples;
-    public ImageAspectFlagBits ImageAspect => Description.ImageAspect;
+    public TextureAspects ImageAspect => Description.ImageAspect;
 
     private bool _disposeImage = true;
 
@@ -57,7 +57,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     protected Texture(IGraphicsDevice device, TextureDescription description, string name = "") : base(device, name)
     {
         Description = description;
-        ImageLayout = description.InitialLayout;
+        Layout = description.InitialLayout;
         Build(() =>
         {
             Initialize();
@@ -81,7 +81,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         uint memoryTypeBits = uint.MaxValue) : base(device, name)
     {
         Description = description;
-        ImageLayout = description.InitialLayout;
+        Layout = description.InitialLayout;
         Build(() =>
         {
             CreateImage(Description, MemoryPropertyFlags.DeviceLocal, out vulkanImage, out vulkanImageMemory, imagePNext,
@@ -97,15 +97,15 @@ public unsafe class Texture : GraphicsResource, ITexture
     protected Texture(IGraphicsDevice device,
         VulkanImage vulkanImage, 
         TextureDescription description,
-        ImageUsageFlagBits usage,
-        string name = "") : 
+        TextureUsage usage,
+        string name = "") :
         base(device, name)
     {
         Description = description;
-        Description.Usage |= ImageUsageFlagBits.TransferDstBit | usage;
-        ImageLayout = description.DesiredImageLayout;
+        Description.Usage |= TextureUsage.CopyDestination | usage;
+        Layout = description.DesiredImageLayout;
         TotalSizeInBytes = CalculateTextureSize(Width, Height, Depth, Description.MipLevels,
-            (uint)description.Format.SizeOfInBytes());
+            (uint)description.Format.SizeInBytes);
         this.vulkanImage = vulkanImage;
         _disposeImage = false;
         if (GraphicsDevice.MainDevice.IsInDebugMode)
@@ -114,11 +114,11 @@ public unsafe class Texture : GraphicsResource, ITexture
         }
     }
 
-    protected Texture(IGraphicsDevice device, Image img, ImageUsageFlagBits usage, ImageLayout desiredLayout) :
+    protected Texture(IGraphicsDevice device, Image img, TextureUsage usage, TextureLayout desiredLayout) :
         base(device)
     {
         Description = img.Description;
-        Description.Usage |= ImageUsageFlagBits.TransferDstBit | usage;
+        Description.Usage |= TextureUsage.CopyDestination | usage;
         Description.DesiredImageLayout = desiredLayout;
 
         CopyDataToImage(img.TotalSizeInBytes, img.DataPointer, Regions(img));
@@ -128,7 +128,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     private bool CanFillMipmaps(TextureDescription picture)
     {
         if (picture.Dimension != TextureDimension.Texture2D || picture.ArrayLayers != 1
-            || picture.Depth != 1 || Description.DesiredImageLayout != ImageLayout.ShaderReadOnlyOptimal)
+            || picture.Depth != 1 || Description.DesiredImageLayout != TextureLayout.ShaderRead)
         {
             return false;
         }
@@ -232,7 +232,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         return regions;
     }
 
-    protected Texture(IGraphicsDevice device, IRawBitmap bitmap, ImageUsageFlagBits usage, ImageLayout desiredLayout,
+    protected Texture(IGraphicsDevice device, IRawBitmap bitmap, TextureUsage usage, TextureLayout desiredLayout,
         bool withMipmaps = false, bool srgb = false) : base(device)
     {
         Description = bitmap.GetImageDescription();
@@ -241,7 +241,7 @@ public unsafe class Texture : GraphicsResource, ITexture
             Description.Format = SrgbOf(Description.Format);
         }
 
-        Description.Usage |= ImageUsageFlagBits.TransferDstBit | usage;
+        Description.Usage |= TextureUsage.CopyDestination | usage;
         Description.DesiredImageLayout = desiredLayout;
 
         if (Description.ArrayLayers > 1 || Description.MipLevels > 1 || Description.Depth > 1)
@@ -260,7 +260,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         if (fillsMipmaps)
         {
             Description.MipLevels = (uint)CountMipLevels((int)Description.Width, (int)Description.Height, 1);
-            Description.Usage |= ImageUsageFlagBits.TransferSrcBit;
+            Description.Usage |= TextureUsage.CopySource;
         }
 
         // Only the picture's own level is copied; the smaller ones are made from it.
@@ -277,12 +277,12 @@ public unsafe class Texture : GraphicsResource, ITexture
         }
     }
 
-    protected Texture(IGraphicsDevice device, ImageDescription description, byte[] data, ImageUsageFlagBits usage,
-        ImageLayout desiredLayout, YCbCrConversion conversion = null) :
+    protected Texture(IGraphicsDevice device, ImageDescription description, byte[] data, TextureUsage usage,
+        TextureLayout desiredLayout, YCbCrConversion conversion = null) :
         base(device)
     {
         Description = description;
-        Description.Usage |= ImageUsageFlagBits.TransferDstBit | usage;
+        Description.Usage |= TextureUsage.CopyDestination | usage;
         Description.DesiredImageLayout = desiredLayout;
         Description.YCbCrConversion = conversion;
 
@@ -290,7 +290,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         var fillsMipmaps = Description.MipLevels > 1 && CanFillMipmaps(Description);
         if (fillsMipmaps)
         {
-            Description.Usage |= ImageUsageFlagBits.TransferSrcBit;
+            Description.Usage |= TextureUsage.CopySource;
         }
 
         CopyDataToImage((ulong)data.Length, data);
@@ -301,11 +301,11 @@ public unsafe class Texture : GraphicsResource, ITexture
     }
 
     /// <summary>One texture whose layers are <paramref name="layers"/>, all uploaded in one copy.</summary>
-    protected Texture(IGraphicsDevice device, ImageDescription description, IReadOnlyList<byte[]> layers, ImageUsageFlagBits usage, ImageLayout desiredLayout) :
+    protected Texture(IGraphicsDevice device, ImageDescription description, IReadOnlyList<byte[]> layers, TextureUsage usage, TextureLayout desiredLayout) :
         base(device)
     {
         Description = description;
-        Description.Usage |= ImageUsageFlagBits.TransferDstBit | usage;
+        Description.Usage |= TextureUsage.CopyDestination | usage;
         Description.DesiredImageLayout = desiredLayout;
 
         var layerSize = (ulong)layers[0].Length;
@@ -398,7 +398,7 @@ public unsafe class Texture : GraphicsResource, ITexture
             fill(GraphicsDevice.MapMemory(stagingBufferMemory, 0, size, 0));
             GraphicsDevice.UnmapMemory(stagingBufferMemory);
 
-            this.TransitionImageLayout(ImageLayout.TransferDstOptimal);
+            this.TransitionImageLayout(TextureLayout.CopyDestination);
             copy(stagingBuffer);
             this.TransitionImageLayout(Description.DesiredImageLayout);
         }
@@ -588,7 +588,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         region.ImageOffset = new Offset3D() { X = 0, Y = 0, Z = 0};
         region.ImageExtent = new Extent3D() {Width = width, Height = height, Depth = 1};
             
-        commandBuffer.CopyImageToBuffer(vulkanImage, ImageLayout, buffer, 1, region);
+        commandBuffer.CopyImageToBuffer(vulkanImage, (ImageLayout)Layout, buffer, 1, region);
     }
         
     protected void Initialize()
@@ -604,8 +604,9 @@ public unsafe class Texture : GraphicsResource, ITexture
     private ulong CheckLimits(TextureDescription description)
     {
         var limits = GraphicsDevice.Adapter.AdapterProperties.Limits;
-        var cube = (description.Flags & ImageCreateFlagBits.CubeCompatibleBit) != 0;
-        var (side, kind) = description.ImageType switch
+        var cube = description.Dimension == TextureDimension.TextureCube;
+        var imageType = description.VulkanImageType();
+        var (side, kind) = imageType switch
         {
             ImageType._1d => (limits.MaxImageDimension1D, "1D"),
             ImageType._3d => (limits.MaxImageDimension3D, "3D"),
@@ -613,14 +614,14 @@ public unsafe class Texture : GraphicsResource, ITexture
             _ => (limits.MaxImageDimension2D, "2D")
         };
         var largest = Math.Max(description.Width, Math.Max(description.Height,
-            description.ImageType == ImageType._3d ? description.Depth : 1));
+            imageType == ImageType._3d ? description.Depth : 1));
         if (largest > side)
         {
             throw new NotSupportedException(
                 $"A {kind} texture of {description.Width}×{description.Height} is past this device's {side} a side.");
         }
 
-        var (halvedAcross, halvedDown) = description.Format switch
+        var (halvedAcross, halvedDown) = (Format)description.Format switch
         {
             Format.G8_B8R8_2PLANE_420_UNORM or Format.G8_B8_R8_3PLANE_420_UNORM
                 or Format.G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16 or Format.G16_B16R16_2PLANE_420_UNORM => (true, true),
@@ -645,13 +646,14 @@ public unsafe class Texture : GraphicsResource, ITexture
                 $"A texture of {description.ArrayLayers} layers is past this device's {limits.MaxImageArrayLayers}.");
         }
 
-        if (description.ImageTiling == ImageTiling.DrmFormatModifierExt)
+        if (description.ImageTiling == TextureTiling.DrmFormatModifier)
         {
             return 0;
         }
 
         var result = GraphicsDevice.Adapter.Adapter.GetPhysicalDeviceImageFormatProperties(description.Format,
-            description.ImageType, description.ImageTiling, description.Usage, description.Flags, out var format);
+            imageType, (ImageTiling)description.ImageTiling, (ImageUsageFlagBits)description.Usage,
+            description.CreateFlags(), out var format);
         if (result == Result.ErrorFormatNotSupported)
         {
             throw new NotSupportedException(
@@ -729,8 +731,8 @@ public unsafe class Texture : GraphicsResource, ITexture
             description.Height,
             description.Depth,
             description.MipLevels,
-            (uint)description.Format.SizeOfInBytes())
-            * (description.ImageType == ImageType._3d ? 1 : Math.Max(1, description.ArrayLayers));
+            (uint)description.Format.SizeInBytes)
+            * (description.Dimension == TextureDimension.Texture3D ? 1 : Math.Max(1, description.ArrayLayers));
 
         var imported = memoryTypeBits != uint.MaxValue;
         if (!GraphicsDevice.Adapter.TryFindMemoryIndex(typeBits, memoryProperties, out var typeIndex) && imported)
@@ -771,7 +773,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         }
 
         device.BindImageMemory(image, imageMemory, 0);
-        ImageLayout = imageInfo.InitialLayout;
+        Layout = description.InitialLayout;
         _imageMemoryBytes = memRequirements.Size;
         GraphicsDevice.MainDevice.CountImageBytes((long)_imageMemoryBytes);
         if (memRequirements.Size >= LoggedImageBytes)
@@ -811,7 +813,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         createInfo.Components = componentMapping;
         var subresourceRange = new ImageSubresourceRange
         {
-            AspectMask = description.ImageAspect,
+            AspectMask = (ImageAspectFlagBits)description.ImageAspect,
             BaseMipLevel = 0,
             LevelCount = Math.Max(1u, description.MipLevels),
             BaseArrayLayer = 0,
@@ -956,7 +958,7 @@ public unsafe class Texture : GraphicsResource, ITexture
             PNext = Info.PNext,
             SubresourceRange = new ImageSubresourceRange
             {
-                AspectMask = Description.ImageAspect,
+                AspectMask = (ImageAspectFlagBits)Description.ImageAspect,
                 BaseMipLevel = level,
                 LevelCount = 1,
                 BaseArrayLayer = 0,
@@ -1013,7 +1015,7 @@ public unsafe class Texture : GraphicsResource, ITexture
             description.Width = Math.Max(1u, description.Width >> (int)level);
             description.Height = Math.Max(1u, description.Height >> (int)level);
             description.MipLevels = 1;
-            description.DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal;
+            description.DesiredImageLayout = TextureLayout.ShaderRead;
             return description;
         }
 
@@ -1065,11 +1067,11 @@ public unsafe class Texture : GraphicsResource, ITexture
     {
         ArgumentNullException.ThrowIfNull(graphicsDevice);
 
-        if (description.Usage.HasFlag(ImageUsageFlagBits.ColorAttachmentBit))
+        if (description.Usage.HasFlag(TextureUsage.ColorTarget))
         {
             return new RenderTarget(graphicsDevice, description, name);
         }
-        else if (description.Usage.HasFlag(ImageUsageFlagBits.DepthStencilAttachmentBit))
+        else if (description.Usage.HasFlag(TextureUsage.DepthStencilTarget))
         {
             return new DepthStencilBuffer(graphicsDevice, description, name);
         }
@@ -1083,8 +1085,8 @@ public unsafe class Texture : GraphicsResource, ITexture
         IGraphicsDevice graphicsDevice, 
         TextureDescription description, 
         byte[] pixelData,
-        ImageUsageFlagBits usage = ImageUsageFlagBits.SampledBit, 
-        ImageLayout desiredLayout = ImageLayout.ShaderReadOnlyOptimal)
+        TextureUsage usage = TextureUsage.Sampled,
+        TextureLayout desiredLayout = TextureLayout.ShaderRead)
     {
         ArgumentNullException.ThrowIfNull(graphicsDevice);
 
@@ -1097,8 +1099,8 @@ public unsafe class Texture : GraphicsResource, ITexture
         IGraphicsDevice graphicsDevice,
         TextureDescription description,
         IReadOnlyList<byte[]> layers,
-        ImageUsageFlagBits usage = ImageUsageFlagBits.SampledBit,
-        ImageLayout desiredLayout = ImageLayout.ShaderReadOnlyOptimal)
+        TextureUsage usage = TextureUsage.Sampled,
+        TextureLayout desiredLayout = TextureLayout.ShaderRead)
     {
         ArgumentNullException.ThrowIfNull(graphicsDevice);
         ArgumentNullException.ThrowIfNull(layers);
@@ -1110,8 +1112,8 @@ public unsafe class Texture : GraphicsResource, ITexture
     public static Texture CreateFrom(
         IGraphicsDevice graphicsDevice,
         VulkanImage vulkanImage,
-        TextureDescription description, 
-        ImageUsageFlagBits usage = ImageUsageFlagBits.SampledBit,
+        TextureDescription description,
+        TextureUsage usage = TextureUsage.Sampled,
         string name = "")
     {
         ArgumentNullException.ThrowIfNull(graphicsDevice);
@@ -1127,7 +1129,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     /// <param name="usage">Texture flags</param>
     /// <param name="initialLayout">Resource usage</param>
     /// <returns>A <see cref="Texture"/></returns>
-    public static Texture Load(IGraphicsDevice device, Stream stream, ImageUsageFlagBits usage = ImageUsageFlagBits.SampledBit, ImageLayout initialLayout = ImageLayout.ShaderReadOnlyOptimal)
+    public static Texture Load(IGraphicsDevice device, Stream stream, TextureUsage usage = TextureUsage.Sampled, TextureLayout initialLayout = TextureLayout.ShaderRead)
     {
         var image = BitmapLoader.Load(stream);
         return new Texture(device, image, usage, initialLayout);
@@ -1138,7 +1140,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     public static Texture Load(IGraphicsDevice device, Stream stream, TextureLoadOptions options)
     {
         var image = BitmapLoader.Load(stream);
-        return new Texture(device, image, ImageUsageFlagBits.SampledBit, ImageLayout.ShaderReadOnlyOptimal,
+        return new Texture(device, image, TextureUsage.Sampled, TextureLayout.ShaderRead,
             options.GenerateMipmaps, options.ColorSpace == TextureColorSpace.Srgb);
     }
 
@@ -1147,7 +1149,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     public static Texture Load(IGraphicsDevice device, string filePath, TextureLoadOptions options)
     {
         var image = BitmapLoader.Load(filePath);
-        return new Texture(device, image, ImageUsageFlagBits.SampledBit, ImageLayout.ShaderReadOnlyOptimal,
+        return new Texture(device, image, TextureUsage.Sampled, TextureLayout.ShaderRead,
             options.GenerateMipmaps, options.ColorSpace == TextureColorSpace.Srgb);
     }
 
@@ -1211,7 +1213,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     /// <param name="usage">Resource usage</param>
     /// <param name="layout">Desired image layout</param>
     /// <returns>A <see cref="Texture"/></returns>
-    public static Texture Load(IGraphicsDevice device, String filePath, ImageUsageFlagBits usage = ImageUsageFlagBits.SampledBit, ImageLayout layout = ImageLayout.ShaderReadOnlyOptimal)
+    public static Texture Load(IGraphicsDevice device, String filePath, TextureUsage usage = TextureUsage.Sampled, TextureLayout layout = TextureLayout.ShaderRead)
     {
         var rawBitmap = BitmapLoader.Load(filePath);
         try
@@ -1285,7 +1287,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     {
         RefusePlanes("read back");
         if (GraphicsDevice.Adapter.SupportsHostImageCopy &&
-            Description.Usage.HasFlag(ImageUsageFlagBits.HostTransferBit))
+            Description.Usage.HasFlag(TextureUsage.HostTransfer))
         {
             CopyImageToHostMemory(destination, layer, level);
         }
@@ -1298,7 +1300,7 @@ public unsafe class Texture : GraphicsResource, ITexture
     private void CopyImageToHostMemory(Image destination, uint layer, uint level)
     {
         var rests = RestingLayout;
-        this.TransitionImageLayout(ImageLayout.General);
+        this.TransitionImageLayout(TextureLayout.General);
 
         var size = destination.Description;
         var region = new ImageToMemoryCopy
@@ -1330,8 +1332,8 @@ public unsafe class Texture : GraphicsResource, ITexture
     }
 
     // The layout it has when nothing is being done to it: of one that took its layout from its content, the one it has.
-    private ImageLayout RestingLayout => Description.DesiredImageLayout == ImageLayout.Undefined
-        ? ImageLayout
+    private TextureLayout RestingLayout => Description.DesiredImageLayout == TextureLayout.Undefined
+        ? Layout
         : Description.DesiredImageLayout;
 
     private void CopyImageThroughStagingBuffer(Image destination, uint layer, uint level)
@@ -1373,7 +1375,7 @@ public unsafe class Texture : GraphicsResource, ITexture
 
         var commandBuffer = GraphicsDevice.BeginSingleTimeCommand();
         var rests = RestingLayout;
-        this.RecordLayoutTransition(commandBuffer, ImageLayout.TransferSrcOptimal);
+        this.RecordLayoutTransition(commandBuffer, TextureLayout.CopySource);
         RecordCopyToBuffer(commandBuffer, _stagingBuffer, layer, level, destination.Description.Width,
             destination.Description.Height);
         commandBuffer.PipelineBarrier2(new DependencyInfo

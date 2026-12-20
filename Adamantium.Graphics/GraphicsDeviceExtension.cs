@@ -104,8 +104,8 @@ public static class GraphicsDeviceExtension
             LayerCount = 1
         };
 
-        sourceTexture.TransitionImageLayout(ImageLayout.TransferSrcOptimal);
-        destinationTexture.TransitionImageLayout(ImageLayout.TransferDstOptimal);
+        sourceTexture.TransitionImageLayout(TextureLayout.CopySource);
+        destinationTexture.TransitionImageLayout(TextureLayout.CopyDestination);
 
         graphicsDevice.InsertImageMemoryBarrier(commandBuffer,
             sourceTexture,
@@ -150,7 +150,7 @@ public static class GraphicsDeviceExtension
             PipelineStageFlagBits2.AllTransferBit,
             PipelineStageFlagBits2.FragmentShaderBit);
 
-        sourceTexture.TransitionImageLayout(ImageLayout.ColorAttachmentOptimal);
-        destinationTexture.TransitionImageLayout(ImageLayout.ShaderReadOnlyOptimal);
+        sourceTexture.TransitionImageLayout(TextureLayout.ColorTarget);
+        destinationTexture.TransitionImageLayout(TextureLayout.ShaderRead);
     }
 }

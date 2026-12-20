@@ -262,7 +262,7 @@ public class DescriptorSetManager : DisposableObject, IDescriptorManager
             DescriptorType = DescriptorType.SampledImage,
             PImageInfo = new[]
             {
-                new DescriptorImageInfo { ImageView = texture.GetImageView(), ImageLayout = texture.ImageLayout }
+                new DescriptorImageInfo { ImageView = texture.GetImageView(), ImageLayout = (ImageLayout)texture.Layout }
             }
         };
         LogicalDevice.UpdateDescriptorSets(1, write, 0, out _);

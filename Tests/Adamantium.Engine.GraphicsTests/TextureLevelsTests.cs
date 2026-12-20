@@ -33,10 +33,10 @@ public class TextureLevelsTests
         using var texture = Texture.CreateFrom(device, new TextureDescription
         {
             Width = side, Height = side, Depth = 1, ArrayLayers = 1, MipLevels = 3, Samples = MSAALevel.None,
-            Format = Format.R8G8B8A8_UNORM, InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal, ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit, Dimension = TextureDimension.Texture2D,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit
+            Format = Format.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color, Dimension = TextureDimension.Texture2D,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination
         }, pixels);
 
         byte[] Texel(uint level, int at)
@@ -54,7 +54,7 @@ public class TextureLevelsTests
             Assert.That((int)last[0], Is.EqualTo(120).Within(2), "red, averaged");
             Assert.That((int)last[1], Is.EqualTo(135).Within(2), "green, averaged");
             Assert.That(last[3], Is.EqualTo(255));
-            Assert.That(texture.ImageLayout, Is.EqualTo(ImageLayout.ShaderReadOnlyOptimal), "ready to sample");
+            Assert.That(texture.Layout, Is.EqualTo(TextureLayout.ShaderRead), "ready to sample");
         });
     }
 }
