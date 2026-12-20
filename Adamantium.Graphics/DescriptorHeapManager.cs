@@ -210,7 +210,7 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
             return known;
         }
 
-        var count = Texture.DescriptorCountOf(graphicsDevice, conversion);
+        var count = VulkanTextureImplementation.DescriptorCountOf(graphicsDevice, conversion);
         _descriptorsOfConversion[conversion] = count;
         return count;
     }

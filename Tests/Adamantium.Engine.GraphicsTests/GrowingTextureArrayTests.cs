@@ -63,7 +63,7 @@ public class GrowingTextureArrayTests
             },
             ImageExtent = new Extent3D { Width = Size, Height = Size, Depth = 1 },
         };
-        commandBuffer.CopyBufferToImage(buffer, texture, ImageLayout.TransferDstOptimal, 1, region);
+        commandBuffer.CopyBufferToImage(buffer.GetBuffer(), texture.GetImage(), ImageLayout.TransferDstOptimal, 1, region);
         device.EndSingleTimeCommand(commandBuffer);
         texture.TransitionImageLayout(TextureLayout.ShaderRead);
     }
@@ -174,7 +174,8 @@ public class GrowingTextureArrayTests
         var commandBuffer = device.BeginSingleTimeCommand();
         device.InsertImageMemoryBarrier(commandBuffer, texture, 0, AccessFlagBits2.TransferWriteBit, ImageLayout.Undefined,
             ImageLayout.TransferDstOptimal, PipelineStageFlagBits2.TopOfPipeBit, PipelineStageFlagBits2.AllTransferBit);
-        commandBuffer.CopyBufferToImage(buffer, texture, ImageLayout.TransferDstOptimal, 1, LevelRegion(level, side));
+        commandBuffer.CopyBufferToImage(buffer.GetBuffer(), texture.GetImage(), ImageLayout.TransferDstOptimal, 1,
+            LevelRegion(level, side));
         device.InsertImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferWriteBit,
             AccessFlagBits2.ShaderReadBit, ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit);
@@ -190,7 +191,8 @@ public class GrowingTextureArrayTests
         device.InsertImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.ShaderReadBit,
             AccessFlagBits2.TransferReadBit, ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferSrcOptimal,
             PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit);
-        commandBuffer.CopyImageToBuffer(texture, ImageLayout.TransferSrcOptimal, buffer, 1, LevelRegion(level, side));
+        commandBuffer.CopyImageToBuffer(texture.GetImage(), ImageLayout.TransferSrcOptimal, buffer.GetBuffer(), 1,
+            LevelRegion(level, side));
         device.InsertImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferReadBit,
             AccessFlagBits2.ShaderReadBit, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal,
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit);

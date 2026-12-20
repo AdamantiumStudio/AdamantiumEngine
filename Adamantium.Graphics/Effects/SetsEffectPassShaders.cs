@@ -242,7 +242,7 @@ internal sealed class SetsEffectPassShaders : EffectPassShaders
         {
             if (conversion != null)
             {
-                descriptors += Texture.DescriptorCountOf(graphicsDevice, conversion) - 1;
+                descriptors += VulkanTextureImplementation.DescriptorCountOf(graphicsDevice, conversion) - 1;
             }
         }
 

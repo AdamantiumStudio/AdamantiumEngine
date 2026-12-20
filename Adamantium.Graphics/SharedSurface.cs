@@ -222,7 +222,8 @@ public sealed unsafe class SharedSurface : Texture
             _writeStaging.SetData(region.Pixels.Span, (uint)offset);
             if (planar)
             {
-                CopiesToPlanes(offset, region.X, region.Y, region.Width, region.Height).CopyTo(copies, i * 2);
+                VulkanTextureImplementation.CopiesToPlanes(offset, region.X, region.Y, region.Width, region.Height)
+                    .CopyTo(copies, i * 2);
                 offset += (ulong)region.Pixels.Length;
                 continue;
             }
@@ -695,7 +696,7 @@ public sealed unsafe class SharedSurface : Texture
             AccessFlagBits2.None, AccessFlagBits2.TransferWriteBit,
             ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferDstOptimal,
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.AllTransferBit);
-        commandBuffer.CopyBufferToImage(staging, this.GetImage(), ImageLayout.TransferDstOptimal, (uint)copies.Length,
+        commandBuffer.CopyBufferToImage(staging.GetBuffer(), this.GetImage(), ImageLayout.TransferDstOptimal, (uint)copies.Length,
             copies);
         device.InsertImageMemoryBarrier(commandBuffer, this,
             AccessFlagBits2.TransferWriteBit, AccessFlagBits2.None,
@@ -760,16 +761,18 @@ public sealed unsafe class SharedSurface : Texture
     private SharedSurface(IGraphicsDevice device, TextureDescription description, object imagePNext,
         Func<VulkanImage, object> allocPNextFactory, string name, Action allocationRefused = null,
         uint memoryTypeBits = uint.MaxValue)
-        : base(device, description, imagePNext, allocPNextFactory, name, allocationRefused, memoryTypeBits)
+        : base(device, description, texture => VulkanTextureImplementation.CreateExternal(texture, imagePNext,
+            allocPNextFactory, allocationRefused, memoryTypeBits), name)
     {
     }
 
     // The consumer's side of a surface of its own logical device: the producer's image and timelines, owned by it, held
     // for it already (Take). Named as the producer's: a debug name set here would rename the producer's image.
     private SharedSurface(IGraphicsDevice device, SharedSurface producer)
-        : base(device, producer.VulkanImage,
+        : base(device,
             BuildDescription(producer.Width, producer.Height, producer.Description.Format, producer.YCbCrConversion),
-            TextureUsage.Sampled, producer.Name)
+            TextureUsage.Sampled, texture => VulkanTextureImplementation.Borrow(texture, producer.GetImage(), false),
+            producer.Name)
     {
         _produceSemaphore = producer._produceSemaphore;
         _consumeSemaphore = producer._consumeSemaphore;
@@ -981,7 +984,7 @@ public sealed unsafe class SharedSurface : Texture
 
             var logical = surface.GraphicsDevice.LogicalDevice;
             surface._memoryHandle = surface.ExportMemoryHandle(memHandleType);
-            logical.GetImageMemoryRequirements(surface.VulkanImage, out req);
+            logical.GetImageMemoryRequirements(surface.GetImage(), out req);
 
             surface._produceHandle = surface.CreateExportableSemaphore(out surface._produceSemaphore);
             surface._consumeHandle = surface.CreateExportableSemaphore(out surface._consumeSemaphore);
@@ -1206,12 +1209,12 @@ public sealed unsafe class SharedSurface : Texture
         Result res;
         if (!_useFd)
         {
-            var getInfo = new MemoryGetWin32HandleInfoKHR { Memory = ImageMemory, HandleType = memHandleType };
+            var getInfo = new MemoryGetWin32HandleInfoKHR { Memory = this.Vulkan.Memory, HandleType = memHandleType };
             res = logical.GetMemoryWin32HandleKHR(getInfo, out var handle);
             if (res != Result.Success) { Dispose(); throw new Exception($"failed to export memory win32 handle: {res}"); }
             return (nint)handle;
         }
-        var getFdInfo = new MemoryGetFdInfoKHR { Memory = ImageMemory, HandleType = memHandleType };
+        var getFdInfo = new MemoryGetFdInfoKHR { Memory = this.Vulkan.Memory, HandleType = memHandleType };
         res = logical.GetMemoryFdKHR(getFdInfo, out var fd);
         if (res != Result.Success) { Dispose(); throw new Exception($"failed to export memory fd: {res}"); }
         return (nint)fd;

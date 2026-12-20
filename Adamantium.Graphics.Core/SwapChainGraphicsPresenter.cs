@@ -219,7 +219,6 @@ public class SwapChainGraphicsPresenter : GraphicsPresenter
                     desiredLayout: TextureLayout.Undefined,
                     name:$"SwapchainImage_{i}");
         }
-        CreateImageViews();
         _swapchains[0] = swapchain;
             
         var semaphoreInfo = new SemaphoreCreateInfo();
@@ -342,34 +341,6 @@ public class SwapChainGraphicsPresenter : GraphicsPresenter
         return chain;
     }
 
-    private void CreateImageViews()
-    {
-        Device logicalDevice = GraphicsDevice.LogicalDevice;
-
-        for (int i = 0; i < swapchainTextures.Length; i++)
-        {
-            var createInfo = new ImageViewCreateInfo();
-            createInfo.Image = swapchainTextures[i].GetImage();
-            createInfo.ViewType = ImageViewType._2d;
-            createInfo.Format = SurfaceFormat;
-            ComponentMapping componentMapping = new ComponentMapping();
-            componentMapping.R = ComponentSwizzle.Identity;
-            componentMapping.G = ComponentSwizzle.Identity;
-            componentMapping.B = ComponentSwizzle.Identity;
-            componentMapping.A = ComponentSwizzle.Identity;
-            createInfo.Components = componentMapping;
-            ImageSubresourceRange subresourceRange = new ImageSubresourceRange();
-            subresourceRange.AspectMask = ImageAspectFlagBits.ColorBit;
-            subresourceRange.BaseMipLevel = 0;
-            subresourceRange.LevelCount = 1;
-            subresourceRange.BaseArrayLayer = 0;
-            subresourceRange.LayerCount = 1;
-            createInfo.SubresourceRange = subresourceRange;
-
-            swapchainTextures[i].SetImageView(logicalDevice.CreateImageView(createInfo));
-        }
-    }
-        
     SurfaceFormatKHR ChooseSwapSurfaceFormat(SurfaceFormatKHR[] availableFormats)
     {
         if (availableFormats.Length == 1 && availableFormats[0].Format == Format.UNDEFINED)

@@ -179,7 +179,7 @@ internal partial class VulkanGraphicsDevice
         }
 
         LeaveRenderingForTransfers();
-        Texture.FillMipmaps(this, CurrentCommandBuffer, texture, range.LevelCount, Math.Max(1u, range.LayerCount), _blit);
+        VulkanTextureImplementation.FillMipmaps(this, CurrentCommandBuffer, texture, range.LevelCount, Math.Max(1u, range.LayerCount), _blit);
     }
 
     private void OpenTargets(IRenderTarget[] colors, LoadAction colorLoad, Color clearColor, IDepthStencilBuffer depth,

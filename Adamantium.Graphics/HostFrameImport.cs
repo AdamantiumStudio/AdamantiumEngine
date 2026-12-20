@@ -75,7 +75,7 @@ internal sealed class HostFrameImport : IDisposable
         else
         {
             _staging.SetData(_ring.Reader.Pixels(slot, _width, _height));
-            source = _staging;
+            source = _staging.GetBuffer();
             _ring.GiveBack(frame);
         }
 

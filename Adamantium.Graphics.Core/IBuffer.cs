@@ -1,14 +1,12 @@
 ﻿using System;
 using Adamantium.Core;
-using Adamantium.Vulkan.Core;
-using Buffer = Adamantium.Vulkan.Core.Buffer;
 
 namespace Adamantium.Graphics.Core;
 
 public interface IBuffer: IDisposable
 {
+    IBufferImplementation Implementation { get; }
     BufferUsageFlags Usage { get; }
-    SharingMode SharingMode { get; }
     MemoryPropertyFlags MemoryFlags { get; }
     uint ElementSize { get; }
     ulong ElementCount { get; }
@@ -123,8 +121,6 @@ public interface IBuffer: IDisposable
     void SetData(DataPointer fromData, ulong offsetInBytes = 0);
 
     UInt64 GetDeviceAddress();
-
-    Buffer GetBuffer();
 
     /// <summary>
     /// Occurs when Dispose is called.

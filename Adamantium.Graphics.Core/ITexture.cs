@@ -1,13 +1,13 @@
 ﻿using System;
 using Adamantium.Core;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
-using Image = Adamantium.Vulkan.Core.Image;
 
 namespace Adamantium.Graphics.Core;
 
 public interface ITexture : INamedObject
 {
+    TextureDescription Description { get; }
+    ITextureImplementation Implementation { get; }
     uint Width { get; }
     uint Height { get; }
     uint Depth { get; }
@@ -36,12 +36,6 @@ public interface ITexture : INamedObject
     /// <see cref="GraphicsDevice"/>
     /// </summary>
     IGraphicsDevice GraphicsDevice { get; }
-    
-    Image GetImage();
-    
-    ImageView GetImageView();
-    
-    void SetImageView(ImageView imageView);
 
     void Save(string path, ImageFileType fileType);
 
@@ -58,12 +52,6 @@ public interface ITexture : INamedObject
     /// <summary>Copies the texture into <paramref name="destination"/>, a host-memory image of its size and format the
     /// caller keeps - for a copy every frame, which a fresh image each time would only make slower.</summary>
     void CopyTo(Adamantium.Imaging.Image destination, uint layer = 0, uint level = 0);
-
-    ImageViewCreateInfo Info { get; }
-
-    /// <summary>A view of one mip level and every layer of it, made on first use and kept with the texture: what is drawn
-    /// into a level. A cube's level is an array of its six faces.</summary>
-    ImageView GetLevelView(uint level);
 
     /// <summary>
     /// Releases unmanaged and - optionally - managed resources

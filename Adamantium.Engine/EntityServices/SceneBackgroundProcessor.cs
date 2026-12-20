@@ -167,7 +167,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         effect.Roughness.SetValue(0f);
         effect.FaceStep.SetValue(1f / irradianceCube.Width);
         DrawIntoLevel(irradianceCube, 0, effect.SkyboxIrradiancePass);
-        var levels = Math.Max(1u, reflectionCube.Info.SubresourceRange.LevelCount);
+        var levels = Math.Max(1u, reflectionCube.Description.MipLevels);
         for (var level = 0u; level < levels; level++)
         {
             effect.Roughness.SetValue(level / (float)Math.Max(1u, levels - 1));
@@ -186,7 +186,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         {
             device.SetViewports(new Viewport<float>(0, 0, width, height, 0, 1));
             device.SetScissors(new Rectangle<int>(0, 0, (int)width, (int)height));
-            DrawOverTarget(pass, ColorBlendEquations.Opaque, Math.Max(1u, cube.Info.SubresourceRange.LayerCount));
+            DrawOverTarget(pass, ColorBlendEquations.Opaque, Math.Max(1u, cube.Description.ArrayLayers));
         }
         finally
         {
@@ -302,7 +302,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
             return false;
         }
 
-        if (texture.Info.ViewType == ImageViewType.Cube)
+        if (texture.Description is { Dimension: Imaging.TextureDimension.TextureCube, ArrayLayers: <= 6 })
         {
             return true;
         }
