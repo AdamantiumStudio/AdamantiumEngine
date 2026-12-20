@@ -24,6 +24,11 @@ public sealed class SceneCamera : ScenePlacement
     [XmlAttribute]
     public float Near { get; set; } = 0.1f;
 
+    /// <summary>How far a third-person camera stands from the middle of what it follows, in meters; 0 for a camera of
+    /// another kind, or one that frames what it follows itself.</summary>
+    [XmlAttribute]
+    public double Distance { get; set; }
+
     [XmlAttribute]
     public float Far { get; set; } = 1000;
 
@@ -47,4 +52,6 @@ public sealed class SceneCamera : ScenePlacement
 
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool ShouldSerializeOrthoScaleText() => Projection == CameraProjectionType.Ortho;
+
+    public bool ShouldSerializeDistance() => Distance > 0;
 }

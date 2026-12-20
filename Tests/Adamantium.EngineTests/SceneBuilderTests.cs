@@ -760,6 +760,34 @@ public class SceneBuilderTests
         });
     }
 
+    // A camera following what it stands in, as far from it as it stood when written: not in its middle once read back.
+    [Test]
+    public async Task AThirdPersonCamerasDistance_IsKept_BothWays()
+    {
+        var scene = new SceneFile();
+        scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Car" });
+        scene.Cameras.Add(new SceneCamera
+        {
+            Uid = 2, Name = "Chase", Parent = 1, Position = new Vector3<double>(0, -2, 6),
+            Type = CameraType.ThirdPersonLocked, Distance = 6.5
+        });
+        scene.Cameras.Add(new SceneCamera { Uid = 3, Name = "Free", Distance = 4 });
+
+        var entities = await Build(scene);
+        var chase = entities.Single(entity => entity.Name == "Chase").GetComponent<Camera>();
+        var free = entities.Single(entity => entity.Name == "Free").GetComponent<Camera>();
+        var back = SceneCapture.Capture(universe.EntityWorld.MainScene);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(chase.Radius, Is.EqualTo(6.5), "read");
+            Assert.That(chase.LookAt, Is.Null, "it looks at what it follows");
+            Assert.That(free.Radius, Is.Zero, "a free camera orbits nothing");
+            Assert.That(back.Cameras.Single(camera => camera.Name == "Chase").Distance, Is.EqualTo(6.5), "written");
+            Assert.That(back.Cameras.Single(camera => camera.Name == "Free").Distance, Is.Zero);
+        });
+    }
+
     [Test]
     public async Task ACamerasRotation_IsTheWayItFaces_AsAnyOtherEntrys()
     {

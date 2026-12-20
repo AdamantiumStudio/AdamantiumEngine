@@ -430,6 +430,12 @@ public sealed class SceneBuilder
         camera.Type = entry.Type;
         camera.ProjectionType = entry.Projection;
         camera.OrthoScale = entry.OrthoScale;
+        // A third-person camera round what it follows, as far as it stood: not in its middle.
+        if (entry.Type.IsThirdPerson() && entry.Distance > 0)
+            camera.Radius = entry.Distance;
+        // It looks at what it follows, as one hung under it does - not at a point of the world it was made with.
+        if (entry.Type.IsThirdPerson())
+            camera.LookAt = null;
         // A camera's own rotation is its view, the opposite turn of the way it faces.
         camera.Rotation = QuaternionF.Conjugate(Rotation(entry).As<float>());
     }
