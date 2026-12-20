@@ -54,8 +54,16 @@ public sealed class Scene
     /// <summary>The scene's time and how its frame is brought to the screen.</summary>
     public SceneEnvironment Environment { get; } = new();
 
+    /// <summary>The full name of the HUD the scene starts with - drawn over all its views show -, a type of the game's
+    /// code; null for the one the game starts with in any scene.</summary>
+    public string Hud { get; set; }
+
     /// <summary>The scene's other one-of-a-kind objects - its lights.</summary>
     public Satellites Satellites { get; }
+
+    /// <summary>Whether a game plays the scene: from its <see cref="GameRun"/>'s start to its stop. What only the game
+    /// shows - its HUD - is shown while it is.</summary>
+    public bool IsPlayed { get; internal set; }
 
     /// <summary>Whether the scene is gone from its world: removed, with its trees.</summary>
     public bool IsRemoved { get; internal set; }

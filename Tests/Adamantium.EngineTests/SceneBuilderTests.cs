@@ -129,6 +129,23 @@ public class SceneBuilderTests
         });
     }
 
+    // The HUD a scene's file names is the scene's, and written back; a file naming none takes it away.
+    [Test]
+    public async Task TheScenesHud_IsBuiltIntoTheScene_AndWrittenBack()
+    {
+        await Build(new SceneFile { Hud = "Drive.GameHud" });
+        var built = universe.EntityWorld.MainScene.Hud;
+        var back = SceneCapture.Capture(universe.EntityWorld.MainScene).Hud;
+        await Build(new SceneFile());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(built, Is.EqualTo("Drive.GameHud"));
+            Assert.That(back, Is.EqualTo("Drive.GameHud"));
+            Assert.That(universe.EntityWorld.MainScene.Hud, Is.Null, "a file naming none");
+        });
+    }
+
     // A skybox is kept on its entity as the components a scene keeps by type are - its asset, strength and turn - and
     // built back so, its entity shown as a skybox; the builder loads none of its cube, which what draws it loads.
     [Test]
@@ -757,6 +774,34 @@ public class SceneBuilderTests
         {
             Assert.That(written.Parent, Is.EqualTo((UInt128?)1));
             Assert.That(written.Position.Y, Is.EqualTo(3).Within(1e-9));
+        });
+    }
+
+    // A camera following what it stands in, as far from it as it stood when written: not in its middle once read back.
+    [Test]
+    public async Task AThirdPersonCamerasDistance_IsKept_BothWays()
+    {
+        var scene = new SceneFile();
+        scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Car" });
+        scene.Cameras.Add(new SceneCamera
+        {
+            Uid = 2, Name = "Chase", Parent = 1, Position = new Vector3<double>(0, -2, 6),
+            Type = CameraType.ThirdPersonLocked, Distance = 6.5
+        });
+        scene.Cameras.Add(new SceneCamera { Uid = 3, Name = "Free", Distance = 4 });
+
+        var entities = await Build(scene);
+        var chase = entities.Single(entity => entity.Name == "Chase").GetComponent<Camera>();
+        var free = entities.Single(entity => entity.Name == "Free").GetComponent<Camera>();
+        var back = SceneCapture.Capture(universe.EntityWorld.MainScene);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(chase.Radius, Is.EqualTo(6.5), "read");
+            Assert.That(chase.LookAt, Is.Null, "it looks at what it follows");
+            Assert.That(free.Radius, Is.Zero, "a free camera orbits nothing");
+            Assert.That(back.Cameras.Single(camera => camera.Name == "Chase").Distance, Is.EqualTo(6.5), "written");
+            Assert.That(back.Cameras.Single(camera => camera.Name == "Free").Distance, Is.Zero);
         });
     }
 

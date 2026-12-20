@@ -50,7 +50,10 @@ public static class SceneCapture
     {
         ArgumentNullException.ThrowIfNull(source);
 
-        var scene = new SceneFile { Uid = source.Uid, Environment = SceneEnvironmentEntry.Of(source.Environment) };
+        var scene = new SceneFile
+        {
+            Uid = source.Uid, Environment = SceneEnvironmentEntry.Of(source.Environment), Hud = source.Hud,
+        };
         Write(scene, source.World, source.RootEntities, stands);
         return scene;
     }
@@ -184,6 +187,7 @@ public static class SceneCapture
                 Rotation = QuaternionF.Conjugate(camera.Rotation).As<double>(),
                 Type = camera.Type, Projection = camera.ProjectionType, FieldOfView = camera.Fov,
                 Near = camera.ZNear, Far = camera.ZFar, OrthoScale = camera.OrthoScale,
+                Distance = camera.Type.IsThirdPerson() && camera.Radius > 0 ? camera.Radius : 0,
                 IsEnabled = entity.IsEnabled
             };
             return placedCamera;

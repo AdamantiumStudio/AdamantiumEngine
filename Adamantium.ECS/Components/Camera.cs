@@ -85,6 +85,24 @@ namespace Adamantium.ECS.Components
         private Entity shownSubject;
         private bool subjectShown;
         private bool traveling;
+        // Where the orbit last put the camera, in its host's space: moved off it by anything else - the editor's move tool,
+        // say - the orbit is taken from where it stands now.
+        private WorldPosition? placedInOrbit;
+
+        // What an orbit follows, steadied: the subject's turn lagging behind its own, and how far its middle stands from
+        // where it was along its up - so a body rocking on its springs does not shake the view. Lost with the subject.
+        private QuaternionF? steadyTurn;
+        private double steadyLift;
+        private WorldPosition? steadyCenter;
+        private Entity steadySubject;
+
+        /// <summary>
+        /// How long, in seconds, a camera orbiting its subject takes to catch up with the subject's turn - the one locked
+        /// behind it - and with its rise and fall along its own up: a car rocking and bouncing on its springs leaves the
+        /// view still, while it follows the car round a corner and up a slope. 0 holds the camera fast to its subject. A
+        /// frame with no time, or a subject changed, catches it up at once.
+        /// </summary>
+        public float Steadiness { get; set; } = 0.35f;
         private double travelElapsed;
         private WorldPosition travelFrom;
         private QuaternionF travelViewFrom;
@@ -853,6 +871,7 @@ namespace Adamantium.ECS.Components
             _sightUnder = _sightUnderTold;
             _sightUnderTold = null;
 
+            TakeOrbitFromWhereMoved();
             FollowEntityTurn();
             FollowProjection(appTime);
             FollowLeveling(appTime);
@@ -903,6 +922,7 @@ namespace Adamantium.ECS.Components
                     return;
                 }
 
+                FollowSubjectSteadily(appTime.FrameTime);
                 var back = OrbitBack(out var rotMatrix);
                 PlaceInOrbit(back);
 
@@ -932,6 +952,8 @@ namespace Adamantium.ECS.Components
                 return;
             }
 
+            TakeOrbitFromWhereMoved();
+            FollowSubjectSteadily(null);
             var back = OrbitBack(out var rotMatrix);
             PlaceInOrbit(back);
             if (Type == CameraType.ThirdPersonLocked && !traveling)
@@ -949,7 +971,7 @@ namespace Adamantium.ECS.Components
         private Vector3<double> OrbitBack(out Matrix4x4F rotMatrix)
         {
             var turn = Type == CameraType.ThirdPersonLocked
-                ? QuaternionF.Multiply(Rotation, SyncRotationWithEntityForwardLH())
+                ? QuaternionF.Multiply(Rotation, SteadySubjectTurn())
                 : Rotation;
             rotMatrix = Matrix4x4.CreateFromQuaternion<float>(turn);
             return Vector3<double>.Multiply(new Vector3<double>(rotMatrix.M13, rotMatrix.M23, rotMatrix.M33), Radius);
@@ -961,7 +983,111 @@ namespace Adamantium.ECS.Components
         private void PlaceInOrbit(Vector3<double> back)
         {
             var center = FindLocalSubjectCenter().As<double>();
-            Owner.Transform.Position = new WorldPosition(center - Vector3F.TransformNormal(back.As<float>(), HostTurnBack()).As<double>());
+            var fromCenter = back.As<float>() - EntityRotationMatrix.Up * (float)steadyLift;
+            Owner.Transform.Position = new WorldPosition(center - Vector3F.TransformNormal(fromCenter, HostTurnBack()).As<double>());
+            placedInOrbit = Owner.Transform.Position;
+        }
+
+        private QuaternionF SteadySubjectTurn() => steadyTurn ?? SyncRotationWithEntityForwardLH();
+
+        /// <summary>
+        /// Brings the steadied subject up to date: by <paramref name="seconds"/> of catching up, or none - after the
+        /// subject moved within a frame - so the camera moves with it as far as it had followed it.
+        /// </summary>
+        private void FollowSubjectSteadily(double? seconds)
+        {
+            var subject = Subject;
+            var turn = SyncRotationWithEntityForwardLH();
+            var center = FindSubjectCenter();
+            var up = EntityRotationMatrix.Up.As<double>();
+            var fresh = subject != steadySubject || steadyTurn == null || steadyCenter == null;
+            if (!fresh)
+            {
+                steadyLift += Vector3<double>.Dot(steadyCenter.Value - center, up);
+                if (seconds is { } dt)
+                {
+                    if (dt <= 0 || Steadiness <= 0)
+                    {
+                        fresh = true;
+                    }
+                    else
+                    {
+                        var keep = Math.Exp(-dt / Steadiness);
+                        var held = steadyTurn.Value;
+                        if (QuaternionF.Dot(held, turn) < 0)
+                        {
+                            held = -held;
+                        }
+
+                        steadyTurn = QuaternionF.Normalize(QuaternionF.Slerp(held, turn, (float)(1 - keep)));
+                        steadyLift *= keep;
+                    }
+                }
+
+                // Put somewhere else, or turned right round, it is not followed there: it is there.
+                if (Math.Abs(steadyLift) > Math.Max(Radius, 1) || Math.Abs(QuaternionF.Dot(steadyTurn.Value, turn)) < 0.5f)
+                {
+                    fresh = true;
+                }
+            }
+
+            if (fresh)
+            {
+                steadyTurn = turn;
+                steadyLift = 0;
+            }
+
+            steadyCenter = center;
+            steadySubject = subject;
+        }
+
+        /// <summary>
+        /// A camera orbiting its subject that something else moved - the move tool, an edit of its position - stays where
+        /// it was put: how far it is from the subject's center becomes its orbit's radius, and the way to it
+        /// its orbit's angle, the view still on the subject. Its roll is kept.
+        /// </summary>
+        private void TakeOrbitFromWhereMoved()
+        {
+            if (!Type.IsThirdPerson() || Subject == null || Owner?.Owner == null)
+            {
+                placedInOrbit = null;
+                return;
+            }
+
+            var standing = Owner.Transform.Position;
+            if (placedInOrbit is not { } placed || standing == placed)
+            {
+                return;
+            }
+
+            placedInOrbit = null;
+            steadyTurn = null;
+            steadyLift = 0;
+            steadyCenter = null;
+            var center = FindLocalSubjectCenter().As<double>();
+            var fromCenter = standing.ToVector() - center;
+            // The offset is in the host's space; the orbit's is the world's, turned by the host.
+            var hostTurn = Matrix4x4F.Transpose(HostTurnBack());
+            var back = -Vector3F.TransformNormal(fromCenter.As<float>(), hostTurn);
+            var distance = back.Length();
+            if (!(distance > 1e-4f) || !float.IsFinite(distance))
+            {
+                return;
+            }
+
+            OrbitBack(out var rotMatrix);
+            var up = new Vector3F(rotMatrix.M12, rotMatrix.M22, rotMatrix.M32);
+            var direction = back / distance;
+            if (Math.Abs(Vector3F.Dot(direction, Vector3F.Normalize(up))) > 0.999f)
+            {
+                up = Vector3F.Normalize(Vector3F.Cross(direction, new Vector3F(rotMatrix.M11, rotMatrix.M21, rotMatrix.M31)));
+            }
+
+            var turn = Quaternion.CreateLookToLH<float>(direction, up);
+            Rotation = QuaternionF.Normalize(Type == CameraType.ThirdPersonLocked
+                ? QuaternionF.Multiply(turn, QuaternionF.Conjugate(SyncRotationWithEntityForwardLH()))
+                : turn);
+            Radius = distance;
         }
 
         private void FollowEntityTurn()
