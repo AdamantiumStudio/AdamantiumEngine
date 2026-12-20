@@ -68,6 +68,8 @@ internal abstract class EffectPassShaders : IEffectPassShaders
     /// <summary>How many control points the hull shader reads a patch of; 0 for a pass that does not tessellate.</summary>
     public uint InputPatchSize { get; private set; }
 
+    public bool Draws { get; private set; }
+
     /// <summary>Makes the shaders, once, unless the device cannot run the pass; those made are destroyed when one fails,
     /// and the next call tries again. Callers of other passes do not wait for it.</summary>
     /// <exception cref="NotSupportedException">The pass's resources do not fit the descriptor model or the device's
@@ -245,6 +247,7 @@ internal abstract class EffectPassShaders : IEffectPassShaders
 
         BindStages = bindStages;
         BindShaders = bindShaders;
+        Draws = Array.IndexOf(bindStages, ShaderStageFlagBits.ComputeBit) < 0;
     }
 
     private ShaderStageFlagBits GetEmptyStages(ShaderStageFlagBits present)

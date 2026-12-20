@@ -161,12 +161,7 @@ namespace Adamantium.Multiverse
                 return;
             }
 
-            var commandBuffer = GraphicsDevice.CurrentCommandBuffer;
-            graphicsDevice.BlitImage(commandBuffer, frame, target);
-            graphicsDevice.InsertImageMemoryBarrier(commandBuffer, frame,
-                AccessFlagBits2.TransferReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
-                ImageLayout.TransferSrcOptimal, ImageLayout.ColorAttachmentOptimal,
-                PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.ColorAttachmentOutputBit);
+            graphicsDevice.BlitImage(frame, target);
         }
 
         /// <summary>

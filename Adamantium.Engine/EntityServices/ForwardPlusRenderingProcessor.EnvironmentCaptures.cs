@@ -174,7 +174,7 @@ public partial class ForwardPlusRenderingProcessor
                 device.SetViewports(viewport);
                 device.SetScissors(new Rectangle<int>(0, 0, (int)side, (int)side));
                 device.TransitionToRenderTarget(captureFace);
-                device.BeginRendering(device.CurrentCommandBuffer);
+                device.BeginRendering();
                 try
                 {
                     background.DrawSky(camera);
@@ -188,7 +188,7 @@ public partial class ForwardPlusRenderingProcessor
                 device.CopyIntoLayer(captureFace, capture.Snapshot, (uint)face);
             }
 
-            capture.Snapshot.FillMipmaps(device.CurrentCommandBuffer);
+            device.FillMipmaps(capture.Snapshot);
             background.DrawEnvironmentMap(capture.Snapshot, capture.Irradiance, capture.Reflection);
         }
         finally

@@ -103,7 +103,7 @@ public class ForwardPlusClusterTests
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
 
-        Assert.That(device.BeginDraw(beforeRenderPass: _ =>
+        Assert.That(device.BeginDraw(beforeRenderPass: () =>
         {
             pass.Apply();
             device.Dispatch((ClusterCount + 63) / 64);

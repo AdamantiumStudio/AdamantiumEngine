@@ -590,6 +590,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         }
 
         var clearRect = new ClearRect { Rect = rect, BaseArrayLayer = 0, LayerCount = 1 };
+        OpenPendingRendering();
         CurrentCommandBuffer.ClearAttachments(1, new[] { attachment }, 1, new[] { clearRect });
     }
 
@@ -799,9 +800,14 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         cmd.BindShadersEXT((uint)stages.Length, stages, shaders);
     }
 
-    /// <summary>Binds a pass's shaders on the buffer draws go to now, or only counts them into a fingerprint being taken; shaders bound there already are not bound again.</summary>
+    /// <summary>Binds a pass's shaders on the buffer draws go to now, or only counts them into a fingerprint being taken; shaders bound there already are not bound again. A pass that draws opens again the pass left for transfers first, before its resources are pushed.</summary>
     internal void BindPassShaders(EffectPassShaders shaders)
     {
+        if (shaders.Draws)
+        {
+            OpenPendingRendering();
+        }
+
         if (_stateInitialized && ReferenceEquals(_boundShaderPass, shaders))
         {
             return;
@@ -1046,11 +1052,17 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         }
     }
 
-    public void TransitionToShaderRead(IRenderTarget target)
+    public void TransitionToShaderRead(IRenderTarget target, bool everySample = false)
     {
         InsertImageMemoryBarrier(CurrentCommandBuffer, target.ResolveTexture, AccessFlagBits2.ColorAttachmentWriteBit,
             AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
             PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
+        if (everySample && !ReferenceEquals(target.ResolveTexture, target))
+        {
+            InsertImageMemoryBarrier(CurrentCommandBuffer, target, AccessFlagBits2.ColorAttachmentWriteBit,
+                AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
+                PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
+        }
     }
 
     public void TransitionToBlend(IRenderTarget target)
@@ -1061,9 +1073,11 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             PipelineStageFlagBits2.ColorAttachmentOutputBit);
     }
 
-    public void PreserveDepthBetweenPasses()
+    public void PreserveDepthBetweenPasses() => PreserveDepth(CurrentDepthStencilBuffer);
+
+    private void PreserveDepth(IDepthStencilBuffer depth)
     {
-        if (CurrentDepthStencilBuffer is not { } depth)
+        if (depth == null)
         {
             return;
         }
@@ -1449,10 +1463,13 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         return "\nValidation layer messages leading up to it:\n  - " + string.Join("\n  - ", messages);
     }
 
-    public bool BeginDraw(float depth = 0f, uint stencil = 0, Action<CommandBuffer> beforeRenderPass = null)
+    public bool BeginDraw(float depth = 0f, uint stencil = 0, Action beforeRenderPass = null)
     {
-        // A frame broken off before its EndDraw leaves nothing resolving into this one.
+        // A frame broken off before its EndDraw leaves nothing resolving into this one, nor anything drawn into.
         StopResolvingDepth();
+        LetGoOfDrawingInto();
+        _renderingOpen = false;
+        _resumePending = false;
         _recordingFrame = true;
         CanPresent = false;
         LastFrameError = null;
@@ -1561,7 +1578,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
         // Out-of-render-pass work (e.g. shared-surface latch copies) must be recorded here, before BeginRendering,
         // so a later in-pass draw can sample the result the SAME frame (no latency).
-        beforeRenderPass?.Invoke(commandBuffer);
+        beforeRenderPass?.Invoke();
 
         BeginRendering(commandBuffer, false, depth, stencil);
 
@@ -1578,7 +1595,11 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         if (!EnableDynamicRendering) return;
 
         RefuseWhileIssuingAside(nameof(SuspendRendering));
+        _resumePending = false;
+        if (!_renderingOpen) return;
+
         CurrentCommandBuffer.EndRendering();
+        _renderingOpen = false;
     }
 
     /// <summary>Re-open the pass suspended by <see cref="SuspendRendering"/>. LoadOp is Load, so the color and depth
@@ -1587,10 +1608,21 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     {
         if (!EnableDynamicRendering) return;
 
-        BeginRendering(CurrentCommandBuffer, continueRendering: true);
+        PreserveDepth(depthBuffer);
+        if (_levelTexture != null)
+        {
+            BeginLevelRendering(_levelTexture.GetLevelView(_level), AttachmentLoadOp.Load);
+        }
+        else
+        {
+            BeginRendering(CurrentCommandBuffer, continueRendering: true);
+        }
     }
 
-    public void BeginRendering(CommandBuffer commandBuffer, bool continueRendering = false, float depth = 0f, uint stencil = 0,
+    public void BeginRendering(bool continueRendering = false, float depth = 0f, uint stencil = 0, bool keepDepth = false)
+        => BeginRendering(CurrentCommandBuffer, continueRendering, depth, stencil, keepDepth);
+
+    private void BeginRendering(CommandBuffer commandBuffer, bool continueRendering = false, float depth = 0f, uint stencil = 0,
         bool keepDepth = false)
     {
         RefuseWhileIssuingAside(nameof(BeginRendering));
@@ -1722,6 +1754,8 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
         renderingInfo.LayerCount = layers;
         commandBuffer.BeginRendering(renderingInfo);
+        _renderingOpen = true;
+        _resumePending = false;
         DescriptorManager.BindTo(this);
     }
 
@@ -1760,7 +1794,13 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
         if (EnableDynamicRendering)
         {
-            commandBuffer.EndRendering();
+            if (_renderingOpen)
+            {
+                commandBuffer.EndRendering();
+            }
+
+            _renderingOpen = false;
+            _resumePending = false;
 
             //InsertMemoryBarrier();
             // TransitionImagesAfterRendering(commandBuffer, renderTargets);
@@ -2202,6 +2242,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     private void SetDrawingState(CommandBuffer commandBuffer)
     {
+        OpenPendingRendering();
         // Viewport/scissor: only when they actually differ from what this command buffer was last told. They vary per clip
         // region, but a run of draws under ONE clip - which is what a batch segment is - re-sent the same rect every time.
         if (!_stateInitialized || viewportsArray.Length != _cViewportCount || (viewportsArray.Length == 1 && viewportsArray[0] != _cViewport) || viewportsArray.Length > 1)

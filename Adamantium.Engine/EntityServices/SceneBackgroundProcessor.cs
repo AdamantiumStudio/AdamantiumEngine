@@ -176,34 +176,17 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         }
     }
 
-    // Every face of one level of a cube at once, an instance a face, the level then left to be read. Before the frame's
-    // pass, which sets its own viewport after.
     private void DrawIntoLevel(ITexture cube, uint level, IEffectPass pass)
     {
         var device = GraphicsDevice;
-        var commands = device.CurrentCommandBuffer;
-        var width = Math.Max(1u, cube.Width >> (int)level);
-        var height = Math.Max(1u, cube.Height >> (int)level);
-        device.InsertImageMemoryBarrier(commands, cube, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
-            ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
-            PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ColorAttachmentOutputBit,
-            PipelineStageFlagBits2.ColorAttachmentOutputBit, level, 1);
-        var samples = device.MSAALevel;
-        device.MSAALevel = MSAALevel.None;
-        device.SetViewports(new Viewport<float>(0, 0, width, height, 0, 1));
-        device.SetScissors(new Rectangle<int>(0, 0, (int)width, (int)height));
-        device.BeginRendering(cube, level);
+        device.BeginRenderingInto(cube, level);
         try
         {
             DrawOverTarget(pass, ColorBlendEquations.Opaque, Math.Max(1u, cube.Info.SubresourceRange.LayerCount));
         }
         finally
         {
-            device.SuspendRendering();
-            device.MSAALevel = samples;
-            device.InsertImageMemoryBarrier(commands, cube, AccessFlagBits2.ColorAttachmentWriteBit,
-                AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
-                PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit, level, 1);
+            device.EndRenderingInto();
         }
     }
 

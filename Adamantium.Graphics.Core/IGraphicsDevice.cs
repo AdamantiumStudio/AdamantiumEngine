@@ -4,6 +4,7 @@ using Adamantium.Core;
 using Adamantium.Core.Shared;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core.EffectsFramework;
+using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
@@ -17,15 +18,30 @@ namespace Adamantium.Graphics.Core;
 
 public interface IDrawableDevice
 {
-    bool BeginDraw(float depth = 0f, uint stencil = 0, Action<CommandBuffer> beforeRenderPass = null);
+    /// <summary>Begins the frame; <paramref name="beforeRenderPass"/> runs before its pass opens: uploads, compute work.</summary>
+    bool BeginDraw(float depth = 0f, uint stencil = 0, Action beforeRenderPass = null);
 
     /// <summary>Why the last <see cref="BeginDraw"/> returned false (a device/surface error), else null.</summary>
     string LastFrameError { get; }
 
     /// <summary>Opens a rendering pass on the targets set; <paramref name="keepDepth"/> clears the colors but loads the
     /// depth the buffer holds, for a pass tested against a scene drawn before.</summary>
-    void BeginRendering(CommandBuffer commandBuffer, bool continueRendering = false, float depth = 0f, uint stencil = 0,
-        bool keepDepth = false);
+    void BeginRendering(bool continueRendering = false, float depth = 0f, uint stencil = 0, bool keepDepth = false);
+
+    /// <summary>Draws from here into <paramref name="color"/> and <paramref name="depth"/>, cleared to <paramref name="clear"/> or, without it, over what an earlier drawing left in color, until <see cref="EndRenderingInto"/>: the whole texture from its corner, or, at <paramref name="origin"/>, the region of the surface it holds, viewports and scissors kept.</summary>
+    void BeginRenderingInto(IRenderTarget color, IDepthStencilBuffer depth, Color? clear, NativePoint? origin = null);
+
+    /// <summary>Draws from here into every layer of one mip <paramref name="level"/> of <paramref name="target"/>, what it held let go, until <see cref="EndRenderingInto"/>.</summary>
+    void BeginRenderingInto(ITexture target, uint level);
+
+    /// <summary>Leaves what was drawn into to be read by shaders, and goes back to the targets, state and pass the drawing was begun over.</summary>
+    void EndRenderingInto();
+
+    /// <summary>Copies <paramref name="from"/> of <paramref name="source"/>, drawn into, scaled over <paramref name="into"/> of <paramref name="target"/>'s first level, read by shaders before and after; drawing goes on.</summary>
+    void CopyRegion(ITexture source, Rectangle<int> from, ITexture target, Rectangle<int> into, TextureFilter filter);
+
+    /// <summary>Copies the whole of <paramref name="source"/>, drawn into, over the whole of <paramref name="target"/> to be shown; the source is left to be drawn into again.</summary>
+    void BlitImage(ITexture source, ITexture target);
     
     void EndDraw();
 
@@ -176,7 +192,7 @@ public interface IDynamicStateDevice
     /// <see cref="ResumeRendering"/>.</summary>
     void SuspendRendering();
 
-    /// <summary>Re-opens the pass <see cref="SuspendRendering"/> suspended, keeping what the target holds.</summary>
+    /// <summary>Re-opens the pass <see cref="SuspendRendering"/> suspended, keeping what the target holds and the depth it wrote.</summary>
     void ResumeRendering();
 
     /// <summary>Dispatches the bound compute shader; recorded outside a rendering pass.</summary>
@@ -335,12 +351,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <summary>The value the GPU has brought <paramref name="timeline"/> to so far.</summary>
     ulong TimelineValueOf(Semaphore timeline);
 
-    /// <summary>Opens rendering into every layer of one mip <paramref name="level"/> of <paramref name="target"/> at once,
-    /// over the level's size, without depth: a draw sends each instance into its layer by
-    /// <c>SV_RenderTargetArrayIndex</c>. The level must be in <c>ColorAttachmentOptimal</c>; closed by
-    /// <c>SuspendRendering</c>.</summary>
-    void BeginRendering(ITexture target, uint level);
-
     /// <summary>Copies <paramref name="source"/>, of one sample, drawn into and left as an attachment - a target, or the
     /// texture a target of many samples is resolved into - into the first level of one <paramref name="layer"/> of
     /// <paramref name="target"/> - a face of a cube, or a plain texture's only one - which is read by shaders before and
@@ -357,11 +367,14 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// </exception>
     void CopyIntoTexture(IBuffer source, ITexture target);
 
+    /// <summary>Makes every level of <paramref name="texture"/> below the first, in every layer, from the one above, read by shaders before and after; drawing goes on.</summary>
+    void FillMipmaps(ITexture texture);
+
     /// <summary>Transitions <paramref name="target"/> to be drawn into anew: what it held is let go.</summary>
     void TransitionToRenderTarget(IRenderTarget target);
 
-    /// <summary>Transitions <paramref name="target"/>, drawn into, to be read by a shader.</summary>
-    void TransitionToShaderRead(IRenderTarget target);
+    /// <summary>Transitions <paramref name="target"/>, drawn into, to be read by a shader: the texture it resolves into, and with <paramref name="everySample"/> its own samples too.</summary>
+    void TransitionToShaderRead(IRenderTarget target, bool everySample = false);
 
     /// <summary>Transitions <paramref name="target"/>, read before, to be blended over what it holds.</summary>
     void TransitionToBlend(IRenderTarget target);

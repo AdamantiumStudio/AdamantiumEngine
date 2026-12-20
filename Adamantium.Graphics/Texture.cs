@@ -142,18 +142,13 @@ public unsafe class Texture : GraphicsResource, ITexture
     private void FillMipmaps()
     {
         var commands = GraphicsDevice.BeginSingleTimeCommand();
-        FillMipmaps(commands);
+        FillMipmaps(GraphicsDevice, commands, this, Description.MipLevels, Math.Max(1u, Description.ArrayLayers));
         GraphicsDevice.EndSingleTimeCommand(commands);
     }
 
     /// <summary>Records each level below the first as a linear blit of the one above, half its size - every texel the
     /// average of the four it covers - so a surface seen small or at a slant reads the level its pixels span instead of
     /// shimmering. Every layer at once; the texture is read by shaders before and after. Outside rendering.</summary>
-    public void FillMipmaps(CommandBuffer commands) =>
-        FillMipmaps(GraphicsDevice, commands, this, Description.MipLevels, Math.Max(1u, Description.ArrayLayers));
-
-    /// <summary>The same for any texture of <paramref name="device"/>, of <paramref name="levels"/> levels and
-    /// <paramref name="layers"/> layers.</summary>
     internal static void FillMipmaps(IGraphicsDevice device, CommandBuffer commands, ITexture texture, uint levels,
         uint layers)
     {

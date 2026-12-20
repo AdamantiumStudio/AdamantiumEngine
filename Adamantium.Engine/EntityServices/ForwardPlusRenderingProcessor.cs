@@ -503,14 +503,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private void FinishSceneLight()
     {
         var device = GraphicsDevice;
-        device.TransitionToShaderRead(sceneLight);
-        if (!ReferenceEquals(sceneLight.ResolveTexture, sceneLight))
-        {
-            // The tone curve reads each sample of it; the glow, the resolved copy.
-            device.InsertImageMemoryBarrier(device.CurrentCommandBuffer, sceneLight, AccessFlagBits2.ColorAttachmentWriteBit,
-                AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
-                PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
-        }
+        // The tone curve reads each sample of it; the glow, the resolved copy.
+        device.TransitionToShaderRead(sceneLight, everySample: true);
 
         var copies = sceneLight.GlowCopies;
         glowShare = glow > 0 && copies.Count > 0 ? Math.Clamp(glow, 0f, 1f) : 0f;

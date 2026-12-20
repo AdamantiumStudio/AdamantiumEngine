@@ -164,7 +164,7 @@ technique T { pass P { ComputeShader = CS; } }
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.Presenter = presenter;
 
-            Assert.That(device.BeginDraw(beforeRenderPass: _ => pass.Apply()), Is.True);
+            Assert.That(device.BeginDraw(beforeRenderPass: () => pass.Apply()), Is.True);
             device.EndDraw();
             device.Submit();
             device.FrameEnded();
@@ -212,7 +212,7 @@ technique T { pass P { ComputeShader = CS; } }
 
             void Draw()
             {
-                Assert.That(device.BeginDraw(beforeRenderPass: _ => pass.Apply()), Is.True);
+                Assert.That(device.BeginDraw(beforeRenderPass: () => pass.Apply()), Is.True);
                 device.EndDraw();
                 device.Submit();
                 device.FrameEnded();
@@ -250,7 +250,7 @@ technique T { pass P { ComputeShader = CS; } }
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.Presenter = presenter;
 
-            Assert.That(device.BeginDraw(beforeRenderPass: _ =>
+            Assert.That(device.BeginDraw(beforeRenderPass: () =>
             {
                 pass.Apply();
                 device.Dispatch(1);
