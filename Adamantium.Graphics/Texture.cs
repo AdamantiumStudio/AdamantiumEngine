@@ -1122,12 +1122,12 @@ public unsafe class Texture : GraphicsResource, ITexture
     /// <summary>
     /// Loads a texture from a stream.
     /// </summary>
-    /// <param name="device">The <see cref="VulkanGraphicsDevice"/>.</param>
+    /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
     /// <param name="stream">The stream to load the texture from.</param>
     /// <param name="usage">Texture flags</param>
     /// <param name="initialLayout">Resource usage</param>
     /// <returns>A <see cref="Texture"/></returns>
-    public static Texture Load(VulkanGraphicsDevice device, Stream stream, ImageUsageFlagBits usage = ImageUsageFlagBits.SampledBit, ImageLayout initialLayout = ImageLayout.ShaderReadOnlyOptimal)
+    public static Texture Load(IGraphicsDevice device, Stream stream, ImageUsageFlagBits usage = ImageUsageFlagBits.SampledBit, ImageLayout initialLayout = ImageLayout.ShaderReadOnlyOptimal)
     {
         var image = BitmapLoader.Load(stream);
         return new Texture(device, image, usage, initialLayout);
@@ -1135,7 +1135,7 @@ public unsafe class Texture : GraphicsResource, ITexture
 
     /// <summary>A picture read from <paramref name="stream"/> as a texture a scene samples, as
     /// <paramref name="options"/> say: in its color space, with its mip levels made on the GPU or not.</summary>
-    public static Texture Load(VulkanGraphicsDevice device, Stream stream, TextureLoadOptions options)
+    public static Texture Load(IGraphicsDevice device, Stream stream, TextureLoadOptions options)
     {
         var image = BitmapLoader.Load(stream);
         return new Texture(device, image, ImageUsageFlagBits.SampledBit, ImageLayout.ShaderReadOnlyOptimal,
@@ -1144,7 +1144,7 @@ public unsafe class Texture : GraphicsResource, ITexture
 
     /// <summary>A picture read from <paramref name="filePath"/> as a texture a scene samples, as
     /// <paramref name="options"/> say.</summary>
-    public static Texture Load(VulkanGraphicsDevice device, string filePath, TextureLoadOptions options)
+    public static Texture Load(IGraphicsDevice device, string filePath, TextureLoadOptions options)
     {
         var image = BitmapLoader.Load(filePath);
         return new Texture(device, image, ImageUsageFlagBits.SampledBit, ImageLayout.ShaderReadOnlyOptimal,
@@ -1206,12 +1206,12 @@ public unsafe class Texture : GraphicsResource, ITexture
     /// <summary>
     /// Loads a texture from a file.
     /// </summary>
-    /// <param name="device">Specify the <see cref="VulkanGraphicsDevice"/> used to load and create a texture from a file.</param>
+    /// <param name="device">Specify the <see cref="IGraphicsDevice"/> used to load and create a texture from a file.</param>
     /// <param name="filePath">The file to load the texture from.</param>
     /// <param name="usage">Resource usage</param>
     /// <param name="layout">Desired image layout</param>
     /// <returns>A <see cref="Texture"/></returns>
-    public static Texture Load(VulkanGraphicsDevice device, String filePath, ImageUsageFlagBits usage = ImageUsageFlagBits.SampledBit, ImageLayout layout = ImageLayout.ShaderReadOnlyOptimal)
+    public static Texture Load(IGraphicsDevice device, String filePath, ImageUsageFlagBits usage = ImageUsageFlagBits.SampledBit, ImageLayout layout = ImageLayout.ShaderReadOnlyOptimal)
     {
         var rawBitmap = BitmapLoader.Load(filePath);
         try

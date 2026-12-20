@@ -235,10 +235,10 @@ public class TessellationAndMeshDrawTests
             Assert.Throws<ArgumentOutOfRangeException>(() => device.DrawMeshTasks(most + 1)));
     }
 
-    private static VulkanGraphicsDevice CreateDevice() => (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
+    private static IGraphicsDevice CreateDevice() => GpuFixture.CreateRenderDevice();
 
     // Whether the middle of the target came out green.
-    private static bool DrawMiddle(VulkanGraphicsDevice device, string technique, Action draw)
+    private static bool DrawMiddle(IGraphicsDevice device, string technique, Action draw)
     {
         var compiled = EffectCompiler.Compile(Source, "Stages.fx");
         Assert.That(compiled.HasErrors, Is.False, string.Join("\n", compiled.Logger.Messages));

@@ -444,14 +444,13 @@ technique Sampling { pass Run { ComputeShader = SampleCS; } }
 
     private static Adamantium.Graphics.Buffer NewOutput(IGraphicsDevice device)
     {
-        return Adamantium.Graphics.Buffer.New((VulkanGraphicsDevice)device, Count * sizeof(uint),
+        return Adamantium.Graphics.Buffer.New(device, Count * sizeof(uint),
             BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress,
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.DeviceLocal);
     }
 
     private static int[] Run(IGraphicsDevice device, IEffectPass pass, Adamantium.Graphics.Buffer output)
     {
-        var graphicsDevice = (VulkanGraphicsDevice)device;
         var parameters = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, parameters, "hot_reload");
         device.SetRenderTargets(presenter.RenderTarget);
@@ -462,8 +461,8 @@ technique Sampling { pass Run { ComputeShader = SampleCS; } }
         Assert.That(device.BeginDraw(beforeRenderPass: _ =>
         {
             pass.Apply();
-            graphicsDevice.Dispatch((Count + 63) / 64);
-            graphicsDevice.BufferBarrier(output,
+            device.Dispatch((Count + 63) / 64);
+            device.BufferBarrier(output,
                 PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
                 PipelineStages.Host, MemoryAccess.HostRead);
         }), Is.True);

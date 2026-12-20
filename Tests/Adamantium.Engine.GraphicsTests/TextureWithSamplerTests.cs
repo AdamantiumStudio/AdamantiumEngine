@@ -92,7 +92,7 @@ public class TextureWithSamplerTests
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
         device.CullMode = CullMode.None;
-        ((VulkanGraphicsDevice)device).ColorBlendEnabled = false;
+        device.ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
         device.SetScissors(new Rectangle<int>(0, 0, (int)width, Cell));

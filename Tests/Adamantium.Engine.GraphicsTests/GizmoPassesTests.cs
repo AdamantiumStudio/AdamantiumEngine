@@ -114,7 +114,6 @@ public class GizmoPassesTests
         Matrix4x4F[] palette, int joints) where TVertex : struct
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (VulkanGraphicsDevice)device;
         using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "BasicEffect.fx"), device);
         var parameters = effect.Parameters;
         parameters["viewProjection"].SetValue(Matrix4x4F.Identity);
@@ -131,7 +130,7 @@ public class GizmoPassesTests
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
         device.CullMode = CullMode.None;
-        gd.ColorBlendEnabled = false;
+        device.ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
         device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
@@ -141,7 +140,7 @@ public class GizmoPassesTests
         device.VertexType = typeof(TVertex);
         device.PrimitiveTopology = PrimitiveType.TriangleList;
         effect.Techniques["Basic"].Passes[pass].Apply();
-        gd.Draw(vertices, (uint)quad.Length, instanceCount);
+        device.Draw(vertices, (uint)quad.Length, instanceCount);
         device.EndDraw();
         device.Submit();
         presenter.Present();

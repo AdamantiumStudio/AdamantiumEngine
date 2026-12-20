@@ -17,8 +17,9 @@ internal sealed class HeapEffectPass : EffectPass
     private readonly HostAddressRangeConstEXT _pushRange = new();
     private readonly PushDataInfoEXT _pushDataInfo = new();
 
-    internal HeapEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name)
-        : base(logger, effect, technique, pass, name)
+    internal HeapEffectPass(VulkanGraphicsDevice device, Logger logger, Effect effect, EffectTechnique technique,
+        EffectData.Pass pass, string name)
+        : base(device, logger, effect, technique, pass, name)
     {
     }
 
@@ -27,10 +28,9 @@ internal sealed class HeapEffectPass : EffectPass
         var resourceLinker = (EffectResourceLinker)Effect.ResourceLinker;
         var size = pass.PushDataSize;
         byte* push = stackalloc byte[(int)size];
-        var device = (VulkanGraphicsDevice)graphicsDevice;
-        var heap = (IDescriptorHeapManager)device.DescriptorManager;
-        var hashing = device.IsHashing;
-        var swallowing = device.IsSwallowing;
+        var heap = (IDescriptorHeapManager)graphicsDevice.DescriptorManager;
+        var hashing = graphicsDevice.IsHashing;
+        var swallowing = graphicsDevice.IsSwallowing;
 
         foreach (var bound in resources)
         {
@@ -44,8 +44,8 @@ internal sealed class HeapEffectPass : EffectPass
                     if (hashing)
                     {
                         var backing = bound.ConstantBuffer.BackingBuffer;
-                        device.Hash(offset);
-                        device.HashBytes(new ReadOnlySpan<byte>(backing.DataPointer.ToPointer(), (int)backing.Size));
+                        graphicsDevice.Hash(offset);
+                        graphicsDevice.HashBytes(new ReadOnlySpan<byte>(backing.DataPointer.ToPointer(), (int)backing.Size));
                     }
 
                     var alignment = graphicsDevice.Adapter.AdapterProperties.Limits.MinUniformBufferOffsetAlignment;
@@ -62,7 +62,7 @@ internal sealed class HeapEffectPass : EffectPass
                     *(uint*)(push + offset) = 0;
                     if (hashing)
                     {
-                        device.Hash((ulong)offset << 32);
+                        graphicsDevice.Hash((ulong)offset << 32);
                     }
 
                     break;
@@ -81,7 +81,7 @@ internal sealed class HeapEffectPass : EffectPass
             _pushDataInfo.Offset = 0;
             _pushDataInfo.Data = _pushRange;
 
-            device.PushData(_pushDataInfo);
+            graphicsDevice.PushData(_pushDataInfo);
         }
 
         void WriteHeapSlots(EffectParameter parameter, IHeapResource[] bound, EffectData.PassResource placed)
@@ -110,7 +110,7 @@ internal sealed class HeapEffectPass : EffectPass
                 *(uint*)(push + at) = slot;
                 if (hashing)
                 {
-                    device.Hash(((ulong)at << 32) | slot);
+                    graphicsDevice.Hash(((ulong)at << 32) | slot);
                 }
             }
         }

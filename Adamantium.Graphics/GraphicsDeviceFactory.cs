@@ -19,9 +19,4 @@ public class GraphicsDeviceFactory : IGraphicsDeviceFactory
     {
         return new DeviceMemoryAllocator(device);
     }
-
-    public IEffectPassShaderCache CreateEffectPassShaderCache(IGraphicsDevice device, DescriptorModel model)
-    {
-        return new EffectPassShaderCache((VulkanGraphicsDevice)device, model);
-    }
 }

@@ -6,4 +6,8 @@ namespace Adamantium.Graphics.Core;
 /// its render devices so they do not each claim a block of the scarce BAR heap.</summary>
 public interface IDeviceMemoryAllocator : IDisposable
 {
+    /// <summary>Reserves <paramref name="size"/> bytes of the given memory type; dispose the result to give them back.</summary>
+    IMemoryAllocation Allocate(ulong size, ulong alignment, uint memoryTypeIndex, uint memoryTypeBits, bool deviceAddress);
+
+    ulong BytesInBlocks { get; }
 }

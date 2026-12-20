@@ -21,7 +21,7 @@ public class MemoryFallbackTests
     [Test]
     public void UploadBuffer_WhenTheWindowIsFull_TakesSystemMemory()
     {
-        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.CreateRenderDevice();
         var window = FindWindowType(device, out var windowHeapSize);
         if (window == null || windowHeapSize > 1024UL * 1024 * 1024)
         {
@@ -75,7 +75,7 @@ public class MemoryFallbackTests
     [Test]
     public void MemoryTheGpuRefuses_IsOutOfDeviceMemory_AndComesBackOnceGiven()
     {
-        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.CreateRenderDevice();
         var main = device.MainDevice;
         try
         {
@@ -107,7 +107,7 @@ public class MemoryFallbackTests
     [TestCase(3)]
     public void AnHdrTargetTheGpuRefuses_IsOutOfDeviceMemory(int givenFirst)
     {
-        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.CreateRenderDevice();
         var main = device.MainDevice;
         try
         {
@@ -149,18 +149,18 @@ public class MemoryFallbackTests
     [Test]
     public void ABlockMadeForOneLargeAllocation_GoesBackToTheDriver_ASharedOneStays()
     {
-        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.CreateRenderDevice();
         using var allocator = new DeviceMemoryAllocator(device);
         var type = FindSystemType(device);
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
 
         var small = allocator.Allocate(Chunk, 256, type.Value, 1u << (int)type.Value, false);
         var withShared = allocator.BytesInBlocks;
-        allocator.Free(small);
+        small.Dispose();
         var afterShared = allocator.BytesInBlocks;
         var large = allocator.Allocate(80 * Chunk, 256, type.Value, 1u << (int)type.Value, false);
         var withLarge = allocator.BytesInBlocks;
-        allocator.Free(large);
+        large.Dispose();
         var whileFramesMayReadIt = allocator.BytesInBlocks;
         GpuFixture.Main.OnFrameStarted();
 
@@ -178,7 +178,7 @@ public class MemoryFallbackTests
     [Test]
     public void SharedBlocksLeftEmpty_GoBackToTheDriver_ButOne()
     {
-        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.CreateRenderDevice();
         using var allocator = new DeviceMemoryAllocator(device);
         var type = FindSystemType(device);
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
@@ -187,7 +187,7 @@ public class MemoryFallbackTests
         var allocations = FillBlocks(allocator, type.Value, 3, out var oneBlock);
         foreach (var allocation in allocations)
         {
-            allocator.Free(allocation);
+            allocation.Dispose();
         }
 
         GpuFixture.Main.OnFrameStarted();
@@ -200,7 +200,7 @@ public class MemoryFallbackTests
     [Test]
     public void ASharedBlockWaitingToGoBack_IsTakenBackByTheNextThatNeedsOne()
     {
-        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.CreateRenderDevice();
         using var allocator = new DeviceMemoryAllocator(device);
         var type = FindSystemType(device);
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
@@ -209,7 +209,7 @@ public class MemoryFallbackTests
         var allocations = FillBlocks(allocator, type.Value, 2, out var oneBlock);
         foreach (var allocation in allocations)
         {
-            allocator.Free(allocation);
+            allocation.Dispose();
         }
 
         var again = Allocate(allocator, type.Value, allocations.Count);
@@ -224,16 +224,16 @@ public class MemoryFallbackTests
 
         foreach (var allocation in again)
         {
-            allocator.Free(allocation);
+            allocation.Dispose();
         }
     }
 
     // Allocations of a shared block's smallest size until `blocks` blocks hold them; oneBlock is a block's size.
-    private static List<DeviceMemoryAllocator.MemoryAllocation> FillBlocks(DeviceMemoryAllocator allocator, uint type,
+    private static List<IMemoryAllocation> FillBlocks(DeviceMemoryAllocator allocator, uint type,
         int blocks, out ulong oneBlock)
     {
         var before = allocator.BytesInBlocks;
-        var allocations = new List<DeviceMemoryAllocator.MemoryAllocation>
+        var allocations = new List<IMemoryAllocation>
         {
             allocator.Allocate(Chunk, 256, type, 1u << (int)type, false),
         };
@@ -242,10 +242,10 @@ public class MemoryFallbackTests
         return allocations;
     }
 
-    private static List<DeviceMemoryAllocator.MemoryAllocation> Allocate(DeviceMemoryAllocator allocator, uint type,
+    private static List<IMemoryAllocation> Allocate(DeviceMemoryAllocator allocator, uint type,
         int count)
     {
-        var allocations = new List<DeviceMemoryAllocator.MemoryAllocation>();
+        var allocations = new List<IMemoryAllocation>();
         while (allocations.Count < count)
         {
             allocations.Add(allocator.Allocate(Chunk, 256, type, 1u << (int)type, false));
@@ -254,7 +254,7 @@ public class MemoryFallbackTests
         return allocations;
     }
 
-    private static uint? FindSystemType(VulkanGraphicsDevice device)
+    private static uint? FindSystemType(IGraphicsDevice device)
     {
         var properties = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();
         for (var t = 0; t < properties.MemoryTypeCount; t++)
@@ -269,7 +269,7 @@ public class MemoryFallbackTests
         return null;
     }
 
-    private static uint? FindWindowType(VulkanGraphicsDevice device, out ulong heapSize)
+    private static uint? FindWindowType(IGraphicsDevice device, out ulong heapSize)
     {
         var properties = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();
         var wanted = MemoryPropertyFlags.DeviceLocal | MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;

@@ -217,7 +217,7 @@ public class RecordedCommandsTests
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
         device.CullMode = CullMode.None;
-        ((VulkanGraphicsDevice)device).ColorBlendEnabled = false;
+        device.ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
         device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
@@ -236,9 +236,8 @@ public class RecordedCommandsTests
     {
         public void Tool(float x, float y)
         {
-            var gd = (VulkanGraphicsDevice)device;
-            gd.ColorBlendEnabled = true;
-            gd.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
+            device.ColorBlendEnabled = true;
+            device.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
             device.DepthTestEnabled = true;
             device.DepthWriteEnable = true;
             Draw(x, y, Green, "FlatInstanced");
@@ -246,8 +245,7 @@ public class RecordedCommandsTests
 
         public void Recorded()
         {
-            var gd = (VulkanGraphicsDevice)device;
-            gd.ColorBlendEnabled = false;
+            device.ColorBlendEnabled = false;
             device.DepthTestEnabled = false;
             device.DepthWriteEnable = false;
             Draw(-0.5f, 0, Red, "LitInstanced");
@@ -271,7 +269,7 @@ public class RecordedCommandsTests
             }
             else
             {
-                ((VulkanGraphicsDevice)device).Draw(vertices, (uint)Corners.Length, 1);
+                device.Draw(vertices, (uint)Corners.Length, 1);
             }
         }
     }

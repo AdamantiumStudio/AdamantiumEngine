@@ -22,7 +22,6 @@ public class TargetOriginTests
     public void ViewportsAndScissors_StayInTheSurfacesCoordinates_AndANewFrameStartsAtZero()
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (VulkanGraphicsDevice)device;
         var prms = new PresentationParameters(PresenterType.RenderTarget, 64, 64, IntPtr.Zero);
         using var presenter = GraphicsPresenter.Create(device, prms, "target_origin");
         device.SetRenderTargets(presenter.RenderTarget);
@@ -36,9 +35,9 @@ public class TargetOriginTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(gd.CurrentViewports[0].X, Is.EqualTo(0f));
-            Assert.That(gd.CurrentScissors[0].X, Is.EqualTo(20));
-            Assert.That(gd.CurrentScissors[0].Y, Is.EqualTo(30));
+            Assert.That(device.CurrentViewports[0].X, Is.EqualTo(0f));
+            Assert.That(device.CurrentScissors[0].X, Is.EqualTo(20));
+            Assert.That(device.CurrentScissors[0].Y, Is.EqualTo(30));
         });
 
         device.EndDraw();

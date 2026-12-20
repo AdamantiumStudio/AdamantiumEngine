@@ -47,7 +47,6 @@ public class FrontFaceTests
     private static bool IsDrawn(Vector2F[] corners)
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (VulkanGraphicsDevice)device;
         var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "StrokeDraw.fx"), device);
         var view = Matrix4x4.CreateLookAtLH<float>(new Vector3F(0, 0, -5), Vector3F.Zero, Vector3F.Up);
         var projection = Matrix4x4.CreatePerspectiveFovY<float>(float.DegreesToRadians(60), 1, 0.1f, 100);
@@ -70,7 +69,7 @@ public class FrontFaceTests
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
         device.CullMode = CullMode.Back;
-        gd.ColorBlendEnabled = false;
+        device.ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
         device.SetViewports(new Viewport<float>(0, 0, Size, Size, 0, 1));
@@ -78,7 +77,7 @@ public class FrontFaceTests
         device.VertexType = typeof(FlatVertex);
         device.PrimitiveTopology = PrimitiveType.TriangleList;
         effect.Techniques[0].Passes[0].Apply();
-        gd.Draw(vertices, (uint)corners.Length);
+        device.Draw(vertices, (uint)corners.Length);
         device.EndDraw();
         device.Submit();
         presenter.Present();

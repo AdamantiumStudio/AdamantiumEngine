@@ -47,7 +47,7 @@ public class VertexBufferTests
         _device.MSAALevel = _presenter.MSAALevel;
         _device.Presenter = _presenter;
         _device.CullMode = CullMode.None;
-        ((VulkanGraphicsDevice)_device).ColorBlendEnabled = false;
+        _device.ColorBlendEnabled = false;
     }
 
     [TearDown]

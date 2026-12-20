@@ -42,7 +42,10 @@ public interface IDrawableDevice
     GraphicsResult WaitForFramesInFlight(ulong timeout);
 
     void Draw(ulong vertexCount, uint instanceCount, uint firstVertex = 0, uint firstInstance = 0);
-    
+
+    /// <summary>Binds <paramref name="vertexBuffer"/> and draws <paramref name="vertexCount"/> vertices, with no index buffer.</summary>
+    void Draw(IBuffer vertexBuffer, uint vertexCount, uint instanceCount = 1);
+
     void DrawIndexed(IBuffer vertexBuffer, IBuffer indexBuffer, uint instanceCount = 1, uint indexCount = 0);
 
     /// <summary>Draws what <see cref="IDynamicStateDevice.SetVertexBuffers"/> and
@@ -268,6 +271,9 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     
     IEffectPass CreateEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name);
 
+    /// <summary>The shaders of effect passes for <paramref name="model"/>, which <see cref="MainGraphicsDevice"/> owns.</summary>
+    IEffectPassShaderCache CreateEffectPassShaderCache(DescriptorModel model);
+
     void BindShader(CommandBuffer cmd, ShaderStageFlagBits stage, ShaderEXT shader);
 
     /// <summary>Bind a pass.s stages in ONE call. vkCmdBindShadersEXT takes arrays; binding them one at a time cost a
@@ -433,6 +439,10 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     bool FrameWithheld { get; }
 
     MainGraphicsDevice MainDevice { get; }
+
+    IDescriptorManager DescriptorManager { get; }
+
+    int RegisteredResourceCount { get; }
 
     Fence GetCurrentFence();
 

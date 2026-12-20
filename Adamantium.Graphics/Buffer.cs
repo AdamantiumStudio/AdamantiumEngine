@@ -28,11 +28,11 @@ namespace Adamantium.Graphics
     public partial class Buffer : GraphicsResource, IBuffer
     {
         private VulkanBuffer VulkanBuffer;
-        private DeviceMemoryAllocator.MemoryAllocation _allocation;
+        private IMemoryAllocation _allocation;
 
-        private DeviceMemoryAllocator Allocator => ((VulkanGraphicsDevice)GraphicsDevice).MemoryAllocator;
+        private IDeviceMemoryAllocator Allocator => GraphicsDevice.MainDevice.MemoryAllocator;
 
-        public override ulong DeviceMemoryBytes => _allocation?.Block == null ? 0 : _allocation.Size;
+        public override ulong DeviceMemoryBytes => _allocation == null ? 0 : _allocation.Size;
 
         public BufferUsageFlags Usage { get; private set; }
 
@@ -130,7 +130,7 @@ namespace Adamantium.Graphics
             finally
             {
                 GraphicsDevice.Destroy(stagingBuffer);
-                Allocator.Free(stagingAllocation);
+                stagingAllocation.Dispose();
             }
         }
 
@@ -148,13 +148,13 @@ namespace Adamantium.Graphics
             }
         }
 
-        private unsafe void UpdateBufferContent(DeviceMemoryAllocator.MemoryAllocation allocation, DataPointer dataPointer, ulong offset = 0)
+        private unsafe void UpdateBufferContent(IMemoryAllocation allocation, DataPointer dataPointer, ulong offset = 0)
         {
             System.Buffer.MemoryCopy(dataPointer.Pointer.ToPointer(), (void*)(allocation.MappedBase + (nuint)offset),
                 dataPointer.Size, dataPointer.Size);
         }
 
-        private void CreateBuffer(ulong size, BufferUsageFlags usage, MemoryPropertyFlags memoryProperties, out VulkanBuffer buffer, out DeviceMemoryAllocator.MemoryAllocation allocation)
+        private void CreateBuffer(ulong size, BufferUsageFlags usage, MemoryPropertyFlags memoryProperties, out VulkanBuffer buffer, out IMemoryAllocation allocation)
         {
             if ((usage & (BufferUsageFlags.StorageBuffer | BufferUsageFlags.UniformBuffer)) != 0)
             {
@@ -167,7 +167,7 @@ namespace Adamantium.Graphics
             bufferInfo.SharingMode = SharingMode.Exclusive;
 
             var created = GraphicsDevice.LogicalDevice.CreateBuffer(bufferInfo);
-            DeviceMemoryAllocator.MemoryAllocation allocated = null;
+            IMemoryAllocation allocated = null;
             try
             {
                 var memoryRequirements = GraphicsDevice.LogicalDevice.GetBufferMemoryRequirements(created);
@@ -196,7 +196,7 @@ namespace Adamantium.Graphics
             {
                 // Out of memory leaves nothing behind: neither the buffer nor what was allocated for it.
                 GraphicsDevice.Destroy(created);
-                Allocator.Free(allocated);
+                allocated?.Dispose();
                 throw;
             }
 
@@ -689,7 +689,8 @@ namespace Adamantium.Graphics
         protected override void Dispose(bool disposeManagedResources)
         {
             GraphicsDevice.Destroy(VulkanBuffer);
-            Allocator.Free(_allocation);
+            _allocation?.Dispose();
+            _allocation = null;
         }
     }
 }

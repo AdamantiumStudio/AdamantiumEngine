@@ -147,11 +147,6 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     public Device LogicalDevice => MainDevice?.LogicalDevice;
     public GraphicsAdapter Adapter => VulkanInstance?.MainGraphicsAdapter;
 
-    // The device-memory sub-allocator is SHARED (one per logical device), owned by the MAIN device. A render-device
-    // wrapper never creates its own - it references the shared one, so no window grabs its own big host-visible BAR block
-    // (that per-window block only device.Dispose freed, so a few open windows exhausted the ~214 MB BAR heap). Mirrors
-    // the shared DescriptorManager.
-    public DeviceMemoryAllocator MemoryAllocator => (DeviceMemoryAllocator)MainDevice.MemoryAllocator;
     public GraphicsPresenter Presenter { get; set; }
 
     public Queue GraphicsQueue { get; private set; }
@@ -804,8 +799,13 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     public IEffectPass CreateEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name)
     {
         return DescriptorManager is IDescriptorHeapManager
-            ? new HeapEffectPass(logger, effect, technique, pass, name)
-            : new SetsEffectPass(logger, effect, technique, pass, name);
+            ? new HeapEffectPass(this, logger, effect, technique, pass, name)
+            : new SetsEffectPass(this, logger, effect, technique, pass, name);
+    }
+
+    public IEffectPassShaderCache CreateEffectPassShaderCache(DescriptorModel model)
+    {
+        return new EffectPassShaderCache(this, model);
     }
 
     // Which pass shaders the CURRENT command buffer already has bound. A pass applied again for the next draw of the same
@@ -2608,6 +2608,11 @@ public partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     // twin of DrawIndexed; instancing (instanceCount) works identically, indices are not required.
     public void Draw(IBuffer vertexBuffer, uint vertexCount, uint instanceCount = 1)
     {
+        if (CurrentEffectPass == null)
+        {
+            throw new ArgumentNullException("Effect pass should be applied before executing draw");
+        }
+
         CheckDrawKind(isMeshTaskDraw: false);
         if (_hashing)
         {

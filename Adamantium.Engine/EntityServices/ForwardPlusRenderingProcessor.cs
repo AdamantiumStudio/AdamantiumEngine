@@ -19,7 +19,6 @@ using Serilog;
 using Buffer = Adamantium.Graphics.Buffer;
 using HdrRenderTarget = Adamantium.Graphics.HdrRenderTarget;
 using Texture = Adamantium.Graphics.Texture;
-using VulkanGraphicsDevice = Adamantium.Graphics.VulkanGraphicsDevice;
 
 namespace Adamantium.Engine.EntityServices;
 
@@ -276,20 +275,19 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         SetFrameParameters(camera, viewport, frame, directional, count, lights);
         SetEnvironment(camera);
 
-        var device = (VulkanGraphicsDevice)GraphicsDevice;
         // A view drawn before it this frame - a capture's face - has read the lists the pass writes anew.
-        device.BufferBarrier(clusterCounts[frame],
+        GraphicsDevice.BufferBarrier(clusterCounts[frame],
             PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
-        device.BufferBarrier(clusterLists[frame],
+        GraphicsDevice.BufferBarrier(clusterLists[frame],
             PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
         effect.ForwardPlusAssignLightsPass.Apply();
-        device.Dispatch((ClusterCount + 63) / 64);
-        device.BufferBarrier(clusterCounts[frame],
+        GraphicsDevice.Dispatch((ClusterCount + 63) / 64);
+        GraphicsDevice.BufferBarrier(clusterCounts[frame],
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
             PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
-        device.BufferBarrier(clusterLists[frame],
+        GraphicsDevice.BufferBarrier(clusterLists[frame],
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
             PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
         return count;

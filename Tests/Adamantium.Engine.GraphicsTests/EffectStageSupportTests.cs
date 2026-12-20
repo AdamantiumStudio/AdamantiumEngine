@@ -96,7 +96,7 @@ public class EffectStageSupportTests
     [Test]
     public void APass_RunsWhereTheDeviceHasItsStages_AndElsewhereRefusesWhenApplied()
     {
-        var device = (VulkanGraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.CreateRenderDevice();
         var compiled = EffectCompiler.Compile(Source, "Stages.fx");
         Assert.That(compiled.HasErrors, Is.False, string.Join("\n", compiled.Logger.Messages));
         using var effect = new Effect(device, compiled.EffectData);
