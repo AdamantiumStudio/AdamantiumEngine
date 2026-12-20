@@ -1,0 +1,86 @@
+using Adamantium.Core;
+using Adamantium.ECS;
+using Adamantium.ECS.Components;
+using Adamantium.Graphics.Core;
+using Adamantium.Mathematics;
+using NUnit.Framework;
+
+namespace Adamantium.ECSTests;
+
+/// <summary>A camera locked behind what it follows, turned by hand: round it level as well as up and down, and, while a
+/// game plays its scene, back behind it once let go.</summary>
+[TestFixture]
+public class CameraLockedOrbitTests
+{
+    private static (Scene Scene, Entity Subject, Camera Camera) Behind()
+    {
+        var world = new EntityWorld(new Adamantium.Core.DependencyInjection.AdamantiumDependencyContainer(), new Satellites());
+        var subject = new Entity(null, "Car");
+        var camera = new Camera(60, 800, 600, 0.1f, 10000f);
+        new Entity(subject, "Camera").AddComponent(camera);
+        world.EntityManager.AddEntity(subject);
+        camera.Update(new AppTime());
+        camera.SetThirdPersonCamera(subject, new Vector3F(-10, 0, 0), CameraType.ThirdPersonLocked, distanceToObject: 8);
+        camera.Update(new AppTime());
+        return (world.MainScene, subject, camera);
+    }
+
+    // Turned a quarter round level, it stands as far from the car and as high, a quarter round from where it was.
+    [Test]
+    public void TurnedLevel_ItGoesRoundWhatItFollows_AsHighAsItWas()
+    {
+        var (_, subject, camera) = Behind();
+        var before = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+
+        camera.RotateRelativeXY(0, 90);
+        camera.Update(new AppTime());
+        var after = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+
+        var toSubject = Vector3<double>.Normalize(-after);
+        Assert.Multiple(() =>
+        {
+            Assert.That(after.Length(), Is.EqualTo(before.Length()).Within(1e-3), "as far");
+            Assert.That(after.Y, Is.EqualTo(before.Y).Within(1e-3), "as high");
+            Assert.That(before.X * after.X + before.Z * after.Z, Is.EqualTo(0).Within(1e-2), "a quarter round");
+            Assert.That(Vector3<double>.Dot(camera.Forward, toSubject), Is.GreaterThan(0.999), "looking at it");
+        });
+    }
+
+    // Let go while its scene plays, it swings back behind once it has been left alone a while; in the editor it stays
+    // where it was turned.
+    [TestCase(true, ExpectedResult = true)]
+    [TestCase(false, ExpectedResult = false)]
+    public bool LetGo_ItSwingsBackBehind_OnlyWhileItsScenePlays(bool plays)
+    {
+        var (scene, subject, camera) = Behind();
+        var run = plays ? GameRun.Start(scene) : null;
+        var behind = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        camera.RotateRelativeXY(0, 90);
+        camera.Update(new AppTime { FrameTime = 0.016 });
+
+        for (var frame = 0; frame < 300; frame++)
+            camera.Update(new AppTime { FrameTime = 0.016 });
+
+        var now = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        run?.Stop();
+        return (now - behind).Length() < 0.05;
+    }
+
+    // Held turned - turned again each frame - it does not swing back meanwhile.
+    [Test]
+    public void HeldTurned_ItDoesNotSwingBack()
+    {
+        var (scene, subject, camera) = Behind();
+        var run = GameRun.Start(scene);
+        var behind = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        for (var frame = 0; frame < 200; frame++)
+        {
+            camera.RotateRelativeXY(0, frame == 0 ? 90 : 0.001f);
+            camera.Update(new AppTime { FrameTime = 0.016 });
+        }
+
+        var now = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        run.Stop();
+        Assert.That((now - behind).Length(), Is.GreaterThan(5));
+    }
+}
