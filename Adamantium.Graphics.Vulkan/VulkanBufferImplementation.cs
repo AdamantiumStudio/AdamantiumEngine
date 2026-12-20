@@ -5,7 +5,7 @@ using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Vulkan.Core;
 using VkBuffer = Adamantium.Vulkan.Core.Buffer;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>A buffer in Vulkan: its handle, the memory allocated for it and the copies into it.</summary>
 internal sealed unsafe class VulkanBufferImplementation : IBufferImplementation

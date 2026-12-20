@@ -2,8 +2,7 @@
 
 - `Adamantium.Graphics.Vulkan`, the Vulkan back end in an assembly of its own: `VulkanGraphicsDevice`, its memory,
   descriptors, samplers and pass shaders, `VulkanTextureImplementation` and `VulkanBufferImplementation`, shared surfaces
-  and host frames, `GraphicsDeviceFactory` and the shader cache. Their namespaces stay `Adamantium.Graphics` and
-  `Adamantium.Graphics.Effects`; `Adamantium.Multiverse` references it.
+  and host frames, `GraphicsDeviceFactory` and the shader cache. `Adamantium.Multiverse` references it.
 - `ITextureImplementation.CopyLayersTo`, which copies a texture array's first layers of every level into another of
   the same format and size.
 

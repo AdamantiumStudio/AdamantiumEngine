@@ -1,7 +1,7 @@
 using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>What a shader samples for a texture parameter nobody bound: red 4x4 in Debug so the miss shows, transparent
 /// 1x1 in Release.</summary>

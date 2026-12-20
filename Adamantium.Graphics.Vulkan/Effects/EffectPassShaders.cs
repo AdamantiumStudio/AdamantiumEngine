@@ -4,7 +4,7 @@ using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics.Effects;
+namespace Adamantium.Graphics.Vulkan.Effects;
 
 /// <summary>
 /// The shaders of a pass on a logical device and what they are bound with: made once for the pass's data, shared by every

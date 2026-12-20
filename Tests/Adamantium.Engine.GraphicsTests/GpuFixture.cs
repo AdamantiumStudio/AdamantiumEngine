@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Vulkan;
 using NUnit.Framework;
 
 namespace Adamantium.Engine.GraphicsTests

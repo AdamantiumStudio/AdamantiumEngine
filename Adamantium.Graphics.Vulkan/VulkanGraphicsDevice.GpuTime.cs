@@ -1,7 +1,7 @@
 using System;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 internal partial class VulkanGraphicsDevice
 {

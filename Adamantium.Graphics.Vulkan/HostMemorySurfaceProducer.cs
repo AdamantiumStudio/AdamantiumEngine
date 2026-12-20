@@ -2,7 +2,7 @@ using System;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>An <see cref="ISharedSurfaceProducer"/> for a consumer that shares no GPU memory with this process - on
 /// another GPU, or on a driver that shares none between processes: each frame is copied by the GPU into memory shared

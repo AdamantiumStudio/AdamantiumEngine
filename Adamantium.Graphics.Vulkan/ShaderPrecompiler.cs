@@ -9,7 +9,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Serilog;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>Compiles every shader the application owns in a throwaway child process before startup, restarting it when it
 /// dies; each attempt persists its binaries (<see cref="ShaderBinaryCache"/>), and a stamp per GPU and driver skips it next time.</summary>

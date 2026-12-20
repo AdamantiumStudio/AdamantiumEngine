@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>On-disk cache of driver-compiled shader-object binaries, keyed by GPU, driver version and descriptor model, so
 /// later launches create shaders from the binary instead of SPIR-V. Any IO failure falls back to SPIR-V.</summary>

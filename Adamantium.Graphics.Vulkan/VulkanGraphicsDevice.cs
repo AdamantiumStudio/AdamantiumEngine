@@ -11,7 +11,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Graphics.Core.Presentation;
-using Adamantium.Graphics.Effects;
+using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.MVVM;
@@ -25,7 +25,7 @@ using Exception = System.Exception;
 using Image = Adamantium.Vulkan.Core.Image;
 using VkPrimitiveTopology = Adamantium.Vulkan.Core.PrimitiveTopology;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 [ViewModel]
 internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice

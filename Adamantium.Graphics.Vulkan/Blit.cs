@@ -1,7 +1,7 @@
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>A scaled copy of an area of one image's level onto an area of another's, filled anew for each recording so it allocates nothing; for one thread at a time.</summary>
 internal sealed class Blit

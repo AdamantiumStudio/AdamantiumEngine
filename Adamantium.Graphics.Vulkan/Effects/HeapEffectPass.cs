@@ -7,7 +7,7 @@ using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Vulkan.Core;
 using EffectTechnique = Adamantium.Graphics.Core.EffectsFramework.EffectTechnique;
 
-namespace Adamantium.Graphics.Effects;
+namespace Adamantium.Graphics.Vulkan.Effects;
 
 /// <summary>A pass on the descriptor heap (VK_EXT_descriptor_heap): constant buffers by their address, textures, samplers
 /// and buffers by their heap slot - both written to push data on every Apply, where the pass's data placed them. A slot

@@ -2,7 +2,7 @@ using System;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>The color and depth attachments a rendering draws into and their clear values, filled anew for each rendering so beginning one allocates nothing; for the thread that draws.</summary>
 internal sealed class RenderingAttachments

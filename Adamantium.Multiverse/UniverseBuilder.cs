@@ -1,7 +1,7 @@
 using Adamantium.Core.DependencyInjection;
 using Adamantium.Multiverse.Input;
-using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Vulkan;
 
 namespace Adamantium.Multiverse;
 

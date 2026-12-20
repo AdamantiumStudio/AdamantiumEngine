@@ -4,7 +4,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>An <see cref="ISharedSurfaceProducer"/> through a ring of <see cref="SharedSurface"/>s: each frame is copied
 /// into the surface the consumer gave back last; a new size or way of sharing gets a new ring, handed to the consumer

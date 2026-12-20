@@ -1,7 +1,7 @@
 using Adamantium.Graphics.Core;
 using VkBuffer = Adamantium.Vulkan.Core.Buffer;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>The Vulkan objects of a buffer this backend made.</summary>
 internal static class BufferInVulkan

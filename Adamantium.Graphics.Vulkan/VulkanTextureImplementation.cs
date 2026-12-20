@@ -8,7 +8,7 @@ using HostImage = Adamantium.Imaging.Image;
 using Image = Adamantium.Vulkan.Core.Image;
 using VkBuffer = Adamantium.Vulkan.Core.Buffer;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>A texture's image in Vulkan: its memory and views, and the copies and barriers done to it.</summary>
 internal sealed unsafe class VulkanTextureImplementation : ITextureImplementation

@@ -2,11 +2,11 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Effects;
+using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 internal partial class VulkanGraphicsDevice
 {

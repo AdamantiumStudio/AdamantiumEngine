@@ -4,7 +4,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 using Serilog;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>Sub-allocates buffer memory from a few large blocks, staying under Vulkan's <c>maxMemoryAllocationCount</c>.
 /// Host-visible blocks are mapped once for life. Buffers only.</summary>

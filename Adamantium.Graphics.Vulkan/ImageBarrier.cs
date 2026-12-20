@@ -1,7 +1,7 @@
 using System.Threading;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>A barrier on levels and layers of one image, filled anew for each recording so it allocates nothing; any thread may record it.</summary>
 internal sealed class ImageBarrier

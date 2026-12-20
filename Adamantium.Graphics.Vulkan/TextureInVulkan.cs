@@ -1,7 +1,7 @@
 using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>The Vulkan objects of a texture this backend made.</summary>
 internal static class TextureInVulkan
