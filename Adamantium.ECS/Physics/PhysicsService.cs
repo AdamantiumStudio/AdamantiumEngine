@@ -188,11 +188,21 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
         _simulation?.RemoveStepHook(hook);
     }
 
+    /// <summary>Kept awake through a pause, though nothing steps: the cameras orbiting in the game are still told the
+    /// ground, so one turned while paused keeps out of it.</summary>
+    public override bool UpdatesWhilePaused => true;
+
     /// <summary>The frame of the game playing: the physics processor brings the bodies up to the scene, the simulation
     /// steps, the contacts are told, the physics processor stands the entities - then every processor's own frame.
-    /// </summary>
+    /// Paused, only the cameras are told the ground.</summary>
     public override void Update(AppTime appTime)
     {
+        if (State == GameServiceState.Paused)
+        {
+            FindProcessor()?.TellCamerasTheGround();
+            return;
+        }
+
         if (_simulation != null)
         {
             FindProcessor()?.BeginFrame();

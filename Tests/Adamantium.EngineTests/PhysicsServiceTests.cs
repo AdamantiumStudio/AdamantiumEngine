@@ -1814,6 +1814,35 @@ public partial class PhysicsServiceTests
         });
     }
 
+    // Paused, the camera still turns: turned under the ground then, it is held over it all the same.
+    [Test]
+    public void ACameraTurnedUnderTheGroundWhilePaused_IsHeldOverIt()
+    {
+        UseSteppedPhysics();
+        AddGround();
+        var box = MakeBox("Box", new WorldPosition(0, -0.5, 0), 0.5);
+        var camera = new Camera(60, 800, 600, 0.1f, 10000f);
+        new Entity(box, "Camera").AddComponent(camera);
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        camera.Update(new AppTime());
+        camera.SetThirdPersonCamera(box, new Vector3F(-10, 0, 0), CameraType.ThirdPersonLocked, distanceToObject: 8);
+        Play();
+        Frame(FrameSeconds);
+        _run.IsPaused = true;
+        // Down is +Y: pitched to look up from under the box, the orbit puts it six meters into the ground.
+        camera.SetThirdPersonCamera(box, new Vector3F(-60, 0, 0), CameraType.ThirdPersonLocked, distanceToObject: 8);
+        for (var frame = 0; frame < 30; frame++)
+        {
+            Frame(FrameSeconds);
+            camera.Update(new AppTime { FrameTime = FrameSeconds });
+        }
+
+        var held = camera.Owner.Transform.WorldPosition.Y;
+        TestContext.Out.WriteLine($"{held:F2} m held while paused");
+        Assert.That(held, Is.EqualTo(-Camera.GroundClearance).Within(0.01), "just over the ground");
+    }
+
     private Entity AddGround()
     {
         var ground = new Entity(null, "Ground");

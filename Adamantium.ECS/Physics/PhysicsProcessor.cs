@@ -132,7 +132,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     // Each camera orbiting a subject in the game is told the ground straight under it, so it never goes into it: found
     // down from as high as its subject stands, or as itself if higher - under a camera gone into the ground too - the
     // subject's own body passed by.
-    private void TellCamerasTheGround()
+    internal void TellCamerasTheGround()
     {
         if (_scene == null || AssociatedService is not { } service)
             return;
