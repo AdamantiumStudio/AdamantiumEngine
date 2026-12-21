@@ -293,6 +293,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
 
     ulong VideoMemorySize { get; }
 
+    /// <summary>Compiles the application's shaders before anything is shown; returns once they are known compiled.</summary>
+    void EnsureShadersCompiled();
+
+    int ShaderCompileResultsVersion { get; }
+
     /// <summary>GPU time of the last finished frame, from its first command to its last, in milliseconds; work other
     /// queues ran in between counts too. 0 when the device cannot time.</summary>
     double LastGpuFrameMs { get; }
@@ -502,6 +507,8 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <summary>Imports an externally produced shared surface zero-copy and returns it as a sampleable texture.
     /// The producer hands off the <paramref name="descriptor"/> after exporting its memory/semaphores.</summary>
     ITexture ImportSharedSurface(SharedSurfaceDescriptor descriptor);
+
+    ISurfaceSharing SurfaceSharing { get; }
 
     /// <summary>A presenter of the parameters' type, of a kind this device can do.</summary>
     GraphicsPresenter CreatePresenter(PresentationParameters parameters, string name = "");

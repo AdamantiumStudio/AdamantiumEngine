@@ -46,7 +46,7 @@ public class GraphicsQueueLeaseTests
     [Test]
     public void ALostDevice_IsReportedOnce()
     {
-        var main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), GpuFixture.Settings(), "LostDevice", false);
+        var main = MainGraphicsDevice.Create(GpuFixture.DeviceFactory(), GpuFixture.Settings(), "LostDevice", false);
         try
         {
             var reports = 0;

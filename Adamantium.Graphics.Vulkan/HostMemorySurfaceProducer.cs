@@ -11,7 +11,7 @@ namespace Adamantium.Graphics.Vulkan;
 /// done the slot's counter says which frame it holds, and its size; the consumer writes the frame it read. The ring's
 /// slots are as large as the largest screen's frame, so a new size of the frames is only new descriptors of the same
 /// memory, handed over with its first frame in it; a frame larger than that gets a new ring.</summary>
-public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
+internal sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
 {
     private readonly ISharedSurfaceConsumer _consumer;
     private readonly SurfaceFormat _format;

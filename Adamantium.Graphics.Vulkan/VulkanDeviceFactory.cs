@@ -3,7 +3,7 @@ using Adamantium.Graphics.Vulkan.Effects;
 
 namespace Adamantium.Graphics.Vulkan;
 
-public class GraphicsDeviceFactory : IGraphicsDeviceFactory
+internal sealed class VulkanDeviceFactory : IGraphicsDeviceFactory
 {
     public IGraphicsDevice Create(MainGraphicsDevice mainDevice, GraphicsDeviceType deviceType)
     {

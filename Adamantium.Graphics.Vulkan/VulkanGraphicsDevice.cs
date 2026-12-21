@@ -33,6 +33,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     private object _locker = new object();
     private bool _withheld;
     private volatile bool _recordingFrame;
+    private VulkanSurfaceSharing _surfaceSharing;
     public Guid DeviceId { get; private set; }
 
     private CommandBuffer[] commandBuffers;
@@ -150,6 +151,10 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         VulkanInstance.IsExtensionEnabled(Constants.VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);
 
     public ulong VideoMemorySize => Adapter.VideoMemorySize;
+
+    public void EnsureShadersCompiled() => ShaderPrecompiler.EnsureCompiled(this);
+
+    public int ShaderCompileResultsVersion => ShaderCompileStats.Generation;
 
     public GraphicsPresenter Presenter { get; set; }
 
@@ -455,6 +460,8 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     {
         return SharedSurface.Import(this, descriptor);
     }
+
+    public ISurfaceSharing SurfaceSharing => _surfaceSharing ??= new VulkanSurfaceSharing(this);
 
     public ITexture CreateTextureFromImage(Image image, 
         uint width, 

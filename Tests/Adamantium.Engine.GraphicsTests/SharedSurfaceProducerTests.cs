@@ -118,7 +118,7 @@ public class SharedSurfaceProducerTests
     {
         var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
-            Semaphore = surface.ConsumeSemaphore,
+            Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ConsumeSemaphore,
             Value = frame
         });
         Assert.That(result, Is.EqualTo(Result.Success));

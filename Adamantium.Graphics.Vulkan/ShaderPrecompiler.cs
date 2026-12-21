@@ -13,7 +13,7 @@ namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>Compiles every shader the application owns in a throwaway child process before startup, restarting it when it
 /// dies; each attempt persists its binaries (<see cref="ShaderBinaryCache"/>), and a stamp per GPU and driver skips it next time.</summary>
-public static class ShaderPrecompiler
+internal static class ShaderPrecompiler
 {
     /// <summary>Master switch (off = the earlier behavior: cold launches die until the cache happens to fill).</summary>
     public static bool Enabled = true;

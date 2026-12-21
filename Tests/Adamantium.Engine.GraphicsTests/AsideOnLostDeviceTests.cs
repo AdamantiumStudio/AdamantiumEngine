@@ -13,7 +13,7 @@ public class AsideOnLostDeviceTests
     [Test]
     public void WorkOnALostDevice_IsDone()
     {
-        var main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), GpuFixture.Settings(), "LostDevice", false);
+        var main = MainGraphicsDevice.Create(GpuFixture.DeviceFactory(), GpuFixture.Settings(), "LostDevice", false);
         try
         {
             var device = main.CreateRenderDevice();

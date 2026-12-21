@@ -1,7 +1,6 @@
 using System;
-using Adamantium.Graphics.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Core;
 
 /// <summary>Sends an output's frames to an <see cref="ISharedSurfaceConsumer"/> through shared surfaces. Driven from the
 /// thread that draws the output.</summary>

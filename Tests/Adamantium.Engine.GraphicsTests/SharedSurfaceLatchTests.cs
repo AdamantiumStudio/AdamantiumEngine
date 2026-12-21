@@ -136,7 +136,8 @@ public class SharedSurfaceLatchTests
         {
             Assert.That(surface.Descriptor.MemoryHandle, Is.EqualTo(IntPtr.Zero), "no handle is made");
             Assert.That(taken.BufferCount, Is.EqualTo(2));
-            Assert.That(taken.SurfaceAt(1).ProduceSemaphore, Is.SameAs(surface.SurfaceAt(1).ProduceSemaphore));
+            Assert.That(((VulkanSharedSurfaceImplementation)taken.SurfaceAt(1).Sharing).ProduceSemaphore,
+                Is.SameAs(((VulkanSharedSurfaceImplementation)surface.SurfaceAt(1).Sharing).ProduceSemaphore));
         });
 
         Produce(device, surface.SurfaceAt(0), 1);
@@ -196,7 +197,7 @@ public class SharedSurfaceLatchTests
     {
         var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
-            Semaphore = surface.ProduceSemaphore,
+            Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ProduceSemaphore,
             Value = frame
         });
         Assert.That(result, Is.EqualTo(Result.Success));

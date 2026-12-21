@@ -1,6 +1,4 @@
-using Adamantium.Graphics.Core;
-
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Core;
 
 /// <summary>Whoever shows the frames a shared-surface producer makes: a panel of the UI in this process, a
 /// channel to another process.</summary>
