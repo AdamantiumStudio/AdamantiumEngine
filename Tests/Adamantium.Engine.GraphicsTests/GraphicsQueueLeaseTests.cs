@@ -46,7 +46,7 @@ public class GraphicsQueueLeaseTests
     [Test]
     public void ALostDevice_IsReportedOnce()
     {
-        var main = VulkanMainGraphicsDevice.Create(GpuFixture.Settings(), "LostDevice", false);
+        var main = GpuFixture.CreateMain(GpuFixture.Settings(), "LostDevice");
         try
         {
             var reports = 0;

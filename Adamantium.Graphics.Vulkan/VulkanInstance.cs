@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using Adamantium.Core;
 using Adamantium.Core.Shared;
 using Adamantium.Core.Collections;
-using Adamantium.Graphics.Core.Extensions;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Vulkan.Core;
 using Adamantium.Vulkan.Core.Interop;
@@ -16,8 +16,10 @@ using Adamantium.Vulkan.Metal;
 using Adamantium.Vulkan.Windows;
 using Serilog;
 
-namespace Adamantium.Graphics.Core;
+namespace Adamantium.Graphics.Vulkan;
 
+/// <summary>The application's Vulkan instance: its layers and extensions, the graphics cards it finds and the windows'
+/// surfaces.</summary>
 public unsafe class VulkanInstance : DisposableBase
 {
     private const string EngineName = "AdamantiumEngine";
@@ -32,7 +34,7 @@ public unsafe class VulkanInstance : DisposableBase
     public bool IsInDebugMode { get; set; }
 
     /// <summary>What the instance was asked for: its extensions and layers.</summary>
-    public GraphicsSettings Settings { get; }
+    public VulkanSettings Settings { get; }
 
     /// <summary>Instance layers this instance actually enabled.</summary>
     public IReadOnlySet<string> EnabledLayers { get; private set; } = new HashSet<string>();
@@ -52,17 +54,17 @@ public unsafe class VulkanInstance : DisposableBase
         VulkanDllMap.Register();
     }
 
-    public AdamantiumCollection<GraphicsAdapter> GraphicsAdapters { get; private set; }
+    internal AdamantiumCollection<VulkanGraphicsAdapter> GraphicsAdapters { get; private set; }
 
-    public GraphicsAdapter MainGraphicsAdapter { get; set; }
+    internal VulkanGraphicsAdapter MainGraphicsAdapter { get; set; }
 
-    private GraphicsAdapter FindBestSuitableAdapter()
+    private VulkanGraphicsAdapter FindBestSuitableAdapter()
     {
-        var discreteAdapter = GraphicsAdapters.FirstOrDefault(x => x.DeviceType == PhysicalDeviceType.DiscreteGpu);
+        var discreteAdapter = GraphicsAdapters.FirstOrDefault(x => x.Type == GraphicsAdapterType.Discrete);
         if (discreteAdapter == null)
         {
             discreteAdapter =
-                GraphicsAdapters.FirstOrDefault(x => x.DeviceType == PhysicalDeviceType.IntegratedGpu) ??
+                GraphicsAdapters.FirstOrDefault(x => x.Type == GraphicsAdapterType.Integrated) ??
                 GraphicsAdapters[0];
         }
 
@@ -71,9 +73,9 @@ public unsafe class VulkanInstance : DisposableBase
         // OOMs on modest allocations) is visible at a glance.
         foreach (var adapter in GraphicsAdapters)
         {
-            Log.Logger.Debug("[GPU] available: {Device} ({Type})", adapter.AdapterProperties.DeviceName, adapter.DeviceType);
+            Log.Logger.Debug("[GPU] available: {Device} ({Type})", adapter.Name, adapter.Type);
         }
-        Log.Logger.Debug("[GPU] selected: {Device} ({Type})", discreteAdapter.AdapterProperties.DeviceName, discreteAdapter.DeviceType);
+        Log.Logger.Debug("[GPU] selected: {Device} ({Type})", discreteAdapter.Name, discreteAdapter.Type);
 
         // Dump memory heaps/types so we can see the host-visible-DEVICE_LOCAL window size: ~256 MB heap => no
         // Resizable BAR (the BAR window is the bottleneck); a heap ~= total VRAM with a DEVICE_LOCAL|HOST_VISIBLE
@@ -94,7 +96,7 @@ public unsafe class VulkanInstance : DisposableBase
         return discreteAdapter;
     }
 
-    private VulkanInstance(string appName, bool enableDebug, GraphicsSettings settings)
+    private VulkanInstance(string appName, bool enableDebug, VulkanSettings settings)
     {
         availableSurfaces = new Dictionary<IntPtr, SurfaceKHR>();
         debugCallback = &DebugCallback;
@@ -102,7 +104,7 @@ public unsafe class VulkanInstance : DisposableBase
         IsInDebugMode = enableDebug;
         Settings = settings;
         CreateInstance(appName);
-        GraphicsAdapters = new AdamantiumCollection<GraphicsAdapter>();
+        GraphicsAdapters = new AdamantiumCollection<VulkanGraphicsAdapter>();
         EnumerateGraphicAdapters();
         MainGraphicsAdapter = FindBestSuitableAdapter();
     }
@@ -127,7 +129,7 @@ public unsafe class VulkanInstance : DisposableBase
         var asked = IsInDebugMode ? Settings.DebugLayers.Concat(Settings.Layers) : Settings.Layers;
         var enabledLayers = asked.Distinct().Where(availableLayers.Contains).ToArray();
 
-        if (GraphicsSettings.IsApple)
+        if (VulkanSettings.IsApple)
         {
             var driver = KosmicKrispDriver.Load();
             available = GetDirectDriverExtensions(available, driver, enabledLayers);
@@ -193,17 +195,17 @@ public unsafe class VulkanInstance : DisposableBase
 
     public IntPtr NativePointer { get; private set; }
 
-    public void EnumerateGraphicAdapters()
+    internal void EnumerateGraphicAdapters()
     {
         var devices = VkInstance.EnumeratePhysicalDevices();
         GraphicsAdapters.Clear();
         foreach (var physicalDevice in devices)
         {
-            GraphicsAdapters.Add(new GraphicsAdapter(physicalDevice, this));
+            GraphicsAdapters.Add(new VulkanGraphicsAdapter(physicalDevice));
         }
     }
 
-    public static VulkanInstance Create(string appName, bool enableDebug, GraphicsSettings settings)
+    public static VulkanInstance Create(string appName, bool enableDebug, VulkanSettings settings)
     {
         return new VulkanInstance(appName, enableDebug, settings);
     }
@@ -326,7 +328,7 @@ public unsafe class VulkanInstance : DisposableBase
             return surface;
         }
             
-        if (GraphicsSettings.IsApple)
+        if (VulkanSettings.IsApple)
         {
             var surfaceInfo = new MetalSurfaceCreateInfoEXT();
             surfaceInfo.PLayer = parameters.OutputHandle;

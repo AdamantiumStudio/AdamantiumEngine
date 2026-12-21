@@ -22,7 +22,7 @@ internal class DescriptorSetManager : VulkanDescriptorManager
     private readonly Queue<uint> _freeIndices = new();
     private uint _nextIndex;
     private readonly ConcurrentDictionary<SamplerState, Sampler> _samplersByState = new();
-    private readonly Dictionary<SamplerKey, Sampler> _samplers = new();
+    private readonly Dictionary<SamplerDescription, Sampler> _samplers = new();
     private readonly Dictionary<uint, TextureArray> _arrays = new();
     private uint _capacity;
     private DescriptorSetLayout _emptyLayout;
@@ -54,7 +54,7 @@ internal class DescriptorSetManager : VulkanDescriptorManager
         }
     }
 
-    private static uint MaxCapacityOf(GraphicsAdapter adapter)
+    private static uint MaxCapacityOf(VulkanGraphicsAdapter adapter)
     {
         var limits = adapter.Vulkan12Properties;
         var pushed = adapter.MaxPushDescriptors;
@@ -158,7 +158,7 @@ internal class DescriptorSetManager : VulkanDescriptorManager
         if (MaxTextureArrayCapacity == 0)
         {
             throw new NotSupportedException(
-                $"{graphicsDevice.Adapter.AdapterProperties.DeviceName} has no room for update-after-bind sampled images: " +
+                $"{graphicsDevice.Adapter.Name} has no room for update-after-bind sampled images: " +
                 "a texture array of no length cannot be bound on descriptor sets");
         }
 
@@ -304,11 +304,11 @@ internal class DescriptorSetManager : VulkanDescriptorManager
         {
             if (_samplersByState.TryGetValue(state, out var existing)) return existing;
 
-            var key = SamplerKey.Of(state.Info);
-            if (!_samplers.TryGetValue(key, out var sampler))
+            if (!_samplers.TryGetValue(state.Description, out var sampler))
             {
-                Check(LogicalDevice.CreateSampler(state.Info, null, out sampler), "a sampler");
-                _samplers.Add(key, sampler);
+                var info = state.Description.ToSamplerCreateInfo();
+                Check(LogicalDevice.CreateSampler(info, null, out sampler), "a sampler");
+                _samplers.Add(state.Description, sampler);
             }
 
             _samplersByState[state] = sampler;

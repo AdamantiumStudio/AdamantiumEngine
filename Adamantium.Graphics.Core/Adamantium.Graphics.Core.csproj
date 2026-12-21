@@ -6,7 +6,7 @@
 		<Configurations>Debug;Release</Configurations>
 		<LangVersion>latest</LangVersion>
 		<IsPackable>true</IsPackable>
-		<Description>Graphics abstractions of the Adamantium engine: devices, presenters, buffers, textures, vertex layouts, meshes and the effects framework, apart from their Vulkan implementation.</Description>
+		<Description>Graphics abstractions of the Adamantium engine: devices, presenters, buffers, textures, vertex layouts, meshes and the effects framework, apart from the back ends that implement them.</Description>
 		<PackageTags>adamantium;engine;graphics;rendering</PackageTags>
 	</PropertyGroup>
 
@@ -26,9 +26,6 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<AdamantiumVulkanReference Include="Adamantium.Vulkan" />
-		<PackageReference Include="Adamantium.Vulkan.Loader" Version="1.2.0" />
-		<PackageReference Include="Adamantium.Vulkan.ShaderObjectLayer" Version="1.0.3" />
 		<ProjectReference Include="..\Adamantium.EffectsCompiler\Adamantium.EffectsCompiler.csproj" />
 		<ProjectReference Include="..\Adamantium.Imaging\Adamantium.Imaging.csproj" />
 		<ProjectReference Include="..\Adamantium.Mathematics\Adamantium.Mathematics.csproj" />

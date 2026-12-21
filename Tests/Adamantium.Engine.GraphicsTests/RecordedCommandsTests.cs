@@ -8,6 +8,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Graphics.Core.Vertices;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;

@@ -2,8 +2,6 @@
 
 - `PixelFormat`, in Adamantium.Imaging: a pixel's format with no graphics API behind it. Its names and numbers are
   Vulkan's, so a back end converts it by a cast.
-- `SurfaceFormatInVulkan` (`VulkanFormat()`, `ToSurfaceFormat()`): the conversions the Vulkan back end makes between
-  `SurfaceFormat` and Vulkan's `Format`.
 - `SurfaceFormat.SizeInBytesOf(width, height)`: the bytes an image of the format takes, in whole blocks.
 
 ### Changed

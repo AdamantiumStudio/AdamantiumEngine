@@ -1,6 +1,5 @@
 using System;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using VulkanBuffer = Adamantium.Vulkan.Core.Buffer;
@@ -61,7 +60,7 @@ internal sealed unsafe class HostFrameRing : IDisposable
         }
     }
 
-    private static MemoryPropertyFlags ChooseReadbackMemory(IGraphicsDevice device)
+    private static MemoryPropertyFlags ChooseReadbackMemory(VulkanGraphicsDevice device)
     {
         const MemoryPropertyFlags cached =
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent | MemoryPropertyFlags.HostCached;

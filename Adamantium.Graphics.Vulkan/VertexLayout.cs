@@ -1,5 +1,4 @@
 using System;
-using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Vulkan;
