@@ -59,11 +59,11 @@ public class TextureWithSamplerTests
         }
 
         var device = GpuFixture.CreateRenderDevice();
-        using var red = Nv12(device, 63, 102, 240, new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM,
+        using var red = Nv12(device, 63, 102, 240, new YCbCrConversion(TexelFormat.G8_B8R8_2PLANE_420_UNORM,
             YCbCrMatrix.Bt709, YCbCrRange.Limited));
-        using var green = Nv12(device, 150, 43, 21, new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM,
+        using var green = Nv12(device, 150, 43, 21, new YCbCrConversion(TexelFormat.G8_B8R8_2PLANE_420_UNORM,
             YCbCrMatrix.Bt601, YCbCrRange.Full));
-        using var blue = Texture.CreateFrom(device, Description(2, 2, Format.R8G8B8A8_UNORM, null),
+        using var blue = Texture.CreateFrom(device, Description(2, 2, TexelFormat.R8G8B8A8_UNORM, null),
             [0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255]);
 
         using var image = DrawCells(device, red, green, blue);
@@ -130,7 +130,7 @@ public class TextureWithSamplerTests
         var compiled = EffectCompiler.Compile(plain, "Plain.fx");
         Assert.That(compiled.EffectData, Is.Not.Null, string.Join("\n", compiled.Logger.Messages));
         using var effect = new Effect(device, compiled.EffectData);
-        using var frame = Nv12(device, 63, 102, 240, new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM,
+        using var frame = Nv12(device, 63, 102, 240, new YCbCrConversion(TexelFormat.G8_B8R8_2PLANE_420_UNORM,
             YCbCrMatrix.Bt709, YCbCrRange.Limited));
 
         Assert.That(() => effect.Parameters["Picture"].SetResource(frame),
@@ -138,7 +138,7 @@ public class TextureWithSamplerTests
     }
 
     private static Texture Nv12(IGraphicsDevice device, byte y, byte cb, byte cr, YCbCrConversion conversion) =>
-        Texture.CreateFrom(device, Description(Cell, Cell, Format.G8_B8R8_2PLANE_420_UNORM, conversion),
+        Texture.CreateFrom(device, Description(Cell, Cell, TexelFormat.G8_B8R8_2PLANE_420_UNORM, conversion),
             Nv12Pixels(Cell, Cell, y, cb, cr));
 
     /// <summary>NV12 pixels of one color all over: Y' of every pixel, then CbCr of each 2 by 2.</summary>
@@ -156,7 +156,7 @@ public class TextureWithSamplerTests
         return pixels;
     }
 
-    private static TextureDescription Description(uint width, uint height, Format format, YCbCrConversion conversion) => new()
+    private static TextureDescription Description(uint width, uint height, TexelFormat format, YCbCrConversion conversion) => new()
     {
         Width = width,
         Height = height,

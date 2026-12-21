@@ -1,6 +1,5 @@
 ﻿using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
@@ -36,7 +35,7 @@ public class DepthStencilBuffer : Texture, IDepthStencilBuffer
             ArrayLayers = 1,
             // Copied from, one sample, for a drawing to read the depth drawn before it (CopyDepthBuffer).
             Usage = TextureUsage.DepthStencilTarget | TextureUsage.CopySource,
-            Format = (Format)format,
+            Format = (TexelFormat)format,
             DesiredImageLayout = TextureLayout.DepthStencilTarget,
             ImageTiling = TextureTiling.Optimal,
             MipLevels = 1,

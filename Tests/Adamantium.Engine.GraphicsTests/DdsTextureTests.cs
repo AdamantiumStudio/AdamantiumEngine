@@ -71,7 +71,7 @@ public class DdsTextureTests
         using var cubes = Image.New(new ImageDescription
         {
             Dimension = TextureDimension.TextureCube, Width = 4, Height = 4, Depth = 1, ArraySize = 12,
-            MipLevels = 1, Format = Format.R8G8B8A8_UNORM
+            MipLevels = 1, Format = TexelFormat.R8G8B8A8_UNORM
         });
         for (var layer = 0; layer < 12; layer++)
         {

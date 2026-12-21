@@ -121,7 +121,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
 
     public bool CanFillMipmaps(SurfaceFormat format)
     {
-        Device.Adapter.Adapter.GetPhysicalDeviceFormatProperties(format, out var properties);
+        Device.Adapter.Adapter.GetPhysicalDeviceFormatProperties(format.VulkanFormat(), out var properties);
         const FormatFeatureFlagBits halving = FormatFeatureFlagBits.BlitSrcBit | FormatFeatureFlagBits.BlitDstBit
                                               | FormatFeatureFlagBits.SampledImageFilterLinearBit;
         return (properties.OptimalTilingFeatures & halving) == halving;
@@ -362,7 +362,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
         var properties = new ImageFormatProperties2 { PNext = asked };
         var result = device.Adapter.Adapter.GetPhysicalDeviceImageFormatProperties2(new PhysicalDeviceImageFormatInfo2
         {
-            Format = conversion.Format,
+            Format = conversion.Format.VulkanFormat(),
             Type = ImageType._2d,
             Tiling = ImageTiling.Optimal,
             Usage = ImageUsageFlagBits.SampledBit
@@ -413,7 +413,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
                 $"{adapter.AdapterProperties.DeviceName} turns no Y'CbCr texture to RGB as it samples it.");
         }
 
-        adapter.Adapter.GetPhysicalDeviceFormatProperties(conversion.Format, out var properties);
+        adapter.Adapter.GetPhysicalDeviceFormatProperties(conversion.Format.VulkanFormat(), out var properties);
         var features = properties.OptimalTilingFeatures;
         var midpoint = (features & FormatFeatureFlagBits.MidpointChromaSamplesBit) != 0;
         var cosited = (features & FormatFeatureFlagBits.CositedChromaSamplesBit) != 0;
@@ -428,7 +428,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
         filter = linear ? Filter.Linear : Filter.Nearest;
         return new SamplerYcbcrConversionCreateInfo
         {
-            Format = conversion.Format,
+            Format = conversion.Format.VulkanFormat(),
             YcbcrModel = conversion.Matrix switch
             {
                 YCbCrMatrix.Bt601 => SamplerYcbcrModelConversion.Ycbcr601,
@@ -558,7 +558,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
                 $"A {kind} texture of {description.Width}×{description.Height} is past this device's {side} a side.");
         }
 
-        var (halvedAcross, halvedDown) = (Format)description.Format switch
+        var (halvedAcross, halvedDown) = description.Format.VulkanFormat() switch
         {
             Format.G8_B8R8_2PLANE_420_UNORM or Format.G8_B8_R8_3PLANE_420_UNORM
                 or Format.G10X6_B10X6R10X6_2PLANE_420_UNORM_3PACK16 or Format.G16_B16R16_2PLANE_420_UNORM => (true, true),
@@ -588,7 +588,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
             return 0;
         }
 
-        var result = Device.Adapter.Adapter.GetPhysicalDeviceImageFormatProperties(description.Format,
+        var result = Device.Adapter.Adapter.GetPhysicalDeviceImageFormatProperties(description.Format.VulkanFormat(),
             imageType, (ImageTiling)description.ImageTiling, (ImageUsageFlagBits)description.Usage,
             description.CreateFlags(), out var format);
         if (result == Result.ErrorFormatNotSupported)
@@ -732,7 +732,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
             TextureDimension.TextureCube => description.ArrayLayers > 6 ? ImageViewType.CubeArray : ImageViewType.Cube,
             _ => ImageViewType._3d
         };
-        createInfo.Format = description.Format;
+        createInfo.Format = description.Format.VulkanFormat();
         createInfo.Components = new ComponentMapping
         {
             R = ComponentSwizzle.Identity,

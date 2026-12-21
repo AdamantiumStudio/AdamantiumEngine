@@ -1,28 +1,34 @@
 using System;
 using System.Collections.Concurrent;
-using Adamantium.Vulkan.Core;
+using System.Text.RegularExpressions;
 
 namespace Adamantium.Imaging;
 
 /// <summary>How a format lays texels out in memory: in blocks of a width and height of texels and a size in bytes - one
 /// texel a block for formats that are not compressed, 4×4 and the like for those that are, read from the format's
-/// Vulkan name.</summary>
+/// name.</summary>
 internal static class TexelBlocks
 {
-    private static readonly ConcurrentDictionary<Format, (int Width, int Height, int Bytes)> Known = new();
+    private static readonly ConcurrentDictionary<TexelFormat, (int Width, int Height, int Bytes)> Known = new();
 
     /// <summary>A block's width and height in texels and its size in bytes.</summary>
-    public static (int Width, int Height, int Bytes) Of(Format format) => Known.GetOrAdd(format, Find);
+    public static (int Width, int Height, int Bytes) Of(TexelFormat format) => Known.GetOrAdd(format, Find);
+
+    /// <summary>The bits a block of the format takes, or 0 for no format and for one stored in planes.</summary>
+    public static int SizeInBits(TexelFormat format) =>
+        !Enum.IsDefined(format) || format == TexelFormat.UNDEFINED || format.ToString().Contains("PLANE")
+            ? 0
+            : Of(format).Bytes * 8;
 
     /// <summary>The bytes a row of <paramref name="width"/> texels takes, whole blocks, and the rows of blocks
     /// <paramref name="height"/> texels make.</summary>
-    public static (long RowBytes, long Rows) Rows(Format format, uint width, uint height)
+    public static (long RowBytes, long Rows) Rows(TexelFormat format, uint width, uint height)
     {
         var (blockWidth, blockHeight, bytes) = Of(format);
         return ((width + blockWidth - 1) / blockWidth * (long)bytes, (height + blockHeight - 1) / blockHeight);
     }
 
-    private static (int Width, int Height, int Bytes) Find(Format format)
+    private static (int Width, int Height, int Bytes) Find(TexelFormat format)
     {
         var name = format.ToString();
         if (name.Contains("PLANE"))
@@ -62,24 +68,35 @@ internal static class TexelBlocks
             return (2, 1, name.Contains("16") || name.Contains("10X6") || name.Contains("12X4") ? 8 : 4);
         }
 
-        var bytes = format.SizeOfInBytes();
-        if (bytes == 0)
+        var bits = PackedBits(name) ?? ChannelBits(name);
+        if (bits == 0 || bits % 8 != 0)
         {
-            var bits = 0;
-            foreach (System.Text.RegularExpressions.Match channel in
-                     System.Text.RegularExpressions.Regex.Matches(name.Split('_')[0], "[RGBADSXE]([0-9]+)"))
-            {
-                bits += int.Parse(channel.Groups[1].Value);
-            }
-
-            if (bits == 0 || bits % 8 != 0)
-            {
-                throw new NotSupportedException($"The size of {format} is not known.");
-            }
-
-            bytes = bits / 8;
+            throw new NotSupportedException($"The size of {format} is not known.");
         }
 
-        return (1, 1, bytes);
+        return (1, 1, bits / 8);
+    }
+
+    private static int? PackedBits(string name)
+    {
+        var pack = Regex.Match(name, "_([0-9]?)PACK([0-9]+)");
+        if (!pack.Success)
+        {
+            return null;
+        }
+
+        var words = pack.Groups[1].Value.Length == 0 ? 1 : int.Parse(pack.Groups[1].Value);
+        return words * int.Parse(pack.Groups[2].Value);
+    }
+
+    private static int ChannelBits(string name)
+    {
+        var bits = 0;
+        foreach (Match channel in Regex.Matches(name.Split('_')[0], "[RGBADSXE]([0-9]+)"))
+        {
+            bits += int.Parse(channel.Groups[1].Value);
+        }
+
+        return name.Contains("_S8_") ? bits + 8 : bits;
     }
 }

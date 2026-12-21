@@ -30,7 +30,7 @@ internal static class TextureDescriptionInVulkan
             Extent = new Extent3D() { Width = description.Width, Height = description.Height, Depth = description.Depth },
             MipLevels = description.MipLevels,
             ArrayLayers = description.ArrayLayers,
-            Format = description.Format,
+            Format = description.Format.VulkanFormat(),
             Samples = (SampleCountFlagBits)description.Samples,
             Usage = (ImageUsageFlagBits)description.Usage,
             SharingMode = (SharingMode)description.SharingMode,

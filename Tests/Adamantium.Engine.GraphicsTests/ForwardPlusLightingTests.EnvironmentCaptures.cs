@@ -7,7 +7,6 @@ using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using NUnit.Framework;
 using engine::Adamantium.Engine.Templates;
-using Format = Adamantium.Vulkan.Core.Format;
 
 namespace Adamantium.Engine.GraphicsTests;
 
@@ -258,7 +257,7 @@ public partial class ForwardPlusLightingTests
     // a half) or dark, so a glowing wall reads as its own color.
     private static Vector3F CapturedAt(EnvironmentCapture capture, uint face, float across, float down)
     {
-        using var image = Image.New2D(CaptureSide, CaptureSide, 1, Format.R16G16B16A16_SFLOAT);
+        using var image = Image.New2D(CaptureSide, CaptureSide, 1, TexelFormat.R16G16B16A16_SFLOAT);
         capture.Snapshot.CopyTo(image, face, 0);
         var x = Math.Clamp((int)(across * CaptureSide), 0, (int)CaptureSide - 1);
         var y = Math.Clamp((int)(down * CaptureSide), 0, (int)CaptureSide - 1);

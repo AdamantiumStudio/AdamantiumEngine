@@ -29,7 +29,7 @@ public class TextureRegionUpdateTests
             ArrayLayers = 2,
             MipLevels = 2,
             Samples = MSAALevel.None,
-            Format = Format.R8G8B8A8_UNORM,
+            Format = TexelFormat.R8G8B8A8_UNORM,
             InitialLayout = TextureLayout.Undefined,
             DesiredImageLayout = TextureLayout.ShaderRead,
             ImageAspect = TextureAspects.Color,
@@ -143,13 +143,13 @@ public class TextureRegionUpdateTests
     }
 
     // A texel not a power of two in size: every region's copy starts at a multiple of the texel, not of 16 alone.
-    [TestCase(Format.R32G32B32_SFLOAT, 12u)]
-    [TestCase(Format.R16G16B16_SFLOAT, 6u)]
-    [TestCase(Format.R8G8B8_UNORM, 3u)]
-    public void FrameRegionsOfATexelNotAPowerOfTwoLandWhereTheyBelong(Format format, uint texel)
+    [TestCase(TexelFormat.R32G32B32_SFLOAT, 12u)]
+    [TestCase(TexelFormat.R16G16B16_SFLOAT, 6u)]
+    [TestCase(TexelFormat.R8G8B8_UNORM, 3u)]
+    public void FrameRegionsOfATexelNotAPowerOfTwoLandWhereTheyBelong(TexelFormat format, uint texel)
     {
         var device = GpuFixture.CreateRenderDevice();
-        device.Adapter.Adapter.GetPhysicalDeviceFormatProperties(format, out var properties);
+        device.Adapter.Adapter.GetPhysicalDeviceFormatProperties((Format)format, out var properties);
         const FormatFeatureFlagBits needed = FormatFeatureFlagBits.SampledImageBit | FormatFeatureFlagBits.TransferDstBit
                                              | FormatFeatureFlagBits.TransferSrcBit;
         Assume.That((properties.OptimalTilingFeatures & needed) == needed, $"this device keeps no {format} textures");
@@ -229,7 +229,7 @@ public class TextureRegionUpdateTests
             ArrayLayers = 1,
             MipLevels = 1,
             Samples = MSAALevel.None,
-            Format = Format.BC1_RGBA_UNORM_BLOCK,
+            Format = TexelFormat.BC1_RGBA_UNORM_BLOCK,
             InitialLayout = TextureLayout.Undefined,
             DesiredImageLayout = TextureLayout.ShaderRead,
             ImageAspect = TextureAspects.Color,

@@ -1,7 +1,6 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Imaging.Dds;
 
@@ -65,7 +64,7 @@ public sealed class DdsImage : IRawBitmap, ISubresources
             : TextureDimension.Texture2D;
         var layers = dimension == TextureDimension.TextureCube ? 6u : 1u;
         var at = 128;
-        Format format;
+        TexelFormat format;
         bool opaque;
         var widening = DdsWidening.None;
         (int First, int Second)? swapped;
@@ -105,7 +104,7 @@ public sealed class DdsImage : IRawBitmap, ISubresources
 
                 height = 1;
             }
-            if (format == Format.UNDEFINED)
+            if (format == TexelFormat.UNDEFINED)
             {
                 throw new NotSupportedException($"DDS of DXGI format {dxgi} is not read.");
             }
@@ -126,20 +125,20 @@ public sealed class DdsImage : IRawBitmap, ISubresources
                 uint bits = Field(file, 84), red = Field(file, 88), green = Field(file, 92), blue = Field(file, 96),
                     alpha = Field(file, 100);
                 (format, opaque) = DdsFormats.OfMasks(pixelFlags, bits, red, green, blue, alpha);
-                (format, widening) = format == Format.UNDEFINED
+                (format, widening) = format == TexelFormat.UNDEFINED
                     ? DdsFormats.OfPacked(pixelFlags, bits, red, green, blue, alpha) switch
                     {
-                        DdsPacked.Rgb332 => (Format.R8_UNORM, DdsWidening.Rgb332),
-                        DdsPacked.Argb8332 => (Format.R8G8_UNORM, DdsWidening.Argb8332),
-                        DdsPacked.LuminanceAlpha44 => (Format.R8_UNORM, DdsWidening.LuminanceAlpha44),
-                        DdsPacked.Palette => (Format.R8_UNORM, DdsWidening.Palette),
-                        DdsPacked.PaletteAlpha => (Format.R8G8_UNORM, DdsWidening.PaletteAlpha),
-                        _ => (Format.UNDEFINED, DdsWidening.None)
+                        DdsPacked.Rgb332 => (TexelFormat.R8_UNORM, DdsWidening.Rgb332),
+                        DdsPacked.Argb8332 => (TexelFormat.R8G8_UNORM, DdsWidening.Argb8332),
+                        DdsPacked.LuminanceAlpha44 => (TexelFormat.R8_UNORM, DdsWidening.LuminanceAlpha44),
+                        DdsPacked.Palette => (TexelFormat.R8_UNORM, DdsWidening.Palette),
+                        DdsPacked.PaletteAlpha => (TexelFormat.R8G8_UNORM, DdsWidening.PaletteAlpha),
+                        _ => (TexelFormat.UNDEFINED, DdsWidening.None)
                     }
                     : (format, WideningOf(format, pixelFlags));
             }
 
-            if (format == Format.UNDEFINED)
+            if (format == TexelFormat.UNDEFINED)
             {
                 throw new NotSupportedException("A DDS of a format the older header has that is not read.");
             }
@@ -254,8 +253,8 @@ public sealed class DdsImage : IRawBitmap, ISubresources
         {
             var from = TexelBlocks.Of(format).Bytes;
             var (wide, bytes) = widening == DdsWidening.Luminance16
-                ? (Format.R16G16B16A16_UNORM, 8)
-                : (Format.R8G8B8A8_UNORM, 4);
+                ? (TexelFormat.R16G16B16A16_UNORM, 8)
+                : (TexelFormat.R8G8B8A8_UNORM, 4);
             if (offset / from * bytes > Array.MaxLength)
             {
                 throw new NotSupportedException(
@@ -276,15 +275,15 @@ public sealed class DdsImage : IRawBitmap, ISubresources
 
     private static uint Field(ReadOnlySpan<byte> file, int at) => BinaryPrimitives.ReadUInt32LittleEndian(file[(4 + at)..]);
 
-    private static DdsWidening WideningOf(Format format, uint flags) => format switch
+    private static DdsWidening WideningOf(TexelFormat format, uint flags) => format switch
     {
-        Format.B8G8R8_UNORM => DdsWidening.Bgr,
-        Format.R8G8B8_UNORM => DdsWidening.Rgb,
-        Format.A4R4G4B4_UNORM_PACK16 => DdsWidening.Argb4444,
-        Format.R8_UNORM when (flags & DdsFormats.AlphaOnly) != 0 => DdsWidening.Alpha,
-        Format.R8_UNORM when (flags & DdsFormats.Luminance) != 0 => DdsWidening.Luminance,
-        Format.R8G8_UNORM when (flags & DdsFormats.Luminance) != 0 => DdsWidening.LuminanceAlpha,
-        Format.R16_UNORM when (flags & DdsFormats.Luminance) != 0 => DdsWidening.Luminance16,
+        TexelFormat.B8G8R8_UNORM => DdsWidening.Bgr,
+        TexelFormat.R8G8B8_UNORM => DdsWidening.Rgb,
+        TexelFormat.A4R4G4B4_UNORM_PACK16 => DdsWidening.Argb4444,
+        TexelFormat.R8_UNORM when (flags & DdsFormats.AlphaOnly) != 0 => DdsWidening.Alpha,
+        TexelFormat.R8_UNORM when (flags & DdsFormats.Luminance) != 0 => DdsWidening.Luminance,
+        TexelFormat.R8G8_UNORM when (flags & DdsFormats.Luminance) != 0 => DdsWidening.LuminanceAlpha,
+        TexelFormat.R16_UNORM when (flags & DdsFormats.Luminance) != 0 => DdsWidening.Luminance16,
         _ => DdsWidening.None
     };
 
@@ -371,14 +370,14 @@ public sealed class DdsImage : IRawBitmap, ISubresources
         return checked(row * rows);
     }
 
-    private static void Opaque(byte[] data, Format format)
+    private static void Opaque(byte[] data, TexelFormat format)
     {
         var (step, at, value) = format switch
         {
-            Format.R8G8B8A8_UNORM or Format.B8G8R8A8_UNORM or Format.B8G8R8A8_SRGB => (4, 3, (byte)0xFF),
-            Format.A2B10G10R10_UNORM_PACK32 or Format.A2R10G10B10_UNORM_PACK32 => (4, 3, (byte)0xC0),
-            Format.A1R5G5B5_UNORM_PACK16 => (2, 1, (byte)0x80),
-            Format.A4R4G4B4_UNORM_PACK16 => (2, 1, (byte)0xF0),
+            TexelFormat.R8G8B8A8_UNORM or TexelFormat.B8G8R8A8_UNORM or TexelFormat.B8G8R8A8_SRGB => (4, 3, (byte)0xFF),
+            TexelFormat.A2B10G10R10_UNORM_PACK32 or TexelFormat.A2R10G10B10_UNORM_PACK32 => (4, 3, (byte)0xC0),
+            TexelFormat.A1R5G5B5_UNORM_PACK16 => (2, 1, (byte)0x80),
+            TexelFormat.A4R4G4B4_UNORM_PACK16 => (2, 1, (byte)0xF0),
             _ => (0, 0, (byte)0)
         };
         for (var i = at; step > 0 && i < data.Length; i += step)

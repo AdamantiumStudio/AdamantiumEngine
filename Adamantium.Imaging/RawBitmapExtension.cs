@@ -1,5 +1,4 @@
 using System.IO;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Imaging;
 
@@ -23,16 +22,16 @@ public static class RawBitmapExtension
         var pixels = bitmap.GetRawPixels(frameIndex);
         var count = (long)bitmap.Width * bitmap.Height;
         // Channels, bytes a channel, and where red is among them.
-        var (channels, step, red) = (Format)bitmap.PixelFormat switch
+        var (channels, step, red) = (TexelFormat)bitmap.PixelFormat switch
         {
-            Format.R8G8B8A8_UNORM or Format.R8G8B8A8_SRGB => (4, 1, 0),
-            Format.B8G8R8A8_UNORM or Format.B8G8R8A8_SRGB => (4, 1, 2),
-            Format.R8G8B8_UNORM or Format.R8G8B8_SRGB => (3, 1, 0),
-            Format.B8G8R8_UNORM or Format.B8G8R8_SRGB => (3, 1, 2),
-            Format.R8_UNORM or Format.R8_SRGB => (1, 1, 0),
-            Format.R16G16B16A16_UNORM => (4, 2, 0),
-            Format.R16G16B16_UNORM => (3, 2, 0),
-            Format.R16_UNORM => (1, 2, 0),
+            TexelFormat.R8G8B8A8_UNORM or TexelFormat.R8G8B8A8_SRGB => (4, 1, 0),
+            TexelFormat.B8G8R8A8_UNORM or TexelFormat.B8G8R8A8_SRGB => (4, 1, 2),
+            TexelFormat.R8G8B8_UNORM or TexelFormat.R8G8B8_SRGB => (3, 1, 0),
+            TexelFormat.B8G8R8_UNORM or TexelFormat.B8G8R8_SRGB => (3, 1, 2),
+            TexelFormat.R8_UNORM or TexelFormat.R8_SRGB => (1, 1, 0),
+            TexelFormat.R16G16B16A16_UNORM => (4, 2, 0),
+            TexelFormat.R16G16B16_UNORM => (3, 2, 0),
+            TexelFormat.R16_UNORM => (1, 2, 0),
             _ => (0, 0, 0)
         };
         var size = channels * step;

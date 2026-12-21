@@ -3,7 +3,6 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 using Image = Adamantium.Imaging.Image;
 
 namespace Adamantium.Multiverse;
@@ -22,7 +21,7 @@ public sealed class OffscreenOutput : UniverseOutput
         {
             Width = width,
             Height = height,
-            PixelFormat = Format.B8G8R8A8_UNORM,
+            PixelFormat = TexelFormat.B8G8R8A8_UNORM,
             MsaaLevel = msaaLevel
         };
         OutputContext = new OutputContext(this);

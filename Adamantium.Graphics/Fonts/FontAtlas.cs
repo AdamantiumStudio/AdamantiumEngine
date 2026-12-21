@@ -8,7 +8,6 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Fonts
 {
@@ -143,7 +142,7 @@ namespace Adamantium.Graphics.Fonts
                 ArrayLayers = InitialLayerCount,
                 MipLevels = 1,
                 Samples = MSAALevel.None,
-                Format = Format.R8G8B8A8_UNORM,
+                Format = TexelFormat.R8G8B8A8_UNORM,
                 InitialLayout = TextureLayout.Undefined,
                 DesiredImageLayout = TextureLayout.ShaderRead,
                 ImageAspect = TextureAspects.Color,

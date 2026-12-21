@@ -185,7 +185,7 @@ internal class VulkanSwapChainPresenter : SwapChainGraphicsPresenter
         swapchain = logicalDevice.CreateSwapchainKHR(createInfo);
         Description.Width = extent.Width;
         Description.Height = extent.Height;
-        Description.ImageFormat = surfaceFormat.Format;
+        Description.ImageFormat = surfaceFormat.Format.ToSurfaceFormat();
 
         var images = logicalDevice.GetSwapchainImagesKHR(swapchain);
         swapchainTextures = new ITexture[images.Length];
@@ -330,7 +330,7 @@ internal class VulkanSwapChainPresenter : SwapChainGraphicsPresenter
 
         foreach (var availableFormat in availableFormats)
         {
-            if (availableFormat.Format == Description.ImageFormat && availableFormat.ColorSpace == (ColorSpaceKHR)Description.ImageColorSpace)
+            if (availableFormat.Format == Description.ImageFormat.VulkanFormat() && availableFormat.ColorSpace == (ColorSpaceKHR)Description.ImageColorSpace)
             {
                 return availableFormat;
             }

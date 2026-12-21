@@ -2,7 +2,6 @@ using System;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.VisualEffects;
 
@@ -41,7 +40,7 @@ internal static class NoiseVolume
         return Texture.CreateFrom(device, new TextureDescription
         {
             Width = Side, Height = Side, Depth = Side, ArrayLayers = 1, MipLevels = 1, Samples = MSAALevel.None,
-            Format = Format.R8_UNORM, InitialLayout = TextureLayout.Undefined,
+            Format = TexelFormat.R8_UNORM, InitialLayout = TextureLayout.Undefined,
             DesiredImageLayout = TextureLayout.ShaderRead,
             ImageAspect = TextureAspects.Color, Dimension = TextureDimension.Texture3D,
             Usage = TextureUsage.Sampled | TextureUsage.CopyDestination

@@ -6,6 +6,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using Adamantium.Core.Exceptions;
 using Adamantium.Graphics.Core.Vertices;
+using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 
@@ -74,9 +75,9 @@ public static class VertexUtils
                     ?? throw new AttributeNotFoundException(
                         $"{field.DeclaringType?.Name}.{field.Name} has no {nameof(VertexInputElementAttribute)}");
 
-        if (input.Format != Format.UNDEFINED)
+        if (input.Format != TexelFormat.UNDEFINED)
         {
-            return input.Format;
+            return ((SurfaceFormat)input.Format).VulkanFormat();
         }
 
         return FormatsOfTypes.TryGetValue(field.FieldType, out var format)

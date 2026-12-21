@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using System.Linq;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 
 namespace Adamantium.ImagingTests;
@@ -18,19 +17,19 @@ public class EncoderFormatTests
     private static readonly byte[] Grays =
         [0, 0, 0, 255, 40, 40, 40, 255, 90, 90, 90, 255, 130, 130, 130, 255, 200, 200, 200, 255, 255, 255, 255, 255];
 
-    private static readonly Format[] Formats =
+    private static readonly TexelFormat[] Formats =
     [
-        Format.B8G8R8A8_UNORM, Format.R8G8B8_UNORM, Format.B8G8R8_UNORM, Format.R16G16B16A16_UNORM,
-        Format.R16G16B16_UNORM, Format.R8_UNORM, Format.R16_UNORM
+        TexelFormat.B8G8R8A8_UNORM, TexelFormat.R8G8B8_UNORM, TexelFormat.B8G8R8_UNORM, TexelFormat.R16G16B16A16_UNORM,
+        TexelFormat.R16G16B16_UNORM, TexelFormat.R8_UNORM, TexelFormat.R16_UNORM
     ];
 
     [Test]
     public void PixelsOfAnyOrderOrDepth_AreWrittenInTheirColors(
         [Values(ImageFileType.Bmp, ImageFileType.Tga, ImageFileType.Png, ImageFileType.Tiff, ImageFileType.Gif)]
         ImageFileType type,
-        [ValueSource(nameof(Formats))] Format format)
+        [ValueSource(nameof(Formats))] TexelFormat format)
     {
-        var gray = format is Format.R8_UNORM or Format.R16_UNORM;
+        var gray = format is TexelFormat.R8_UNORM or TexelFormat.R16_UNORM;
         var expected = gray ? Grays : Colors;
         var stream = new MemoryStream();
 
@@ -65,7 +64,7 @@ public class EncoderFormatTests
         bmp.Position = 0;
 
         var read = BitmapLoader.Load(bmp);
-        Assert.That((Format)read.PixelFormat, Is.EqualTo(Format.R8G8B8A8_UNORM));
+        Assert.That((TexelFormat)read.PixelFormat, Is.EqualTo(TexelFormat.R8G8B8A8_UNORM));
         Assert.That(read.GetRgba8Pixels(), Is.EqualTo(new byte[] { 255, 0, 0, 255, 0, 0, 255, 255 }));
     }
 
@@ -74,27 +73,27 @@ public class EncoderFormatTests
     public void ABmpOfTwentyFourBits_ReadsAsRgba()
     {
         var stream = new MemoryStream();
-        BitmapLoader.Save(new FrameBitmap(3, 2, Format.R8G8B8A8_UNORM, [Colors]), stream, ImageFileType.Bmp);
+        BitmapLoader.Save(new FrameBitmap(3, 2, TexelFormat.R8G8B8A8_UNORM, [Colors]), stream, ImageFileType.Bmp);
         stream.Position = 0;
 
         var read = BitmapLoader.Load(stream);
 
-        Assert.That((Format)read.PixelFormat, Is.EqualTo(Format.R8G8B8A8_UNORM));
+        Assert.That((TexelFormat)read.PixelFormat, Is.EqualTo(TexelFormat.R8G8B8A8_UNORM));
         Assert.That(read.GetRawPixels(0), Is.EqualTo(Colors));
     }
 
     // RGBA of 8 bits in the format's channels; 16-bit channels repeat the byte, so their high byte is it.
-    private static byte[] Pixels(byte[] rgba, Format format)
+    private static byte[] Pixels(byte[] rgba, TexelFormat format)
     {
         int[] order = format switch
         {
-            Format.B8G8R8A8_UNORM => [2, 1, 0, 3],
-            Format.R8G8B8_UNORM or Format.R16G16B16_UNORM => [0, 1, 2],
-            Format.B8G8R8_UNORM => [2, 1, 0],
-            Format.R16G16B16A16_UNORM => [0, 1, 2, 3],
+            TexelFormat.B8G8R8A8_UNORM => [2, 1, 0, 3],
+            TexelFormat.R8G8B8_UNORM or TexelFormat.R16G16B16_UNORM => [0, 1, 2],
+            TexelFormat.B8G8R8_UNORM => [2, 1, 0],
+            TexelFormat.R16G16B16A16_UNORM => [0, 1, 2, 3],
             _ => [0]
         };
-        var wide = format is Format.R16G16B16A16_UNORM or Format.R16G16B16_UNORM or Format.R16_UNORM;
+        var wide = format is TexelFormat.R16G16B16A16_UNORM or TexelFormat.R16G16B16_UNORM or TexelFormat.R16_UNORM;
         return Enumerable.Range(0, rgba.Length / 4)
             .SelectMany(pixel => order.SelectMany(c => wide
                 ? new[] { rgba[pixel * 4 + c], rgba[pixel * 4 + c] }

@@ -13,8 +13,8 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Vertices;
+using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 using Serilog;
 using Buffer = Adamantium.Graphics.Buffer;
 using HdrRenderTarget = Adamantium.Graphics.HdrRenderTarget;
@@ -1055,9 +1055,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         ReleaseWeightedLayers();
         weightedSums = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            Format.R16G16B16A16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through sums");
+            TexelFormat.R16G16B16A16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through sums");
         weightedCoverage = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            Format.R16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through coverage");
+            TexelFormat.R16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through coverage");
     }
 
     // Each by the device that made it, which may no longer be the processor's.

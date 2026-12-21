@@ -2,7 +2,6 @@ using System;
 using System.IO;
 using Adamantium.Imaging;
 using Adamantium.Imaging.Tiff;
-using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 
 namespace Adamantium.ImagingTests;
@@ -33,20 +32,20 @@ public class TiffEncodeTests
         return TiffImage.Load(stream.ToArray());
     }
 
-    [TestCase(Format.R8_UNORM, Format.R8G8B8A8_UNORM)]
-    [TestCase(Format.R8G8B8_UNORM, Format.R8G8B8A8_UNORM)]
-    [TestCase(Format.R8G8B8A8_UNORM, Format.R8G8B8A8_UNORM)]
-    [TestCase(Format.R16G16B16A16_UNORM, Format.R16G16B16A16_UNORM)]
-    [TestCase(Format.R32G32B32A32_SFLOAT, Format.R32G32B32A32_SFLOAT)]
-    [TestCase(Format.R16_SINT, Format.R16_SINT)]
-    [TestCase(Format.R32_UINT, Format.R32_UINT)]
-    public void EveryCompression_ReadsBackTheSamePicture(Format written, Format read)
+    [TestCase(TexelFormat.R8_UNORM, TexelFormat.R8G8B8A8_UNORM)]
+    [TestCase(TexelFormat.R8G8B8_UNORM, TexelFormat.R8G8B8A8_UNORM)]
+    [TestCase(TexelFormat.R8G8B8A8_UNORM, TexelFormat.R8G8B8A8_UNORM)]
+    [TestCase(TexelFormat.R16G16B16A16_UNORM, TexelFormat.R16G16B16A16_UNORM)]
+    [TestCase(TexelFormat.R32G32B32A32_SFLOAT, TexelFormat.R32G32B32A32_SFLOAT)]
+    [TestCase(TexelFormat.R16_SINT, TexelFormat.R16_SINT)]
+    [TestCase(TexelFormat.R32_UINT, TexelFormat.R32_UINT)]
+    public void EveryCompression_ReadsBackTheSamePicture(TexelFormat written, TexelFormat read)
     {
         const uint width = 45;
         const uint height = 29;
         var size = ((SurfaceFormat)written).SizeInBytes;
         var pixels = Pattern((int)(width * height) * size, 3);
-        if (written == Format.R32G32B32A32_SFLOAT)
+        if (written == TexelFormat.R32G32B32A32_SFLOAT)
         {
             for (var i = 0; i < pixels.Length; i += 4)
             {
@@ -73,7 +72,7 @@ public class TiffEncodeTests
     [Test]
     public void BlueFirstPixels_AreWrittenRedFirst()
     {
-        var bitmap = new FrameBitmap(1, 1, Format.B8G8R8A8_UNORM, [[10, 20, 30, 40]]);
+        var bitmap = new FrameBitmap(1, 1, TexelFormat.B8G8R8A8_UNORM, [[10, 20, 30, 40]]);
 
         Assert.That(RoundTrip(bitmap, new TiffSaveOptions()).GetRawPixels(0), Is.EqualTo(new byte[] { 30, 20, 10, 40 }));
     }
@@ -82,7 +81,7 @@ public class TiffEncodeTests
     public void EveryFrame_IsAPage()
     {
         var frames = (byte[][])[Pattern(12 * 9 * 4, 1), Pattern(12 * 9 * 4, 2), Pattern(12 * 9 * 4, 3)];
-        var back = RoundTrip(new FrameBitmap(12, 9, Format.R8G8B8A8_UNORM, frames), new TiffSaveOptions());
+        var back = RoundTrip(new FrameBitmap(12, 9, TexelFormat.R8G8B8A8_UNORM, frames), new TiffSaveOptions());
 
         Assert.That(back.FramesCount, Is.EqualTo(3));
         for (uint i = 0; i < 3; i++)
@@ -106,15 +105,15 @@ public class TiffEncodeTests
 
     [Test]
     public void AFormatTiffCannotHold_IsRefused() =>
-        Assert.That(() => TiffEncoder.Save(new FrameBitmap(1, 1, Format.BC1_RGB_UNORM_BLOCK, [new byte[8]]),
+        Assert.That(() => TiffEncoder.Save(new FrameBitmap(1, 1, TexelFormat.BC1_RGB_UNORM_BLOCK, [new byte[8]]),
             new MemoryStream()), Throws.InstanceOf<NotSupportedException>());
 
-    private static byte[] Expected(byte[] pixels, Format written)
+    private static byte[] Expected(byte[] pixels, TexelFormat written)
     {
         var count = written switch
         {
-            Format.R8_UNORM => pixels.Length,
-            Format.R8G8B8_UNORM => pixels.Length / 3,
+            TexelFormat.R8_UNORM => pixels.Length,
+            TexelFormat.R8G8B8_UNORM => pixels.Length / 3,
             _ => 0
         };
         if (count == 0)

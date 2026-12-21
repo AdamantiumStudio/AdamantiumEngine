@@ -1,7 +1,6 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Imaging.Jpeg;
 
@@ -150,17 +149,17 @@ public static class JpegEncoder
     }
 
     // Samples a pixel, bytes a sample, and where red is: 0, or 2 for BGR.
-    private static (int Channels, int Bytes, int Red) Layout(SurfaceFormat format) => (Format)format switch
+    private static (int Channels, int Bytes, int Red) Layout(SurfaceFormat format) => (TexelFormat)format switch
     {
-        Format.R8_UNORM or Format.R8_UINT or Format.R8_SRGB => (1, 1, 0),
-        Format.R16_UNORM or Format.R16_UINT => (1, 2, 0),
-        Format.R8G8B8_UNORM or Format.R8G8B8_SRGB => (3, 1, 0),
-        Format.B8G8R8_UNORM or Format.B8G8R8_SRGB => (3, 1, 2),
-        Format.R8G8B8A8_UNORM or Format.R8G8B8A8_SRGB => (4, 1, 0),
-        Format.B8G8R8A8_UNORM or Format.B8G8R8A8_SRGB => (4, 1, 2),
-        Format.R16G16B16_UNORM => (3, 2, 0),
-        Format.R16G16B16A16_UNORM => (4, 2, 0),
-        _ => throw new NotSupportedException($"JPEG is not written from {(Format)format} pixels.")
+        TexelFormat.R8_UNORM or TexelFormat.R8_UINT or TexelFormat.R8_SRGB => (1, 1, 0),
+        TexelFormat.R16_UNORM or TexelFormat.R16_UINT => (1, 2, 0),
+        TexelFormat.R8G8B8_UNORM or TexelFormat.R8G8B8_SRGB => (3, 1, 0),
+        TexelFormat.B8G8R8_UNORM or TexelFormat.B8G8R8_SRGB => (3, 1, 2),
+        TexelFormat.R8G8B8A8_UNORM or TexelFormat.R8G8B8A8_SRGB => (4, 1, 0),
+        TexelFormat.B8G8R8A8_UNORM or TexelFormat.B8G8R8A8_SRGB => (4, 1, 2),
+        TexelFormat.R16G16B16_UNORM => (3, 2, 0),
+        TexelFormat.R16G16B16A16_UNORM => (4, 2, 0),
+        _ => throw new NotSupportedException($"JPEG is not written from {(TexelFormat)format} pixels.")
     };
 
     private static ushort[] Scaled(byte[] table, int quality)

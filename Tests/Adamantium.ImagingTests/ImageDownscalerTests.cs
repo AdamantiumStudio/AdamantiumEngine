@@ -1,6 +1,5 @@
 using System;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 
 namespace Adamantium.ImagingTests;
@@ -14,7 +13,7 @@ public class ImageDownscalerTests
     {
         var pixels = new byte[4 * 3 * 4];
 
-        Assert.That(ImageDownscaler.FitWithin(pixels, 4, 3, Format.R8G8B8A8_UNORM, 4, 3, out var w, out var h),
+        Assert.That(ImageDownscaler.FitWithin(pixels, 4, 3, TexelFormat.R8G8B8A8_UNORM, 4, 3, out var w, out var h),
             Is.SameAs(pixels));
         Assert.That((w, h), Is.EqualTo((4u, 3u)));
     }
@@ -29,7 +28,7 @@ public class ImageDownscalerTests
             100, 0, 0, 255, 0, 0, 0, 0, 50, 60, 70, 255, 70, 80, 90, 255
         ];
 
-        var shrunk = ImageDownscaler.FitWithin(pixels, 4, 2, Format.R8G8B8A8_UNORM, 2, 2, out var w, out var h);
+        var shrunk = ImageDownscaler.FitWithin(pixels, 4, 2, TexelFormat.R8G8B8A8_UNORM, 2, 2, out var w, out var h);
 
         Assert.That((w, h), Is.EqualTo((2u, 1u)));
         Assert.That(shrunk, Is.EqualTo(new byte[] { 150, 0, 0, 128, 40, 50, 60, 255 }));
@@ -41,7 +40,7 @@ public class ImageDownscalerTests
     {
         byte[] pixels = [0, 90, 180];
 
-        var shrunk = ImageDownscaler.FitWithin(pixels, 3, 1, Format.R8_UNORM, 2, 1, out var w, out _);
+        var shrunk = ImageDownscaler.FitWithin(pixels, 3, 1, TexelFormat.R8_UNORM, 2, 1, out var w, out _);
 
         Assert.That(w, Is.EqualTo(2));
         Assert.That(shrunk, Is.EqualTo(new byte[] { 30, 150 }));
@@ -52,7 +51,7 @@ public class ImageDownscalerTests
     {
         byte[] pixels = [0x00, 0x10, 0x00, 0x20, 0x00, 0x30, 0xFF, 0xFF, 0x00, 0x30, 0x00, 0x40, 0x00, 0x50, 0xFF, 0xFF];
 
-        var shrunk = ImageDownscaler.FitWithin(pixels, 2, 1, Format.R16G16B16A16_UNORM, 1, 1, out _, out _);
+        var shrunk = ImageDownscaler.FitWithin(pixels, 2, 1, TexelFormat.R16G16B16A16_UNORM, 1, 1, out _, out _);
 
         Assert.That(shrunk, Is.EqualTo(new byte[] { 0x00, 0x20, 0x00, 0x30, 0x00, 0x40, 0xFF, 0xFF }));
     }
@@ -64,7 +63,7 @@ public class ImageDownscalerTests
         var pixels = new byte[1000 * 10 * 3];
         new Random(1).NextBytes(pixels);
 
-        var shrunk = ImageDownscaler.FitWithin(pixels, 1000, 10, Format.B8G8R8_UNORM, 100, 100, out var w, out var h);
+        var shrunk = ImageDownscaler.FitWithin(pixels, 1000, 10, TexelFormat.B8G8R8_UNORM, 100, 100, out var w, out var h);
 
         Assert.That((w, h), Is.EqualTo((100u, 1u)));
         Assert.That(shrunk, Has.Length.EqualTo(100 * 3));
@@ -76,7 +75,7 @@ public class ImageDownscalerTests
     {
         byte[] pixels = [0, 0, 0, 255, 255, 255, 255, 255];
 
-        var shrunk = ImageDownscaler.FitWithin(pixels, 2, 1, Format.R8G8B8A8_SRGB, 1, 1, out _, out _);
+        var shrunk = ImageDownscaler.FitWithin(pixels, 2, 1, TexelFormat.R8G8B8A8_SRGB, 1, 1, out _, out _);
 
         Assert.That(shrunk, Is.EqualTo(new byte[] { 188, 188, 188, 255 }));
     }
@@ -91,7 +90,7 @@ public class ImageDownscalerTests
         var pixels = new byte[width * height];
         new Random((int)height).NextBytes(pixels);
 
-        var shrunk = ImageDownscaler.FitWithin(pixels, width, height, Format.R8_UNORM, width, fitted, out var w, out var h);
+        var shrunk = ImageDownscaler.FitWithin(pixels, width, height, TexelFormat.R8_UNORM, width, fitted, out var w, out var h);
 
         var scaleX = (double)width / w;
         var scaleY = (double)height / h;
@@ -120,7 +119,7 @@ public class ImageDownscalerTests
     {
         var pixels = Array.Empty<byte>();
 
-        Assert.That(ImageDownscaler.FitWithin(pixels, 0, 9000, Format.R8_UNORM, 100, 100, out var w, out var h),
+        Assert.That(ImageDownscaler.FitWithin(pixels, 0, 9000, TexelFormat.R8_UNORM, 100, 100, out var w, out var h),
             Is.SameAs(pixels));
         Assert.That((w, h), Is.EqualTo((0u, 9000u)));
     }
@@ -128,8 +127,8 @@ public class ImageDownscalerTests
     [Test]
     public void ACompressedFormat_IsNotShrunk()
     {
-        Assert.That(ImageDownscaler.Supports(Format.BC1_RGBA_UNORM_BLOCK), Is.False);
-        Assert.That(() => ImageDownscaler.FitWithin(new byte[8], 8, 8, Format.BC1_RGBA_UNORM_BLOCK, 4, 4, out _, out _),
+        Assert.That(ImageDownscaler.Supports(TexelFormat.BC1_RGBA_UNORM_BLOCK), Is.False);
+        Assert.That(() => ImageDownscaler.FitWithin(new byte[8], 8, 8, TexelFormat.BC1_RGBA_UNORM_BLOCK, 4, 4, out _, out _),
             Throws.InstanceOf<NotSupportedException>());
     }
 }

@@ -210,7 +210,7 @@ public class SpriteBatchTests
 
     private static Texture Solid(IGraphicsDevice device, Color color)
     {
-        using var image = Image.New2D(4, 4, Format.R8G8B8A8_UNORM);
+        using var image = Image.New2D(4, 4, TexelFormat.R8G8B8A8_UNORM);
         var texels = new byte[image.TotalSizeInBytes];
         for (var i = 0; i < texels.Length; i += 4)
         {

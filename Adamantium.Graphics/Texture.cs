@@ -5,7 +5,6 @@ using System.Runtime.InteropServices;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Assets;
 using Adamantium.Imaging;
-using Format = Adamantium.Vulkan.Core.Format;
 using Image = Adamantium.Imaging.Image;
 using Color = Adamantium.Mathematics.Color;
 
@@ -82,8 +81,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         _description = description;
         _description.Usage |= TextureUsage.CopyDestination | usage;
         Layout = description.DesiredImageLayout;
-        TotalSizeInBytes = CalculateTextureSize(Width, Height, Depth, description.MipLevels,
-            (uint)description.Format.SizeInBytes);
+        TotalSizeInBytes = CalculateTextureSize(Width, Height, Depth, description.MipLevels, description.Format);
         Build(() => Implementation = implementationOf(this));
     }
 
@@ -114,7 +112,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         if (_description.ArrayLayers > 1 || _description.MipLevels > 1 || _description.Depth > 1)
         {
             using var image = Image.From(bitmap);
-            if (srgb && _description.Format == Format.R16G16B16A16_UNORM)
+            if (srgb && _description.Format == TexelFormat.R16G16B16A16_UNORM)
             {
                 DecodeSrgb16(new Span<byte>((void*)image.DataPointer, checked((int)image.TotalSizeInBytes)));
             }
@@ -131,7 +129,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         }
 
         var pixels = bitmap.GetRawPixels(0);
-        if (srgb && _description.Format == Format.R16G16B16A16_UNORM)
+        if (srgb && _description.Format == TexelFormat.R16G16B16A16_UNORM)
         {
             pixels = LinearOfSrgb16Pixels(pixels);
         }
@@ -288,7 +286,7 @@ public unsafe class Texture : GraphicsResource, ITexture
             return;
         }
 
-        if (description.Format != Format.G8_B8R8_2PLANE_420_UNORM || description.ArrayLayers > 1
+        if (description.Format != TexelFormat.G8_B8R8_2PLANE_420_UNORM || description.ArrayLayers > 1
                                                                   || description.MipLevels > 1)
         {
             throw new NotSupportedException(
@@ -478,20 +476,20 @@ public unsafe class Texture : GraphicsResource, ITexture
         return table;
     }
 
-    private static Format SrgbOf(Format format) => format switch
+    private static TexelFormat SrgbOf(TexelFormat format) => format switch
     {
-        Format.R8_UNORM => Format.R8_SRGB,
-        Format.R8G8_UNORM => Format.R8G8_SRGB,
-        Format.R8G8B8_UNORM => Format.R8G8B8_SRGB,
-        Format.B8G8R8_UNORM => Format.B8G8R8_SRGB,
-        Format.R8G8B8A8_UNORM => Format.R8G8B8A8_SRGB,
-        Format.B8G8R8A8_UNORM => Format.B8G8R8A8_SRGB,
-        Format.A8B8G8R8_UNORM_PACK32 => Format.A8B8G8R8_SRGB_PACK32,
-        Format.BC1_RGB_UNORM_BLOCK => Format.BC1_RGB_SRGB_BLOCK,
-        Format.BC1_RGBA_UNORM_BLOCK => Format.BC1_RGBA_SRGB_BLOCK,
-        Format.BC2_UNORM_BLOCK => Format.BC2_SRGB_BLOCK,
-        Format.BC3_UNORM_BLOCK => Format.BC3_SRGB_BLOCK,
-        Format.BC7_UNORM_BLOCK => Format.BC7_SRGB_BLOCK,
+        TexelFormat.R8_UNORM => TexelFormat.R8_SRGB,
+        TexelFormat.R8G8_UNORM => TexelFormat.R8G8_SRGB,
+        TexelFormat.R8G8B8_UNORM => TexelFormat.R8G8B8_SRGB,
+        TexelFormat.B8G8R8_UNORM => TexelFormat.B8G8R8_SRGB,
+        TexelFormat.R8G8B8A8_UNORM => TexelFormat.R8G8B8A8_SRGB,
+        TexelFormat.B8G8R8A8_UNORM => TexelFormat.B8G8R8A8_SRGB,
+        TexelFormat.A8B8G8R8_UNORM_PACK32 => TexelFormat.A8B8G8R8_SRGB_PACK32,
+        TexelFormat.BC1_RGB_UNORM_BLOCK => TexelFormat.BC1_RGB_SRGB_BLOCK,
+        TexelFormat.BC1_RGBA_UNORM_BLOCK => TexelFormat.BC1_RGBA_SRGB_BLOCK,
+        TexelFormat.BC2_UNORM_BLOCK => TexelFormat.BC2_SRGB_BLOCK,
+        TexelFormat.BC3_UNORM_BLOCK => TexelFormat.BC3_SRGB_BLOCK,
+        TexelFormat.BC7_UNORM_BLOCK => TexelFormat.BC7_SRGB_BLOCK,
         _ => format
     };
 
@@ -576,10 +574,10 @@ public unsafe class Texture : GraphicsResource, ITexture
 
     private static ulong OwnedSize(TextureDescription description) =>
         CalculateTextureSize(description.Width, description.Height, description.Depth, description.MipLevels,
-            (uint)description.Format.SizeInBytes)
+            description.Format)
         * (description.Dimension == TextureDimension.Texture3D ? 1 : Math.Max(1, description.ArrayLayers));
 
-    static ulong CalculateTextureSize(uint width, uint height, uint depth, uint mipLevels, uint blockSize)
+    static ulong CalculateTextureSize(uint width, uint height, uint depth, uint mipLevels, SurfaceFormat format)
     {
         ulong totalSize = 0;
 
@@ -589,8 +587,7 @@ public unsafe class Texture : GraphicsResource, ITexture
             uint mipHeight = Math.Max(1u, height >> (int)level);
             uint mipDepth = Math.Max(1u, depth >> (int)level);
 
-            ulong levelSize = (ulong)(mipWidth * mipHeight * mipDepth) * blockSize;
-            totalSize += levelSize;
+            totalSize += (ulong)format.SizeInBytesOf(mipWidth, mipHeight) * mipDepth;
         }
 
         return totalSize;

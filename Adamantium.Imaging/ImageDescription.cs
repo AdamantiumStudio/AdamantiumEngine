@@ -1,5 +1,4 @@
 ﻿using System.Runtime.InteropServices;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Imaging;
 
@@ -26,7 +25,7 @@ public record struct ImageDescription
     public uint MipLevels;
 
     /// <summary>The texels' format.</summary>
-    public Format Format;
+    public TexelFormat Format;
 
     /// <summary>Bytes a row of the full size takes - a row of blocks for a compressed format.</summary>
     public readonly long RowStride => TexelBlocks.Rows(Format, Width, Height).RowBytes;

@@ -2,7 +2,6 @@
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Multiverse
 {
@@ -13,7 +12,7 @@ namespace Adamantium.Multiverse
             PresenterType = presenterType;
 
             MsaaLevel = MSAALevel.None;
-            PixelFormat = Format.B8G8R8A8_SNORM;
+            PixelFormat = TexelFormat.B8G8R8A8_SNORM;
             DepthFormat = DepthFormat.Depth32Stencil8X24;
             BuffersCount = 3;
         }
@@ -46,7 +45,7 @@ namespace Adamantium.Multiverse
             Handle = handle;
 
             MsaaLevel = MSAALevel.None;
-            PixelFormat = Format.R8G8B8A8_UNORM;
+            PixelFormat = TexelFormat.R8G8B8A8_UNORM;
             DepthFormat = DepthFormat.Depth32Stencil8X24;
             
             BuffersCount = 3;
@@ -58,7 +57,7 @@ namespace Adamantium.Multiverse
             UInt32 height, 
             IntPtr handle, 
             MSAALevel msaa,
-            Format pixelFormat = Format.R8G8B8A8_UNORM, 
+            TexelFormat pixelFormat = TexelFormat.R8G8B8A8_UNORM, 
             DepthFormat depthFormat = DepthFormat.Depth32Stencil8X24, 
             UInt32 buffersCount = 3)
         {

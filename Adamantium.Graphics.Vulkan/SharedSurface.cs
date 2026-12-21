@@ -265,7 +265,7 @@ public sealed unsafe class SharedSurface : Texture
             return false;
         }
 
-        var features = device.Adapter.GetExternalImageMemoryFeatures(format, (ImageUsageFlagBits)ImportedTextureUsage,
+        var features = device.Adapter.GetExternalImageMemoryFeatures(format.VulkanFormat(), (ImageUsageFlagBits)ImportedTextureUsage,
             ToMemoryHandleType(handleType));
         return (features & ExternalMemoryFeatureFlagBits.ImportableBit) != 0;
     }
@@ -279,7 +279,7 @@ public sealed unsafe class SharedSurface : Texture
     public static bool CanCopyFrom(IGraphicsDevice device, SurfaceFormat format, ulong modifier, int planeCount,
         uint width, uint height) =>
         CanCopyFrom(device, SharedHandleType.DmaBuf, format)
-        && device.Adapter.ImportsDmaBuf(format, (ImageUsageFlagBits)ImportedTextureUsage, modifier, planeCount, width,
+        && device.Adapter.ImportsDmaBuf(format.VulkanFormat(), (ImageUsageFlagBits)ImportedTextureUsage, modifier, planeCount, width,
             height);
 
     /// <summary>
@@ -573,7 +573,7 @@ public sealed unsafe class SharedSurface : Texture
             layouts[i] = new SubresourceLayout { Offset = planes[i].Offset, RowPitch = planes[i].Stride };
         }
 
-        if (!device.Adapter.ImportsDmaBuf(format, (ImageUsageFlagBits)ImportedTextureUsage, modifier, planes.Length,
+        if (!device.Adapter.ImportsDmaBuf(format.VulkanFormat(), (ImageUsageFlagBits)ImportedTextureUsage, modifier, planes.Length,
                 width, height))
         {
             throw new NotSupportedException($"The device does not take a {width}×{height} {format} DMA-BUF of " +

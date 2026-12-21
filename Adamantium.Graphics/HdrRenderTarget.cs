@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
@@ -46,7 +45,7 @@ public sealed class HdrRenderTarget : RenderTarget
             Dimension = TextureDimension.Texture2D,
             ArrayLayers = 1,
             Usage = TextureUsage.ColorTarget | TextureUsage.Sampled,
-            Format = Format.R16G16B16A16_SFLOAT,
+            Format = TexelFormat.R16G16B16A16_SFLOAT,
             DesiredImageLayout = TextureLayout.ColorTarget,
             ImageTiling = TextureTiling.Optimal,
             MipLevels = 1,
@@ -81,7 +80,7 @@ public sealed class HdrRenderTarget : RenderTarget
         {
             while (copies.Count < MostGlowCopies && Math.Min(width, height) >= SmallestGlow)
             {
-                copies.Add(device.CreateRenderTarget(width, height, MSAALevel.None, Format.R16G16B16A16_SFLOAT,
+                copies.Add(device.CreateRenderTarget(width, height, MSAALevel.None, TexelFormat.R16G16B16A16_SFLOAT,
                     TextureUsage.Sampled, TextureLayout.ColorTarget, $"{name} glow {copies.Count + 1}"));
                 width /= 2;
                 height /= 2;
