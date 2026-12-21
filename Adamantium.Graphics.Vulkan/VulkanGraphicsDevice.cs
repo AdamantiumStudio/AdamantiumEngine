@@ -154,7 +154,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public void EnsureShadersCompiled() => ShaderPrecompiler.EnsureCompiled(this);
 
-    public int ShaderVerdictsGeneration => ShaderCompileStats.Generation;
+    public int ShaderCompileResultsVersion => ShaderCompileStats.Generation;
 
     public GraphicsPresenter Presenter { get; set; }
 

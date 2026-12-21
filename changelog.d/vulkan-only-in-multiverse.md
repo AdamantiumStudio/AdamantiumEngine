@@ -3,8 +3,8 @@
 - `GraphicsBackend.CreateDeviceFactory()`, in Adamantium.Multiverse: the factory of the devices of the platform's back
   end, so nothing above Multiverse names Vulkan's. `GraphicsDeviceService(isInDebug, settings)` makes its devices with
   it.
-- `IGraphicsDevice.EnsureShadersCompiled()` and `IGraphicsDevice.ShaderVerdictsGeneration`: the application's shaders
-  compiled before anything is shown, and the count of verdicts drawing waits on, asked of the device.
+- `IGraphicsDevice.EnsureShadersCompiled()` and `IGraphicsDevice.ShaderCompileResultsVersion`: the application's
+  shaders compiled before anything is shown, and the version of the shader compile results, asked of the device.
 - `IGraphicsDevice.SurfaceSharing` (`ISurfaceSharing`): whether the device exports, imports or copies shared surfaces,
   the back end's side of each surface it makes (`ISharedSurfaceImplementation`), and the producer of frames in memory
   of the process (`CreateHostMemoryProducer`).
