@@ -1,10 +1,11 @@
+using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics.Core;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>The global descriptor heap (VK_EXT_descriptor_heap): one per logical device, owned by
 /// <see cref="IMainGraphicsDevice"/> and shared by its render devices.</summary>
-public interface IDescriptorHeapManager : IDescriptorManager
+internal interface IDescriptorHeapManager : IDescriptorManager
 {
     PhysicalDeviceDescriptorHeapPropertiesEXT DeviceHeapProperties { get; }
 

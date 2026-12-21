@@ -23,7 +23,7 @@ public class MemoryFallbackTests
     public void UploadBuffer_WhenTheWindowIsFull_TakesSystemMemory()
     {
         var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
-        var window = FindWindowType(device, out var windowHeapSize);
+        var window = FindWindowType(out var windowHeapSize);
         if (window == null || windowHeapSize > 1024UL * 1024 * 1024)
         {
             Assert.Ignore("this GPU has no small host-visible device-local window to fill (Resizable BAR or none)");
@@ -151,7 +151,7 @@ public class MemoryFallbackTests
     {
         var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var allocator = new DeviceMemoryAllocator(device);
-        var type = FindSystemType(device);
+        var type = FindSystemType();
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
 
         var small = allocator.Allocate(Chunk, 256, type.Value, 1u << (int)type.Value, false);
@@ -180,7 +180,7 @@ public class MemoryFallbackTests
     {
         var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var allocator = new DeviceMemoryAllocator(device);
-        var type = FindSystemType(device);
+        var type = FindSystemType();
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
 
         var before = allocator.BytesInBlocks;
@@ -202,7 +202,7 @@ public class MemoryFallbackTests
     {
         var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var allocator = new DeviceMemoryAllocator(device);
-        var type = FindSystemType(device);
+        var type = FindSystemType();
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
 
         var before = allocator.BytesInBlocks;
@@ -254,9 +254,9 @@ public class MemoryFallbackTests
         return allocations;
     }
 
-    private static uint? FindSystemType(IGraphicsDevice device)
+    private static uint? FindSystemType()
     {
-        var properties = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();
+        var properties = GpuFixture.Main.GraphicsAdapter.Adapter.GetPhysicalDeviceMemoryProperties();
         for (var t = 0; t < properties.MemoryTypeCount; t++)
         {
             var flags = (MemoryPropertyFlags)properties.MemoryTypes.Span[t].PropertyFlags;
@@ -269,9 +269,9 @@ public class MemoryFallbackTests
         return null;
     }
 
-    private static uint? FindWindowType(IGraphicsDevice device, out ulong heapSize)
+    private static uint? FindWindowType(out ulong heapSize)
     {
-        var properties = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();
+        var properties = GpuFixture.Main.GraphicsAdapter.Adapter.GetPhysicalDeviceMemoryProperties();
         var wanted = MemoryPropertyFlags.DeviceLocal | MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;
         for (var t = 0; t < properties.MemoryTypeCount; t++)
         {

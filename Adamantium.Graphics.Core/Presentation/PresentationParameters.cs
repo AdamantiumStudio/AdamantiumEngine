@@ -1,6 +1,5 @@
 ﻿using System;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Core.Presentation;
 
@@ -100,7 +99,7 @@ public class PresentationParameters
     // Should be 1 for monoscopic and 2 for stereoscopic swapchain
     public uint ImageArrayLayers { get; set; }
     public ImageUsage ImageUsage { get; set; }
-    public SharingMode ImageSharingMode { get; set; }
+    public TextureSharing ImageSharingMode { get; set; }
     public SurfaceTransform PreTransform { get; set; }
     public PresentMode PresentMode { get; set; }
     public bool Clipped { get; set; }

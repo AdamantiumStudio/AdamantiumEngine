@@ -14,6 +14,8 @@
 
 	<ItemGroup>
 		<AdamantiumVulkanReference Include="Adamantium.Vulkan" />
+		<PackageReference Include="Adamantium.Vulkan.Loader" Version="1.2.0" />
+		<PackageReference Include="Adamantium.Vulkan.ShaderObjectLayer" Version="1.0.3" />
 		<QuantumBindingUtilsReference Include="QuantumBinding.Utils" />
 		<ProjectReference Include="..\Adamantium.Graphics\Adamantium.Graphics.csproj" />
 		<ProjectReference Include="..\Adamantium.Graphics.Core\Adamantium.Graphics.Core.csproj" />

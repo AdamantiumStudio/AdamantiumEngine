@@ -1,6 +1,5 @@
 using System;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
@@ -361,7 +360,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
     ];
 
     /// <summary>The descriptors a combined image sampler of <paramref name="conversion"/> takes in a row; at least one.</summary>
-    internal static uint DescriptorCountOf(IGraphicsDevice device, YCbCrConversion conversion)
+    internal static uint DescriptorCountOf(VulkanGraphicsDevice device, YCbCrConversion conversion)
     {
         var asked = new SamplerYcbcrConversionImageFormatProperties();
         var properties = new ImageFormatProperties2 { PNext = asked };
@@ -390,7 +389,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
     }
 
     /// <summary>The sampler a shader reads a texture of <paramref name="conversion"/> with, through <paramref name="made"/>.</summary>
-    internal static SamplerCreateInfo YCbCrSamplerInfoOf(IGraphicsDevice device, YCbCrConversion conversion,
+    internal static SamplerCreateInfo YCbCrSamplerInfoOf(VulkanGraphicsDevice device, YCbCrConversion conversion,
         SamplerYcbcrConversion made)
     {
         ConversionInfoOf(device, conversion, out var filter);
@@ -408,14 +407,14 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
         };
     }
 
-    private static SamplerYcbcrConversionCreateInfo ConversionInfoOf(IGraphicsDevice device, YCbCrConversion conversion,
-        out Filter filter)
+    private static SamplerYcbcrConversionCreateInfo ConversionInfoOf(VulkanGraphicsDevice device,
+        YCbCrConversion conversion, out Filter filter)
     {
         var adapter = device.Adapter;
         if (!adapter.SupportsYCbCrConversion)
         {
             throw new NotSupportedException(
-                $"{adapter.AdapterProperties.DeviceName} turns no Y'CbCr texture to RGB as it samples it.");
+                $"{adapter.Name} turns no Y'CbCr texture to RGB as it samples it.");
         }
 
         adapter.Adapter.GetPhysicalDeviceFormatProperties(conversion.Format.VulkanFormat(), out var properties);
@@ -425,7 +424,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
         if ((features & FormatFeatureFlagBits.SampledImageBit) == 0 || !midpoint && !cosited)
         {
             throw new NotSupportedException(
-                $"{adapter.AdapterProperties.DeviceName} samples no {conversion.Format.Value} texture as Y'CbCr.");
+                $"{adapter.Name} samples no {conversion.Format.Value} texture as Y'CbCr.");
         }
 
         var linear = (features & FormatFeatureFlagBits.SampledImageYcbcrConversionLinearFilterBit) != 0

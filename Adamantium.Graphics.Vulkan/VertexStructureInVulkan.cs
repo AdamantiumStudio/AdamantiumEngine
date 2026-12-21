@@ -5,29 +5,30 @@ using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using Adamantium.Core.Exceptions;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Vertices;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics.Core.Extensions;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>The vertex input a vertex structure stands for, as dynamic vertex input state takes it: one binding, and
 /// an input for each field marked with <see cref="VertexInputElementAttribute"/>, at locations in declaration order.
 /// Worked out once a structure, from any thread.</summary>
-public static class VertexUtils
+internal static class VertexStructureInVulkan
 {
     private static readonly ConcurrentDictionary<Type, VertexInputBindingDescription2EXT> Bindings = new();
     private static readonly ConcurrentDictionary<Type, VertexInputAttributeDescription2EXT[]> Inputs = new();
 
     private static readonly Dictionary<Type, Format> FormatsOfTypes = new()
     {
-        [typeof(Vector4F)] = Format.R32G32B32A32_SFLOAT,
+        [typeof(Vector4<float>)] = Format.R32G32B32A32_SFLOAT,
         [typeof(Color4F)] = Format.R32G32B32A32_SFLOAT,
-        [typeof(RectangleF)] = Format.R32G32B32A32_SFLOAT,
-        [typeof(Vector3F)] = Format.R32G32B32_SFLOAT,
+        [typeof(Rectangle<float>)] = Format.R32G32B32A32_SFLOAT,
+        [typeof(Vector3<float>)] = Format.R32G32B32_SFLOAT,
         [typeof(Color3F)] = Format.R32G32B32_SFLOAT,
-        [typeof(Vector2F)] = Format.R32G32_SFLOAT,
+        [typeof(Vector2<float>)] = Format.R32G32_SFLOAT,
         [typeof(float)] = Format.R32_SFLOAT,
         [typeof(Color)] = Format.R8G8B8A8_UNORM,
         [typeof(ColorBGRA)] = Format.B8G8R8A8_UNORM,

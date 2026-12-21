@@ -76,7 +76,7 @@ public class RetiredTextureBindingTests
             VulkanMainGraphicsDevice main;
             try
             {
-                main = VulkanMainGraphicsDevice.Create(settings, $"Retired{model}", false);
+                main = GpuFixture.CreateMain(settings, $"Retired{model}");
             }
             catch (ExtensionNotSupportedException) when (model == DescriptorModel.Heap)
             {

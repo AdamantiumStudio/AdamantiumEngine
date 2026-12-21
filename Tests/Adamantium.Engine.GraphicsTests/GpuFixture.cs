@@ -19,11 +19,17 @@ namespace Adamantium.Engine.GraphicsTests
         [OneTimeSetUp]
         public void CreateSharedDevice()
         {
-            Main = VulkanMainGraphicsDevice.Create(Settings(), "TestApp", true);
+            Main = CreateMain(Settings(), "TestApp", true);
         }
 
         /// <summary>A factory of Vulkan's devices, the back end these tests check.</summary>
-        public static IGraphicsDeviceFactory DeviceFactory() => new VulkanBackend().CreateDeviceFactory();
+        public static IGraphicsDeviceFactory DeviceFactory() =>
+            new VulkanBackend(VulkanSettings.CreateDefault()).CreateDeviceFactory();
+
+        /// <summary>A main device of its own for a test, with the extensions and layers the engine asks for.</summary>
+        internal static VulkanMainGraphicsDevice CreateMain(GraphicsSettings settings, string name,
+            bool enableDebug = false) =>
+            VulkanMainGraphicsDevice.Create(settings, VulkanSettings.CreateDefault(), name, enableDebug);
 
         /// <summary>The default settings with the run parameter <c>DescriptorModel</c>, if given.</summary>
         public static GraphicsSettings Settings()

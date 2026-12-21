@@ -12,10 +12,17 @@ public sealed class GraphicsDeviceFactoryBuilder
 {
     private readonly List<IGraphicsBackend> _backends = [];
 
-    /// <summary>Adds Vulkan after the back ends already given.</summary>
-    public GraphicsDeviceFactoryBuilder WithVulkanBackend() => With(new VulkanBackend());
+    /// <summary>Adds Vulkan after the back ends already given; <paramref name="configure"/> changes what it asks of the
+    /// loader and the device.</summary>
+    public GraphicsDeviceFactoryBuilder WithVulkanBackend(Action<VulkanSettings> configure = null)
+    {
+        var settings = VulkanSettings.CreateDefault();
+        configure?.Invoke(settings);
+        return With(new VulkanBackend(settings));
+    }
 
-    /// <summary>Adds this platform's back ends, in the order it prefers them: Vulkan everywhere for now.</summary>
+    /// <summary>Adds this platform's back ends as they are, in the order it prefers them: Vulkan everywhere for now.
+    /// </summary>
     public GraphicsDeviceFactoryBuilder WithPlatformBackends() => WithVulkanBackend();
 
     /// <summary>The device factory of the first back end given that runs on this platform.</summary>

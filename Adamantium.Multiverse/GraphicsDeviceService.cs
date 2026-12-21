@@ -41,7 +41,6 @@ public sealed partial class GraphicsDeviceService : IGraphicsDeviceService, IDis
     {
     }
 
-    /// <summary>How the devices this service creates set Vulkan up.</summary>
     public GraphicsSettings Settings { get; }
 
     void IGraphicsDeviceService.CreateMainDevice(string name)

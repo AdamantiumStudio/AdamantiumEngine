@@ -1,8 +1,9 @@
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics.Core.Extensions;
+namespace Adamantium.Graphics.Vulkan;
 
-public static class SurfaceExtensions
+/// <summary>What the engine asks of a window's Vulkan surface.</summary>
+internal static class SurfaceInVulkan
 {
     /// <summary>Whether the surface can be composed with its alpha by <paramref name="device"/>: it offers
     /// pre-multiplied composite alpha there.</summary>

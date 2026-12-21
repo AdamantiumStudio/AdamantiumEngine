@@ -375,7 +375,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
     }
 
     /// <summary>Whether the timeline semaphores have <paramref name="feature"/> for handles of this type.</summary>
-    internal static bool HasSemaphoreFeature(IGraphicsDevice device, SharedHandleType handleType,
+    internal static bool HasSemaphoreFeature(VulkanGraphicsDevice device, SharedHandleType handleType,
         ExternalSemaphoreFeatureFlagBits feature) =>
         (device.Adapter.GetTimelineSemaphoreFeatures(ToSemaphoreHandleType(handleType)) & feature) != 0;
 

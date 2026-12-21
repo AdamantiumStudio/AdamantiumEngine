@@ -1,6 +1,5 @@
 using System;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 
@@ -44,7 +43,7 @@ internal sealed class VulkanSurfaceSharing : ISurfaceSharing
         var resolved = handleType ?? VulkanSharedSurfaceImplementation.DefaultHandleType;
         if (!CanExport(resolved))
         {
-            throw new NotSupportedException($"{_device.Adapter.AdapterProperties.DeviceName} cannot export timeline " +
+            throw new NotSupportedException($"{_device.Adapter.Name} cannot export timeline " +
                                             "semaphores as " +
                                             $"{VulkanSharedSurfaceImplementation.ToSemaphoreHandleType(resolved)} " +
                                             "handles, so it cannot share a surface through them.");
@@ -64,7 +63,7 @@ internal sealed class VulkanSurfaceSharing : ISurfaceSharing
         if (!CanImport(descriptor.HandleType))
         {
             var semaphores = VulkanSharedSurfaceImplementation.ToSemaphoreHandleType(descriptor.HandleType);
-            throw new NotSupportedException($"{_device.Adapter.AdapterProperties.DeviceName} cannot import timeline " +
+            throw new NotSupportedException($"{_device.Adapter.Name} cannot import timeline " +
                                             $"semaphores from {semaphores} handles, so it cannot import a surface " +
                                             "shared through them.");
         }

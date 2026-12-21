@@ -1,7 +1,6 @@
 using System;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Vulkan.Core;
 using VkBuffer = Adamantium.Vulkan.Core.Buffer;
 

@@ -8,7 +8,7 @@ using System.Text.Json;
 using Adamantium.Vulkan.Core;
 using Adamantium.Vulkan.Core.Interop;
 
-namespace Adamantium.Graphics.Core;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>KosmicKrisp, the Vulkan driver of Apple's platforms, loaded by the engine itself and handed to the Vulkan
 /// loader as its only driver (VK_LUNARG_direct_driver_loading), so no other driver installed beside it takes part.</summary>

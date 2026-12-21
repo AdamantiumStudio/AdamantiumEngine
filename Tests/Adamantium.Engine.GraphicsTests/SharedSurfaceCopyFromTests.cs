@@ -248,8 +248,10 @@ public class SharedSurfaceCopyFromTests
     {
         Assume.That(OperatingSystem.IsLinux(), "DMA-BUF is Linux's");
         var device = GpuFixture.CreateRenderDevice();
-        Assume.That(device.Adapter.GetBinarySemaphoreFeatures(ExternalSemaphoreHandleTypeFlagBits.SyncFdBit)
-                    & ExternalSemaphoreFeatureFlagBits.ImportableBit, Is.Not.EqualTo((ExternalSemaphoreFeatureFlagBits)0),
+        var features = GpuFixture.Main.GraphicsAdapter.GetBinarySemaphoreFeatures(
+            ExternalSemaphoreHandleTypeFlagBits.SyncFdBit);
+        Assume.That(features & ExternalSemaphoreFeatureFlagBits.ImportableBit,
+            Is.Not.EqualTo((ExternalSemaphoreFeatureFlagBits)0),
             "the device takes no sync file");
         using var texture = LinearDmaBuf.TryCreate(device, Size, Size, 0, 0, 255);
         Assume.That(texture, Is.Not.Null, "the device makes no DMA-BUF the CPU writes");
@@ -276,14 +278,15 @@ public class SharedSurfaceCopyFromTests
         Assume.That(SharedSurface.CanCopyFrom(device, SharedHandleType.DmaBuf, SurfaceFormat.B8G8R8A8.UNorm),
             "the device imports no DMA-BUF");
         const ImageUsageFlagBits usage = ImageUsageFlagBits.TransferSrcBit | ImageUsageFlagBits.SampledBit;
+        var adapter = GpuFixture.Main.GraphicsAdapter;
 
         Assert.Multiple(() =>
         {
-            Assert.That(device.Adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 1, Size, Size),
+            Assert.That(adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 1, Size, Size),
                 Is.True);
-            Assert.That(device.Adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 2, Size, Size),
+            Assert.That(adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 2, Size, Size),
                 Is.False, "a linear image has one plane");
-            Assert.That(device.Adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 1,
+            Assert.That(adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 1,
                 uint.MaxValue, Size), Is.False, "past the device's size");
         });
     }
@@ -370,7 +373,7 @@ public class SharedSurfaceCopyFromTests
             }
 
             logical.GetImageMemoryRequirements(image, out var requirements);
-            var type = HostVisibleType(device, requirements.MemoryTypeBits);
+            var type = HostVisibleType(requirements.MemoryTypeBits);
             if (type < 0 || logical.AllocateMemory(new MemoryAllocateInfo
                 {
                     AllocationSize = requirements.Size,
@@ -442,10 +445,10 @@ public class SharedSurfaceCopyFromTests
             logical.FreeMemory(memory);
         }
 
-        private static int HostVisibleType(IGraphicsDevice device, uint typeBits)
+        private static int HostVisibleType(uint typeBits)
         {
             const MemoryPropertyFlagBits wanted = MemoryPropertyFlagBits.HostVisibleBit | MemoryPropertyFlagBits.HostCoherentBit;
-            var properties = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();
+            var properties = GpuFixture.Main.GraphicsAdapter.Adapter.GetPhysicalDeviceMemoryProperties();
             for (var i = 0; i < properties.MemoryTypeCount; i++)
             {
                 if ((typeBits & (1u << i)) != 0 && (properties.MemoryTypes.Span[i].PropertyFlags & wanted) == wanted)

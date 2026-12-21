@@ -14,7 +14,7 @@ internal class DescriptorHeapManager : VulkanDescriptorManager, IDescriptorHeapM
     private readonly object _heapSync = new object();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ITexture, uint> _textureHeapOffsets = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<SamplerState, uint> _samplerHeapOffsets = new();
-    private readonly System.Collections.Generic.Dictionary<SamplerKey, uint> _samplerOffsetsByDescription = new();
+    private readonly System.Collections.Generic.Dictionary<SamplerDescription, uint> _samplerOffsetsByDescription = new();
     private readonly System.Collections.Generic.Dictionary<IBuffer, uint> _bufferHeapOffsets = new();
     private readonly System.Collections.Generic.Queue<uint> _freeImageSlots = new();
     private readonly System.Collections.Generic.Queue<uint> _freeBufferSlots = new();
@@ -364,12 +364,11 @@ internal class DescriptorHeapManager : VulkanDescriptorManager, IDescriptorHeapM
         {
             if (_samplerHeapOffsets.TryGetValue(samplerState, out var existing)) return existing;
 
-            var key = SamplerKey.Of(samplerState.Info);
-            if (!_samplerOffsetsByDescription.TryGetValue(key, out var offset))
+            if (!_samplerOffsetsByDescription.TryGetValue(samplerState.Description, out var offset))
             {
                 offset = AllocateSamplerOffset((uint)DeviceHeapProperties.SamplerDescriptorSize);
                 WriteSampler(offset, samplerState);
-                _samplerOffsetsByDescription[key] = offset;
+                _samplerOffsetsByDescription[samplerState.Description] = offset;
             }
             _samplerHeapOffsets[samplerState] = offset;
             return offset;
@@ -438,7 +437,7 @@ internal class DescriptorHeapManager : VulkanDescriptorManager, IDescriptorHeapM
             Size = descriptorSize
         };
 
-        graphicsDevice.LogicalDevice.WriteSamplerDescriptorsEXT(1, samplerState.Info, range);
+        graphicsDevice.LogicalDevice.WriteSamplerDescriptorsEXT(1, samplerState.Description.ToSamplerCreateInfo(), range);
         SamplerHeapBuffer.UnmapMemory();
     }
 

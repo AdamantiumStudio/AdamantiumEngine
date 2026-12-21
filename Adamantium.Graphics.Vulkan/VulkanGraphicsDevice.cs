@@ -9,7 +9,6 @@ using Adamantium.Core.Collections;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
-using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Imaging;
@@ -145,7 +144,9 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     private bool depthResolveBegun;
 
     public Device LogicalDevice => MainDevice?.LogicalDevice;
-    public GraphicsAdapter Adapter => VulkanInstance?.MainGraphicsAdapter;
+    public VulkanGraphicsAdapter Adapter => VulkanInstance?.MainGraphicsAdapter;
+
+    GraphicsAdapter IGraphicsDevice.Adapter => Adapter;
 
     private bool SupportsHeadlessSurface =>
         VulkanInstance.IsExtensionEnabled(Constants.VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);
@@ -1475,7 +1476,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     // Append whatever they reported so the report isn't a guess. Empty (with a hint) when validation is off.
     private static string DescribeRecentValidation()
     {
-        var messages = Adamantium.Graphics.Core.VulkanInstance.RecentValidationMessages;
+        var messages = Adamantium.Graphics.Vulkan.VulkanInstance.RecentValidationMessages;
         if (messages.Count == 0)
             return " (no validation messages captured — run with graphics debug enabled to get the real cause)";
         return "\nValidation layer messages leading up to it:\n  - " + string.Join("\n  - ", messages);
@@ -2528,7 +2529,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         var limits = Adapter.MeshShaderProperties;
         if (limits == null)
         {
-            throw new NotSupportedException($"{Adapter.AdapterProperties.DeviceName} has no VK_EXT_mesh_shader to " +
+            throw new NotSupportedException($"{Adapter.Name} has no VK_EXT_mesh_shader to " +
                                             "draw mesh tasks with.");
         }
 
@@ -2849,9 +2850,9 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         LogicalDevice.UnmapMemory(memory);
     }
 
-    public SamplerState CreateSampler(SamplerCreateInfo samplerInfo, string name)
+    public SamplerState CreateSampler(SamplerDescription description, string name)
     {
-        return SamplerState.New(name, samplerInfo);
+        return SamplerState.New(name, description);
     }
 
     internal Semaphore GetImageAvailableSemaphoreForCurrentFrame()

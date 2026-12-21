@@ -9,11 +9,10 @@
 		<OutputType>Library</OutputType>
 		<IsPackable>true</IsPackable>
 		<Description>The renderer of the Adamantium engine: textures, buffers, render targets, effects and text; its Vulkan back end is Adamantium.Graphics.Vulkan.</Description>
-		<PackageTags>adamantium;engine;vulkan;graphics;rendering</PackageTags>
+		<PackageTags>adamantium;engine;graphics;rendering</PackageTags>
 	</PropertyGroup>
 
 	<ItemGroup>
-		<AdamantiumVulkanReference Include="Adamantium.Vulkan" />
 		<ProjectReference Include="..\Adamantium.Engine.Compiler\Adamantium.Engine.Compiler.csproj" />
 		<ProjectReference Include="..\Adamantium.FX\Adamantium.FX.csproj" />
 		<ProjectReference Include="..\Adamantium.Graphics.Core\Adamantium.Graphics.Core.csproj" />

@@ -25,7 +25,7 @@ public sealed class GrowingTextureArray : DisposableObject
         _name = name;
         _description = description;
         _description.ArrayLayers = Math.Max(1, description.ArrayLayers);
-        var deviceLimit = device.Adapter.AdapterProperties.Limits.MaxImageArrayLayers;
+        var deviceLimit = device.Adapter.MaxTextureArrayLayers;
         MaxCapacity = Math.Max(_description.ArrayLayers, Math.Min(maxCapacity, deviceLimit));
         Texture = Texture.New(device, _description, name);
     }

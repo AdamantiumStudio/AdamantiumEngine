@@ -32,7 +32,7 @@ internal sealed class ColorBitmapAtlas : DisposableObject
     public ColorBitmapAtlas(IGraphicsDevice device)
     {
         _device = device;
-        _maxLayers = device.Adapter.AdapterProperties.Limits.MaxImageArrayLayers;
+        _maxLayers = device.Adapter.MaxTextureArrayLayers;
     }
 
     public Texture Texture => _layers?.Texture;
