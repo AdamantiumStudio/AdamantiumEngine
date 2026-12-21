@@ -1,5 +1,5 @@
 using System;
-using Adamantium.Graphics.Core;
+using Adamantium.Multiverse;
 using NUnit.Framework;
 
 namespace Adamantium.EngineTests;

@@ -35,7 +35,7 @@ public sealed partial class GraphicsDeviceService : IGraphicsDeviceService, IDis
         Settings = settings;
     }
 
-    /// <summary>A service of the devices of the platform's back ends (<see cref="PlatformBackendsBuilder"/>).</summary>
+    /// <summary>A service of the devices of the platform's back ends (<c>WithPlatformBackends()</c>).</summary>
     public GraphicsDeviceService(bool isInDebug, GraphicsSettings settings)
         : this(new GraphicsDeviceFactoryBuilder().WithPlatformBackends().Build(), isInDebug, settings)
     {

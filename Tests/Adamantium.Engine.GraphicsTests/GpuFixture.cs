@@ -23,7 +23,7 @@ namespace Adamantium.Engine.GraphicsTests
         }
 
         /// <summary>A factory of Vulkan's devices, the back end these tests check.</summary>
-        public static IGraphicsDeviceFactory DeviceFactory() => GraphicsDeviceFactory.Create().WithVulkan().Build();
+        public static IGraphicsDeviceFactory DeviceFactory() => new VulkanBackend().CreateDeviceFactory();
 
         /// <summary>The default settings with the run parameter <c>DescriptorModel</c>, if given.</summary>
         public static GraphicsSettings Settings()

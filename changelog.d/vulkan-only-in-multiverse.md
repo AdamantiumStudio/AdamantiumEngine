@@ -1,10 +1,10 @@
 ### Added
 
-- A builder of the device factory from the back ends the application draws with, the preferred first:
-  `GraphicsDeviceFactory.Create().WithVulkan().Build()` takes the first back end that runs on this platform
-  (`IGraphicsBackend`, `GraphicsDeviceFactoryBuilder`, in Adamantium.Graphics.Core). Vulkan gives `WithVulkan()`;
-  Adamantium.Multiverse gives `WithPlatformBackends()`, the platform's back ends when the application names none, which
-  `UniverseBuilder` and `GraphicsDeviceService(isInDebug, settings)` use.
+- A builder of the device factory from the back ends the application draws with, the preferred first, in
+  Adamantium.Multiverse: `GraphicsDeviceFactory.Create().WithVulkanBackend().Build()` takes the first back end that runs
+  on this platform. `WithPlatformBackends()` gives the platform's back ends when the application names none;
+  `UniverseBuilder` and `GraphicsDeviceService(isInDebug, settings)` use it. Each back end is an `IGraphicsBackend`
+  (Adamantium.Graphics.Core); Vulkan's is `VulkanBackend`.
 - `IGraphicsDevice.EnsureShadersCompiled()` and `IGraphicsDevice.ShaderCompileResultsVersion`: the application's
   shaders compiled before anything is shown, and the version of the shader compile results, asked of the device.
 - `IGraphicsDevice.SurfaceSharing` (`ISurfaceSharing`): whether the device exports, imports or copies shared surfaces,
@@ -21,7 +21,7 @@
   `Adamantium.Graphics.Core`), for the device to make a producer.
 - `ShaderPrecompiler`, `ShaderCompileStats`, `ShaderBinaryCache`, `HostMemorySurfaceProducer` and
   `GraphicsDeviceExtension` are internal to Adamantium.Graphics.Vulkan.
-- Vulkan's `GraphicsDeviceFactory` is the internal `VulkanDeviceFactory`; `WithVulkan()` gives it.
+- Vulkan's `GraphicsDeviceFactory` is the internal `VulkanDeviceFactory`; `VulkanBackend` gives it.
 
 ### Removed
 

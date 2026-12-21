@@ -3,7 +3,8 @@ using Adamantium.Graphics.Core;
 
 namespace Adamantium.Graphics.Vulkan;
 
-internal sealed class VulkanBackend : IGraphicsBackend
+/// <summary>The Vulkan back end, for <c>GraphicsDeviceFactoryBuilder.WithVulkanBackend()</c> in Multiverse.</summary>
+public sealed class VulkanBackend : IGraphicsBackend
 {
     public string Name => "Vulkan";
 
