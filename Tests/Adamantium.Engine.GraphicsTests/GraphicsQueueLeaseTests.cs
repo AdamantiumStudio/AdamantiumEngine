@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 
@@ -45,7 +46,7 @@ public class GraphicsQueueLeaseTests
     [Test]
     public void ALostDevice_IsReportedOnce()
     {
-        var main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), GpuFixture.Settings(), "LostDevice", false);
+        var main = MainGraphicsDevice.Create(GpuFixture.DeviceFactory(), GpuFixture.Settings(), "LostDevice", false);
         try
         {
             var reports = 0;

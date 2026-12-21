@@ -11,7 +11,6 @@ using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.MVVM;
-using Adamantium.Vulkan.Core;
 using Rectangle = Adamantium.Mathematics.Rectangle<int>;
 
 namespace Adamantium.Multiverse
@@ -188,7 +187,7 @@ namespace Adamantium.Multiverse
         {
             GraphicsDevice = graphicsDevice;
             // Nothing to draw into until the output has an area: a presenter made now would be made of zero-size images.
-            Presenter = HasArea ? GraphicsPresenter.Create(graphicsDevice, Description.ToPresentationParameters()) : null;
+            Presenter = HasArea ? graphicsDevice.CreatePresenter(Description.ToPresentationParameters()) : null;
             ClearState();
             OnDeviceSet();
         }
@@ -245,7 +244,7 @@ namespace Adamantium.Multiverse
 
             if (Presenter == null)
             {
-                Presenter = GraphicsPresenter.Create(GraphicsDevice, Description.ToPresentationParameters());
+                Presenter = GraphicsDevice.CreatePresenter(Description.ToPresentationParameters());
             }
             else
             {
@@ -573,14 +572,14 @@ namespace Adamantium.Multiverse
             }
         }
 
-        public virtual SurfaceFormat PixelFormat
+        public virtual SurfaceFormat Format
         {
-            get => Description.PixelFormat;
+            get => Description.Format;
             set
             {
-                if (Description.PixelFormat != value)
+                if (Description.Format != value)
                 {
-                    Description.PixelFormat = value;
+                    Description.Format = value;
                     RequestChange(ChangeReason.Resize);
                     RaisePropertyChanged();
                 }

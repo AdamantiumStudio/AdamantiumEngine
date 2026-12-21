@@ -102,7 +102,7 @@ public class EffectStageSupportTests
         using var effect = new Effect(device, compiled.EffectData);
 
         var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "stage_support");
+        using var presenter = device.CreatePresenter(prms, "stage_support");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;

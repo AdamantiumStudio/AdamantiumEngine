@@ -14,7 +14,7 @@ public class IcoImage : IRawBitmap
 
     public uint Width => Description.Width;
     public uint Height => Description.Height;
-    public SurfaceFormat PixelFormat => Description.Format;
+    public SurfaceFormat Format => Description.Format;
 
     public bool IsMultiFrame => false;
     

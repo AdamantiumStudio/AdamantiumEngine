@@ -137,7 +137,7 @@ public class UniverseConnectionTests
             Is.EqualTo((string[])["Greet 42", "ShowSurface 1280x720 2", "ShowFrame 7", "EndUniverse"]));
         Assert.Multiple(() =>
         {
-            Assert.That(_viewer.LastSurface.Format, Is.EqualTo(Format.B8G8R8A8_UNORM));
+            Assert.That(_viewer.LastSurface.Format, Is.EqualTo(PixelFormat.B8G8R8A8_UNORM));
             Assert.That(_viewer.LastSurface.HandleType, Is.EqualTo(SharedHandleType.OpaqueWin32));
             Assert.That(_viewer.LastSurface.Buffers[1], Is.EqualTo(new RemoteSurfaceBuffer(21, 4096, 22, 23)));
         });

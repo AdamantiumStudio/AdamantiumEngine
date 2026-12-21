@@ -2,6 +2,7 @@ using System;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
@@ -41,7 +42,7 @@ public class SharedSurfaceLatchTests
     {
         var device = CreateSharingDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_latch");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_latch");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
@@ -70,7 +71,7 @@ public class SharedSurfaceLatchTests
     {
         var device = CreateSharingDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_import_latch");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_import_latch");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
         using var import = SharedSurface.Import(device, surface.Descriptor);
         device.SetRenderTargets(presenter.RenderTarget);
@@ -91,7 +92,7 @@ public class SharedSurfaceLatchTests
     {
         var device = CreateSharingDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_two_buffers");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_two_buffers");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm, bufferCount: 2);
         using var import = SharedSurface.Import(device, surface.Descriptor);
         device.SetRenderTargets(presenter.RenderTarget);
@@ -124,7 +125,7 @@ public class SharedSurfaceLatchTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_in_device");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_in_device");
         using var surface = SharedSurface.CreateInDevice(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm, bufferCount: 2);
         using var taken = SharedSurface.Import(device, surface.Descriptor);
         device.SetRenderTargets(presenter.RenderTarget);
@@ -135,7 +136,8 @@ public class SharedSurfaceLatchTests
         {
             Assert.That(surface.Descriptor.MemoryHandle, Is.EqualTo(IntPtr.Zero), "no handle is made");
             Assert.That(taken.BufferCount, Is.EqualTo(2));
-            Assert.That(taken.SurfaceAt(1).ProduceSemaphore, Is.SameAs(surface.SurfaceAt(1).ProduceSemaphore));
+            Assert.That(((VulkanSharedSurfaceImplementation)taken.SurfaceAt(1).Sharing).ProduceSemaphore,
+                Is.SameAs(((VulkanSharedSurfaceImplementation)surface.SurfaceAt(1).Sharing).ProduceSemaphore));
         });
 
         Produce(device, surface.SurfaceAt(0), 1);
@@ -195,7 +197,7 @@ public class SharedSurfaceLatchTests
     {
         var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
-            Semaphore = surface.ProduceSemaphore,
+            Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ProduceSemaphore,
             Value = frame
         });
         Assert.That(result, Is.EqualTo(Result.Success));

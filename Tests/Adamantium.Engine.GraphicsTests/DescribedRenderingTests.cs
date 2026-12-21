@@ -7,6 +7,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
@@ -36,7 +37,7 @@ public class DescribedRenderingTests
         green = Cover(new Vector4F(0, 1, 0, 1));
         white = Cover(new Vector4F(1, 1, 1, 1));
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        presenter = GraphicsPresenter.Create(device, parameters, "described_rendering");
+        presenter = device.CreatePresenter(parameters, "described_rendering");
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
@@ -273,7 +274,7 @@ public class DescribedRenderingTests
         ArrayLayers = 1,
         MipLevels = levels,
         Samples = MSAALevel.None,
-        Format = Format.R8G8B8A8_UNORM,
+        Format = PixelFormat.R8G8B8A8_UNORM,
         InitialLayout = TextureLayout.Undefined,
         DesiredImageLayout = TextureLayout.ShaderRead,
         ImageAspect = TextureAspects.Color,

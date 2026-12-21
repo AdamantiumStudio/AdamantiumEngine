@@ -8,19 +8,17 @@
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<OutputType>Library</OutputType>
 		<IsPackable>true</IsPackable>
-		<Description>The Vulkan renderer of the Adamantium engine: graphics device, swap chains, memory allocation, pipelines, effects, textures and text.</Description>
+		<Description>The renderer of the Adamantium engine: textures, buffers, render targets, effects and text; its Vulkan back end is Adamantium.Graphics.Vulkan.</Description>
 		<PackageTags>adamantium;engine;vulkan;graphics;rendering</PackageTags>
 	</PropertyGroup>
 
 	<ItemGroup>
 		<AdamantiumVulkanReference Include="Adamantium.Vulkan" />
-		<QuantumBindingUtilsReference Include="QuantumBinding.Utils" />
 		<ProjectReference Include="..\Adamantium.Engine.Compiler\Adamantium.Engine.Compiler.csproj" />
 		<ProjectReference Include="..\Adamantium.FX\Adamantium.FX.csproj" />
 		<ProjectReference Include="..\Adamantium.Graphics.Core\Adamantium.Graphics.Core.csproj" />
 		<ProjectReference Include="..\Adamantium.Fonts\Adamantium.Fonts.csproj" />
 		<ProjectReference Include="..\Adamantium.Imaging\Adamantium.Imaging.csproj" />
-		<ProjectReference Include="..\Adamantium.Win32\Adamantium.Win32.csproj" />
 		<ProjectReference Include="..\Adamantium.Core\Adamantium.Core.csproj" />
 		<ProjectReference Include="..\Adamantium.MVVM.Generators\Adamantium.MVVM.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 		<ProjectReference Include="..\Adamantium.Mathematics\Adamantium.Mathematics.csproj" />

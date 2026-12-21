@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Vulkan;
 using NUnit.Framework;
 
 namespace Adamantium.Engine.GraphicsTests
@@ -18,8 +19,11 @@ namespace Adamantium.Engine.GraphicsTests
         [OneTimeSetUp]
         public void CreateSharedDevice()
         {
-            Main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), Settings(), "TestApp", true);
+            Main = MainGraphicsDevice.Create(DeviceFactory(), Settings(), "TestApp", true);
         }
+
+        /// <summary>A factory of Vulkan's devices, the back end these tests check.</summary>
+        public static IGraphicsDeviceFactory DeviceFactory() => new VulkanBackend().CreateDeviceFactory();
 
         /// <summary>The default settings with the run parameter <c>DescriptorModel</c>, if given.</summary>
         public static GraphicsSettings Settings()

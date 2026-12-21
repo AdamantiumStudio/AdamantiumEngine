@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
@@ -69,7 +70,7 @@ public class SharedSurfaceWriteTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_write");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_write");
         using var surface = SharedSurface.CreateInDevice(device, Size, Size, SurfaceFormat.B8G8R8A8.UNorm, bufferCount: 2);
         using var taken = SharedSurface.Import(device, surface.Descriptor);
         device.SetRenderTargets(presenter.RenderTarget);
@@ -185,7 +186,7 @@ public class SharedSurfaceWriteTests
     {
         var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
-            Semaphore = surface.ConsumeSemaphore,
+            Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ConsumeSemaphore,
             Value = frame
         });
         Assert.That(result, Is.EqualTo(Result.Success));

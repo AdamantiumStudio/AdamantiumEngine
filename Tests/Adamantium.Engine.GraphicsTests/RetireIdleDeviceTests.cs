@@ -64,7 +64,7 @@ public class RetireIdleDeviceTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var parameters = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, parameters, "retire_recording");
+        using var presenter = device.CreatePresenter(parameters, "retire_recording");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;

@@ -44,7 +44,7 @@ public sealed class Jpeg2000Bitmap : IRawBitmap
 
         ColorProfile = _profile == null ? image.IccProfile : null;
         _pixels = Rgba(image, _profile);
-        _frame = new FrameData(_pixels, ImageDescription.Default2D(Width, Height, PixelFormat));
+        _frame = new FrameData(_pixels, ImageDescription.Default2D(Width, Height, Format));
     }
 
     public uint Width { get; }
@@ -57,7 +57,7 @@ public sealed class Jpeg2000Bitmap : IRawBitmap
     /// <summary>The picture's quality layers - the most any of its tiles has.</summary>
     public int Layers { get; }
 
-    public SurfaceFormat PixelFormat => SurfaceFormat.R8G8B8A8.UNorm;
+    public SurfaceFormat Format => SurfaceFormat.R8G8B8A8.UNorm;
 
     public bool IsMultiFrame => false;
 
@@ -116,7 +116,7 @@ public sealed class Jpeg2000Bitmap : IRawBitmap
         return frame;
     }
 
-    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, PixelFormat);
+    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, Format);
 
     public FrameData GetFrameData(uint frameIndex) => _frame;
 
@@ -137,7 +137,7 @@ public sealed class Jpeg2000Bitmap : IRawBitmap
             Layers = qualityLevel == 0 ? 0 : Layers - (int)qualityLevel,
         });
         return new FrameData(Rgba(image, _profile), ImageDescription.Default2D((uint)image.Width, (uint)image.Height,
-            PixelFormat), mipLevel);
+            Format), mipLevel);
     }
 
     /// <summary>The picture's channels as RGBA: gray spread to the three colors, CMYK made RGB by its ink, a fourth

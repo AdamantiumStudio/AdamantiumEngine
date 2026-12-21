@@ -54,7 +54,7 @@ namespace Adamantium.Engine.GraphicsTests
             effect.Parameters["Bias"].SetValue(7u);
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "storage_buffers");
+            using var presenter = device.CreatePresenter(prms, "storage_buffers");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.MSAALevel = presenter.MSAALevel;
@@ -176,7 +176,7 @@ namespace Adamantium.Engine.GraphicsTests
             using var texture = Texture.New(device, new TextureDescription
             {
                 Width = side, Height = side, Depth = 1, ArrayLayers = 1, MipLevels = 3, Samples = MSAALevel.None,
-                Format = Format.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
+                Format = PixelFormat.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
                 DesiredImageLayout = TextureLayout.ShaderRead,
                 ImageAspect = TextureAspects.Color, Dimension = TextureDimension.Texture2D,
                 Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource
@@ -253,7 +253,7 @@ namespace Adamantium.Engine.GraphicsTests
             using var volume = Texture.New(device, new TextureDescription
             {
                 Width = side, Height = side, Depth = side, ArrayLayers = 1, MipLevels = 2, Samples = MSAALevel.None,
-                Format = Format.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
+                Format = PixelFormat.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
                 DesiredImageLayout = TextureLayout.ShaderRead,
                 ImageAspect = TextureAspects.Color, Dimension = TextureDimension.Texture3D,
                 Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource
@@ -293,7 +293,7 @@ namespace Adamantium.Engine.GraphicsTests
             using var texture = Texture.New(device, new TextureDescription
             {
                 Width = 4, Height = 4, Depth = 1, ArrayLayers = 1, MipLevels = 1, Samples = MSAALevel.None,
-                Format = Format.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
+                Format = PixelFormat.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
                 DesiredImageLayout = TextureLayout.ShaderRead,
                 ImageAspect = TextureAspects.Color, Dimension = TextureDimension.Texture2D,
                 Usage = TextureUsage.Sampled | TextureUsage.CopyDestination
@@ -353,7 +353,7 @@ namespace Adamantium.Engine.GraphicsTests
             effect.Parameters["Count"].SetValue((uint)count);
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "compute_smoke");
+            using var presenter = device.CreatePresenter(prms, "compute_smoke");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.MSAALevel = presenter.MSAALevel;
@@ -418,7 +418,7 @@ namespace Adamantium.Engine.GraphicsTests
             effect.Parameters["HalfThickness"].SetValue(half);
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "stroke_miter");
+            using var presenter = device.CreatePresenter(prms, "stroke_miter");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.MSAALevel = presenter.MSAALevel;
@@ -543,7 +543,7 @@ namespace Adamantium.Engine.GraphicsTests
             draw.Parameters["StrokeColor"].SetValue(new Vector4F(1, 1, 1, 1));
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 64, 64, IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "stroke_render");
+            using var presenter = device.CreatePresenter(prms, "stroke_render");
             device.ClearColor = Colors.Black;
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
@@ -611,7 +611,7 @@ namespace Adamantium.Engine.GraphicsTests
             effect.Parameters["Count"].SetValue((uint)count);
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "atomic_append");
+            using var presenter = device.CreatePresenter(prms, "atomic_append");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.MSAALevel = presenter.MSAALevel;
@@ -681,7 +681,7 @@ namespace Adamantium.Engine.GraphicsTests
             draw.Parameters["StrokeColor"].SetValue(new Vector4F(1, 1, 1, 1));
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 64, 64, IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "indirect_draw");
+            using var presenter = device.CreatePresenter(prms, "indirect_draw");
             device.ClearColor = Colors.Black;
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
@@ -754,7 +754,7 @@ namespace Adamantium.Engine.GraphicsTests
             effect.Parameters["TrimEnd"].SetValue(1f);
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "dash_cut");
+            using var presenter = device.CreatePresenter(prms, "dash_cut");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.MSAALevel = presenter.MSAALevel;

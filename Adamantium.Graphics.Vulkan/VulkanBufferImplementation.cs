@@ -1,0 +1,165 @@
+using System;
+using Adamantium.Core;
+using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core.Extensions;
+using Adamantium.Vulkan.Core;
+using VkBuffer = Adamantium.Vulkan.Core.Buffer;
+
+namespace Adamantium.Graphics.Vulkan;
+
+/// <summary>A buffer in Vulkan: its handle, the memory allocated for it and the copies into it.</summary>
+internal sealed unsafe class VulkanBufferImplementation : IBufferImplementation
+{
+    private readonly IBuffer _buffer;
+    private IMemoryAllocation _allocation;
+    private bool _hostVisible;
+    private ulong _deviceAddress;
+
+    public VulkanBufferImplementation(IBuffer buffer)
+    {
+        _buffer = buffer;
+    }
+
+    public VkBuffer Handle { get; private set; }
+
+    public ulong DeviceMemoryBytes => _allocation == null ? 0 : _allocation.Size;
+
+    public nuint MappedPointer => _allocation.MappedBase;
+
+    private IGraphicsDevice Device => _buffer.GraphicsDevice;
+
+    public void Create(ulong size, BufferUsageFlags usage, MemoryPropertyFlags memory)
+    {
+        if (Handle != null)
+        {
+            throw new InvalidOperationException("The buffer is made already.");
+        }
+
+        CreateBuffer(size, usage, memory, out var handle, out _allocation);
+        Handle = handle;
+        _hostVisible = memory.HasFlag(MemoryPropertyFlags.HostVisible);
+        _deviceAddress = 0;
+    }
+
+    public void Write(DataPointer data, ulong offset)
+    {
+        if (_hostVisible)
+        {
+            Copy(_allocation, data, offset);
+            return;
+        }
+
+        CreateBuffer(data.Size, BufferUsageFlags.TransferSrc,
+            MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent,
+            out var stagingBuffer, out var stagingAllocation);
+        try
+        {
+            Copy(stagingAllocation, data, 0);
+            var commandBuffer = Device.BeginSingleTimeCommand();
+            commandBuffer.CopyBuffer(stagingBuffer, Handle, 1, new BufferCopy { Size = data.Size, DstOffset = offset });
+            Device.EndSingleTimeCommand(commandBuffer);
+        }
+        finally
+        {
+            Device.Destroy(stagingBuffer);
+            stagingAllocation.Dispose();
+        }
+    }
+
+    public void CopyFromAside(IBuffer source, ulong size)
+    {
+        var submitted = Device.SubmitAside(commands => RecordCopy(commands, source.GetBuffer(), size), [], []);
+        if (submitted != Result.Success)
+            throw new GraphicsEngineException($"The copy into a buffer could not be submitted: {submitted}");
+    }
+
+    public ulong GetDeviceAddress()
+    {
+        if (_deviceAddress != 0) return _deviceAddress;
+
+        return _deviceAddress = Device.LogicalDevice.GetBufferDeviceAddress(new BufferDeviceAddressInfo { Buffer = Handle });
+    }
+
+    public void Dispose()
+    {
+        Device.Destroy(Handle);
+        _allocation?.Dispose();
+        _allocation = null;
+    }
+
+    private static void Copy(IMemoryAllocation allocation, DataPointer data, ulong offset)
+    {
+        System.Buffer.MemoryCopy(data.Pointer.ToPointer(), (void*)(allocation.MappedBase + (nuint)offset), data.Size,
+            data.Size);
+    }
+
+    private void RecordCopy(CommandBuffer commands, VkBuffer source, ulong size)
+    {
+        commands.CopyBuffer(source, Handle, 1, new BufferCopy { Size = size });
+        commands.PipelineBarrier2(new DependencyInfo
+        {
+            MemoryBarrierCount = 1,
+            PMemoryBarriers = new[]
+            {
+                new MemoryBarrier2
+                {
+                    SrcStageMask = PipelineStageFlagBits2.AllTransferBit,
+                    SrcAccessMask = AccessFlagBits2.TransferWriteBit,
+                    DstStageMask = PipelineStageFlagBits2.AllCommandsBit,
+                    DstAccessMask = AccessFlagBits2.MemoryReadBit | AccessFlagBits2.MemoryWriteBit
+                }
+            }
+        });
+    }
+
+    private void CreateBuffer(ulong size, BufferUsageFlags usage, MemoryPropertyFlags memoryProperties,
+        out VkBuffer buffer, out IMemoryAllocation allocation)
+    {
+        if ((usage & (BufferUsageFlags.StorageBuffer | BufferUsageFlags.UniformBuffer)) != 0)
+        {
+            usage |= BufferUsageFlags.ShaderDeviceAddress;
+        }
+
+        var bufferInfo = new BufferCreateInfo
+        {
+            Size = size,
+            Usage = (BufferUsageFlagBits)usage,
+            SharingMode = SharingMode.Exclusive
+        };
+
+        var created = Device.LogicalDevice.CreateBuffer(bufferInfo);
+        IMemoryAllocation allocated = null;
+        try
+        {
+            var memoryRequirements = Device.LogicalDevice.GetBufferMemoryRequirements(created);
+            if (!Device.Adapter.TryFindMemoryIndex(memoryRequirements.MemoryTypeBits, memoryProperties,
+                    out var memoryTypeIndex) && memoryProperties.HasFlag(MemoryPropertyFlags.HostVisible))
+            {
+                throw new NotSupportedException(
+                    $"None of the memory types the buffer may take (0x{memoryRequirements.MemoryTypeBits:X}) is {memoryProperties}.");
+            }
+
+            allocated = Device.MainDevice.MemoryAllocator.Allocate(
+                memoryRequirements.Size,
+                memoryRequirements.Alignment,
+                memoryTypeIndex,
+                memoryRequirements.MemoryTypeBits,
+                usage.HasFlag(BufferUsageFlags.ShaderDeviceAddress));
+
+            var result = Device.LogicalDevice.BindBufferMemory(created, allocated.Memory, allocated.Offset);
+            if (result != Result.Success)
+            {
+                throw new GraphicsEngineException("Failed to bind buffer memory to buffer");
+            }
+        }
+        catch
+        {
+            Device.Destroy(created);
+            allocated?.Dispose();
+            throw;
+        }
+
+        buffer = created;
+        allocation = allocated;
+    }
+}

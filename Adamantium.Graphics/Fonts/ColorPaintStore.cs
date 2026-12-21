@@ -6,7 +6,6 @@ using Adamantium.Fonts;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Fonts.Layout;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Fonts;
 

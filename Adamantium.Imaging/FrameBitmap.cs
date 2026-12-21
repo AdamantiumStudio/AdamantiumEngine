@@ -18,7 +18,7 @@ public sealed class FrameBitmap : IRawBitmap
 
         Width = width;
         Height = height;
-        PixelFormat = format;
+        Format = format;
         _frames = frames;
     }
 
@@ -26,7 +26,7 @@ public sealed class FrameBitmap : IRawBitmap
 
     public uint Height { get; }
 
-    public SurfaceFormat PixelFormat { get; }
+    public SurfaceFormat Format { get; }
 
     public bool IsMultiFrame => _frames.Count > 1;
 
@@ -42,7 +42,7 @@ public sealed class FrameBitmap : IRawBitmap
 
     public FrameData GetMipLevelData(uint mipLevel) => GetFrameData(mipLevel);
 
-    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, PixelFormat);
+    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, Format);
 
     public FrameData GetFrameData(uint frameIndex) => new(GetRawPixels(frameIndex), GetImageDescription());
 }

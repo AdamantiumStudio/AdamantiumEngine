@@ -2,6 +2,7 @@ using System;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
@@ -94,7 +95,7 @@ public class SharedSurfaceProducerTests
     private static GraphicsPresenter CreatePresenter(IGraphicsDevice device, uint width, uint height)
     {
         var parameters = new PresentationParameters(PresenterType.RenderTarget, width, height, IntPtr.Zero);
-        return GraphicsPresenter.Create(device, parameters, $"producer_{width}x{height}");
+        return device.CreatePresenter(parameters, $"producer_{width}x{height}");
     }
 
     private static void Frame(IGraphicsDevice device, GraphicsPresenter presenter, SharedSurfaceProducer producer,
@@ -117,7 +118,7 @@ public class SharedSurfaceProducerTests
     {
         var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
-            Semaphore = surface.ConsumeSemaphore,
+            Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ConsumeSemaphore,
             Value = frame
         });
         Assert.That(result, Is.EqualTo(Result.Success));

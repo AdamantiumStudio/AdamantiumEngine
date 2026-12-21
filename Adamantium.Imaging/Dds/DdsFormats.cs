@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Imaging.Dds;
 
@@ -9,61 +8,61 @@ namespace Adamantium.Imaging.Dds;
 /// older ones by four-character code or by their channels' bit masks (Microsoft, "DDS" and "DXGI_FORMAT").</summary>
 internal static class DdsFormats
 {
-    private static readonly (uint Dxgi, Format Vulkan)[] Table =
+    private static readonly (uint Dxgi, PixelFormat Format)[] Table =
     [
-        (1, Format.R32G32B32A32_SFLOAT), (2, Format.R32G32B32A32_SFLOAT), (3, Format.R32G32B32A32_UINT),
-        (4, Format.R32G32B32A32_SINT), (5, Format.R32G32B32_SFLOAT), (6, Format.R32G32B32_SFLOAT),
-        (7, Format.R32G32B32_UINT), (8, Format.R32G32B32_SINT), (9, Format.R16G16B16A16_UNORM),
-        (10, Format.R16G16B16A16_SFLOAT), (11, Format.R16G16B16A16_UNORM), (12, Format.R16G16B16A16_UINT),
-        (13, Format.R16G16B16A16_SNORM), (14, Format.R16G16B16A16_SINT), (15, Format.R32G32_SFLOAT),
-        (16, Format.R32G32_SFLOAT), (17, Format.R32G32_UINT), (18, Format.R32G32_SINT),
-        (23, Format.A2B10G10R10_UNORM_PACK32), (24, Format.A2B10G10R10_UNORM_PACK32),
-        (25, Format.A2B10G10R10_UINT_PACK32), (26, Format.B10G11R11_UFLOAT_PACK32), (27, Format.R8G8B8A8_UNORM),
-        (28, Format.R8G8B8A8_UNORM), (29, Format.R8G8B8A8_SRGB), (30, Format.R8G8B8A8_UINT),
-        (31, Format.R8G8B8A8_SNORM), (32, Format.R8G8B8A8_SINT), (33, Format.R16G16_UNORM), (34, Format.R16G16_SFLOAT),
-        (35, Format.R16G16_UNORM), (36, Format.R16G16_UINT), (37, Format.R16G16_SNORM), (38, Format.R16G16_SINT),
-        (39, Format.R32_SFLOAT), (40, Format.R32_SFLOAT), (41, Format.R32_SFLOAT), (42, Format.R32_UINT),
-        (43, Format.R32_SINT), (48, Format.R8G8_UNORM), (49, Format.R8G8_UNORM),
-        (50, Format.R8G8_UINT), (51, Format.R8G8_SNORM), (52, Format.R8G8_SINT), (53, Format.R16_UNORM),
-        (54, Format.R16_SFLOAT), (55, Format.R16_UNORM), (56, Format.R16_UNORM), (57, Format.R16_UINT),
-        (58, Format.R16_SNORM), (59, Format.R16_SINT), (60, Format.R8_UNORM), (61, Format.R8_UNORM),
-        (62, Format.R8_UINT), (63, Format.R8_SNORM), (64, Format.R8_SINT), (65, Format.A8_UNORM),
-        (67, Format.E5B9G9R9_UFLOAT_PACK32), (68, Format.B8G8R8G8_422_UNORM), (69, Format.G8B8G8R8_422_UNORM), (70, Format.BC1_RGBA_UNORM_BLOCK), (71, Format.BC1_RGBA_UNORM_BLOCK),
-        (72, Format.BC1_RGBA_SRGB_BLOCK), (73, Format.BC2_UNORM_BLOCK), (74, Format.BC2_UNORM_BLOCK),
-        (75, Format.BC2_SRGB_BLOCK), (76, Format.BC3_UNORM_BLOCK), (77, Format.BC3_UNORM_BLOCK),
-        (78, Format.BC3_SRGB_BLOCK), (79, Format.BC4_UNORM_BLOCK), (80, Format.BC4_UNORM_BLOCK),
-        (81, Format.BC4_SNORM_BLOCK), (82, Format.BC5_UNORM_BLOCK), (83, Format.BC5_UNORM_BLOCK),
-        (84, Format.BC5_SNORM_BLOCK), (85, Format.R5G6B5_UNORM_PACK16), (86, Format.A1R5G5B5_UNORM_PACK16),
-        (87, Format.B8G8R8A8_UNORM), (88, Format.B8G8R8A8_UNORM), (90, Format.B8G8R8A8_UNORM),
-        (91, Format.B8G8R8A8_SRGB), (92, Format.B8G8R8A8_UNORM), (93, Format.B8G8R8A8_SRGB),
-        (94, Format.BC6H_UFLOAT_BLOCK), (95, Format.BC6H_UFLOAT_BLOCK), (96, Format.BC6H_SFLOAT_BLOCK),
-        (97, Format.BC7_UNORM_BLOCK), (98, Format.BC7_UNORM_BLOCK), (99, Format.BC7_SRGB_BLOCK),
-        (107, Format.G8B8G8R8_422_UNORM), (115, Format.A4R4G4B4_UNORM_PACK16), (191, Format.R4G4B4A4_UNORM_PACK16)
+        (1, PixelFormat.R32G32B32A32_SFLOAT), (2, PixelFormat.R32G32B32A32_SFLOAT), (3, PixelFormat.R32G32B32A32_UINT),
+        (4, PixelFormat.R32G32B32A32_SINT), (5, PixelFormat.R32G32B32_SFLOAT), (6, PixelFormat.R32G32B32_SFLOAT),
+        (7, PixelFormat.R32G32B32_UINT), (8, PixelFormat.R32G32B32_SINT), (9, PixelFormat.R16G16B16A16_UNORM),
+        (10, PixelFormat.R16G16B16A16_SFLOAT), (11, PixelFormat.R16G16B16A16_UNORM), (12, PixelFormat.R16G16B16A16_UINT),
+        (13, PixelFormat.R16G16B16A16_SNORM), (14, PixelFormat.R16G16B16A16_SINT), (15, PixelFormat.R32G32_SFLOAT),
+        (16, PixelFormat.R32G32_SFLOAT), (17, PixelFormat.R32G32_UINT), (18, PixelFormat.R32G32_SINT),
+        (23, PixelFormat.A2B10G10R10_UNORM_PACK32), (24, PixelFormat.A2B10G10R10_UNORM_PACK32),
+        (25, PixelFormat.A2B10G10R10_UINT_PACK32), (26, PixelFormat.B10G11R11_UFLOAT_PACK32), (27, PixelFormat.R8G8B8A8_UNORM),
+        (28, PixelFormat.R8G8B8A8_UNORM), (29, PixelFormat.R8G8B8A8_SRGB), (30, PixelFormat.R8G8B8A8_UINT),
+        (31, PixelFormat.R8G8B8A8_SNORM), (32, PixelFormat.R8G8B8A8_SINT), (33, PixelFormat.R16G16_UNORM), (34, PixelFormat.R16G16_SFLOAT),
+        (35, PixelFormat.R16G16_UNORM), (36, PixelFormat.R16G16_UINT), (37, PixelFormat.R16G16_SNORM), (38, PixelFormat.R16G16_SINT),
+        (39, PixelFormat.R32_SFLOAT), (40, PixelFormat.R32_SFLOAT), (41, PixelFormat.R32_SFLOAT), (42, PixelFormat.R32_UINT),
+        (43, PixelFormat.R32_SINT), (48, PixelFormat.R8G8_UNORM), (49, PixelFormat.R8G8_UNORM),
+        (50, PixelFormat.R8G8_UINT), (51, PixelFormat.R8G8_SNORM), (52, PixelFormat.R8G8_SINT), (53, PixelFormat.R16_UNORM),
+        (54, PixelFormat.R16_SFLOAT), (55, PixelFormat.R16_UNORM), (56, PixelFormat.R16_UNORM), (57, PixelFormat.R16_UINT),
+        (58, PixelFormat.R16_SNORM), (59, PixelFormat.R16_SINT), (60, PixelFormat.R8_UNORM), (61, PixelFormat.R8_UNORM),
+        (62, PixelFormat.R8_UINT), (63, PixelFormat.R8_SNORM), (64, PixelFormat.R8_SINT), (65, PixelFormat.A8_UNORM),
+        (67, PixelFormat.E5B9G9R9_UFLOAT_PACK32), (68, PixelFormat.B8G8R8G8_422_UNORM), (69, PixelFormat.G8B8G8R8_422_UNORM), (70, PixelFormat.BC1_RGBA_UNORM_BLOCK), (71, PixelFormat.BC1_RGBA_UNORM_BLOCK),
+        (72, PixelFormat.BC1_RGBA_SRGB_BLOCK), (73, PixelFormat.BC2_UNORM_BLOCK), (74, PixelFormat.BC2_UNORM_BLOCK),
+        (75, PixelFormat.BC2_SRGB_BLOCK), (76, PixelFormat.BC3_UNORM_BLOCK), (77, PixelFormat.BC3_UNORM_BLOCK),
+        (78, PixelFormat.BC3_SRGB_BLOCK), (79, PixelFormat.BC4_UNORM_BLOCK), (80, PixelFormat.BC4_UNORM_BLOCK),
+        (81, PixelFormat.BC4_SNORM_BLOCK), (82, PixelFormat.BC5_UNORM_BLOCK), (83, PixelFormat.BC5_UNORM_BLOCK),
+        (84, PixelFormat.BC5_SNORM_BLOCK), (85, PixelFormat.R5G6B5_UNORM_PACK16), (86, PixelFormat.A1R5G5B5_UNORM_PACK16),
+        (87, PixelFormat.B8G8R8A8_UNORM), (88, PixelFormat.B8G8R8A8_UNORM), (90, PixelFormat.B8G8R8A8_UNORM),
+        (91, PixelFormat.B8G8R8A8_SRGB), (92, PixelFormat.B8G8R8A8_UNORM), (93, PixelFormat.B8G8R8A8_SRGB),
+        (94, PixelFormat.BC6H_UFLOAT_BLOCK), (95, PixelFormat.BC6H_UFLOAT_BLOCK), (96, PixelFormat.BC6H_SFLOAT_BLOCK),
+        (97, PixelFormat.BC7_UNORM_BLOCK), (98, PixelFormat.BC7_UNORM_BLOCK), (99, PixelFormat.BC7_SRGB_BLOCK),
+        (107, PixelFormat.G8B8G8R8_422_UNORM), (115, PixelFormat.A4R4G4B4_UNORM_PACK16), (191, PixelFormat.R4G4B4A4_UNORM_PACK16)
     ];
 
-    private static readonly (uint Dxgi, Format Vulkan)[] Astc = new (int Width, int Height)[]
+    private static readonly (uint Dxgi, PixelFormat Format)[] Astc = new (int Width, int Height)[]
         {
             (4, 4), (5, 4), (5, 5), (6, 5), (6, 6), (8, 5), (8, 6), (8, 8), (10, 5), (10, 6), (10, 8), (10, 10),
             (12, 10), (12, 12)
         }
         .SelectMany((block, i) => new[]
         {
-            ((uint)(133 + i * 4), Enum.Parse<Format>($"ASTC_{block.Width}x{block.Height}_UNORM_BLOCK")),
-            ((uint)(134 + i * 4), Enum.Parse<Format>($"ASTC_{block.Width}x{block.Height}_UNORM_BLOCK")),
-            ((uint)(135 + i * 4), Enum.Parse<Format>($"ASTC_{block.Width}x{block.Height}_SRGB_BLOCK"))
+            ((uint)(133 + i * 4), Enum.Parse<PixelFormat>($"ASTC_{block.Width}x{block.Height}_UNORM_BLOCK")),
+            ((uint)(134 + i * 4), Enum.Parse<PixelFormat>($"ASTC_{block.Width}x{block.Height}_UNORM_BLOCK")),
+            ((uint)(135 + i * 4), Enum.Parse<PixelFormat>($"ASTC_{block.Width}x{block.Height}_SRGB_BLOCK"))
         })
         .ToArray();
 
-    private static readonly Dictionary<uint, Format> FromDxgi =
-        Table.Concat(Astc).ToDictionary(entry => entry.Dxgi, entry => entry.Vulkan);
+    private static readonly Dictionary<uint, PixelFormat> FromDxgi =
+        Table.Concat(Astc).ToDictionary(entry => entry.Dxgi, entry => entry.Format);
 
-    private static readonly Dictionary<Format, uint> ToDxgi = Written();
+    private static readonly Dictionary<PixelFormat, uint> ToDxgi = Written();
 
-    private static Dictionary<Format, uint> Written()
+    private static Dictionary<PixelFormat, uint> Written()
     {
-        var written = new Dictionary<Format, uint>
+        var written = new Dictionary<PixelFormat, uint>
         {
-            [Format.BC1_RGB_UNORM_BLOCK] = 71, [Format.BC1_RGB_SRGB_BLOCK] = 72
+            [PixelFormat.BC1_RGB_UNORM_BLOCK] = 71, [PixelFormat.BC1_RGB_SRGB_BLOCK] = 72
         };
         foreach (var (dxgi, vulkan) in Table.Concat(Astc))
         {
@@ -78,10 +77,10 @@ internal static class DdsFormats
     }
 
     /// <summary>The Vulkan format of DXGI_FORMAT <paramref name="dxgi"/>, or undefined.</summary>
-    public static Format OfDxgi(uint dxgi) => FromDxgi.GetValueOrDefault(dxgi, Format.UNDEFINED);
+    public static PixelFormat OfDxgi(uint dxgi) => FromDxgi.GetValueOrDefault(dxgi, PixelFormat.UNDEFINED);
 
     /// <summary>The DXGI_FORMAT of <paramref name="format"/>, or 0.</summary>
-    public static uint Dxgi(Format format) => ToDxgi.GetValueOrDefault(format);
+    public static uint Dxgi(PixelFormat format) => ToDxgi.GetValueOrDefault(format);
 
     /// <summary>Whether DXGI_FORMAT <paramref name="dxgi"/> has its alpha left out - read as opaque.</summary>
     public static bool IgnoresAlpha(uint dxgi) => dxgi is 88 or 92 or 93;
@@ -109,32 +108,32 @@ internal static class DdsFormats
 
     /// <summary>The Vulkan format of a four-character code of the older header (or a D3DFORMAT number in its
     /// place), or undefined.</summary>
-    public static Format OfFourCC(uint fourCC) => fourCC switch
+    public static PixelFormat OfFourCC(uint fourCC) => fourCC switch
     {
         Rgbg or Grgb or Yuy2 => OfDxgi(DxgiOfFourCC(fourCC)),
-        Dxt1 => Format.BC1_RGBA_UNORM_BLOCK,
-        Dxt2 or Dxt3 => Format.BC2_UNORM_BLOCK,
-        Dxt4 or Dxt5 => Format.BC3_UNORM_BLOCK,
-        Ati1 or Bc4U => Format.BC4_UNORM_BLOCK,
-        Bc4S => Format.BC4_SNORM_BLOCK,
-        Ati2 or Bc5U => Format.BC5_UNORM_BLOCK,
-        Bc5S => Format.BC5_SNORM_BLOCK,
-        36 => Format.R16G16B16A16_UNORM,
-        110 => Format.R16G16B16A16_SNORM,
-        111 => Format.R16_SFLOAT,
-        112 => Format.R16G16_SFLOAT,
-        113 => Format.R16G16B16A16_SFLOAT,
-        114 => Format.R32_SFLOAT,
-        115 => Format.R32G32_SFLOAT,
-        116 => Format.R32G32B32A32_SFLOAT,
-        _ => Format.UNDEFINED
+        Dxt1 => PixelFormat.BC1_RGBA_UNORM_BLOCK,
+        Dxt2 or Dxt3 => PixelFormat.BC2_UNORM_BLOCK,
+        Dxt4 or Dxt5 => PixelFormat.BC3_UNORM_BLOCK,
+        Ati1 or Bc4U => PixelFormat.BC4_UNORM_BLOCK,
+        Bc4S => PixelFormat.BC4_SNORM_BLOCK,
+        Ati2 or Bc5U => PixelFormat.BC5_UNORM_BLOCK,
+        Bc5S => PixelFormat.BC5_SNORM_BLOCK,
+        36 => PixelFormat.R16G16B16A16_UNORM,
+        110 => PixelFormat.R16G16B16A16_SNORM,
+        111 => PixelFormat.R16_SFLOAT,
+        112 => PixelFormat.R16G16_SFLOAT,
+        113 => PixelFormat.R16G16B16A16_SFLOAT,
+        114 => PixelFormat.R32_SFLOAT,
+        115 => PixelFormat.R32G32_SFLOAT,
+        116 => PixelFormat.R32G32B32A32_SFLOAT,
+        _ => PixelFormat.UNDEFINED
     };
 
     /// <summary>The Vulkan format of an older header's channels by their bit masks - RGB(A), luminance(-alpha),
     /// alpha alone, signed bump maps - and whether alpha it does not have is to be read as opaque; undefined for one not
     /// known. 10-10-10-2's masks are taken the other way round from what they say, as D3DX wrote them and Direct3D's
     /// loaders read them.</summary>
-    public static (Format Format, bool Opaque) OfMasks(uint flags, uint bits, uint red, uint green, uint blue,
+    public static (PixelFormat Format, bool Opaque) OfMasks(uint flags, uint bits, uint red, uint green, uint blue,
         uint alpha)
     {
         var hasAlpha = (flags & AlphaPixels) != 0;
@@ -143,18 +142,18 @@ internal static class DdsFormats
         {
             return (bits, red, green, blue, alpha) switch
             {
-                (32, 0xFF, 0xFF00, 0xFF0000, _) => (Format.R8G8B8A8_UNORM, alpha == 0),
-                (32, 0xFF0000, 0xFF00, 0xFF, _) => (Format.B8G8R8A8_UNORM, alpha == 0),
-                (32, 0x3FF, 0xFFC00, 0x3FF00000, _) => (Format.A2R10G10B10_UNORM_PACK32, alpha == 0),
-                (32, 0x3FF00000, 0xFFC00, 0x3FF, _) => (Format.A2B10G10R10_UNORM_PACK32, alpha == 0),
-                (32, 0xFFFF, 0xFFFF0000, 0, 0) => (Format.R16G16_UNORM, false),
-                (32, 0xFFFFFFFF, 0, 0, 0) => (Format.R32_SFLOAT, false),
-                (24, 0xFF0000, 0xFF00, 0xFF, 0) => (Format.B8G8R8_UNORM, false),
-                (24, 0xFF, 0xFF00, 0xFF0000, 0) => (Format.R8G8B8_UNORM, false),
-                (16, 0xF800, 0x7E0, 0x1F, 0) => (Format.R5G6B5_UNORM_PACK16, false),
-                (16, 0x7C00, 0x3E0, 0x1F, _) => (Format.A1R5G5B5_UNORM_PACK16, alpha == 0),
-                (16, 0xF00, 0xF0, 0xF, _) => (Format.A4R4G4B4_UNORM_PACK16, alpha == 0),
-                _ => (Format.UNDEFINED, false)
+                (32, 0xFF, 0xFF00, 0xFF0000, _) => (PixelFormat.R8G8B8A8_UNORM, alpha == 0),
+                (32, 0xFF0000, 0xFF00, 0xFF, _) => (PixelFormat.B8G8R8A8_UNORM, alpha == 0),
+                (32, 0x3FF, 0xFFC00, 0x3FF00000, _) => (PixelFormat.A2R10G10B10_UNORM_PACK32, alpha == 0),
+                (32, 0x3FF00000, 0xFFC00, 0x3FF, _) => (PixelFormat.A2B10G10R10_UNORM_PACK32, alpha == 0),
+                (32, 0xFFFF, 0xFFFF0000, 0, 0) => (PixelFormat.R16G16_UNORM, false),
+                (32, 0xFFFFFFFF, 0, 0, 0) => (PixelFormat.R32_SFLOAT, false),
+                (24, 0xFF0000, 0xFF00, 0xFF, 0) => (PixelFormat.B8G8R8_UNORM, false),
+                (24, 0xFF, 0xFF00, 0xFF0000, 0) => (PixelFormat.R8G8B8_UNORM, false),
+                (16, 0xF800, 0x7E0, 0x1F, 0) => (PixelFormat.R5G6B5_UNORM_PACK16, false),
+                (16, 0x7C00, 0x3E0, 0x1F, _) => (PixelFormat.A1R5G5B5_UNORM_PACK16, alpha == 0),
+                (16, 0xF00, 0xF0, 0xF, _) => (PixelFormat.A4R4G4B4_UNORM_PACK16, alpha == 0),
+                _ => (PixelFormat.UNDEFINED, false)
             };
         }
 
@@ -162,30 +161,30 @@ internal static class DdsFormats
         {
             return (bits, hasAlpha) switch
             {
-                (8, false) => (Format.R8_UNORM, false),
-                (16, false) => (Format.R16_UNORM, false),
-                (16, true) => (Format.R8G8_UNORM, false),
-                _ => (Format.UNDEFINED, false)
+                (8, false) => (PixelFormat.R8_UNORM, false),
+                (16, false) => (PixelFormat.R16_UNORM, false),
+                (16, true) => (PixelFormat.R8G8_UNORM, false),
+                _ => (PixelFormat.UNDEFINED, false)
             };
         }
 
         if ((flags & AlphaOnly) != 0 && bits == 8)
         {
-            return (Format.R8_UNORM, false);
+            return (PixelFormat.R8_UNORM, false);
         }
 
         if ((flags & BumpDuDv) != 0)
         {
             return (bits, red, green) switch
             {
-                (16, 0xFF, 0xFF00) => (Format.R8G8_SNORM, false),
-                (32, 0xFF, 0xFF00) when blue == 0xFF0000 => (Format.R8G8B8A8_SNORM, false),
-                (32, 0xFFFF, 0xFFFF0000) => (Format.R16G16_SNORM, false),
-                _ => (Format.UNDEFINED, false)
+                (16, 0xFF, 0xFF00) => (PixelFormat.R8G8_SNORM, false),
+                (32, 0xFF, 0xFF00) when blue == 0xFF0000 => (PixelFormat.R8G8B8A8_SNORM, false),
+                (32, 0xFFFF, 0xFFFF0000) => (PixelFormat.R16G16_SNORM, false),
+                _ => (PixelFormat.UNDEFINED, false)
             };
         }
 
-        return (Format.UNDEFINED, false);
+        return (PixelFormat.UNDEFINED, false);
     }
 
     /// <summary>The <see cref="DdsPacked"/> layout of an older header's channels by their bit masks, or none.</summary>
@@ -220,18 +219,18 @@ internal static class DdsFormats
     /// <summary>The older header's code or masks for formats it has, written so that readers of only it read the file;
     /// null for those the DX10 header carries. 10-10-10-2 with red high, which DXGI has no code for, has its masks
     /// written the other way round, as <see cref="OfMasks"/> reads them.</summary>
-    public static (uint Flags, uint FourCC, uint Bits, uint Red, uint Green, uint Blue, uint Alpha)? Legacy(Format format)
+    public static (uint Flags, uint FourCC, uint Bits, uint Red, uint Green, uint Blue, uint Alpha)? Legacy(PixelFormat format)
         => format switch
         {
-            Format.R8G8B8A8_UNORM => (Rgb | AlphaPixels, 0, 32, 0xFF, 0xFF00, 0xFF0000, 0xFF000000),
-            Format.B8G8R8A8_UNORM => (Rgb | AlphaPixels, 0, 32, 0xFF0000, 0xFF00, 0xFF, 0xFF000000),
-            Format.B8G8R8_UNORM => (Rgb, 0, 24, 0xFF0000, 0xFF00, 0xFF, 0),
-            Format.R8G8B8_UNORM => (Rgb, 0, 24, 0xFF, 0xFF00, 0xFF0000, 0),
-            Format.A2R10G10B10_UNORM_PACK32 => (Rgb | AlphaPixels, 0, 32, 0x3FF, 0xFFC00, 0x3FF00000, 0xC0000000),
-            Format.R5G6B5_UNORM_PACK16 => (Rgb, 0, 16, 0xF800, 0x7E0, 0x1F, 0),
-            Format.BC1_RGBA_UNORM_BLOCK or Format.BC1_RGB_UNORM_BLOCK => (FourCCFlag, Dxt1, 0, 0, 0, 0, 0),
-            Format.BC2_UNORM_BLOCK => (FourCCFlag, Dxt3, 0, 0, 0, 0, 0),
-            Format.BC3_UNORM_BLOCK => (FourCCFlag, Dxt5, 0, 0, 0, 0, 0),
+            PixelFormat.R8G8B8A8_UNORM => (Rgb | AlphaPixels, 0, 32, 0xFF, 0xFF00, 0xFF0000, 0xFF000000),
+            PixelFormat.B8G8R8A8_UNORM => (Rgb | AlphaPixels, 0, 32, 0xFF0000, 0xFF00, 0xFF, 0xFF000000),
+            PixelFormat.B8G8R8_UNORM => (Rgb, 0, 24, 0xFF0000, 0xFF00, 0xFF, 0),
+            PixelFormat.R8G8B8_UNORM => (Rgb, 0, 24, 0xFF, 0xFF00, 0xFF0000, 0),
+            PixelFormat.A2R10G10B10_UNORM_PACK32 => (Rgb | AlphaPixels, 0, 32, 0x3FF, 0xFFC00, 0x3FF00000, 0xC0000000),
+            PixelFormat.R5G6B5_UNORM_PACK16 => (Rgb, 0, 16, 0xF800, 0x7E0, 0x1F, 0),
+            PixelFormat.BC1_RGBA_UNORM_BLOCK or PixelFormat.BC1_RGB_UNORM_BLOCK => (FourCCFlag, Dxt1, 0, 0, 0, 0, 0),
+            PixelFormat.BC2_UNORM_BLOCK => (FourCCFlag, Dxt3, 0, 0, 0, 0, 0),
+            PixelFormat.BC3_UNORM_BLOCK => (FourCCFlag, Dxt5, 0, 0, 0, 0, 0),
             _ => null
         };
 

@@ -2,8 +2,8 @@ using System;
 using Adamantium.ECS;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Imaging;
 using Adamantium.Multiverse;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.Rendering;
 
@@ -94,19 +94,19 @@ internal sealed class EnvironmentMap
     {
         RetireCubes();
         source = skybox;
-        irradiance = TextureCube.New(home, IrradianceWidth, 1, Format.R16G16B16A16_SFLOAT, "Environment light");
-        reflection = TextureCube.New(home, ReflectionWidth, ReflectionLevels, Format.R16G16B16A16_SFLOAT,
+        irradiance = TextureCube.New(home, IrradianceWidth, 1, PixelFormat.R16G16B16A16_SFLOAT, "Environment light");
+        reflection = TextureCube.New(home, ReflectionWidth, ReflectionLevels, PixelFormat.R16G16B16A16_SFLOAT,
             "Environment reflections");
         madeAt++;
-        device.AddSignalSemaphore(timeline.Semaphore, madeAt);
+        device.SignalTimeline(timeline, madeAt);
     }
 
     // The frame being recorded waits for the cubes to be made, unless the GPU has made them already.
     private void Await(IGraphicsDevice device)
     {
-        if (device.TimelineValueOf(timeline.Semaphore) < madeAt)
+        if (timeline.Value < madeAt)
         {
-            device.AddWaitSemaphore(timeline.Semaphore, PipelineStageFlagBits2.FragmentShaderBit, madeAt);
+            device.WaitForTimeline(timeline, madeAt, PipelineStages.FragmentShader);
         }
     }
 

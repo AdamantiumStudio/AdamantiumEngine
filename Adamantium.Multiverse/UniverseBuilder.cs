@@ -1,6 +1,5 @@
 using Adamantium.Core.DependencyInjection;
 using Adamantium.Multiverse.Input;
-using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 
 namespace Adamantium.Multiverse;
@@ -14,7 +13,8 @@ public static class UniverseBuilder
     {
         if (!container.IsRegistered<IGraphicsDeviceFactory>())
         {
-            container.RegisterSingleton<IGraphicsDeviceFactory, GraphicsDeviceFactory>();
+            container.RegisterSingleton<IGraphicsDeviceFactory>(
+                GraphicsDeviceFactory.Create().WithPlatformBackends().Build());
         }
 
         if (!container.IsRegistered<IGamepadBackend>())

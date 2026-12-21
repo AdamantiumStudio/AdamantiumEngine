@@ -1,6 +1,8 @@
 using System;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Vulkan;
+using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 
@@ -74,7 +76,7 @@ public class RetiredTextureBindingTests
             MainGraphicsDevice main;
             try
             {
-                main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), settings, $"Retired{model}", false);
+                main = MainGraphicsDevice.Create(GpuFixture.DeviceFactory(), settings, $"Retired{model}", false);
             }
             catch (ExtensionNotSupportedException) when (model == DescriptorModel.Heap)
             {
@@ -107,7 +109,7 @@ public class RetiredTextureBindingTests
         ArrayLayers = 1,
         MipLevels = 1,
         Samples = MSAALevel.None,
-        Format = Format.R8G8B8A8_UNORM,
+        Format = PixelFormat.R8G8B8A8_UNORM,
         InitialLayout = TextureLayout.Undefined,
         DesiredImageLayout = TextureLayout.ShaderRead,
         ImageAspect = TextureAspects.Color,

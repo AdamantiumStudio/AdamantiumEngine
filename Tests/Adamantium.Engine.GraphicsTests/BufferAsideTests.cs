@@ -2,6 +2,7 @@ using System.Linq;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Extensions;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 using Buffer = Adamantium.Graphics.Buffer;

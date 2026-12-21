@@ -5,7 +5,8 @@ using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Presentation;
-using Adamantium.Graphics.Effects;
+using Adamantium.Graphics.Vulkan;
+using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
@@ -147,7 +148,7 @@ technique T { pass P { ComputeShader = CS; } }
             var texture = device.CreateTexture(new TextureDescription
             {
                 Width = 1, Height = 1, Depth = 1, ArrayLayers = 1, MipLevels = 1, Samples = MSAALevel.None,
-                Format = Format.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
+                Format = PixelFormat.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
                 DesiredImageLayout = TextureLayout.ShaderRead,
                 ImageAspect = TextureAspects.Color, ImageTiling = TextureTiling.Optimal,
                 Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
@@ -159,7 +160,7 @@ technique T { pass P { ComputeShader = CS; } }
             if (how == "disposed") texture.Dispose();
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, System.IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "unbound_source");
+            using var presenter = device.CreatePresenter(prms, "unbound_source");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.Presenter = presenter;
@@ -193,7 +194,7 @@ technique T { pass P { ComputeShader = CS; } }
             using var effect = new Effect(device, compiled.EffectData);
             var pass = effect.Techniques[0].Passes[0];
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, System.IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "left_unbound_source");
+            using var presenter = device.CreatePresenter(prms, "left_unbound_source");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.Presenter = presenter;
@@ -245,7 +246,7 @@ technique T { pass P { ComputeShader = CS; } }
             effect.Parameters["Output"].SetValue(output.GetDeviceAddress());
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, System.IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "unbound_buffer");
+            using var presenter = device.CreatePresenter(prms, "unbound_buffer");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.Presenter = presenter;

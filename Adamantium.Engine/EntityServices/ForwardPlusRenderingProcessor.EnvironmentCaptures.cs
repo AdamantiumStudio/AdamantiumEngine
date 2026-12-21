@@ -8,11 +8,11 @@ using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Vertices;
+using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse;
 using Adamantium.ProceduralGeometry;
 using Adamantium.ProceduralGeometry.Shapes;
-using Adamantium.Vulkan.Core;
 using Serilog;
 using Texture = Adamantium.Graphics.Texture;
 
@@ -204,7 +204,7 @@ public partial class ForwardPlusRenderingProcessor
         }
 
         capture.CapturedValue++;
-        device.AddSignalSemaphore(capture.Timeline.Semaphore, capture.CapturedValue);
+        device.SignalTimeline(capture.Timeline, capture.CapturedValue);
         capture.CapturedRequests = capture.CaptureRequests;
         capture.CapturedAt = place;
         capturesTaken.Add(capture);
@@ -217,12 +217,12 @@ public partial class ForwardPlusRenderingProcessor
         capture.RetireCubes();
         var home = GraphicsDevice.MainDevice.ResourceLoaderDevice ?? GraphicsDevice;
         var levels = (uint)Texture.CountMipLevels((int)side, (int)side, 1);
-        capture.Snapshot = TextureCube.New(home, side, levels, Format.R16G16B16A16_SFLOAT, "Environment capture",
+        capture.Snapshot = TextureCube.New(home, side, levels, PixelFormat.R16G16B16A16_SFLOAT, "Environment capture",
             TextureUsage.CopySource | TextureUsage.CopyDestination);
-        capture.Irradiance = TextureCube.New(home, CaptureIrradianceWidth, 1, Format.R16G16B16A16_SFLOAT,
+        capture.Irradiance = TextureCube.New(home, CaptureIrradianceWidth, 1, PixelFormat.R16G16B16A16_SFLOAT,
             "Environment capture light");
         capture.Reflection = TextureCube.New(home, side, Math.Min(levels, CaptureReflectionLevels),
-            Format.R16G16B16A16_SFLOAT, "Environment capture reflections");
+            PixelFormat.R16G16B16A16_SFLOAT, "Environment capture reflections");
         if (capture.Timeline is null or { IsDisposed: true })
         {
             capture.Timeline = new TimelineSemaphore(home, "Environment capture timeline");
@@ -239,7 +239,7 @@ public partial class ForwardPlusRenderingProcessor
         }
 
         ReleaseCaptureFace();
-        captureFace = GraphicsDevice.CreateRenderTarget(side, side, MSAALevel.None, Format.R16G16B16A16_SFLOAT,
+        captureFace = GraphicsDevice.CreateRenderTarget(side, side, MSAALevel.None, PixelFormat.R16G16B16A16_SFLOAT,
             TextureUsage.CopySource, TextureLayout.ColorTarget, "Environment capture face");
         captureDepth = GraphicsDevice.CreateDepthBuffer(side, side, DepthFormat.Depth32Stencil8X24, MSAALevel.None,
             name: "Environment capture depth");
@@ -333,10 +333,9 @@ public partial class ForwardPlusRenderingProcessor
     // this frame took itself, before its pass, it signals as it is submitted.
     private void Await(EnvironmentCapture capture)
     {
-        var timeline = capture.Timeline.Semaphore;
-        if (!capturesTaken.Contains(capture) && GraphicsDevice.TimelineValueOf(timeline) < capture.CapturedValue)
+        if (!capturesTaken.Contains(capture) && capture.Timeline.Value < capture.CapturedValue)
         {
-            GraphicsDevice.AddWaitSemaphore(timeline, PipelineStageFlagBits2.FragmentShaderBit, capture.CapturedValue);
+            GraphicsDevice.WaitForTimeline(capture.Timeline, capture.CapturedValue, PipelineStages.FragmentShader);
         }
     }
 
@@ -356,7 +355,7 @@ public partial class ForwardPlusRenderingProcessor
             BoxFromView = boxFromView,
             CubeFromBox = cubeFromBox,
             HalfSizeBlend = new Vector4F(half, Math.Max(capture.BlendDistance, 0f)),
-            ReflectionLevels = Math.Max(1u, capture.Reflection.Info.SubresourceRange.LevelCount)
+            ReflectionLevels = Math.Max(1u, capture.Reflection.Description.MipLevels)
         };
     }
 

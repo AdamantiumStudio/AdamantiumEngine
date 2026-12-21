@@ -23,7 +23,7 @@ public class TargetOriginTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, 64, 64, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "target_origin");
+        using var presenter = device.CreatePresenter(prms, "target_origin");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.Presenter = presenter;

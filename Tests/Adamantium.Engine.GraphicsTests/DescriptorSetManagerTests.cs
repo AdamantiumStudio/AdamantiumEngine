@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Vulkan;
+using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 
@@ -16,7 +18,7 @@ public class DescriptorSetManagerTests
         var settings = GraphicsSettings.CreateDefault();
         settings.DescriptorModel = DescriptorModel.Sets;
         settings.TextureArrayCapacity = 2;
-        var main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), settings, "TextureArrayGrows", false);
+        var main = MainGraphicsDevice.Create(GpuFixture.DeviceFactory(), settings, "TextureArrayGrows", false);
         var textures = new List<ITexture>();
         try
         {
@@ -60,7 +62,7 @@ public class DescriptorSetManagerTests
         var settings = GraphicsSettings.CreateDefault();
         settings.DescriptorModel = DescriptorModel.Sets;
         settings.TextureArrayCapacity = uint.MaxValue;
-        var main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), settings, "TextureArrayBound", false);
+        var main = MainGraphicsDevice.Create(GpuFixture.DeviceFactory(), settings, "TextureArrayBound", false);
         try
         {
             var manager = (DescriptorSetManager)main.DescriptorManager;
@@ -89,7 +91,7 @@ public class DescriptorSetManagerTests
         ArrayLayers = 1,
         MipLevels = 1,
         Samples = MSAALevel.None,
-        Format = Format.R8G8B8A8_UNORM,
+        Format = PixelFormat.R8G8B8A8_UNORM,
         InitialLayout = TextureLayout.Undefined,
         DesiredImageLayout = TextureLayout.ShaderRead,
         ImageAspect = TextureAspects.Color,

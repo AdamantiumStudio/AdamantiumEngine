@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using NUnit.Framework;
@@ -191,7 +192,7 @@ public class HostMemorySurfaceImportTests
     private static GraphicsPresenter CreatePresenter(IGraphicsDevice device, uint size = Size)
     {
         var parameters = new PresentationParameters(PresenterType.RenderTarget, size, size, IntPtr.Zero);
-        return GraphicsPresenter.Create(device, parameters, "host_memory_import");
+        return device.CreatePresenter(parameters, "host_memory_import");
     }
 
     private static void Produce(IGraphicsDevice device, GraphicsPresenter presenter, HostMemorySurfaceProducer producer,

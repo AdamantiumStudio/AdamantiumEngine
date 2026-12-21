@@ -33,7 +33,7 @@ public class TextureLevelsTests
         using var texture = Texture.CreateFrom(device, new TextureDescription
         {
             Width = side, Height = side, Depth = 1, ArrayLayers = 1, MipLevels = 3, Samples = MSAALevel.None,
-            Format = Format.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
+            Format = PixelFormat.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
             DesiredImageLayout = TextureLayout.ShaderRead,
             ImageAspect = TextureAspects.Color, Dimension = TextureDimension.Texture2D,
             Usage = TextureUsage.Sampled | TextureUsage.CopyDestination
