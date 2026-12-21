@@ -8,7 +8,7 @@ using Adamantium.Vulkan.Core;
 using Adamantium.Vulkan.Core.Interop;
 using EffectTechnique = Adamantium.Graphics.Core.EffectsFramework.EffectTechnique;
 
-namespace Adamantium.Graphics.Effects;
+namespace Adamantium.Graphics.Vulkan.Effects;
 
 /// <summary>A pass on descriptor sets: its resources pushed on every Apply in the order the pass's data numbered them, a
 /// texture array of no length read from the <see cref="DescriptorSetManager"/>'s shared set.</summary>

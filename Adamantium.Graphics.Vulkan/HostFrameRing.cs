@@ -5,7 +5,7 @@ using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using VulkanBuffer = Adamantium.Vulkan.Core.Buffer;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>A ring of frames in <see cref="SharedFrameMemory"/>, each slot imported into a device as a buffer its frames
 /// are copied into - or, where the device imports none of the process's memory, copied into a buffer of its own and

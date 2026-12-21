@@ -4,7 +4,7 @@ using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics.Effects;
+namespace Adamantium.Graphics.Vulkan.Effects;
 
 /// <summary>The shaders of a pass on the descriptor heap (VK_EXT_descriptor_heap): each reads a constant buffer's address,
 /// and the heap index of a texture, sampler or buffer, where the pass's data placed it in the push data. A texture with a

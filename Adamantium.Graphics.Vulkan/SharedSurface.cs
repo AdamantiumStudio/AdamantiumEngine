@@ -11,7 +11,7 @@ using Adamantium.Vulkan.Core;
 using Adamantium.Vulkan.Windows;
 using VulkanImage = Adamantium.Vulkan.Core.Image;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>A GPU surface shared across processes and APIs through an OS handle:
 /// <see cref="CreateExportable(IGraphicsDevice, uint, uint, SurfaceFormat, SharedHandleType?, string, uint)"/> exports one,

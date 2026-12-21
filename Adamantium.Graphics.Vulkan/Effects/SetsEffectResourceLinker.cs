@@ -1,6 +1,6 @@
 using Adamantium.Graphics.Core;
 
-namespace Adamantium.Graphics.Effects;
+namespace Adamantium.Graphics.Vulkan.Effects;
 
 /// <summary>The descriptor sets' linker: a bound sampler state is resolved to its sampler once, when it is bound; a
 /// pass writes the descriptors as it is applied.</summary>

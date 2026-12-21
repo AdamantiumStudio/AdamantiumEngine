@@ -5,7 +5,7 @@ using Adamantium.Graphics.Core.Models;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 // A rendering begun from a description in the middle of the frame, and copies between textures: the barriers and the
 // rendering set aside and taken up again as it was are the device's; the targets, how they begin, the target origin

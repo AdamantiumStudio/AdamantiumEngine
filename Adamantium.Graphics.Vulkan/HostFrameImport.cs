@@ -3,7 +3,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 using VulkanBuffer = Adamantium.Vulkan.Core.Buffer;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>A surface's side of a <see cref="SharedHandleType.HostMemory"/> ring on a device: copies the newest frame
 /// of the surface's size into it on the GPU - from the ring's slot imported as a buffer where the device takes memory of

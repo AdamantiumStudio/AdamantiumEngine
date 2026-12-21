@@ -6,7 +6,7 @@ using System.Xml.Linq;
 using Adamantium.Graphics.Core;
 using Serilog;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>What happened to each effect the last time this machine tried to compile it - attempts, successes,
 /// timings, and whether building it took the process down. Lives beside the shader binaries, so a driver update

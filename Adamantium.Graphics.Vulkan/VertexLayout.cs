@@ -2,7 +2,7 @@ using System;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>The vertex input of the buffers bound together, a vertex structure each: a binding a buffer, and the inputs of
 /// all of them at locations going on from one structure to the next.</summary>

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Adamantium.Graphics.Core;
 using Adamantium.Mathematics;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>The rendering set aside as another begins - its targets, depth, samples, level, target origin, viewports and scissors - given back as that one ends, and the targets of the one begun; reused frame after frame.</summary>
 internal sealed class SetAsideRendering

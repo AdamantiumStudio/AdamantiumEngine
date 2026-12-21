@@ -2,7 +2,7 @@ using System;
 using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 // Copying into one layer of a texture, or into a texture from a buffer.
 internal partial class VulkanGraphicsDevice

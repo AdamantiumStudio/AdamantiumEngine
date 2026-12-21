@@ -1,7 +1,7 @@
 ﻿using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Effects;
+using Adamantium.Graphics.Vulkan.Effects;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 public class GraphicsDeviceFactory : IGraphicsDeviceFactory
 {

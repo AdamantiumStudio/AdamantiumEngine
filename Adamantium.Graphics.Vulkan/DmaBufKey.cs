@@ -1,4 +1,4 @@
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>A DMA-BUF imported as a texture, told from another: one buffer (by its inode) of one modifier and size is laid
 /// out one way, which its first plane and the count of planes say.</summary>

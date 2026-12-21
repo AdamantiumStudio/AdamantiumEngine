@@ -6,7 +6,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics.Effects;
+namespace Adamantium.Graphics.Vulkan.Effects;
 
 // Non-generic view of a bound resource's heap slot, so the per-type resource arrays (textures / buffers / samplers) can
 // be handled uniformly when only the heap offset matters (the ApplyHeap push-offset write).

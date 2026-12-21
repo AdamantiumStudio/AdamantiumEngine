@@ -7,7 +7,7 @@ using Adamantium.Core;
 using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>Descriptor sets for a device without VK_EXT_descriptor_heap: the shared set of a texture array of no length,
 /// and the samplers that passes push.</summary>
@@ -323,7 +323,7 @@ public class DescriptorSetManager : DisposableObject, IDescriptorManager
         {
             lock (_sync)
             {
-                return _fallbackTexture ??= Graphics.FallbackTexture.Create(graphicsDevice);
+                return _fallbackTexture ??= Vulkan.FallbackTexture.Create(graphicsDevice);
             }
         }
     }

@@ -7,7 +7,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 using Adamantium.Vulkan.Core.Interop;
 
-namespace Adamantium.Graphics.Effects;
+namespace Adamantium.Graphics.Vulkan.Effects;
 
 /// <summary>The shaders of a pass on descriptor sets and their layout: the pass's resources pushed as one set through an
 /// update template, a texture array of no length read from the <see cref="DescriptorSetManager"/>'s shared set.</summary>

@@ -3,7 +3,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>What a <see cref="TextureDescription"/> is in Vulkan's terms: the image type, the create flags, the create info.</summary>
 internal static class TextureDescriptionInVulkan

@@ -1,10 +1,10 @@
 ﻿using System;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Effects;
+using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics;
+namespace Adamantium.Graphics.Vulkan;
 
 public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
 {

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using Serilog;
 
-namespace Adamantium.Graphics.Effects;
+namespace Adamantium.Graphics.Vulkan.Effects;
 
 /// <summary>Says ONCE per effect+parameter that a pass was applied with a resource it declares left unbound. Once,
 /// because this sits on the per-draw path; the useful fact - WHICH parameter nobody set - is the same every frame.</summary>

@@ -10,7 +10,7 @@ using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Vulkan.Core;
 using Serilog;
 
-namespace Adamantium.Graphics.Effects;
+namespace Adamantium.Graphics.Vulkan.Effects;
 
 /// <summary>
 /// Contains rendering state for drawing with an effect; updates constant buffers and directly sets all needed resources
