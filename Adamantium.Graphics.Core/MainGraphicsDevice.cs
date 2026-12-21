@@ -336,9 +336,6 @@ public class MainGraphicsDevice : DisposableBase
     public bool SupportsRecordedCommands =>
         GraphicsAdapter.SupportsMaintenance7 && IsExtensionEnabled(Constants.VK_KHR_MAINTENANCE_7_EXTENSION_NAME);
 
-    public bool SupportsHeadlessPresenter =>
-        VulkanInstance.IsExtensionEnabled(Constants.VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);
-
     internal Fence[] InFlightFences { get; private set; }
 
     public uint CurrentFrame { get; private set; }

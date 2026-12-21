@@ -146,6 +146,11 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     public Device LogicalDevice => MainDevice?.LogicalDevice;
     public GraphicsAdapter Adapter => VulkanInstance?.MainGraphicsAdapter;
 
+    public bool SupportsHeadlessPresenter =>
+        VulkanInstance.IsExtensionEnabled(Constants.VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);
+
+    public ulong VideoMemorySize => Adapter.VideoMemorySize;
+
     public GraphicsPresenter Presenter { get; set; }
 
     public Queue GraphicsQueue { get; private set; }
@@ -491,13 +496,13 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public IBufferImplementation CreateBufferImplementation(IBuffer buffer) => new VulkanBufferImplementation(buffer);
 
-    public void HoldSurface(PresentationParameters parameters)
+    public SurfaceKHR GetOrCreateSurface(PresentationParameters parameters)
     {
-        VulkanInstance.GetOrCreateSurface(parameters);
+        return VulkanInstance.GetOrCreateSurface(parameters);
     }
 
-    public bool SurfaceComposesWithAlpha(IntPtr outputHandle) =>
-        VulkanInstance.SurfaceComposesWithAlpha(outputHandle, MainDevice);
+    public bool SurfaceComposesWithAlpha(PresentationParameters parameters) =>
+        VulkanInstance.SurfaceComposesWithAlpha(parameters, MainDevice);
 
     public void ReleaseSurface(IntPtr outputHandle)
     {

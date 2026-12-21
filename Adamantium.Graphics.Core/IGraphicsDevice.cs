@@ -292,6 +292,10 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <summary>Whether this device can record draws with <see cref="BeginRecording"/> and execute them in its pass.</summary>
     bool SupportsRecordedCommands { get; }
 
+    bool SupportsHeadlessPresenter { get; }
+
+    ulong VideoMemorySize { get; }
+
     /// <summary>GPU time of the last finished frame, from its first command to its last, in milliseconds; work other
     /// queues ran in between counts too. 0 when the device cannot time.</summary>
     double LastGpuFrameMs { get; }
@@ -504,13 +508,12 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// The producer hands off the <paramref name="descriptor"/> after exporting its memory/semaphores.</summary>
     ITexture ImportSharedSurface(SharedSurfaceDescriptor descriptor);
 
-    /// <summary>Holds the surface for the output's window, made the first time it is asked for.</summary>
-    void HoldSurface(PresentationParameters parameters);
+    SurfaceKHR GetOrCreateSurface(PresentationParameters parameters);
 
-    /// <summary>Whether the surface held for this window can be composed with its alpha.</summary>
-    bool SurfaceComposesWithAlpha(IntPtr outputHandle);
+    /// <summary>Whether the surface of the output's window can be composed with its alpha.</summary>
+    bool SurfaceComposesWithAlpha(PresentationParameters parameters);
 
-    /// <summary>Lets go of the surface <see cref="HoldSurface"/> held for this window; the last to let go
+    /// <summary>Lets go of the surface <see cref="GetOrCreateSurface"/> held for this window; the last to let go
     /// destroys it.</summary>
     void ReleaseSurface(IntPtr outputHandle);
 

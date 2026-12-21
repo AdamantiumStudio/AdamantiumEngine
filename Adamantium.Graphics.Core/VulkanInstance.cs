@@ -244,17 +244,20 @@ public unsafe class VulkanInstance : DisposableBase
         }
     }
 
-    /// <summary>Whether the device composes the held surface of the output's window with its alpha.</summary>
-    public bool SurfaceComposesWithAlpha(IntPtr outputHandle, PhysicalDevice device)
+    /// <summary>Whether the device composes the surface of the output's window with its alpha.</summary>
+    public bool SurfaceComposesWithAlpha(PresentationParameters parameters, PhysicalDevice device)
     {
         lock (_surfaceHoldersLock)
         {
-            if (!availableSurfaces.TryGetValue(outputHandle, out var surface))
+            var surface = GetOrCreateSurface(parameters);
+            try
             {
-                throw new InvalidOperationException("No surface is held for this window: hold it before asking.");
+                return surface.ComposesWithAlpha(device);
             }
-
-            return surface.ComposesWithAlpha(device);
+            finally
+            {
+                ReleaseSurface(parameters.OutputHandle);
+            }
         }
     }
 
