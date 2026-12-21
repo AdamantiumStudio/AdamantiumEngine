@@ -22,7 +22,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
     private const uint QueueFamilyExternal = ~1u;
     private const uint QueueFamilyForeign = ~2u;
 
-    private readonly IGraphicsDevice _device;
+    private readonly VulkanGraphicsDevice _device;
     private readonly SharedSurfaceKind _kind;
     private readonly SharedHandleType _handleType;
     private readonly SharedSurfaceDescriptor _imported;
@@ -59,7 +59,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
     internal int ImportedDmaBufCount => _dmaBufs.Count;
 
     /// <summary>The side of a surface of <paramref name="kind"/>; an imported one by <paramref name="imported"/>.</summary>
-    public VulkanSharedSurfaceImplementation(IGraphicsDevice device, SharedSurfaceKind kind,
+    public VulkanSharedSurfaceImplementation(VulkanGraphicsDevice device, SharedSurfaceKind kind,
         SharedHandleType handleType, SharedSurfaceDescriptor imported = null)
     {
         _device = device;
@@ -69,7 +69,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         _useFd = IsFdHandle(handleType);
     }
 
-    private VulkanSharedSurfaceImplementation(IGraphicsDevice device, VulkanSharedSurfaceImplementation producer)
+    private VulkanSharedSurfaceImplementation(VulkanGraphicsDevice device, VulkanSharedSurfaceImplementation producer)
     {
         _device = device;
         _kind = SharedSurfaceKind.Taken;
@@ -84,11 +84,11 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         switch (_kind)
         {
             case SharedSurfaceKind.Taken:
-                return VulkanTextureImplementation.Borrow(surface, _producer._surface.GetImage(), false);
+                return VulkanTextureImplementation.Borrow(_device, surface, _producer._surface.GetImage(), false);
             case SharedSurfaceKind.Exported:
             {
                 var memHandleType = ToMemoryHandleType(_handleType);
-                return VulkanTextureImplementation.CreateExternal(surface,
+                return VulkanTextureImplementation.CreateExternal(_device, surface,
                     new ExternalMemoryImageCreateInfo { HandleTypes = memHandleType },
                     image => new ExportMemoryAllocateInfo
                     {
@@ -99,7 +99,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
             case SharedSurfaceKind.Imported:
                 return CreateImportedImage(surface);
             default:
-                return VulkanTextureImplementation.CreateExternal(surface, null, null, null, uint.MaxValue);
+                return VulkanTextureImplementation.CreateExternal(_device, surface, null, null, null, uint.MaxValue);
         }
     }
 
@@ -142,7 +142,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
                                             "devices goes through handles (CreateExportable).");
         }
 
-        return new VulkanSharedSurfaceImplementation(device, this);
+        return new VulkanSharedSurfaceImplementation(_device.MainDevice.DeviceOf(device), this);
     }
 
     public bool WaitConsumed(ulong value, TimeSpan timeout)
@@ -158,11 +158,13 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         return _device.LogicalDevice.WaitSemaphores(wait, (ulong)timeout.Ticks * 100) == Result.Success;
     }
 
-    public ulong LatchHostFrame(IGraphicsDevice device) => _hostFrames.LatchInto(device, _surface);
+    public ulong CopyNewestHostFrame(IGraphicsDevice device) =>
+        _hostFrames.CopyNewestInto(_device.MainDevice.DeviceOf(device), _surface);
 
-    public void CopyLatched(IGraphicsDevice device, ulong frame, ITexture copy,
+    public void CopyFrameAndRelease(IGraphicsDevice graphicsDevice, ulong frame, ITexture copy,
         IReadOnlyList<ISharedSurfaceImplementation> ring)
     {
+        var device = _device.MainDevice.DeviceOf(graphicsDevice);
         var released = new List<SemaphoreSignal>(ring.Count);
         foreach (var item in ring)
         {
@@ -180,8 +182,9 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
             _produceSemaphore, PipelineStageFlagBits2.AllTransferBit, frame, released);
     }
 
-    public void CopyInFrame(IGraphicsDevice device, ITexture frame, ulong givenBack, ulong value)
+    public void CopyInFrame(IGraphicsDevice graphicsDevice, ITexture frame, ulong givenBack, ulong value)
     {
+        var device = _device.MainDevice.DeviceOf(graphicsDevice);
         if (givenBack > 0)
         {
             device.AddWaitSemaphore(_consumeSemaphore, PipelineStageFlagBits2.AllTransferBit, givenBack);
@@ -191,8 +194,9 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         device.AddSignalSemaphore(_produceSemaphore, value);
     }
 
-    public bool Write(IGraphicsDevice device, IReadOnlyList<TextureRegionUpdate> regions, ulong frame)
+    public bool Write(IGraphicsDevice graphicsDevice, IReadOnlyList<TextureRegionUpdate> regions, ulong frame)
     {
+        var device = _device.MainDevice.DeviceOf(graphicsDevice);
         CheckWritable(device, frame);
         if (regions.Count == 0)
         {
@@ -257,9 +261,10 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         return true;
     }
 
-    public bool CopyFrom(IGraphicsDevice device, IntPtr handle, SharedHandleType handleType, uint width, uint height,
-        IReadOnlyList<Rectangle<int>> regions, ulong frame)
+    public bool CopyFrom(IGraphicsDevice graphicsDevice, IntPtr handle, SharedHandleType handleType, uint width,
+        uint height, IReadOnlyList<Rectangle<int>> regions, ulong frame)
     {
+        var device = _device.MainDevice.DeviceOf(graphicsDevice);
         CheckWritable(device, frame);
         var copies = ClampCopies(regions, width, height, out var count);
         if (count == 0)
@@ -272,9 +277,10 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         return true;
     }
 
-    public bool CopyFrom(IGraphicsDevice device, ReadOnlySpan<DmaBufPlane> planes, ulong modifier, uint width,
+    public bool CopyFrom(IGraphicsDevice graphicsDevice, ReadOnlySpan<DmaBufPlane> planes, ulong modifier, uint width,
         uint height, IReadOnlyList<Rectangle<int>> regions, ulong frame)
     {
+        var device = _device.MainDevice.DeviceOf(graphicsDevice);
         CheckWritable(device, frame);
         var copies = ClampCopies(regions, width, height, out var count);
         if (count == 0)
@@ -308,7 +314,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
     }
 
     /// <summary>The pending writes on a DMA-BUF as a semaphore to wait for; null where nothing can say.</summary>
-    internal static Semaphore ImportPendingWrites(IGraphicsDevice device, int fd)
+    internal static Semaphore ImportPendingWrites(VulkanGraphicsDevice device, int fd)
     {
         if (!device.MainDevice.IsExtensionEnabled(Constants.VK_KHR_EXTERNAL_SEMAPHORE_FD_EXTENSION_NAME)
             || (device.Adapter.GetBinarySemaphoreFeatures(ExternalSemaphoreHandleTypeFlagBits.SyncFdBit)
@@ -347,7 +353,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
     }
 
     /// <summary>Whether another API's texture shared through <paramref name="handleType"/> is copied from.</summary>
-    internal static bool CanCopyFrom(IGraphicsDevice device, SharedHandleType handleType, SurfaceFormat format)
+    internal static bool CanCopyFrom(VulkanGraphicsDevice device, SharedHandleType handleType, SurfaceFormat format)
     {
         if (handleType == SharedHandleType.DmaBuf)
         {
@@ -428,7 +434,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
                 Handle = (nuint)_imported.MemoryHandle,
                 PNext = new MemoryDedicatedAllocateInfo { Image = image }
             };
-        return VulkanTextureImplementation.CreateExternal(surface,
+        return VulkanTextureImplementation.CreateExternal(_device, surface,
             new ExternalMemoryImageCreateInfo { HandleTypes = memHandleType }, allocFactory, () =>
             {
                 if (duplicate >= 0)
@@ -456,7 +462,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
 
     private static ulong Nv12Size(uint width, uint height) => (ulong)width * height * 3 / 2;
 
-    private ImportedTexture ImportOrReuseDmaBuf(IGraphicsDevice device, ReadOnlySpan<DmaBufPlane> planes,
+    private ImportedTexture ImportOrReuseDmaBuf(VulkanGraphicsDevice device, ReadOnlySpan<DmaBufPlane> planes,
         ulong modifier, uint width, uint height, out bool cached)
     {
         var buffer = planes.IsEmpty ? 0 : PosixInterop.InodeOf(planes[0].Fd);
@@ -537,7 +543,8 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         DstSubresource = new ImageSubresourceLayers { AspectMask = plane, LayerCount = 1 }
     };
 
-    private void CopyFromImported(IGraphicsDevice device, ITexture source, uint sourceFamily, ImageLayout sourceLayout,
+    private void CopyFromImported(VulkanGraphicsDevice device, ITexture source, uint sourceFamily,
+        ImageLayout sourceLayout,
         ImageCopy[] copies, int count, ulong frame, Semaphore drawn = null, bool giveBack = false)
     {
         var given = new SemaphoreWait(_consumeSemaphore, _lastWritten, PipelineStageFlagBits2.AllTransferBit);
@@ -559,7 +566,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         _lastWritten = frame;
     }
 
-    private void CheckWritable(IGraphicsDevice device, ulong frame)
+    private void CheckWritable(VulkanGraphicsDevice device, ulong frame)
     {
         if (_kind == SharedSurfaceKind.Taken)
         {
@@ -591,7 +598,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         return description;
     }
 
-    private ImportedTexture ImportTexture(IGraphicsDevice device, IntPtr handle, SharedHandleType handleType,
+    private ImportedTexture ImportTexture(VulkanGraphicsDevice device, IntPtr handle, SharedHandleType handleType,
         uint width, uint height)
     {
         var memHandleType = ToMemoryHandleType(handleType);
@@ -610,11 +617,11 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         };
         var imageInfo = new ExternalMemoryImageCreateInfo { HandleTypes = memHandleType };
         return new ImportedTexture(device, DescribeImport(width, height),
-            texture => VulkanTextureImplementation.CreateExternal(texture, imageInfo, allocFactory, null,
+            texture => VulkanTextureImplementation.CreateExternal(device, texture, imageInfo, allocFactory, null,
                 handleProperties.MemoryTypeBits), "SharedSurface(texture)");
     }
 
-    private ImportedTexture ImportDmaBuf(IGraphicsDevice device, ReadOnlySpan<DmaBufPlane> planes, ulong modifier,
+    private ImportedTexture ImportDmaBuf(VulkanGraphicsDevice device, ReadOnlySpan<DmaBufPlane> planes, ulong modifier,
         uint width, uint height)
     {
         if (planes.Length is 0 or > 4)
@@ -671,7 +678,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
             PNext = new MemoryDedicatedAllocateInfo { Image = image }
         };
         return new ImportedTexture(device, description,
-            texture => VulkanTextureImplementation.CreateExternal(texture, imageInfo, allocFactory, () =>
+            texture => VulkanTextureImplementation.CreateExternal(device, texture, imageInfo, allocFactory, () =>
             {
                 if (duplicate >= 0)
                 {
@@ -680,7 +687,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
             }, fdProperties.MemoryTypeBits), "SharedSurface(DMA-BUF)");
     }
 
-    private void RecordCopyFrom(IGraphicsDevice device, CommandBuffer commandBuffer, ITexture source,
+    private void RecordCopyFrom(VulkanGraphicsDevice device, CommandBuffer commandBuffer, ITexture source,
         uint sourceFamily, ImageLayout sourceLayout, ImageCopy[] copies, int count, bool giveBack)
     {
         var family = device.MainDevice.QueueFamilyContainer.GetFamilyInfo(QueueFlagBits.GraphicsBit).FamilyIndex;
@@ -751,7 +758,8 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         });
     }
 
-    private void RecordWrite(IGraphicsDevice device, CommandBuffer commandBuffer, Buffer staging, BufferImageCopy[] copies)
+    private void RecordWrite(VulkanGraphicsDevice device, CommandBuffer commandBuffer, Buffer staging,
+        BufferImageCopy[] copies)
     {
         device.InsertImageMemoryBarrier(commandBuffer, _surface,
             AccessFlagBits2.None, AccessFlagBits2.TransferWriteBit,
@@ -781,7 +789,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         _device.MainDevice.Observe(_device.LogicalDevice.WaitSemaphores(wait, ulong.MaxValue));
     }
 
-    private void RecordCopy(IGraphicsDevice device, CommandBuffer commandBuffer, ITexture copy)
+    private void RecordCopy(VulkanGraphicsDevice device, CommandBuffer commandBuffer, ITexture copy)
     {
         device.InsertImageMemoryBarrier(commandBuffer, _surface,
             AccessFlagBits2.None, AccessFlagBits2.TransferReadBit,

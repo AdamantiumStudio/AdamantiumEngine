@@ -18,7 +18,7 @@ public class DescriptorSetManagerTests
         var settings = GraphicsSettings.CreateDefault();
         settings.DescriptorModel = DescriptorModel.Sets;
         settings.TextureArrayCapacity = 2;
-        var main = MainGraphicsDevice.Create(GpuFixture.DeviceFactory(), settings, "TextureArrayGrows", false);
+        var main = VulkanMainGraphicsDevice.Create(settings, "TextureArrayGrows", false);
         var textures = new List<ITexture>();
         try
         {
@@ -62,7 +62,7 @@ public class DescriptorSetManagerTests
         var settings = GraphicsSettings.CreateDefault();
         settings.DescriptorModel = DescriptorModel.Sets;
         settings.TextureArrayCapacity = uint.MaxValue;
-        var main = MainGraphicsDevice.Create(GpuFixture.DeviceFactory(), settings, "TextureArrayBound", false);
+        var main = VulkanMainGraphicsDevice.Create(settings, "TextureArrayBound", false);
         try
         {
             var manager = (DescriptorSetManager)main.DescriptorManager;

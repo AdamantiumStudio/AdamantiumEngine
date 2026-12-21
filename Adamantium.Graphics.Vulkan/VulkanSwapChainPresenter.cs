@@ -50,7 +50,7 @@ internal class VulkanSwapChainPresenter : SwapChainGraphicsPresenter
     public VulkanSwapChainPresenter(
         VulkanGraphicsDevice graphicsDevice,
         PresentationParameters description,
-        string name = "") : base(graphicsDevice, description, name)
+        string name = "") : base(description, name)
     {
         _device = graphicsDevice;
         BackBuffers = new ITexture[BuffersCount];
@@ -59,17 +59,16 @@ internal class VulkanSwapChainPresenter : SwapChainGraphicsPresenter
         _swapchains = new SwapchainKHR[1];
         _waitSemaphores = new Semaphore[1];
         _imageIndicesArray = new uint[1];
-            
+
         CreateSurface();
         CreateSwapchain();
-        // The base constructor sized the depth buffers from the WINDOW, before there was a swapchain to ask. The
-        // swapchain may have chosen LARGER images than that - an image with margin is what lets a resize skip the
-        // rebuild entirely - and a depth attachment smaller than the render area is invalid. Freed and rebuilt at
-        // the size actually chosen; the render targets do not exist yet, so this frees only the depth buffers.
-        DisposeFrameSurfaces();
+        // Sized as the swapchain chose, which may be LARGER than the window: an image with margin is what lets a resize
+        // skip the rebuild, and a depth attachment smaller than the render area is invalid.
         CreateRenderTarget();
         CreateDepthBuffer();
     }
+
+    public override VulkanGraphicsDevice GraphicsDevice => _device;
 
     public Semaphore CurrentRenderFinishedSemaphore => renderFinishedSemaphores[currentImageIndex];
 

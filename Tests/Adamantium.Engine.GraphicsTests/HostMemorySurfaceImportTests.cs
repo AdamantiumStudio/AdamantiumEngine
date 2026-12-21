@@ -24,16 +24,16 @@ public class HostMemorySurfaceImportTests
     [Test]
     public void AnImportedRing_ShowsEachNewFrame_AsItComes()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var presenter = CreatePresenter(device);
         var consumer = new RecordingSurfaceConsumer();
-        using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm);
+        using var producer = new HostMemorySurfaceProducer(device, consumer, SurfaceFormat.B8G8R8A8.UNorm);
         device.ClearColor = Colors.Red;
         Produce(device, presenter, producer);
         Produce(device, presenter, producer);
         Assert.That(consumer.Bound, Has.Count.EqualTo(1), "the ring is handed over with its first frame");
 
-        var viewer = GpuFixture.CreateRenderDevice();
+        var viewer = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using (var probe = new HostFrameImport(viewer, consumer.Bound[0]))
         {
             // RADV takes none of the memory shared through a file, on either side; the staging test is the one for it.
@@ -42,9 +42,9 @@ public class HostMemorySurfaceImportTests
 
         using var viewerPresenter = CreatePresenter(viewer);
         using var taken = SharedSurface.Import(viewer, consumer.Bound[0]);
-        Assert.That(taken.LatchedCopy, Is.Null, "nothing before the first latch");
+        Assert.That(taken.FrameCopy, Is.Null, "nothing before the first copy");
         View(viewer, viewerPresenter, taken);
-        var first = PixelAt(taken.LatchedCopy, 3, 5);
+        var first = PixelAt(taken.FrameCopy, 3, 5);
 
         device.ClearColor = Colors.Lime;
         Produce(device, presenter, producer);
@@ -53,34 +53,34 @@ public class HostMemorySurfaceImportTests
         Assert.Multiple(() =>
         {
             Assert.That(first, Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "the first frame, red");
-            Assert.That(PixelAt(taken.LatchedCopy, 3, 5), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the next, green");
+            Assert.That(PixelAt(taken.FrameCopy, 3, 5), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the next, green");
         });
     }
 
     [Test]
     public void ThroughAStagingBuffer_TheFramesLandTheSame_AndTheSlotsAreGivenBack()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var presenter = CreatePresenter(device);
         var consumer = new RecordingSurfaceConsumer();
-        using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm);
+        using var producer = new HostMemorySurfaceProducer(device, consumer, SurfaceFormat.B8G8R8A8.UNorm);
         device.ClearColor = Colors.Red;
         Produce(device, presenter, producer);
         Produce(device, presenter, producer);
 
-        var viewer = GpuFixture.CreateRenderDevice();
+        var viewer = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var target = SharedSurface.CreateInDevice(viewer, Size, Size, SurfaceFormat.B8G8R8A8.UNorm);
         using var import = new HostFrameImport(viewer, consumer.Bound[0], importSlots: false);
-        var firstFrame = import.LatchInto(viewer, target);
+        var firstFrame = import.CopyNewestInto(viewer, target);
         viewer.DeviceWaitIdle();
         var first = PixelAt(target, 3, 5);
 
         device.ClearColor = Colors.Lime;
-        ulong[] latched = new ulong[4];
-        for (var frame = 0; frame < latched.Length; frame++)
+        ulong[] copied = new ulong[4];
+        for (var frame = 0; frame < copied.Length; frame++)
         {
             Produce(device, presenter, producer);
-            latched[frame] = import.LatchInto(viewer, target);
+            copied[frame] = import.CopyNewestInto(viewer, target);
             viewer.DeviceWaitIdle();
         }
 
@@ -90,7 +90,7 @@ public class HostMemorySurfaceImportTests
             Assert.That(firstFrame, Is.EqualTo(2ul), "the newer of the two frames made");
             Assert.That(first, Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "the first frame, red");
             Assert.That(PixelAt(target, 3, 5), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the newest, green");
-            Assert.That(latched, Is.EqualTo(new ulong[] { 3, 4, 5, 6 }), "more frames than slots: they were given back");
+            Assert.That(copied, Is.EqualTo(new ulong[] { 3, 4, 5, 6 }), "more frames than slots: they were given back");
         });
     }
 
@@ -99,28 +99,28 @@ public class HostMemorySurfaceImportTests
     [Test]
     public void ThroughTheProducersOwnBuffers_TheFramesLandTheSame_AndTheSlotsAreGivenBack()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var presenter = CreatePresenter(device);
         var consumer = new RecordingSurfaceConsumer();
-        using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm, 0, 0, 3,
+        using var producer = new HostMemorySurfaceProducer(device, consumer, SurfaceFormat.B8G8R8A8.UNorm, 0, 0, 3,
             importSlots: false);
         device.ClearColor = Colors.Red;
         Produce(device, presenter, producer);
         Produce(device, presenter, producer);
 
-        var viewer = GpuFixture.CreateRenderDevice();
+        var viewer = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var target = SharedSurface.CreateInDevice(viewer, Size, Size, SurfaceFormat.B8G8R8A8.UNorm);
         using var import = new HostFrameImport(viewer, consumer.Bound[0], importSlots: false);
-        var firstFrame = import.LatchInto(viewer, target);
+        var firstFrame = import.CopyNewestInto(viewer, target);
         viewer.DeviceWaitIdle();
         var first = PixelAt(target, 3, 5);
 
         device.ClearColor = Colors.Lime;
-        ulong[] latched = new ulong[4];
-        for (var frame = 0; frame < latched.Length; frame++)
+        ulong[] copied = new ulong[4];
+        for (var frame = 0; frame < copied.Length; frame++)
         {
             Produce(device, presenter, producer);
-            latched[frame] = import.LatchInto(viewer, target);
+            copied[frame] = import.CopyNewestInto(viewer, target);
             viewer.DeviceWaitIdle();
         }
 
@@ -129,7 +129,7 @@ public class HostMemorySurfaceImportTests
             Assert.That(firstFrame, Is.EqualTo(2ul), "the newer of the two frames made");
             Assert.That(first, Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "the first frame, red");
             Assert.That(PixelAt(target, 3, 5), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the newest, green");
-            Assert.That(latched, Is.EqualTo(new ulong[] { 3, 4, 5, 6 }), "more frames than slots: they were given back");
+            Assert.That(copied, Is.EqualTo(new ulong[] { 3, 4, 5, 6 }), "more frames than slots: they were given back");
         });
     }
 
@@ -138,10 +138,11 @@ public class HostMemorySurfaceImportTests
     [Test]
     public void ANewSizeThatFits_IsTheSameRing_AndEachSizeTakesItsOwnFrames()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var presenter = CreatePresenter(device);
         var consumer = new RecordingSurfaceConsumer();
-        using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm, 2 * Size, 2 * Size);
+        using var producer =
+            new HostMemorySurfaceProducer(device, consumer, SurfaceFormat.B8G8R8A8.UNorm, 2 * Size, 2 * Size);
         device.ClearColor = Colors.Red;
         Produce(device, presenter, producer);
         Produce(device, presenter, producer);
@@ -161,20 +162,20 @@ public class HostMemorySurfaceImportTests
             Assert.That(consumer.Bound, Has.Count.EqualTo(2), "one hand-over a size");
             Assert.That(consumer.Bound[1].MemoryPath, Is.EqualTo(consumer.Bound[0].MemoryPath), "the same memory");
             Assert.That((consumer.Bound[1].Width, consumer.Bound[1].Height), Is.EqualTo((Size / 2, Size / 2)));
-            Assert.That(PixelAt(whole.LatchedCopy, 3, 5), Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "the whole size's frame, red");
-            Assert.That(PixelAt(half.LatchedCopy, 1, 2, Size / 2), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the half size's, green");
+            Assert.That(PixelAt(whole.FrameCopy, 3, 5), Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "the whole size's frame, red");
+            Assert.That(PixelAt(half.FrameCopy, 1, 2, Size / 2), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the half size's, green");
         });
     }
 
     [Test]
     public void AFrameLargerThanTheSlots_GetsANewRing()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         // No screen told: the slots are half again a 32 by 32 frame, rounded up to the device's alignment - 64 KiB at
         // most; a 160 by 160 frame (100 KiB) fits in none of them.
         using var presenter = CreatePresenter(device, 160);
         var consumer = new RecordingSurfaceConsumer();
-        using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm);
+        using var producer = new HostMemorySurfaceProducer(device, consumer, SurfaceFormat.B8G8R8A8.UNorm);
         Produce(device, presenter, producer, 32, 32);
         Produce(device, presenter, producer, 32, 32);
         Assume.That(consumer.Bound[0].AllocationSize, Is.LessThan(160ul * 160 * 4), "the device aligns to 64 KiB or less");
@@ -217,7 +218,7 @@ public class HostMemorySurfaceImportTests
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.Presenter = presenter;
-        Assert.That(device.BeginDraw(beforeRenderPass: () => surface.LatchCopy(device)), Is.True);
+        Assert.That(device.BeginDraw(beforeRenderPass: () => surface.CopyNewestFrame(device)), Is.True);
         device.EndDraw();
         device.Submit();
         presenter.Present();

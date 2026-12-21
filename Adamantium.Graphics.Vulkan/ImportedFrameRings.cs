@@ -1,19 +1,21 @@
 using System;
 using System.Collections.Generic;
+using Adamantium.Graphics.Core;
+using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics.Core;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>The rings of frames in memory of the process a main device's surfaces show (see
 /// <see cref="SharedHandleType.HostMemory"/>), each opened once and kept while a surface holds it: a ring whose frames
 /// change size is not mapped and imported again for each size.</summary>
-public sealed class HostFrameRings
+internal sealed class ImportedFrameRings
 {
     private readonly object _sync = new();
     private readonly Dictionary<string, ImportedFrameRing> _open = new();
 
     /// <summary>The ring <paramref name="descriptor"/> names, opened on <paramref name="device"/> unless a surface holds
     /// it already; each hold is ended by <see cref="ImportedFrameRing.Release"/>.</summary>
-    public ImportedFrameRing Hold(IGraphicsDevice device, SharedSurfaceDescriptor descriptor)
+    public ImportedFrameRing Hold(VulkanGraphicsDevice device, SharedSurfaceDescriptor descriptor)
     {
         lock (_sync)
         {
@@ -43,7 +45,7 @@ public sealed class HostFrameRings
         ring.Close();
     }
 
-    private ImportedFrameRing Open(IGraphicsDevice device, SharedSurfaceDescriptor descriptor)
+    private ImportedFrameRing Open(VulkanGraphicsDevice device, SharedSurfaceDescriptor descriptor)
     {
         var reader = new HostFrameReader(descriptor);
         try
@@ -58,20 +60,20 @@ public sealed class HostFrameRings
     }
 
     // The slots as buffers of the device, or null where it takes none of the process's memory.
-    private static HostSlotBuffer[] TryImportSlots(IGraphicsDevice device, HostFrameReader reader)
+    private static ImportedHostMemoryBuffer[] TryImportSlots(VulkanGraphicsDevice device, HostFrameReader reader)
     {
-        if (!HostSlotBuffer.CanImport(device) || !IsAligned(device, reader))
+        if (!ImportedHostMemoryBuffer.CanImport(device) || !IsAligned(device, reader))
         {
             return null;
         }
 
-        var slots = new HostSlotBuffer[reader.SlotCount];
+        var slots = new ImportedHostMemoryBuffer[reader.SlotCount];
         try
         {
             for (var slot = 0; slot < slots.Length; slot++)
             {
-                slots[slot] = HostSlotBuffer.Import(device, reader.SlotAddress(slot), reader.SlotSize,
-                    Vulkan.Core.BufferUsageFlagBits.TransferSrcBit);
+                slots[slot] = ImportedHostMemoryBuffer.Import(device, reader.SlotAddress(slot), reader.SlotSize,
+                    BufferUsageFlagBits.TransferSrcBit);
             }
         }
         catch (Exception exception)
@@ -92,7 +94,7 @@ public sealed class HostFrameRings
         return slots;
     }
 
-    private static bool IsAligned(IGraphicsDevice device, HostFrameReader reader)
+    private static bool IsAligned(VulkanGraphicsDevice device, HostFrameReader reader)
     {
         var alignment = device.Adapter.HostPointerAlignment;
         if (reader.SlotSize % alignment != 0)

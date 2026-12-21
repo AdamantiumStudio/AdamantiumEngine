@@ -57,6 +57,38 @@ public class RetireIdleDeviceTests
         });
     }
 
+    // Read while another thread makes or lets go of a device: what was there when asked, not a list that changes under
+    // whoever goes through it.
+    [Test]
+    public void TheDevicesRead_AreThoseOfTheMomentTheyWereAskedFor()
+    {
+        var first = GpuFixture.CreateRenderDevice();
+        var read = GpuFixture.Main.GraphicsDevices;
+        var second = GpuFixture.CreateRenderDevice();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(read, Does.Contain(first));
+            Assert.That(read, Does.Not.Contain(second), "made after they were read");
+        });
+    }
+
+    // A holder that never made its device lets go of none.
+    [Test]
+    public void NoDevice_IsRemovedAsNothing()
+    {
+        Assert.That(() => GpuFixture.Main.RemoveDevice(null), Throws.Nothing);
+    }
+
+    // Only the render devices made on it go: the resource loader stays for the uploads that come after.
+    [Test]
+    public void TheResourceLoader_IsNotRemovedAsARenderDevice()
+    {
+        GpuFixture.Main.RemoveDevice(GpuFixture.Main.ResourceLoaderDevice);
+
+        Assert.That(GpuFixture.Main.ResourceLoaderDevice.IsDisposed, Is.False);
+    }
+
     // ...but a device in the middle of a frame may already have recorded the resource: its fences say nothing about a
     // command buffer it has not submitted yet.
     [Test]

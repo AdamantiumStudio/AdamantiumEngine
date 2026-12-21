@@ -15,7 +15,7 @@ public class NoDeviceGraphicsService : IGraphicsDeviceService
 
     public bool DeviceUpdateNeeded { get; set; }
 
-    public MainGraphicsDevice MainGraphicsDevice => null;
+    public IMainGraphicsDevice MainGraphicsDevice => null;
 
     public IGraphicsDevice ResourceLoaderDevice => null;
 

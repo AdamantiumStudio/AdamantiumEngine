@@ -12,14 +12,14 @@ namespace Adamantium.Engine.GraphicsTests
     [SetUpFixture]
     public class GpuFixture
     {
-        public static MainGraphicsDevice Main { get; private set; }
+        internal static VulkanMainGraphicsDevice Main { get; private set; }
 
         private static readonly List<IGraphicsDevice> PerTest = new();
 
         [OneTimeSetUp]
         public void CreateSharedDevice()
         {
-            Main = MainGraphicsDevice.Create(DeviceFactory(), Settings(), "TestApp", true);
+            Main = VulkanMainGraphicsDevice.Create(Settings(), "TestApp", true);
         }
 
         /// <summary>A factory of Vulkan's devices, the back end these tests check.</summary>

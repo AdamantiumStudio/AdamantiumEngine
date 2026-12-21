@@ -22,7 +22,7 @@ public class MemoryFallbackTests
     [Test]
     public void UploadBuffer_WhenTheWindowIsFull_TakesSystemMemory()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         var window = FindWindowType(device, out var windowHeapSize);
         if (window == null || windowHeapSize > 1024UL * 1024 * 1024)
         {
@@ -149,7 +149,7 @@ public class MemoryFallbackTests
     [Test]
     public void ABlockMadeForOneLargeAllocation_GoesBackToTheDriver_ASharedOneStays()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var allocator = new DeviceMemoryAllocator(device);
         var type = FindSystemType(device);
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
@@ -178,7 +178,7 @@ public class MemoryFallbackTests
     [Test]
     public void SharedBlocksLeftEmpty_GoBackToTheDriver_ButOne()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var allocator = new DeviceMemoryAllocator(device);
         var type = FindSystemType(device);
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
@@ -200,7 +200,7 @@ public class MemoryFallbackTests
     [Test]
     public void ASharedBlockWaitingToGoBack_IsTakenBackByTheNextThatNeedsOne()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var allocator = new DeviceMemoryAllocator(device);
         var type = FindSystemType(device);
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
