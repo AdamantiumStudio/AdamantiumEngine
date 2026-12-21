@@ -44,6 +44,12 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     private long _lookNumber;
 
     /// <summary>The simulation of the game playing; null while none plays.</summary>
+    // How far over its subject or itself a camera's ground is looked for from, how far down, and how far over the
+    // ground found it is held: clear of the near plane.
+    private const double GroundSearchLift = 0.5;
+    private const float GroundSearchDepth = 1_000f;
+    private const double GroundClearance = 0.3;
+
     protected PhysicsSimulation Simulation => _simulation;
 
     /// <summary>The scene of the game playing; null while none plays.</summary>
@@ -121,7 +127,30 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     internal void EndFrame()
     {
         MoveEntities();
+        TellCamerasTheGround();
         AfterSteps();
+    }
+
+    // Each camera orbiting a subject in the game is told the ground straight under it, so it never goes into it: found
+    // down from as high as its subject stands, or as itself if higher - under a camera gone into the ground too - the
+    // subject's own body passed by.
+    private void TellCamerasTheGround()
+    {
+        if (_scene == null || AssociatedService is not { } service)
+            return;
+
+        foreach (var camera in _scene.Components.Of<Camera>())
+        {
+            if (!camera.Type.IsThirdPerson() || camera.Subject is not { } subject)
+                continue;
+
+            var up = camera.Upward.As<double>();
+            var eye = camera.Owner.Transform.WorldPosition;
+            var below = Math.Max(Vector3<double>.Dot(subject.Transform.WorldPosition - eye, up), 0) + GroundSearchLift;
+            if (service.RayCast(eye + up * below, -camera.Upward, GroundSearchDepth, out var hit,
+                    new EntityQueryFilter { Except = subject }))
+                camera.TellGround(hit.Point + up * GroundClearance);
+        }
     }
 
     /// <summary>One processor lays the game out: a second would lay each body out twice.</summary>

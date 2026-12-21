@@ -1781,6 +1781,39 @@ public partial class PhysicsServiceTests
         Assert.That(leaned, isWeighedLow ? Is.LessThan(3) : Is.GreaterThan(60));
     }
 
+    // A camera orbiting a box from under the ground is held over it while the game plays: the physics tells it the ground
+    // under it, the box's own body passed by.
+    [Test]
+    public void ACameraOrbitingFromUnderTheGround_IsHeldOverIt()
+    {
+        UseSteppedPhysics();
+        AddGround();
+        var box = MakeBox("Box", new WorldPosition(0, -0.5, 0), 0.5);
+        var camera = new Camera(60, 800, 600, 0.1f, 10000f);
+        new Entity(box, "Camera").AddComponent(camera);
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        camera.Update(new AppTime());
+        // Down is +Y: pitched to look up from under the box, the orbit puts it six meters into the ground.
+        camera.SetThirdPersonCamera(box, new Vector3F(-60, 0, 0), CameraType.ThirdPersonLocked, distanceToObject: 8);
+        camera.Update(new AppTime());
+        var unheld = camera.Owner.Transform.WorldPosition.Y;
+        Play();
+        for (var frame = 0; frame < 30; frame++)
+        {
+            Frame(FrameSeconds);
+            camera.Update(new AppTime { FrameTime = FrameSeconds });
+        }
+
+        var held = camera.Owner.Transform.WorldPosition.Y;
+        TestContext.Out.WriteLine($"{unheld:F2} m down unheld, {held:F2} m held");
+        Assert.Multiple(() =>
+        {
+            Assert.That(unheld, Is.GreaterThan(1), "in the ground unheld");
+            Assert.That(held, Is.EqualTo(-0.3).Within(0.01), "just over the ground");
+        });
+    }
+
     private Entity AddGround()
     {
         var ground = new Entity(null, "Ground");

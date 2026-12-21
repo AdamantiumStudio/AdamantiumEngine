@@ -25,6 +25,34 @@ public class CameraLockedOrbitTests
         return (world.MainScene, subject, camera);
     }
 
+    // Told the ground stands over where it orbits, it is lifted straight up onto the ground, still looking at the car;
+    // told none, it orbits where it would.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ToldTheGroundOverIt_ItIsLiftedOntoIt_StillLookingAtWhatItFollows(bool isTold)
+    {
+        var (_, subject, camera) = Behind();
+        var free = camera.Owner.Transform.WorldPosition;
+        // Up is minus Y: the ground a meter over the camera.
+        var ground = new WorldPosition(0, free.Y - 1, 0);
+        for (var frame = 0; frame < 3; frame++)
+        {
+            if (isTold)
+                camera.TellGround(ground);
+
+            camera.Update(new AppTime { FrameTime = 0.016 });
+        }
+
+        var at = camera.Owner.Transform.WorldPosition;
+        var toSubject = Vector3<double>.Normalize(subject.Transform.WorldPosition - at);
+        Assert.Multiple(() =>
+        {
+            Assert.That(at.Y, Is.EqualTo(isTold ? ground.Y : free.Y).Within(1e-3), isTold ? "on the ground" : "as it was");
+            Assert.That(at.X, Is.EqualTo(free.X).Within(1e-3), "straight up");
+            Assert.That(Vector3<double>.Dot(camera.Forward, toSubject), Is.GreaterThan(0.999), "looking at it");
+        });
+    }
+
     // Turned a quarter round level, it stands as far from the car and as high, a quarter round from where it was.
     [Test]
     public void TurnedLevel_ItGoesRoundWhatItFollows_AsHighAsItWas()

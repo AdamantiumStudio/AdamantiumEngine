@@ -34,6 +34,10 @@ namespace Adamantium.ECS.Components
         private double centerDistance;
         // The nearest surface told of since the last update; infinite while none was.
         private double surfaceTold = double.PositiveInfinity;
+
+        // The highest ground told since the last update, and the ground it stands over this one: that and Ground's.
+        private WorldPosition? groundTold;
+        private WorldPosition? standingGround;
         private double sightTold = double.PositiveInfinity;
         private double _sight = double.PositiveInfinity;
         private SightUnder? _sightUnder;
@@ -231,6 +235,20 @@ namespace Adamantium.ECS.Components
         /// in it, it is lifted straight up onto it, so it slides along the ground. None, and nothing holds it up.</summary>
         public WorldPosition? Ground { get; set; }
 
+        /// <summary>Tells the camera the ground stands at <paramref name="point"/> under it this frame - the game's
+        /// physics does, from the colliders below it; the highest told, or <see cref="Ground"/> if higher, holds the
+        /// camera up as it updates, one orbiting its subject too.</summary>
+        public void TellGround(WorldPosition point)
+        {
+            if (groundTold is not { } told || Vector3<double>.Dot(point - told, Upward.As<double>()) > 0)
+            {
+                groundTold = point;
+            }
+        }
+
+        /// <summary>Up for the ground: the camera's <see cref="Zenith"/>, the world's up while it has none.</summary>
+        internal Vector3F Upward => _zenith ?? WorldUp;
+
         /// <summary>How far, in meters, the nearest surface the world's modules told of (<see cref="TellSurface"/>) in the
         /// last frame stands from the camera - a planet's ground, a star's; infinite while none was. The wheel over nothing
         /// and the movement keys go by it, so the camera crosses space as it crosses a room.</summary>
@@ -278,7 +296,7 @@ namespace Adamantium.ECS.Components
 
         private void LiftOverGround()
         {
-            if (Ground is not { } ground || Owner is not { Owner: null } entity)
+            if (standingGround is not { } ground || Owner is not { Owner: null } entity)
                 return;
 
             // Moved into the ground, or the ground risen over it: lifted straight up onto it - the move along the ground is
@@ -881,6 +899,11 @@ namespace Adamantium.ECS.Components
             // What was told since the last update is this frame's; the next is told anew.
             SurfaceDistance = surfaceTold;
             surfaceTold = double.PositiveInfinity;
+            standingGround = Ground is { } own && (groundTold is not { } told
+                                                   || Vector3<double>.Dot(own - told, Upward.As<double>()) > 0)
+                ? own
+                : groundTold;
+            groundTold = null;
             _sight = sightTold;
             sightTold = double.PositiveInfinity;
             _sightUnder = _sightUnderTold;
@@ -941,6 +964,7 @@ namespace Adamantium.ECS.Components
                 SwingBack(appTime.FrameTime);
                 var back = OrbitBack(out var rotMatrix);
                 PlaceInOrbit(back);
+                back -= Upward.As<double>() * LiftOrbitOverGround();
 
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
                     Vector3F.Zero,
@@ -972,6 +996,7 @@ namespace Adamantium.ECS.Components
             FollowSubjectSteadily(null);
             var back = OrbitBack(out var rotMatrix);
             PlaceInOrbit(back);
+            back -= Upward.As<double>() * LiftOrbitOverGround();
             if (Type == CameraType.ThirdPersonLocked && !traveling)
             {
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
@@ -1048,6 +1073,27 @@ namespace Adamantium.ECS.Components
             var fromCenter = back.As<float>() - EntityRotationMatrix.Up * (float)steadyLift;
             Owner.Transform.Position = new WorldPosition(center - Vector3F.TransformNormal(fromCenter, HostTurnBack()).As<double>());
             placedInOrbit = Owner.Transform.Position;
+        }
+
+        // Placed round its subject into the ground, it is lifted straight up out of it, still looking at its subject;
+        // how far, in meters.
+        private double LiftOrbitOverGround()
+        {
+            if (standingGround is not { } ground)
+            {
+                return 0;
+            }
+
+            var up = Upward.As<double>();
+            var under = -Vector3<double>.Dot(Owner.Transform.WorldPosition - ground, up);
+            if (!(under > 0))
+            {
+                return 0;
+            }
+
+            Owner.Transform.Position += Vector3F.TransformNormal((up * under).As<float>(), HostTurnBack()).As<double>();
+            placedInOrbit = Owner.Transform.Position;
+            return under;
         }
 
         private QuaternionF SteadySubjectTurn() => steadyTurn ?? SyncRotationWithEntityForwardLH();
