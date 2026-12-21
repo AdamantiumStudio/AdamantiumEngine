@@ -6,7 +6,7 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Vulkan;
 
-public static class GraphicsDeviceExtension
+internal static class GraphicsDeviceExtension
 {
     /// <summary>Records into the current command buffer a copy of a resolved render target into a shared surface, leaving the
     /// destination in ShaderReadOnly for the consumer. Call after EndDraw, before Submit.</summary>

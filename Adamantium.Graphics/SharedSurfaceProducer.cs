@@ -2,9 +2,8 @@ using System;
 using System.Diagnostics;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics.Vulkan;
+namespace Adamantium.Graphics;
 
 /// <summary>An <see cref="ISharedSurfaceProducer"/> through a ring of <see cref="SharedSurface"/>s: each frame is copied
 /// into the surface the consumer gave back last; a new size or way of sharing gets a new ring, handed to the consumer
@@ -62,12 +61,9 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
             return;
         }
 
-        var target = _surface.SurfaceAt(index);
-        device.AddWaitSemaphore(target.ConsumeSemaphore, PipelineStageFlagBits2.AllTransferBit, _written[index]);
-        device.RecordSharedSurfaceCopy(frame, target);
+        _surface.SurfaceAt(index).CopyInFrame(device, frame, _written[index], _lastProduced + 1);
         _lastProduced++;
         _written[index] = _lastProduced;
-        device.AddSignalSemaphore(target.ProduceSemaphore, _lastProduced);
         _unannouncedDescriptor = _surface.Descriptor;
         _unannouncedFrame = _lastProduced;
     }
@@ -169,8 +165,7 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
         _pendingSurface = inDevice
             ? SharedSurface.CreateInDevice(device, width, height, _format, bufferCount: _bufferCount)
             : SharedSurface.CreateExportable(device, width, height, _format, bufferCount: _bufferCount);
-        device.RecordSharedSurfaceCopy(frame, _pendingSurface);
-        device.AddSignalSemaphore(_pendingSurface.ProduceSemaphore, 1);
+        _pendingSurface.CopyInFrame(device, frame, 0, 1);
         _unannouncedDescriptor = _pendingSurface.Descriptor;
         _unannouncedFrame = 1;
         return true;

@@ -33,6 +33,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     private object _locker = new object();
     private bool _withheld;
     private volatile bool _recordingFrame;
+    private VulkanSurfaceSharing _surfaceSharing;
     public Guid DeviceId { get; private set; }
 
     private CommandBuffer[] commandBuffers;
@@ -459,6 +460,8 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     {
         return SharedSurface.Import(this, descriptor);
     }
+
+    public ISurfaceSharing SurfaceSharing => _surfaceSharing ??= new VulkanSurfaceSharing(this);
 
     public ITexture CreateTextureFromImage(Image image, 
         uint width, 

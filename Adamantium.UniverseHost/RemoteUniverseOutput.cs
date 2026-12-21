@@ -2,7 +2,6 @@ using Adamantium.Core.Events;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
-using Adamantium.Graphics.Vulkan;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse;
@@ -301,7 +300,8 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
             return new SharedSurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm);
         }
 
-        return new HostMemorySurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm, _largestScreenWidth, _largestScreenHeight);
+        return device.SurfaceSharing.CreateHostMemoryProducer(this, SurfaceFormat.B8G8R8A8.UNorm, _largestScreenWidth,
+            _largestScreenHeight);
     }
 
     private RemoteSurfaceBuffer Describe(SharedSurfaceDescriptor surface) =>

@@ -508,6 +508,8 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// The producer hands off the <paramref name="descriptor"/> after exporting its memory/semaphores.</summary>
     ITexture ImportSharedSurface(SharedSurfaceDescriptor descriptor);
 
+    ISurfaceSharing SurfaceSharing { get; }
+
     /// <summary>A presenter of the parameters' type, of a kind this device can do.</summary>
     GraphicsPresenter CreatePresenter(PresentationParameters parameters, string name = "");
 

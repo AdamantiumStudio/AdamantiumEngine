@@ -196,7 +196,8 @@ public class SharedSurfaceCopyFromTests
         {
             Assert.That(red, Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "the first frame, red");
             Assert.That(PixelAt(surface, 2, 2), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the next, green");
-            Assert.That(surface.KeptDmaBufCount, Is.EqualTo(1), "imported once");
+            Assert.That(((VulkanSharedSurfaceImplementation)surface.Sharing).ImportedDmaBufCount, Is.EqualTo(1),
+                "imported once");
         });
     }
 
@@ -253,7 +254,7 @@ public class SharedSurfaceCopyFromTests
         using var texture = LinearDmaBuf.TryCreate(device, Size, Size, 0, 0, 255);
         Assume.That(texture, Is.Not.Null, "the device makes no DMA-BUF the CPU writes");
 
-        var drawn = SharedSurface.ImportPendingWrites(device, texture.Fd);
+        var drawn = VulkanSharedSurfaceImplementation.ImportPendingWrites(device, texture.Fd);
         try
         {
             Assert.That(drawn, Is.Not.Null, "the kernel (6.0 and later) gives the writes as a sync file");
@@ -291,7 +292,7 @@ public class SharedSurfaceCopyFromTests
     {
         var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
-            Semaphore = surface.ConsumeSemaphore,
+            Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ConsumeSemaphore,
             Value = frame
         });
         Assert.That(result, Is.EqualTo(Result.Success));
