@@ -572,14 +572,14 @@ namespace Adamantium.Multiverse
             }
         }
 
-        public virtual SurfaceFormat PixelFormat
+        public virtual SurfaceFormat Format
         {
-            get => Description.PixelFormat;
+            get => Description.Format;
             set
             {
-                if (Description.PixelFormat != value)
+                if (Description.Format != value)
                 {
-                    Description.PixelFormat = value;
+                    Description.Format = value;
                     RequestChange(ChangeReason.Resize);
                     RaisePropertyChanged();
                 }

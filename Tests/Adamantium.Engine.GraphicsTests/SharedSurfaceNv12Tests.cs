@@ -21,7 +21,7 @@ public class SharedSurfaceNv12Tests
     private const uint Size = Cell;
 
     private static readonly YCbCrConversion Bt709 =
-        new(Format.G8_B8R8_2PLANE_420_UNORM, YCbCrMatrix.Bt709, YCbCrRange.Limited);
+        new(PixelFormat.G8_B8R8_2PLANE_420_UNORM, YCbCrMatrix.Bt709, YCbCrRange.Limited);
 
     [SetUp]
     public void NeedsYCbCr()
@@ -72,7 +72,7 @@ public class SharedSurfaceNv12Tests
     {
         var device = GpuFixture.CreateRenderDevice();
         Assume.That(SharedSurface.CanExport(device) && SharedSurface.CanImport(device), "the device shares no surface");
-        var conversion = new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM, YCbCrMatrix.Bt601, YCbCrRange.Full);
+        var conversion = new YCbCrConversion(PixelFormat.G8_B8R8_2PLANE_420_UNORM, YCbCrMatrix.Bt601, YCbCrRange.Full);
         using var surface = SharedSurface.CreateExportable(device, Size, Size, conversion);
         using var imported = SharedSurface.Import(device, surface.Descriptor);
 
@@ -100,7 +100,7 @@ public class SharedSurfaceNv12Tests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentException>(() => SharedSurface.CreateInDevice(device, Size, Size,
-                (SurfaceFormat)Format.G8_B8R8_2PLANE_420_UNORM), "a surface of planes without its conversion");
+                (SurfaceFormat)PixelFormat.G8_B8R8_2PLANE_420_UNORM), "a surface of planes without its conversion");
             Assert.Throws<ArgumentException>(() => surface.WriteRegions(device, [Red(1, 0, 2, 2)], 1),
                 "a region of an odd edge: its color is one to 2 by 2 pixels");
             Assert.Throws<ArgumentException>(() => surface.WriteRegions(device,
@@ -108,9 +108,9 @@ public class SharedSurfaceNv12Tests
             Assert.Throws<NotSupportedException>(() => device.UpdateTextureRegions(surface, [Red(0, 0, 2, 2)]),
                 "regions written as one color plane");
             Assert.Throws<NotSupportedException>(() => _ = new HostMemorySurfaceProducer(new RecordingSurfaceConsumer(),
-                Format.G8_B8R8_2PLANE_420_UNORM), "frames through memory of the process");
+                PixelFormat.G8_B8R8_2PLANE_420_UNORM), "frames through memory of the process");
             Assert.Throws<NotSupportedException>(() => _ = new SharedSurfaceProducer(new RecordingSurfaceConsumer(),
-                Format.G8_B8R8_2PLANE_420_UNORM), "frames drawn into it");
+                PixelFormat.G8_B8R8_2PLANE_420_UNORM), "frames drawn into it");
             Assert.Throws<NotSupportedException>(() => SharedSurface.CreateInDevice(device, Size - 1, Size, Bt709).Dispose(),
                 "a surface of an odd width: its color is half as wide");
         });

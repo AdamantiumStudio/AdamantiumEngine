@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using Adamantium.Core;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Imaging;
 
@@ -320,7 +319,7 @@ public sealed class Image : DisposableObject
 
     private static ImageDescription Checked(ImageDescription description)
     {
-        if (description.Format == Format.UNDEFINED)
+        if (description.Format == PixelFormat.UNDEFINED)
         {
             throw new InvalidOperationException("An image has a format.");
         }

@@ -116,14 +116,14 @@ public sealed class AssetFileInfo
     {
         var pixels = bitmap.GetRawPixels(0);
         if (maxPixelSize == 0 || (bitmap.Width <= maxPixelSize && bitmap.Height <= maxPixelSize)
-            || !ImageDownscaler.Supports(bitmap.PixelFormat))
+            || !ImageDownscaler.Supports(bitmap.Format))
         {
-            return new FrameBitmap(bitmap.Width, bitmap.Height, bitmap.PixelFormat, [pixels]);
+            return new FrameBitmap(bitmap.Width, bitmap.Height, bitmap.Format, [pixels]);
         }
 
-        var shrunk = ImageDownscaler.FitWithin(pixels, bitmap.Width, bitmap.Height, bitmap.PixelFormat, maxPixelSize,
+        var shrunk = ImageDownscaler.FitWithin(pixels, bitmap.Width, bitmap.Height, bitmap.Format, maxPixelSize,
             maxPixelSize, out var width, out var height);
-        return new FrameBitmap(width, height, bitmap.PixelFormat, [shrunk]);
+        return new FrameBitmap(width, height, bitmap.Format, [shrunk]);
     }
 
     private AssetSource ReadSource()

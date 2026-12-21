@@ -3,7 +3,6 @@ using System.Linq;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 using Image = Adamantium.Imaging.Image;
 
 namespace Adamantium.Graphics;
@@ -52,7 +51,7 @@ public class TextureCube : Texture
     /// which every device filters linearly.</summary>
     public static TextureCube OfColor(IGraphicsDevice device, Vector4F color)
     {
-        using var image = Image.NewCube(1, 1, Format.R16G16B16A16_SFLOAT);
+        using var image = Image.NewCube(1, 1, PixelFormat.R16G16B16A16_SFLOAT);
         var pixel = new[] { (Half)color.X, (Half)color.Y, (Half)color.Z, (Half)color.W };
         for (var face = 0; face < Faces; face++)
         {
@@ -75,13 +74,13 @@ public class TextureCube : Texture
         var faces = files.Select(BitmapLoader.Load).ToArray();
         var first = faces[0];
         if (first.Width != first.Height || faces.Any(face => face.Width != first.Width || face.Height != first.Height
-                                                             || face.PixelFormat != first.PixelFormat))
+                                                             || face.Format != first.Format))
         {
             throw new ArgumentException("The faces of a texture cube must be square, of one size and pixel format.",
                 nameof(files));
         }
 
-        using var image = Image.NewCube(first.Width, 1, first.PixelFormat);
+        using var image = Image.NewCube(first.Width, 1, first.Format);
         for (var face = 0; face < faces.Length; face++)
         {
             image.GetPixelBuffer(face, 0).SetPixels(faces[face].GetRawPixels(0));

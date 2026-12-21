@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Vulkan.Effects;
+using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 
@@ -180,7 +181,7 @@ internal partial class VulkanGraphicsDevice
         var colorFormats = new Format[renderTargets.Length];
         for (var i = 0; i < renderTargets.Length; i++)
         {
-            colorFormats[i] = renderTargets[i].SurfaceFormat;
+            colorFormats[i] = renderTargets[i].SurfaceFormat.VulkanFormat();
         }
 
         var rendering = new CommandBufferInheritanceRenderingInfo
@@ -188,8 +189,8 @@ internal partial class VulkanGraphicsDevice
             Flags = RenderingFlagBits.ContentsInlineBitKhr,
             ColorAttachmentCount = (uint)colorFormats.Length,
             PColorAttachmentFormats = colorFormats,
-            DepthAttachmentFormat = depthBuffer?.SurfaceFormat ?? Format.UNDEFINED,
-            StencilAttachmentFormat = depthBuffer?.SurfaceFormat ?? Format.UNDEFINED,
+            DepthAttachmentFormat = depthBuffer?.SurfaceFormat.VulkanFormat() ?? Format.UNDEFINED,
+            StencilAttachmentFormat = depthBuffer?.SurfaceFormat.VulkanFormat() ?? Format.UNDEFINED,
             RasterizationSamples = (SampleCountFlagBits)renderTargets[0].MSAALevel
         };
         if (DescriptorManager is DescriptorHeapManager heap)
@@ -282,11 +283,11 @@ internal partial class VulkanGraphicsDevice
         var hash = new HashCode();
         foreach (var target in renderTargets)
         {
-            hash.Add((Format)target.SurfaceFormat);
+            hash.Add(target.SurfaceFormat);
             hash.Add(target.MSAALevel);
         }
 
-        hash.Add(depthBuffer == null ? Format.UNDEFINED : (Format)depthBuffer.SurfaceFormat);
+        hash.Add(depthBuffer?.SurfaceFormat ?? SurfaceFormat.Undefined);
         return hash.ToHashCode();
     }
 

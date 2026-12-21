@@ -2,7 +2,6 @@
 using System.Buffers.Binary;
 using System.IO;
 using Adamantium.Imaging.Png;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Imaging.Gif;
 
@@ -125,7 +124,7 @@ public static class GifEncoder
     }
 
     private static byte[] Pixels(IRawBitmap image, uint frame) => image.GetRgba8Pixels(frame)
-        ?? throw new NotSupportedException($"GIF is not written from {(Format)image.PixelFormat} pixels.");
+        ?? throw new NotSupportedException($"GIF is not written from {(PixelFormat)image.Format} pixels.");
 
     private static bool AnyTransparent(byte[] rgba)
     {

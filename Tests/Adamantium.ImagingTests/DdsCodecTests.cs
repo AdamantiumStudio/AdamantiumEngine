@@ -4,7 +4,6 @@ using System.Linq;
 using Adamantium.Imaging;
 using Adamantium.Imaging.Dds;
 using NUnit.Framework;
-using Format = Adamantium.Vulkan.Core.Format;
 using Image = Adamantium.Imaging.Image;
 
 namespace Adamantium.ImagingTests;
@@ -26,16 +25,16 @@ public class DdsCodecTests
         Assert.That(DdsImage.Read(File.ReadAllBytes(Asset(name + ".dds"))).GetRgba8Pixels(),
             Is.EqualTo(File.ReadAllBytes(Asset(name + ".rgba"))));
 
-    [TestCase("dxt1", Format.BC1_RGBA_UNORM_BLOCK, 128)]
-    [TestCase("dxt5", Format.BC3_UNORM_BLOCK, 128)]
-    [TestCase("bc3-dx10", Format.BC3_UNORM_BLOCK, 148)]
-    public void CompressedBlocks_AreKeptAsTheFileHasThem(string name, Format format, int header)
+    [TestCase("dxt1", PixelFormat.BC1_RGBA_UNORM_BLOCK, 128)]
+    [TestCase("dxt5", PixelFormat.BC3_UNORM_BLOCK, 128)]
+    [TestCase("bc3-dx10", PixelFormat.BC3_UNORM_BLOCK, 148)]
+    public void CompressedBlocks_AreKeptAsTheFileHasThem(string name, PixelFormat format, int header)
     {
         var file = File.ReadAllBytes(Asset(name + ".dds"));
 
         var dds = DdsImage.Read(file);
 
-        Assert.That((Format)dds.PixelFormat, Is.EqualTo(format));
+        Assert.That((PixelFormat)dds.Format, Is.EqualTo(format));
         Assert.That(dds.GetRawPixels(0), Is.EqualTo(file.AsSpan(header).ToArray()));
     }
 
@@ -163,7 +162,7 @@ public class DdsCodecTests
 
         var dds = DdsImage.Read(file);
 
-        Assert.That((Format)dds.PixelFormat, Is.EqualTo(Format.R8G8B8A8_UNORM));
+        Assert.That((PixelFormat)dds.Format, Is.EqualTo(PixelFormat.R8G8B8A8_UNORM));
         Assert.That(dds.GetRawPixels(0), Is.EqualTo(expected));
     }
 
@@ -186,18 +185,18 @@ public class DdsCodecTests
 
         var dds = DdsImage.Read(file);
 
-        Assert.That((Format)dds.PixelFormat, Is.EqualTo(Format.R8G8B8A8_UNORM));
+        Assert.That((PixelFormat)dds.Format, Is.EqualTo(PixelFormat.R8G8B8A8_UNORM));
         Assert.That(dds.GetRawPixels(0), Is.EqualTo(expected));
     }
 
     // DXGI's R8G8_B8G8 holds R, G, B, G and G8R8_G8B8 G, R, G, B; Direct3D 9 names channels from the high bits, so its
     // GRGB is the first and RGBG the second. Vulkan's 4:2:2 formats hold B, G, R, G and G, B, G, R. Read, a pair is in
     // Vulkan's order; written, back in the file's.
-    [TestCase(68u, 0u, Format.B8G8R8G8_422_UNORM, new byte[] { 30, 20, 10, 40 })]
-    [TestCase(69u, 0u, Format.G8B8G8R8_422_UNORM, new byte[] { 20, 30, 40, 10 })]
-    [TestCase(0u, 0x42475247u, Format.B8G8R8G8_422_UNORM, new byte[] { 30, 20, 10, 40 })]
-    [TestCase(0u, 0x47424752u, Format.G8B8G8R8_422_UNORM, new byte[] { 20, 30, 40, 10 })]
-    public void A422Pair_IsReadInVulkansOrder_AndWrittenInTheFiles(uint dxgi, uint fourCC, Format format,
+    [TestCase(68u, 0u, PixelFormat.B8G8R8G8_422_UNORM, new byte[] { 30, 20, 10, 40 })]
+    [TestCase(69u, 0u, PixelFormat.G8B8G8R8_422_UNORM, new byte[] { 20, 30, 40, 10 })]
+    [TestCase(0u, 0x42475247u, PixelFormat.B8G8R8G8_422_UNORM, new byte[] { 30, 20, 10, 40 })]
+    [TestCase(0u, 0x47424752u, PixelFormat.G8B8G8R8_422_UNORM, new byte[] { 20, 30, 40, 10 })]
+    public void A422Pair_IsReadInVulkansOrder_AndWrittenInTheFiles(uint dxgi, uint fourCC, PixelFormat format,
         byte[] expected)
     {
         byte[] pair = dxgi == 69 || fourCC == 0x47424752 ? [20, 10, 40, 30] : [10, 20, 30, 40];
@@ -216,16 +215,16 @@ public class DdsCodecTests
         image.Save(stream, ImageFileType.Dds);
         var written = stream.ToArray();
 
-        Assert.That((Format)image.Description.Format, Is.EqualTo(format));
+        Assert.That((PixelFormat)image.Description.Format, Is.EqualTo(format));
         Assert.That(image.GetPixelBuffer(0, 0, 0).GetPixels<byte>(), Is.EqualTo(expected));
         Assert.That(written[^4..], Is.EqualTo(pair));
     }
 
     // D3DX wrote 10-10-10-2's masks the other way round from the data, and Direct3D's loaders read them so: the masks of
     // red low are red high, and red high red low. Written, red high goes with the masks it is read by.
-    [TestCase(0x3FFu, 0x3FF00000u, Format.A2R10G10B10_UNORM_PACK32)]
-    [TestCase(0x3FF00000u, 0x3FFu, Format.A2B10G10R10_UNORM_PACK32)]
-    public void TenBitMasks_AreReadAsD3DXWroteThem_AndWrittenSo(uint red, uint blue, Format format)
+    [TestCase(0x3FFu, 0x3FF00000u, PixelFormat.A2R10G10B10_UNORM_PACK32)]
+    [TestCase(0x3FF00000u, 0x3FFu, PixelFormat.A2B10G10R10_UNORM_PACK32)]
+    public void TenBitMasks_AreReadAsD3DXWroteThem_AndWrittenSo(uint red, uint blue, PixelFormat format)
     {
         var file = Header(1, 1, flags: 0x41, bits: 32, red: red, green: 0xFFC00, blue: blue, alpha: 0xC0000000, data: 4);
         BitConverter.GetBytes(0xC00FFC01u).CopyTo(file, 128);
@@ -235,8 +234,8 @@ public class DdsCodecTests
         image.Save(stream, ImageFileType.Dds);
         using var back = Image.Load(stream.ToArray());
 
-        Assert.That((Format)image.Description.Format, Is.EqualTo(format));
-        Assert.That((Format)back.Description.Format, Is.EqualTo(format));
+        Assert.That((PixelFormat)image.Description.Format, Is.EqualTo(format));
+        Assert.That((PixelFormat)back.Description.Format, Is.EqualTo(format));
         Assert.That(back.GetPixelBuffer(0, 0, 0).GetPixels<byte>(), Is.EqualTo(BitConverter.GetBytes(0xC00FFC01u)));
     }
 
@@ -244,7 +243,7 @@ public class DdsCodecTests
     [Test]
     public void MoreLayersThanDirect3DHas_AreNotWritten_AndTheFileThereIsKept()
     {
-        using var image = Image.New2D(1, 1, Format.R8G8B8A8_UNORM, 2049);
+        using var image = Image.New2D(1, 1, PixelFormat.R8G8B8A8_UNORM, 2049);
         var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "many-layers.dds");
         try
         {
@@ -265,13 +264,13 @@ public class DdsCodecTests
         Assert.That(() => Image.New(new ImageDescription
         {
             Dimension = TextureDimension.TextureCube, Width = 4, Height = 2, Depth = 1, ArraySize = 6, MipLevels = 1,
-            Format = Format.R8G8B8A8_UNORM
+            Format = PixelFormat.R8G8B8A8_UNORM
         }), Throws.InvalidOperationException);
 
     [Test]
     public void ACompressedDescription_CountsWholeBlocks()
     {
-        var description = ImageDescription.Default2D(5, 3, Format.BC1_RGBA_UNORM_BLOCK);
+        var description = ImageDescription.Default2D(5, 3, PixelFormat.BC1_RGBA_UNORM_BLOCK);
 
         Assert.That((description.RowStride, description.TotalSizeInBytes), Is.EqualTo((16L, 16L)));
     }

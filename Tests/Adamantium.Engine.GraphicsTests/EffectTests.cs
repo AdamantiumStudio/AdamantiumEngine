@@ -148,7 +148,7 @@ technique T { pass P { ComputeShader = CS; } }
             var texture = device.CreateTexture(new TextureDescription
             {
                 Width = 1, Height = 1, Depth = 1, ArrayLayers = 1, MipLevels = 1, Samples = MSAALevel.None,
-                Format = Format.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
+                Format = PixelFormat.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
                 DesiredImageLayout = TextureLayout.ShaderRead,
                 ImageAspect = TextureAspects.Color, ImageTiling = TextureTiling.Optimal,
                 Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,

@@ -1,5 +1,5 @@
 ﻿using System;
-using Adamantium.Vulkan.Core;
+using Adamantium.Imaging;
 
 namespace Adamantium.Graphics.Core.Vertices;
 
@@ -11,10 +11,10 @@ public class VertexInputElementAttribute : Attribute
    /// <summary>The input the field is, by the semantic the shader names it with.</summary>
    public String SemanticName { get; }
 
-   /// <summary>The format the field is read in; <see cref="Format.UNDEFINED"/> takes it from the field's type.</summary>
-   public Format Format { get; }
+   public PixelFormat Format { get; }
 
-   public VertexInputElementAttribute(String semanticName, Format format = Format.UNDEFINED)
+   /// <summary>An input read in <paramref name="format"/>, or in its field type's format when that is undefined.</summary>
+   public VertexInputElementAttribute(String semanticName, PixelFormat format = PixelFormat.UNDEFINED)
    {
       SemanticName = semanticName ?? throw new ArgumentNullException(nameof(semanticName));
       Format = format;

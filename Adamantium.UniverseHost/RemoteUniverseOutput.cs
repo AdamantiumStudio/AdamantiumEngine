@@ -8,7 +8,6 @@ using Adamantium.Mathematics;
 using Adamantium.Multiverse;
 using Adamantium.Multiverse.Input;
 using Adamantium.Multiverse.Remote;
-using Adamantium.Vulkan.Core;
 using Image = Adamantium.Imaging.Image;
 
 namespace Adamantium.UniverseHost;
@@ -51,7 +50,7 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
         {
             Width = width,
             Height = height,
-            PixelFormat = Format.B8G8R8A8_UNORM,
+            Format = PixelFormat.B8G8R8A8_UNORM,
             MsaaLevel = MSAALevel.X4
         };
         OutputContext = new OutputContext(this);

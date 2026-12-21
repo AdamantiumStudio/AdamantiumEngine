@@ -1,5 +1,5 @@
 using Adamantium.Graphics.Core;
-using Adamantium.Vulkan.Core;
+using Adamantium.Imaging;
 
 namespace Adamantium.Graphics.Vulkan;
 
@@ -29,7 +29,7 @@ internal static class FallbackTexture
             ArrayLayers = 1,
             MipLevels = 1,
             Samples = MSAALevel.None,
-            Format = Format.R8G8B8A8_UNORM,
+            Format = PixelFormat.R8G8B8A8_UNORM,
             InitialLayout = TextureLayout.Undefined,
             DesiredImageLayout = TextureLayout.ShaderRead,
             ImageAspect = TextureAspects.Color,

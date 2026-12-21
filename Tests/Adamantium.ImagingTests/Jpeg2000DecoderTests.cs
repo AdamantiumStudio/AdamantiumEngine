@@ -63,7 +63,7 @@ public class Jpeg2000DecoderTests
     {
         IRawBitmap bitmap = BitmapLoader.Load(Path.Combine(Folder(), "rgb-codestream.j2k"));
 
-        Assert.That(bitmap.PixelFormat, Is.EqualTo(SurfaceFormat.R8G8B8A8.UNorm));
+        Assert.That(bitmap.Format, Is.EqualTo(SurfaceFormat.R8G8B8A8.UNorm));
         Assert.That(MaxDifference(bitmap.GetRawPixels(0),
             File.ReadAllBytes(Path.Combine(Folder(), "rgb-codestream.rgba8"))), Is.Zero);
     }

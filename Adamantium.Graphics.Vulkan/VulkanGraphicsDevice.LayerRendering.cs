@@ -15,7 +15,7 @@ internal partial class VulkanGraphicsDevice
             throw new ArgumentException("The buffer is not made to be copied from (TransferSrc)", nameof(source));
 
         var depth = Math.Max(1u, target.Depth);
-        var needed = (ulong)target.Width * target.Height * depth * (ulong)target.SurfaceFormat.SizeInBytes;
+        var needed = (ulong)target.SurfaceFormat.SizeInBytesOf(target.Width, target.Height) * depth;
         if (source.TotalSize < needed)
             throw new ArgumentException($"The buffer holds {source.TotalSize} bytes; the texture's level takes {needed}",
                 nameof(source));

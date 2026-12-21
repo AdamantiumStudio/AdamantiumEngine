@@ -50,7 +50,7 @@ public sealed class GifImage : IRawBitmap
 
     public uint Height => (uint)_file.Height;
 
-    public SurfaceFormat PixelFormat => SurfaceFormat.R8G8B8A8.UNorm;
+    public SurfaceFormat Format => SurfaceFormat.R8G8B8A8.UNorm;
 
     public bool IsMultiFrame => Frames.Count > 1;
 
@@ -103,7 +103,7 @@ public sealed class GifImage : IRawBitmap
 
     public FrameData GetMipLevelData(uint mipLevel) => GetFrameData(0);
 
-    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, PixelFormat);
+    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, Format);
 
     public FrameData GetFrameData(uint frameIndex) => frameIndex == 0
         ? _firstFrame ??= new FrameData(GetRawPixels(0), GetImageDescription())

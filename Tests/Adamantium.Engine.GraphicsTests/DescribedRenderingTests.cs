@@ -7,6 +7,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
@@ -273,7 +274,7 @@ public class DescribedRenderingTests
         ArrayLayers = 1,
         MipLevels = levels,
         Samples = MSAALevel.None,
-        Format = Format.R8G8B8A8_UNORM,
+        Format = PixelFormat.R8G8B8A8_UNORM,
         InitialLayout = TextureLayout.Undefined,
         DesiredImageLayout = TextureLayout.ShaderRead,
         ImageAspect = TextureAspects.Color,
