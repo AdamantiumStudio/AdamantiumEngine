@@ -85,11 +85,12 @@ public class CameraLockedOrbitTests
         });
     }
 
-    // Let go while its scene plays, it swings back behind once it has been left alone a while; in the editor it stays
-    // where it was turned.
-    [TestCase(true, ExpectedResult = true)]
-    [TestCase(false, ExpectedResult = false)]
-    public bool LetGo_ItSwingsBackBehind_OnlyWhileItsScenePlays(bool plays)
+    // Let go while its scene plays, it swings back behind once its subject has gone along a while; with its subject
+    // standing it stays where it was turned, as it does in the editor.
+    [TestCase(true, true, ExpectedResult = true)]
+    [TestCase(true, false, ExpectedResult = false)]
+    [TestCase(false, true, ExpectedResult = false)]
+    public bool LetGo_ItSwingsBackBehind_OnlyAsItsSubjectGoesInAGame(bool plays, bool goes)
     {
         var (scene, subject, camera) = Behind();
         var run = plays ? GameRun.Start(scene) : null;
@@ -98,7 +99,12 @@ public class CameraLockedOrbitTests
         camera.Update(new AppTime { FrameTime = 0.016 });
 
         for (var frame = 0; frame < 300; frame++)
+        {
+            if (goes)
+                subject.Transform.Position += new Vector3<double>(0, 0, 5 * 0.016);
+
             camera.Update(new AppTime { FrameTime = 0.016 });
+        }
 
         var now = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
         run?.Stop();

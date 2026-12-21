@@ -110,17 +110,21 @@ namespace Adamantium.ECS.Components
 
         /// <summary>
         /// How long, in seconds, a camera locked behind its subject and turned round it by hand is left where it was
-        /// turned while a game plays its scene, before it swings back behind: as a driving game's camera does. 0 leaves
-        /// it where it was turned. In the editor it stays where it is turned, whatever this is.
+        /// turned while its subject goes along in a game, before it swings back behind: as a driving game's camera does.
+        /// Standing, it is left where it was turned however long; 0 leaves it there going too. In the editor it stays
+        /// where it is turned, whatever this is.
         /// </summary>
         public float ReturnDelay { get; set; } = 1.5f;
+
+        /// <summary>How fast, in meters a second, its subject goes along for it to swing back on its own.</summary>
+        public float ReturnSpeed { get; set; } = 1f;
 
         /// <summary>How long, in seconds, it takes to swing back behind its subject once <see cref="ReturnDelay"/> is
         /// up: about two thirds of the way in this time, the rest more slowly.</summary>
         public float ReturnTime { get; set; } = 0.5f;
 
-        /// <summary>Whether a camera locked behind its subject swings back behind on its own once
-        /// <see cref="ReturnDelay"/> is up; off, it stays where it was turned - to watch from the side - until
+        /// <summary>Whether a camera locked behind its subject swings back behind on its own once it has gone along
+        /// <see cref="ReturnDelay"/>; off, it stays where it was turned - to watch from the side - until
         /// <see cref="ReturnBehind"/> brings it back.</summary>
         public bool ReturnsOnItsOwn { get; set; } = true;
 
@@ -128,6 +132,8 @@ namespace Adamantium.ECS.Components
         // and whether it was told to swing back now.
         private QuaternionF? restOrbit;
         private double leftAlone;
+        // Where its subject stood the frame before, to tell how fast it goes.
+        private WorldPosition? subjectWas;
         private bool returning;
         private double travelElapsed;
         private WorldPosition travelFrom;
@@ -1033,9 +1039,13 @@ namespace Adamantium.ECS.Components
             }
         }
 
-        // Left alone past its delay in the game, it swings back to where it stood behind its subject.
+        // Left alone past its delay in the game while its subject goes along, it swings back to where it stood behind
+        // it; with its subject standing, only when told to.
         private void SwingBack(double seconds)
         {
+            var at = Subject.Transform.WorldPosition;
+            var was = subjectWas;
+            subjectWas = at;
             if (Type != CameraType.ThirdPersonLocked || !InPlayedScene)
             {
                 restOrbit = null;
@@ -1047,7 +1057,8 @@ namespace Adamantium.ECS.Components
                 return;
             }
 
-            leftAlone += seconds;
+            var going = was is { } before && (at - before).Length() > ReturnSpeed * seconds;
+            leftAlone = going ? leftAlone + seconds : 0;
             if (!returning && (!ReturnsOnItsOwn || ReturnDelay <= 0 || leftAlone < ReturnDelay))
             {
                 return;
