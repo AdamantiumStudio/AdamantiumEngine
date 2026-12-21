@@ -13,6 +13,8 @@ public sealed class TimelineSemaphore : GraphicsResource
 
     public Semaphore Semaphore { get; }
 
+    public ulong Value => GraphicsDevice.TimelineValueOf(Semaphore);
+
     protected override void Dispose(bool disposeManagedResources)
     {
         if (disposeManagedResources)

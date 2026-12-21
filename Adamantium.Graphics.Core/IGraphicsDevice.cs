@@ -203,12 +203,11 @@ public interface IDynamicStateDevice
     /// <summary>Whether the work <see cref="SubmitCompute"/> gave <paramref name="value"/> for is done on the card.</summary>
     bool IsAsideDone(ulong value);
 
-    /// <summary>A draw whose counts come from <paramref name="indirectBuffer"/> (VkDrawIndirectCommand, 16 bytes each).
-    /// </summary>
+    /// <summary>A draw whose four counts come from <paramref name="indirectBuffer"/>, 16 bytes each.</summary>
     void DrawIndirect(IBuffer vertexBuffer, IBuffer indirectBuffer, uint drawCount = 1, uint stride = 16);
 
     /// <summary><paramref name="drawCount"/> draws whose counts come from <paramref name="indirectBuffer"/> from
-    /// <paramref name="offset"/> on (VkDrawIndirectCommand, 16 bytes each), with no vertex buffer: for passes that read
+    /// <paramref name="offset"/> on (four counts, 16 bytes each), with no vertex buffer: for passes that read
     /// their vertices by address. More than one draw, or a draw naming a first instance other than zero, needs
     /// <see cref="MainGraphicsDevice.IsMultiDrawIndirectEnabled"/>; at most <see cref="MainGraphicsDevice.MaxDrawIndirectCount"/>
     /// draws at once.</summary>
@@ -347,6 +346,12 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
 
     /// <summary>The value the GPU has brought <paramref name="timeline"/> to so far.</summary>
     ulong TimelineValueOf(Semaphore timeline);
+
+    /// <summary>The next submit waits for the timeline to reach the value before the stage.</summary>
+    void WaitForTimeline(TimelineSemaphore timeline, ulong value, PipelineStages stage);
+
+    /// <summary>The next submit brings the timeline to the value once its work is done.</summary>
+    void SignalTimeline(TimelineSemaphore timeline, ulong value);
 
     /// <summary>Copies <paramref name="source"/>, of one sample, drawn into and left as an attachment - a target, or the
     /// texture a target of many samples is resolved into - into the first level of one <paramref name="layer"/> of
@@ -499,9 +504,13 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// The producer hands off the <paramref name="descriptor"/> after exporting its memory/semaphores.</summary>
     ITexture ImportSharedSurface(SharedSurfaceDescriptor descriptor);
 
-    SurfaceKHR GetOrCreateSurface(PresentationParameters parameters);
+    /// <summary>Holds the surface for the output's window, made the first time it is asked for.</summary>
+    void HoldSurface(PresentationParameters parameters);
 
-    /// <summary>Lets go of the surface <see cref="GetOrCreateSurface"/> held for this window; the last to let go
+    /// <summary>Whether the surface held for this window can be composed with its alpha.</summary>
+    bool SurfaceComposesWithAlpha(IntPtr outputHandle);
+
+    /// <summary>Lets go of the surface <see cref="HoldSurface"/> held for this window; the last to let go
     /// destroys it.</summary>
     void ReleaseSurface(IntPtr outputHandle);
 

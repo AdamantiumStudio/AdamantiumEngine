@@ -204,7 +204,7 @@ public partial class ForwardPlusRenderingProcessor
         }
 
         capture.CapturedValue++;
-        device.AddSignalSemaphore(capture.Timeline.Semaphore, capture.CapturedValue);
+        device.SignalTimeline(capture.Timeline, capture.CapturedValue);
         capture.CapturedRequests = capture.CaptureRequests;
         capture.CapturedAt = place;
         capturesTaken.Add(capture);
@@ -333,10 +333,9 @@ public partial class ForwardPlusRenderingProcessor
     // this frame took itself, before its pass, it signals as it is submitted.
     private void Await(EnvironmentCapture capture)
     {
-        var timeline = capture.Timeline.Semaphore;
-        if (!capturesTaken.Contains(capture) && GraphicsDevice.TimelineValueOf(timeline) < capture.CapturedValue)
+        if (!capturesTaken.Contains(capture) && capture.Timeline.Value < capture.CapturedValue)
         {
-            GraphicsDevice.AddWaitSemaphore(timeline, PipelineStageFlagBits2.FragmentShaderBit, capture.CapturedValue);
+            GraphicsDevice.WaitForTimeline(capture.Timeline, capture.CapturedValue, PipelineStages.FragmentShader);
         }
     }
 

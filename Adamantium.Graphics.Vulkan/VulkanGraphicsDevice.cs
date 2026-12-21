@@ -189,6 +189,12 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         LogicalDevice.GetSemaphoreCounterValue(timeline, out var value);
         return value;
     }
+
+    public void WaitForTimeline(TimelineSemaphore timeline, ulong value, PipelineStages stage) =>
+        AddWaitSemaphore(timeline.Semaphore, (PipelineStageFlagBits2)stage, value);
+
+    public void SignalTimeline(TimelineSemaphore timeline, ulong value) =>
+        AddSignalSemaphore(timeline.Semaphore, value);
         
     private readonly HashSet<GraphicsResource> _graphicsResources = new HashSet<GraphicsResource>();
     private readonly object _graphicsResourcesLock = new();
@@ -485,10 +491,13 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public IBufferImplementation CreateBufferImplementation(IBuffer buffer) => new VulkanBufferImplementation(buffer);
 
-    public SurfaceKHR GetOrCreateSurface(PresentationParameters parameters)
+    public void HoldSurface(PresentationParameters parameters)
     {
-        return VulkanInstance.GetOrCreateSurface(parameters);
+        VulkanInstance.GetOrCreateSurface(parameters);
     }
+
+    public bool SurfaceComposesWithAlpha(IntPtr outputHandle) =>
+        VulkanInstance.SurfaceComposesWithAlpha(outputHandle, MainDevice);
 
     public void ReleaseSurface(IntPtr outputHandle)
     {

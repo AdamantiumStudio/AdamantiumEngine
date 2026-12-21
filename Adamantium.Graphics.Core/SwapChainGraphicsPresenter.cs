@@ -83,7 +83,7 @@ public class SwapChainGraphicsPresenter : GraphicsPresenter
 
     private void CreateSurface()
     {
-        surface = GraphicsDevice.GetOrCreateSurface(Description);
+        surface = GraphicsDevice.MainDevice.VulkanInstance.GetOrCreateSurface(Description);
         surfaceHandle = Description.OutputHandle;
     }
 
@@ -93,7 +93,7 @@ public class SwapChainGraphicsPresenter : GraphicsPresenter
 
         if (surface != null)
         {
-            GraphicsDevice.ReleaseSurface(surfaceHandle);
+            GraphicsDevice.MainDevice.VulkanInstance.ReleaseSurface(surfaceHandle);
             surface = null;
         }
     }

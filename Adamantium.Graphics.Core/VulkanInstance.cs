@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Adamantium.Core;
 using Adamantium.Core.Shared;
 using Adamantium.Core.Collections;
+using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Vulkan.Core;
 using Adamantium.Vulkan.Core.Interop;
@@ -240,6 +241,20 @@ public unsafe class VulkanInstance : DisposableBase
             var surface = SurfaceFor(parameters);
             surfaceHolders[parameters.OutputHandle] = surfaceHolders.GetValueOrDefault(parameters.OutputHandle) + 1;
             return surface;
+        }
+    }
+
+    /// <summary>Whether the device composes the held surface of the output's window with its alpha.</summary>
+    public bool SurfaceComposesWithAlpha(IntPtr outputHandle, PhysicalDevice device)
+    {
+        lock (_surfaceHoldersLock)
+        {
+            if (!availableSurfaces.TryGetValue(outputHandle, out var surface))
+            {
+                throw new InvalidOperationException("No surface is held for this window: hold it before asking.");
+            }
+
+            return surface.ComposesWithAlpha(device);
         }
     }
 
