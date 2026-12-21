@@ -1773,7 +1773,12 @@ namespace Adamantium.ECS.Components
         /// <inheritdoc />
         public override void RotateUp(float angle)
         {
-            if (Type != CameraType.ThirdPersonLocked)
+            // Locked behind its subject, it goes round it level, as a drag turns it.
+            if (Type == CameraType.ThirdPersonLocked)
+            {
+                RotateRelativeXY(0, angle);
+            }
+            else
             {
                 if ((Type == CameraType.ThirdPersonFree) ||
                     (Type == CameraType.ThirdPersonFreeAlt))

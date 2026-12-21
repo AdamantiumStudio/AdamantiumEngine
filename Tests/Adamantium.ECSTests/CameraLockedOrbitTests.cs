@@ -58,14 +58,19 @@ public class CameraLockedOrbitTests
         });
     }
 
-    // Turned a quarter round level, it stands as far from the car and as high, a quarter round from where it was.
-    [Test]
-    public void TurnedLevel_ItGoesRoundWhatItFollows_AsHighAsItWas()
+    // Turned a quarter round level, by a drag or a stick, it stands as far from the car and as high, a quarter round
+    // from where it was.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TurnedLevel_ItGoesRoundWhatItFollows_AsHighAsItWas(bool byStick)
     {
         var (_, subject, camera) = Behind();
         var before = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
 
-        camera.RotateRelativeXY(0, 90);
+        if (byStick)
+            camera.RotateUp(90);
+        else
+            camera.RotateRelativeXY(0, 90);
         camera.Update(new AppTime());
         var after = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
 
