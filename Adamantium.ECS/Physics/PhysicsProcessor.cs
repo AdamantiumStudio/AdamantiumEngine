@@ -43,13 +43,11 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     private long _frameNumber;
     private long _lookNumber;
 
-    /// <summary>The simulation of the game playing; null while none plays.</summary>
-    // How far over its subject or itself a camera's ground is looked for from, how far down, and how far over the
-    // ground found it is held: clear of the near plane.
+    // How far over its subject or itself a camera's ground is looked for from, and how far down.
     private const double GroundSearchLift = 0.5;
     private const float GroundSearchDepth = 1_000f;
-    private const double GroundClearance = 0.3;
 
+    /// <summary>The simulation of the game playing; null while none plays.</summary>
     protected PhysicsSimulation Simulation => _simulation;
 
     /// <summary>The scene of the game playing; null while none plays.</summary>
@@ -149,7 +147,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             var below = Math.Max(Vector3<double>.Dot(subject.Transform.WorldPosition - eye, up), 0) + GroundSearchLift;
             if (service.RayCast(eye + up * below, -camera.Upward, GroundSearchDepth, out var hit,
                     new EntityQueryFilter { Except = subject }))
-                camera.TellGround(hit.Point + up * GroundClearance);
+                camera.TellGround(hit.Point);
         }
     }
 

@@ -119,9 +119,16 @@ namespace Adamantium.ECS.Components
         /// up: about two thirds of the way in this time, the rest more slowly.</summary>
         public float ReturnTime { get; set; } = 0.5f;
 
-        // Where in its orbit it stood behind its subject before it was turned by hand in the game, and how long since.
+        /// <summary>Whether a camera locked behind its subject swings back behind on its own once
+        /// <see cref="ReturnDelay"/> is up; off, it stays where it was turned - to watch from the side - until
+        /// <see cref="ReturnBehind"/> brings it back.</summary>
+        public bool ReturnsOnItsOwn { get; set; } = true;
+
+        // Where in its orbit it stood behind its subject before it was turned by hand in the game, and how long since;
+        // and whether it was told to swing back now.
         private QuaternionF? restOrbit;
         private double leftAlone;
+        private bool returning;
         private double travelElapsed;
         private WorldPosition travelFrom;
         private QuaternionF travelViewFrom;
@@ -235,11 +242,17 @@ namespace Adamantium.ECS.Components
         /// in it, it is lifted straight up onto it, so it slides along the ground. None, and nothing holds it up.</summary>
         public WorldPosition? Ground { get; set; }
 
-        /// <summary>Tells the camera the ground stands at <paramref name="point"/> under it this frame - the game's
-        /// physics does, from the colliders below it; the highest told, or <see cref="Ground"/> if higher, holds the
-        /// camera up as it updates, one orbiting its subject too.</summary>
+        /// <summary>How far, in meters, a camera is held over a ground told it (<see cref="TellGround"/>): clear of its
+        /// near plane.</summary>
+        public const double GroundClearance = 0.3;
+
+        /// <summary>Tells the camera the ground's surface stands at <paramref name="point"/> under it this frame - the
+        /// game's physics does, from the colliders below it, and a module from a ground of its own, such as soft soil; the
+        /// highest told, <see cref="GroundClearance"/> over, or <see cref="Ground"/> if higher, holds the camera up as it
+        /// updates, one orbiting its subject too.</summary>
         public void TellGround(WorldPosition point)
         {
+            point += Upward.As<double>() * GroundClearance;
             if (groundTold is not { } told || Vector3<double>.Dot(point - told, Upward.As<double>()) > 0)
             {
                 groundTold = point;
@@ -1029,13 +1042,13 @@ namespace Adamantium.ECS.Components
                 return;
             }
 
-            if (restOrbit is not { } rest || ReturnDelay <= 0 || seconds <= 0)
+            if (restOrbit is not { } rest || seconds <= 0)
             {
                 return;
             }
 
             leftAlone += seconds;
-            if (leftAlone < ReturnDelay)
+            if (!returning && (!ReturnsOnItsOwn || ReturnDelay <= 0 || leftAlone < ReturnDelay))
             {
                 return;
             }
@@ -1052,6 +1065,17 @@ namespace Adamantium.ECS.Components
             {
                 Rotation = rest;
                 restOrbit = null;
+                returning = false;
+            }
+        }
+
+        /// <summary>Swings a camera locked behind its subject and turned round it by hand in the game back behind it now,
+        /// over <see cref="ReturnTime"/>, whether or not it <see cref="ReturnsOnItsOwn"/>.</summary>
+        public void ReturnBehind()
+        {
+            if (Type == CameraType.ThirdPersonLocked && restOrbit != null)
+            {
+                returning = true;
             }
         }
 
@@ -1442,6 +1466,7 @@ namespace Adamantium.ECS.Components
                       Rotation);
                 Rotation = QuaternionF.Multiply(Rotation, Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(angleY)));
                 leftAlone = 0;
+                returning = false;
             }
             else if (Type == CameraType.ThirdPersonFreeAlt)
             {
@@ -1739,6 +1764,7 @@ namespace Adamantium.ECS.Components
             {
                 HoldRest();
                 leftAlone = 0;
+                returning = false;
             }
 
             Rotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(angle)), Rotation);

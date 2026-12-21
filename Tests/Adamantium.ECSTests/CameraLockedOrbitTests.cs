@@ -37,7 +37,7 @@ public class CameraLockedOrbitTests
         subject.Transform.BaseScale = new Vector3F((float)scale);
         camera.Update(new AppTime());
         var free = camera.Owner.Transform.WorldPosition;
-        // Up is minus Y: the ground a meter over the camera.
+        // Up is minus Y: the ground a meter over the camera; it is held its clearance over that.
         var ground = new WorldPosition(0, free.Y - 1, 0);
         for (var frame = 0; frame < 3; frame++)
         {
@@ -51,7 +51,8 @@ public class CameraLockedOrbitTests
         var toSubject = Vector3<double>.Normalize(subject.Transform.WorldPosition - at);
         Assert.Multiple(() =>
         {
-            Assert.That(at.Y, Is.EqualTo(isTold ? ground.Y : free.Y).Within(1e-3), isTold ? "on the ground" : "as it was");
+            Assert.That(at.Y, Is.EqualTo(isTold ? ground.Y - Camera.GroundClearance : free.Y).Within(1e-3),
+                isTold ? "over the ground" : "as it was");
             Assert.That(at.X, Is.EqualTo(free.X).Within(1e-3), "straight up");
             Assert.That(Vector3<double>.Dot(camera.Forward, toSubject), Is.GreaterThan(0.999), "looking at it");
         });
@@ -96,6 +97,32 @@ public class CameraLockedOrbitTests
         var now = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
         run?.Stop();
         return (now - behind).Length() < 0.05;
+    }
+
+    // Not swinging back on its own, it stays turned to the side as long as it is left; told to, it swings back behind.
+    [Test]
+    public void NotReturningOnItsOwn_ItStaysTurned_UntilToldBack()
+    {
+        var (scene, subject, camera) = Behind();
+        camera.ReturnsOnItsOwn = false;
+        var run = GameRun.Start(scene);
+        var behind = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        camera.RotateRelativeXY(0, 90);
+        for (var frame = 0; frame < 300; frame++)
+            camera.Update(new AppTime { FrameTime = 0.016 });
+
+        var left = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        camera.ReturnBehind();
+        for (var frame = 0; frame < 300; frame++)
+            camera.Update(new AppTime { FrameTime = 0.016 });
+
+        var told = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        run.Stop();
+        Assert.Multiple(() =>
+        {
+            Assert.That((left - behind).Length(), Is.GreaterThan(5), "left turned");
+            Assert.That((told - behind).Length(), Is.LessThan(0.05), "back behind");
+        });
     }
 
     // Held turned - turned again each frame - it does not swing back meanwhile.
