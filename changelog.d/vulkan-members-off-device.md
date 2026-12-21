@@ -21,6 +21,9 @@
   presenter makes its render target and depth buffer in its own constructor, once it holds its device.
 - `DeviceMemoryAllocator`, `DescriptorSetManager` and `DescriptorHeapManager` are internal to the Vulkan back end.
 - `GraphicsResource.MarkRetired` is public, for the back ends' main devices.
+- The consumer's side of `SharedSurface` says what it does: `LatchCopy` is `CopyNewestFrame`, `LatchedCopy` is
+  `FrameCopy`, `LatchNewFrame` is `TakeNewFrame`. On `ISharedSurfaceImplementation`, `CopyLatched` is
+  `CopyFrameAndRelease` and `LatchHostFrame` is `CopyNewestHostFrame`.
 - A remote universe output lets its frame producer go with the graphics device, as it does its presenter: the next
   frame makes one on the device that comes.
 

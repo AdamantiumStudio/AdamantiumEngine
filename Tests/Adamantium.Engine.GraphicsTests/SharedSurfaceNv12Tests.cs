@@ -12,7 +12,7 @@ namespace Adamantium.Engine.GraphicsTests;
 
 /// <summary>
 /// Video frames as decoders give them - NV12, Y' in one plane and CbCr of each 2 by 2 pixels in the other - go through a
-/// shared surface as they are: written region by region, latched by the consumer plane by plane, and sampled as RGB
+/// shared surface as they are: written region by region, copied by the consumer plane by plane, and sampled as RGB
 /// through the surface's Y'CbCr conversion, which its descriptor carries.
 /// </summary>
 [TestFixture]
@@ -38,7 +38,7 @@ public class SharedSurfaceNv12Tests
     // The whole of the first frame red; of the next, two regions written at once - the left half of the top half and the
     // bottom half - green, the rest left as it was.
     [Test]
-    public void WrittenFrames_AreLatched_AndReadAsTheirColors_RegionByRegion()
+    public void WrittenFrames_AreCopied_AndReadAsTheirColors_RegionByRegion()
     {
         var device = GpuFixture.CreateRenderDevice();
         using var surface = SharedSurface.CreateInDevice(device, Size, Size, Bt709);
@@ -46,14 +46,14 @@ public class SharedSurfaceNv12Tests
 
         Assert.That(surface.WriteRegions(device, [Red(0, 0, Size, Size)], 1), Is.True);
         device.DeviceWaitIdle();
-        Latch(device, taken);
-        using var first = DrawCells(device, taken.LatchedCopy);
+        CopyNewest(device, taken);
+        using var first = DrawCells(device, taken.FrameCopy);
 
         Assert.That(surface.WriteRegions(device,
             [Green(0, 0, Size / 2, Size / 2), Green(0, (int)Size / 2, Size, Size / 2)], 2), Is.True);
         device.DeviceWaitIdle();
-        Latch(device, taken);
-        using var second = DrawCells(device, taken.LatchedCopy);
+        CopyNewest(device, taken);
+        using var second = DrawCells(device, taken.FrameCopy);
 
         Assert.Multiple(() =>
         {
@@ -79,8 +79,8 @@ public class SharedSurfaceNv12Tests
         // Green of BT.601 in all the values.
         surface.WriteRegions(device, [new TextureRegionUpdate(0, 0, 0, 0, Size, Size, Nv12Pixels(Size, Size, 150, 43, 21))], 1);
         device.DeviceWaitIdle();
-        Latch(device, imported);
-        using var image = DrawCells(device, imported.LatchedCopy);
+        CopyNewest(device, imported);
+        using var image = DrawCells(device, imported.FrameCopy);
 
         Assert.Multiple(() =>
         {
@@ -125,14 +125,14 @@ public class SharedSurfaceNv12Tests
     private static TextureRegionUpdate Green(int x, int y, uint width, uint height) =>
         new(0, 0, x, y, width, height, Nv12Pixels(width, height, 173, 42, 26));
 
-    private static void Latch(IGraphicsDevice device, SharedSurface surface)
+    private static void CopyNewest(IGraphicsDevice device, SharedSurface surface)
     {
         using var presenter = device.CreatePresenter(
             new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero), "shared_surface_nv12");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.Presenter = presenter;
-        Assert.That(device.BeginDraw(beforeRenderPass: () => surface.LatchCopy(device)), Is.True);
+        Assert.That(device.BeginDraw(beforeRenderPass: () => surface.CopyNewestFrame(device)), Is.True);
         device.EndDraw();
         device.Submit();
         presenter.Present();

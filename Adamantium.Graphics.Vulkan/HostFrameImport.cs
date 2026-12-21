@@ -51,7 +51,7 @@ internal sealed class HostFrameImport : IDisposable
     /// <summary>Copies the newest frame of the surface's size finished since the last into <paramref name="target"/>,
     /// submitted on its own on <paramref name="device"/> ahead of its frame; gives the frame, or 0 when none is new or
     /// the last copy still runs.</summary>
-    public ulong LatchInto(VulkanGraphicsDevice device, ITexture target)
+    public ulong CopyNewestInto(VulkanGraphicsDevice device, ITexture target)
     {
         if (CopiesDone() < _copyValue)
         {

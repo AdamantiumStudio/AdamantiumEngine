@@ -10,11 +10,11 @@ using NUnit.Framework;
 namespace Adamantium.Engine.GraphicsTests;
 
 /// <summary>
-/// The consumer side of a shared surface: a frame is latched once, however many draws sample it. Latched twice, it was
+/// The consumer side of a shared surface: a frame is taken once, however many draws sample it. Taken twice, it was
 /// signaled on the consume timeline twice with the same value, which Vulkan forbids.
 /// </summary>
 [TestFixture]
-public class SharedSurfaceLatchTests
+public class SharedSurfaceConsumerTests
 {
     [TearDown]
     public void ReleaseDevices() => GpuFixture.ReleaseRenderDevices();
@@ -25,14 +25,14 @@ public class SharedSurfaceLatchTests
         var device = CreateSharingDevice();
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
 
-        Assert.That(surface.LatchNewFrame(), Is.Zero, "nothing produced yet");
+        Assert.That(surface.TakeNewFrame(), Is.Zero, "nothing produced yet");
 
         Produce(device, surface, 1);
-        Assert.That(surface.LatchNewFrame(), Is.EqualTo(1));
-        Assert.That(surface.LatchNewFrame(), Is.Zero, "the same frame, asked for again");
+        Assert.That(surface.TakeNewFrame(), Is.EqualTo(1));
+        Assert.That(surface.TakeNewFrame(), Is.Zero, "the same frame, asked for again");
 
         Produce(device, surface, 2);
-        Assert.That(surface.LatchNewFrame(), Is.EqualTo(2));
+        Assert.That(surface.TakeNewFrame(), Is.EqualTo(2));
     }
 
     // The consumer sampled the surface itself, so a frame drawn again while nothing new came raced the producer's next
@@ -42,36 +42,36 @@ public class SharedSurfaceLatchTests
     {
         var device = CreateSharingDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
-        using var presenter = device.CreatePresenter(prms, "shared_surface_latch");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_copy");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.Presenter = presenter;
 
         Frame(device, presenter, surface);
-        Assert.That(surface.LatchedCopy, Is.Null, "nothing produced yet");
+        Assert.That(surface.FrameCopy, Is.Null, "nothing produced yet");
 
         Produce(device, surface, 1);
         Frame(device, presenter, surface);
-        var copy = surface.LatchedCopy;
+        var copy = surface.FrameCopy;
         Assert.That(copy, Is.Not.Null);
         Assert.That(surface.ConsumeValue, Is.EqualTo(1ul));
 
         Frame(device, presenter, surface);
-        Assert.That(surface.LatchedCopy, Is.SameAs(copy), "the copy texture is made once, not per frame");
+        Assert.That(surface.FrameCopy, Is.SameAs(copy), "the copy texture is made once, not per frame");
 
         Produce(device, surface, 2);
         Frame(device, presenter, surface);
         Assert.That(surface.ConsumeValue, Is.EqualTo(2ul));
     }
 
-    // What a panel does: the producer exports, the consumer latches through its own import of the same memory.
+    // What a panel does: the producer exports, the consumer copies through its own import of the same memory.
     [Test]
     public void AnImport_CopiesTheFrame_AndReleasesItToTheProducer()
     {
         var device = CreateSharingDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
-        using var presenter = device.CreatePresenter(prms, "shared_surface_import_latch");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_import_copy");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
         using var import = SharedSurface.Import(device, surface.Descriptor);
         device.SetRenderTargets(presenter.RenderTarget);
@@ -81,7 +81,7 @@ public class SharedSurfaceLatchTests
         Produce(device, surface, 1);
         Frame(device, presenter, import);
 
-        Assert.That(import.LatchedCopy, Is.Not.Null);
+        Assert.That(import.FrameCopy, Is.Not.Null);
         Assert.That(surface.ConsumeValue, Is.EqualTo(1ul), "the producer's own handle sees the import's release");
     }
 
@@ -107,10 +107,10 @@ public class SharedSurfaceLatchTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(import.LatchedCopy, Is.Not.Null);
+            Assert.That(import.FrameCopy, Is.Not.Null);
             Assert.That(surface.SurfaceAt(1).ConsumeValue, Is.EqualTo(2ul), "the newest frame is the one copied");
             Assert.That(surface.SurfaceAt(0).ConsumeValue, Is.EqualTo(1ul), "the older frame is given back unread");
-            Assert.That(import.LatchNewFrame(), Is.Zero, "and nothing newer is left");
+            Assert.That(import.TakeNewFrame(), Is.Zero, "and nothing newer is left");
         });
 
         Produce(device, surface.SurfaceAt(0), 3);
@@ -146,7 +146,7 @@ public class SharedSurfaceLatchTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(taken.LatchedCopy, Is.Not.Null);
+            Assert.That(taken.FrameCopy, Is.Not.Null);
             Assert.That(surface.SurfaceAt(1).ConsumeValue, Is.EqualTo(2ul), "the newest frame is the one copied");
             Assert.That(surface.SurfaceAt(0).ConsumeValue, Is.EqualTo(1ul), "the older frame is given back unread");
         });
@@ -185,7 +185,7 @@ public class SharedSurfaceLatchTests
 
     private static void Frame(IGraphicsDevice device, GraphicsPresenter presenter, SharedSurface surface)
     {
-        Assert.That(device.BeginDraw(beforeRenderPass: () => surface.LatchCopy(device)), Is.True);
+        Assert.That(device.BeginDraw(beforeRenderPass: () => surface.CopyNewestFrame(device)), Is.True);
         device.EndDraw();
         device.Submit();
         presenter.Present();

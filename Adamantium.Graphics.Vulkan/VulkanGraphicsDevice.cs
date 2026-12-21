@@ -1594,7 +1594,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         TransitionImagesForRendering(commandBuffer, renderTargets);
         TransitionDepthBufferForRendering(commandBuffer, depthBuffer);
 
-        // Out-of-render-pass work (e.g. shared-surface latch copies) must be recorded here, before BeginRendering,
+        // Out-of-render-pass work (e.g. shared-surface frame copies) must be recorded here, before BeginRendering,
         // so a later in-pass draw can sample the result the SAME frame (no latency).
         beforeRenderPass?.Invoke();
 

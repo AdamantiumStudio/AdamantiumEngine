@@ -158,10 +158,10 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         return _device.LogicalDevice.WaitSemaphores(wait, (ulong)timeout.Ticks * 100) == Result.Success;
     }
 
-    public ulong LatchHostFrame(IGraphicsDevice device) =>
-        _hostFrames.LatchInto(_device.MainDevice.DeviceOf(device), _surface);
+    public ulong CopyNewestHostFrame(IGraphicsDevice device) =>
+        _hostFrames.CopyNewestInto(_device.MainDevice.DeviceOf(device), _surface);
 
-    public void CopyLatched(IGraphicsDevice graphicsDevice, ulong frame, ITexture copy,
+    public void CopyFrameAndRelease(IGraphicsDevice graphicsDevice, ulong frame, ITexture copy,
         IReadOnlyList<ISharedSurfaceImplementation> ring)
     {
         var device = _device.MainDevice.DeviceOf(graphicsDevice);

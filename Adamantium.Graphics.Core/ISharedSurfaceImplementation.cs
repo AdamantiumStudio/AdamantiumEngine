@@ -26,10 +26,11 @@ public interface ISharedSurfaceImplementation : IDisposable
     bool WaitConsumed(ulong value, TimeSpan timeout);
 
     /// <summary>Copies the newest frame in memory of the process in; gives that frame, 0 when none is new.</summary>
-    ulong LatchHostFrame(IGraphicsDevice device);
+    ulong CopyNewestHostFrame(IGraphicsDevice device);
 
     /// <summary>Copies frame <paramref name="frame"/> into <paramref name="copy"/>, then gives the ring back.</summary>
-    void CopyLatched(IGraphicsDevice device, ulong frame, ITexture copy, IReadOnlyList<ISharedSurfaceImplementation> ring);
+    void CopyFrameAndRelease(IGraphicsDevice device, ulong frame, ITexture copy,
+        IReadOnlyList<ISharedSurfaceImplementation> ring);
 
     /// <summary>In the current frame: copies <paramref name="frame"/> in as <paramref name="value"/>.</summary>
     void CopyInFrame(IGraphicsDevice device, ITexture frame, ulong givenBack, ulong value);
