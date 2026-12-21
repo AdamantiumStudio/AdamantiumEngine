@@ -6,6 +6,7 @@ using System.Runtime.InteropServices;
 using Adamantium.Core;
 using Adamantium.Core.Shared;
 using Adamantium.Core.Collections;
+using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Vulkan.Core;
 using Adamantium.Vulkan.Core.Interop;
@@ -243,6 +244,23 @@ public unsafe class VulkanInstance : DisposableBase
         }
     }
 
+    /// <summary>Whether the device composes the surface of the output's window with its alpha.</summary>
+    public bool SurfaceComposesWithAlpha(PresentationParameters parameters, PhysicalDevice device)
+    {
+        lock (_surfaceHoldersLock)
+        {
+            var surface = GetOrCreateSurface(parameters);
+            try
+            {
+                return surface.ComposesWithAlpha(device);
+            }
+            finally
+            {
+                ReleaseSurface(parameters.OutputHandle);
+            }
+        }
+    }
+
     /// <summary>
     /// Lets go of the surface held for this window, and destroys it when nothing holds it any more - its swapchain must
     /// be gone by then. A surface kept past its window is kept on a handle that may come back for another: a wl_surface is
@@ -288,7 +306,7 @@ public unsafe class VulkanInstance : DisposableBase
             {
                 throw new NotSupportedException(
                     $"{Constants.VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME} is not available on this Vulkan loader. " +
-                    "Use PresenterType.RenderTarget for off-screen rendering instead.");
+                    "IGraphicsDevice.CreatePresenter gives a render target for PresenterType.Headless there.");
             }
 
             var headlessSurface = VkInstance.CreateHeadlessSurface(new HeadlessSurfaceCreateInfoEXT());

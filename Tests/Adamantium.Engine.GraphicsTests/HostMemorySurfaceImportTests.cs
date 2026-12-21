@@ -192,7 +192,7 @@ public class HostMemorySurfaceImportTests
     private static GraphicsPresenter CreatePresenter(IGraphicsDevice device, uint size = Size)
     {
         var parameters = new PresentationParameters(PresenterType.RenderTarget, size, size, IntPtr.Zero);
-        return GraphicsPresenter.Create(device, parameters, "host_memory_import");
+        return device.CreatePresenter(parameters, "host_memory_import");
     }
 
     private static void Produce(IGraphicsDevice device, GraphicsPresenter presenter, HostMemorySurfaceProducer producer,

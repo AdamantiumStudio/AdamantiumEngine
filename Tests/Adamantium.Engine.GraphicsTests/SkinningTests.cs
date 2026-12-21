@@ -54,7 +54,7 @@ public class SkinningTests
         effect.Parameters["Point"].SetValue(new Vector3F(1, 2, 3));
 
         var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "skinning_probe");
+        using var presenter = device.CreatePresenter(prms, "skinning_probe");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;

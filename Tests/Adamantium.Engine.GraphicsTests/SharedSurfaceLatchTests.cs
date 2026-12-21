@@ -42,7 +42,7 @@ public class SharedSurfaceLatchTests
     {
         var device = CreateSharingDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_latch");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_latch");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
@@ -71,7 +71,7 @@ public class SharedSurfaceLatchTests
     {
         var device = CreateSharingDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_import_latch");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_import_latch");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
         using var import = SharedSurface.Import(device, surface.Descriptor);
         device.SetRenderTargets(presenter.RenderTarget);
@@ -92,7 +92,7 @@ public class SharedSurfaceLatchTests
     {
         var device = CreateSharingDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_two_buffers");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_two_buffers");
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm, bufferCount: 2);
         using var import = SharedSurface.Import(device, surface.Descriptor);
         device.SetRenderTargets(presenter.RenderTarget);
@@ -125,7 +125,7 @@ public class SharedSurfaceLatchTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, 4, 4, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_in_device");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_in_device");
         using var surface = SharedSurface.CreateInDevice(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm, bufferCount: 2);
         using var taken = SharedSurface.Import(device, surface.Descriptor);
         device.SetRenderTargets(presenter.RenderTarget);

@@ -187,7 +187,7 @@ namespace Adamantium.Multiverse
         {
             GraphicsDevice = graphicsDevice;
             // Nothing to draw into until the output has an area: a presenter made now would be made of zero-size images.
-            Presenter = HasArea ? GraphicsPresenter.Create(graphicsDevice, Description.ToPresentationParameters()) : null;
+            Presenter = HasArea ? graphicsDevice.CreatePresenter(Description.ToPresentationParameters()) : null;
             ClearState();
             OnDeviceSet();
         }
@@ -244,7 +244,7 @@ namespace Adamantium.Multiverse
 
             if (Presenter == null)
             {
-                Presenter = GraphicsPresenter.Create(GraphicsDevice, Description.ToPresentationParameters());
+                Presenter = GraphicsDevice.CreatePresenter(Description.ToPresentationParameters());
             }
             else
             {

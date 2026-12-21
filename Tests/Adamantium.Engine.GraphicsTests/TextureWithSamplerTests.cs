@@ -84,7 +84,7 @@ public class TextureWithSamplerTests
     {
         var width = (uint)(Cell * pictures.Length);
         using var effect = new Effect(device, EffectCompiler.Compile(Shader, "Pictures.fx").EffectData);
-        using var presenter = GraphicsPresenter.Create(device,
+        using var presenter = device.CreatePresenter(
             new PresentationParameters(PresenterType.RenderTarget, width, Cell, IntPtr.Zero), "texture_with_sampler");
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);

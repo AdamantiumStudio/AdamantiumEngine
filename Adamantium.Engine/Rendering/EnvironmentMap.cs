@@ -98,15 +98,15 @@ internal sealed class EnvironmentMap
         reflection = TextureCube.New(home, ReflectionWidth, ReflectionLevels, Format.R16G16B16A16_SFLOAT,
             "Environment reflections");
         madeAt++;
-        device.AddSignalSemaphore(timeline.Semaphore, madeAt);
+        device.SignalTimeline(timeline, madeAt);
     }
 
     // The frame being recorded waits for the cubes to be made, unless the GPU has made them already.
     private void Await(IGraphicsDevice device)
     {
-        if (device.TimelineValueOf(timeline.Semaphore) < madeAt)
+        if (timeline.Value < madeAt)
         {
-            device.AddWaitSemaphore(timeline.Semaphore, PipelineStageFlagBits2.FragmentShaderBit, madeAt);
+            device.WaitForTimeline(timeline, madeAt, PipelineStages.FragmentShader);
         }
     }
 

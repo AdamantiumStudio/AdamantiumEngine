@@ -39,7 +39,7 @@ public class VertexBufferTests
     public void MakeTarget()
     {
         _device = GpuFixture.CreateRenderDevice();
-        _presenter = GraphicsPresenter.Create(_device,
+        _presenter = _device.CreatePresenter(
             new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero), "vertex_buffers");
         _device.ClearColor = Colors.Black;
         _device.SetRenderTargets(_presenter.RenderTarget);

@@ -95,7 +95,7 @@ public class SharedSurfaceProducerTests
     private static GraphicsPresenter CreatePresenter(IGraphicsDevice device, uint width, uint height)
     {
         var parameters = new PresentationParameters(PresenterType.RenderTarget, width, height, IntPtr.Zero);
-        return GraphicsPresenter.Create(device, parameters, $"producer_{width}x{height}");
+        return device.CreatePresenter(parameters, $"producer_{width}x{height}");
     }
 
     private static void Frame(IGraphicsDevice device, GraphicsPresenter presenter, SharedSurfaceProducer producer,

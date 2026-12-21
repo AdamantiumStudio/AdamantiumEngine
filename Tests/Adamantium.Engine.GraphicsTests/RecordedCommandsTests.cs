@@ -72,7 +72,7 @@ public class RecordedCommandsTests
         using var vertices = Adamantium.Graphics.Buffer.Vertex.New(device, Quad());
         using var indices = Adamantium.Graphics.Buffer.Index.New(device, new uint[] { 0, 1, 2, 3, 4, 5 });
         var presentation = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, presentation, "recorded_commands");
+        using var presenter = device.CreatePresenter(presentation, "recorded_commands");
         var target = (Texture)presenter.RenderTarget.ResolveTexture;
         var drawn = new Quads(device, effect, vertices, indexed ? indices : default);
 
@@ -165,7 +165,7 @@ public class RecordedCommandsTests
 
         using var effect = new Effect(device, EffectCompiler.Compile(FullScreen, "FullScreen.fx").EffectData);
         var vertices = Adamantium.Graphics.Buffer.Vertex.New(device, Quad());
-        using var presenter = GraphicsPresenter.Create(device,
+        using var presenter = device.CreatePresenter(
             new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero), "recording_outlives");
         var recorded = new Dictionary<uint, IRecordedCommands>();
         var slots = Math.Max(1, device.MaxFramesInFlight);

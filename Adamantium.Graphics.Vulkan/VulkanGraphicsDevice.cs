@@ -146,6 +146,11 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     public Device LogicalDevice => MainDevice?.LogicalDevice;
     public GraphicsAdapter Adapter => VulkanInstance?.MainGraphicsAdapter;
 
+    private bool SupportsHeadlessSurface =>
+        VulkanInstance.IsExtensionEnabled(Constants.VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);
+
+    public ulong VideoMemorySize => Adapter.VideoMemorySize;
+
     public GraphicsPresenter Presenter { get; set; }
 
     public Queue GraphicsQueue { get; private set; }
@@ -189,6 +194,12 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         LogicalDevice.GetSemaphoreCounterValue(timeline, out var value);
         return value;
     }
+
+    public void WaitForTimeline(TimelineSemaphore timeline, ulong value, PipelineStages stage) =>
+        AddWaitSemaphore(timeline.Semaphore, (PipelineStageFlagBits2)stage, value);
+
+    public void SignalTimeline(TimelineSemaphore timeline, ulong value) =>
+        AddSignalSemaphore(timeline.Semaphore, value);
         
     private readonly HashSet<GraphicsResource> _graphicsResources = new HashSet<GraphicsResource>();
     private readonly object _graphicsResourcesLock = new();
@@ -259,7 +270,6 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     public CommandPool GraphicsCommandPool { get; private set; }
     public CommandPool TransferCommandPool { get; private set; }
     internal Semaphore[] ImageAvailableSemaphores { get; private set; }
-    internal Semaphore[] RenderFinishedSemaphores { get; private set; }
     internal Fence[] InFlightFences { get; private set; }
 
     public uint CurrentFrame => frame;
@@ -282,11 +292,6 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     public Fence GetCurrentFence()
     {
         return InFlightFences[CurrentFrame];
-    }
-
-    public Semaphore GetRenderFinishedSemaphore()
-    {
-        return RenderFinishedSemaphores[CurrentFrame];
     }
 
     public IDepthStencilBuffer CreateDepthBuffer(
@@ -485,15 +490,27 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public IBufferImplementation CreateBufferImplementation(IBuffer buffer) => new VulkanBufferImplementation(buffer);
 
-    public SurfaceKHR GetOrCreateSurface(PresentationParameters parameters)
+    public GraphicsPresenter CreatePresenter(PresentationParameters parameters, string name = "")
     {
-        return VulkanInstance.GetOrCreateSurface(parameters);
+        switch (parameters.PresenterType)
+        {
+            case PresenterType.Swapchain:
+                return new VulkanSwapChainPresenter(this, parameters, name);
+            case PresenterType.Headless when SupportsHeadlessSurface:
+                return new HeadlessPresenter(this, parameters, name);
+            case PresenterType.Headless:
+                return new RenderTargetGraphicsPresenter(this, parameters, name);
+            case PresenterType.RenderTarget:
+                return new RenderTargetGraphicsPresenter(this, parameters, name);
+            case PresenterType.Compositor:
+                return new CompositorPresenter(this, parameters, name);
+            default:
+                throw new NotSupportedException($"Presenter type: {parameters.PresenterType} is not supported");
+        }
     }
 
-    public void ReleaseSurface(IntPtr outputHandle)
-    {
-        VulkanInstance.ReleaseSurface(outputHandle);
-    }
+    public bool SurfaceComposesWithAlpha(PresentationParameters parameters) =>
+        VulkanInstance.SurfaceComposesWithAlpha(parameters, MainDevice);
 
     public bool CanPresent { get; private set; }
         
@@ -988,7 +1005,6 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         fenceInfo.Flags = FenceCreateFlagBits.SignaledBit;
 
         ImageAvailableSemaphores = LogicalDevice.CreateSemaphores(semaphoreInfo, MaxFramesInFlight);
-        //RenderFinishedSemaphores = LogicalDevice.CreateSemaphores(semaphoreInfo, MaxFramesInFlight);
         InFlightFences ??= LogicalDevice.CreateFences(fenceInfo, MaxFramesInFlight);
     }
     
@@ -1707,16 +1723,16 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         HasSwapchainImage = false;
         FrameWithheld = _withheld;
         _withheld = false;
-        if (Presenter is SwapChainGraphicsPresenter && !FrameWithheld)
+        if (Presenter is VulkanSwapChainPresenter swapChain && !FrameWithheld)
         {
-            HasSwapchainImage = Presenter.AcquireNextImage(null, ImageAvailableSemaphores[CurrentFrame]);
+            HasSwapchainImage = swapChain.AcquireNextImage(ImageAvailableSemaphores[CurrentFrame]);
 
             if (!HasSwapchainImage)
                 LastFrameError = $"swapchain AcquireNextImage failed{DescribeRecentValidation()}";
         }
-        else if (Presenter is not SwapChainGraphicsPresenter)
+        else if (Presenter is not VulkanSwapChainPresenter)
         {
-            HasSwapchainImage = Presenter?.AcquireNextImage(null, null) ?? true;   // a render-target presenter owns its image outright
+            HasSwapchainImage = Presenter?.AcquireNextImage() ?? true;   // a render-target presenter owns its image outright
         }
 
         var commandBuffer = commandBuffers[CurrentFrame];
@@ -1787,11 +1803,11 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         // submitted, only nothing is shown. Waiting on the ImageAvailable semaphore, which nothing will signal, would hang
         // the device; dropping the frame lost work its semaphore signals stood for. The presenter self-heals on the next
         // frame (OutOfDate rebuild).
-        var presents = Presenter is SwapChainGraphicsPresenter && !FrameWithheld && HasSwapchainImage;
+        var presents = Presenter is VulkanSwapChainPresenter && !FrameWithheld && HasSwapchainImage;
 
         // Transition the swapchain image to PresentSrc inside the MAIN command buffer instead of a separate
         // per-frame single-time submit in Present() (which Present()'s guard then skips).
-        if (presents && Presenter is SwapChainGraphicsPresenter presenterForLayout)
+        if (presents && Presenter is VulkanSwapChainPresenter presenterForLayout)
         {
             TransitionPresenterImageForPresent(commandBuffer, presenterForLayout.GetCurrentImage());
         }
@@ -1813,7 +1829,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         var waits = new System.Collections.Generic.List<SemaphoreSubmitInfo>();
         var signals = new System.Collections.Generic.List<SemaphoreSubmitInfo>();
 
-        if (presents && Presenter is SwapChainGraphicsPresenter swapChainGraphicsPresenter)
+        if (presents && Presenter is VulkanSwapChainPresenter swapChainGraphicsPresenter)
         {
             waits.Add(new SemaphoreSubmitInfo
             {
@@ -2798,11 +2814,11 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         imageView?.Destroy(LogicalDevice);
     }
 
-    public void Destroy(SwapchainKHR swapchain)
+    internal void Destroy(SwapchainKHR swapchain)
     {
         swapchain.Destroy(LogicalDevice);
     }
-    
+
     public void Destroy(Semaphore semaphore)
     {
         LogicalDevice?.DestroySemaphore(semaphore);
@@ -2826,12 +2842,6 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     internal Semaphore GetImageAvailableSemaphoreForCurrentFrame()
     {
         return ImageAvailableSemaphores[CurrentFrame];
-    }
-
-    internal Semaphore GetRenderFinishedSemaphoreForCurrentFrame()
-    {
-        //Log.Logger.Debug($"Current frame index in GetRenderFinishedSemaphoreForCurrentFrame: {CurrentFrame}");
-        return RenderFinishedSemaphores[CurrentFrame];
     }
 
     public static implicit operator Device(VulkanGraphicsDevice device)

@@ -178,7 +178,7 @@ public class SpriteBatchTests
         using var blue = Solid(device, Blue);
         using var batch = new SpriteBatch(device, capacity);
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, parameters, "sprites");
+        using var presenter = device.CreatePresenter(parameters, "sprites");
         var target = (Texture)presenter.RenderTarget.ResolveTexture;
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);

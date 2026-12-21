@@ -245,7 +245,7 @@ public class TessellationAndMeshDrawTests
         using var effect = new Effect(device, compiled.EffectData);
 
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, parameters, "tessellation_and_mesh");
+        using var presenter = device.CreatePresenter(parameters, "tessellation_and_mesh");
         var target = (Texture)presenter.RenderTarget.ResolveTexture;
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);

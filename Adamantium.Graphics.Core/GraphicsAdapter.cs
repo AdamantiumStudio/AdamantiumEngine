@@ -63,6 +63,7 @@ public unsafe class GraphicsAdapter
             ? $"/dev/dri/renderD{drmProperties.RenderMinor}"
             : null;
         HostPointerAlignment = hostMemoryProperties != null ? hostMemoryProperties.MinImportedHostPointerAlignment : 0UL;
+        VideoMemorySize = LargestDeviceLocalHeapSize();
 
         var meshShader = new PhysicalDeviceMeshShaderFeaturesEXT();
         var maintenance7 = new PhysicalDeviceMaintenance7FeaturesKHR { PNext = meshShader };
@@ -98,6 +99,22 @@ public unsafe class GraphicsAdapter
         Serilog.Log.Logger.Debug("SwapchainMaintenance1 supported={Supported}", SupportsSwapchainMaintenance1);
         Serilog.Log.Logger.Debug("8-bit storage supported={Supported} (storageBuffer8BitAccess={StorageBuffer}, shaderInt8={ShaderInt8})",
             Supports8BitStorage, (bool)layout12.StorageBuffer8BitAccess, (bool)layout12.ShaderInt8);
+    }
+
+    private ulong LargestDeviceLocalHeapSize()
+    {
+        var memory = _physicalDevice.GetPhysicalDeviceMemoryProperties();
+        ulong largest = 0;
+        for (var heap = 0; heap < memory.MemoryHeapCount; heap++)
+        {
+            var properties = memory.MemoryHeaps.Span[heap];
+            if (((MemoryHeapFlagBits)properties.Flags).HasFlag(MemoryHeapFlagBits.DeviceLocalBit))
+            {
+                largest = Math.Max(largest, (ulong)properties.Size);
+            }
+        }
+
+        return largest;
     }
 
     /// <summary>Whether the device exports its timeline semaphores as handles of this type, imports them from such
@@ -252,6 +269,8 @@ public unsafe class GraphicsAdapter
 
     /// <summary>The most bytes one memory allocation may hold.</summary>
     public ulong MaxMemoryAllocationSize { get; private set; }
+
+    public ulong VideoMemorySize { get; private set; }
 
     /// <summary>The adapter's LUID on Windows, as other APIs pick an adapter by: the low part in the low 32 bits, the
     /// high part in the high ones. Null where the driver gives none.</summary>
