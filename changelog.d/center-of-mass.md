@@ -9,3 +9,5 @@
 - A selected dynamic body shows its center of mass in the scene, in front of the body: `CenterOfMassHandles`, which the
   pointer tools bring as they do a light's handles. Dragged where the tool has no handles of its own, it places the
   center by hand; the body stays where it is, and `EditedState.Body` undoes it.
+- `EntityIcons.SetLook` shows the marked entities of an icon key by a look of their own in place of an empty entity's
+  axes.
