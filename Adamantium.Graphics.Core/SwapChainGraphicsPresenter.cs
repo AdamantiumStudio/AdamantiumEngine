@@ -5,7 +5,7 @@ using Serilog;
 namespace Adamantium.Graphics.Core;
 
 /// <summary>Shows frames in a window through the back end's own swapchain; each back end derives its own, made by
-/// <see cref="IGraphicsDevice.CreateSwapChainPresenter"/>.</summary>
+/// <see cref="IGraphicsDevice.CreatePresenter"/>.</summary>
 public abstract class SwapChainGraphicsPresenter : GraphicsPresenter
 {
     private bool _rebuildFailing;

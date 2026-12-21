@@ -146,7 +146,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     public Device LogicalDevice => MainDevice?.LogicalDevice;
     public GraphicsAdapter Adapter => VulkanInstance?.MainGraphicsAdapter;
 
-    public bool SupportsHeadlessPresenter =>
+    private bool SupportsHeadlessSurface =>
         VulkanInstance.IsExtensionEnabled(Constants.VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);
 
     public ulong VideoMemorySize => Adapter.VideoMemorySize;
@@ -490,10 +490,24 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public IBufferImplementation CreateBufferImplementation(IBuffer buffer) => new VulkanBufferImplementation(buffer);
 
-    public SwapChainGraphicsPresenter CreateSwapChainPresenter(PresentationParameters parameters, string name = "") =>
-        parameters.PresenterType == PresenterType.Headless
-            ? new HeadlessPresenter(this, parameters, name)
-            : new VulkanSwapChainPresenter(this, parameters, name);
+    public GraphicsPresenter CreatePresenter(PresentationParameters parameters, string name = "")
+    {
+        switch (parameters.PresenterType)
+        {
+            case PresenterType.Swapchain:
+                return new VulkanSwapChainPresenter(this, parameters, name);
+            case PresenterType.Headless when SupportsHeadlessSurface:
+                return new HeadlessPresenter(this, parameters, name);
+            case PresenterType.Headless:
+                return new RenderTargetGraphicsPresenter(this, parameters, name);
+            case PresenterType.RenderTarget:
+                return new RenderTargetGraphicsPresenter(this, parameters, name);
+            case PresenterType.Compositor:
+                return new CompositorPresenter(this, parameters, name);
+            default:
+                throw new NotSupportedException($"Presenter type: {parameters.PresenterType} is not supported");
+        }
+    }
 
     public bool SurfaceComposesWithAlpha(PresentationParameters parameters) =>
         VulkanInstance.SurfaceComposesWithAlpha(parameters, MainDevice);

@@ -452,7 +452,7 @@ technique Sampling { pass Run { ComputeShader = SampleCS; } }
     private static int[] Run(IGraphicsDevice device, IEffectPass pass, Adamantium.Graphics.Buffer output)
     {
         var parameters = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, parameters, "hot_reload");
+        using var presenter = device.CreatePresenter(parameters, "hot_reload");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;

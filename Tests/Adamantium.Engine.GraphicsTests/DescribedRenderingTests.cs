@@ -36,7 +36,7 @@ public class DescribedRenderingTests
         green = Cover(new Vector4F(0, 1, 0, 1));
         white = Cover(new Vector4F(1, 1, 1, 1));
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        presenter = GraphicsPresenter.Create(device, parameters, "described_rendering");
+        presenter = device.CreatePresenter(parameters, "described_rendering");
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);

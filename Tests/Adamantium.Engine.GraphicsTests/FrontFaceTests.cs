@@ -61,7 +61,7 @@ public class FrontFaceTests
 
         using var vertices = Adamantium.Graphics.Buffer.Vertex.New(device, flat);
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, parameters, "front_face");
+        using var presenter = device.CreatePresenter(parameters, "front_face");
         var target = (Texture)presenter.RenderTarget.ResolveTexture;
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);

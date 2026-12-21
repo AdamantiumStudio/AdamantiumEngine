@@ -160,7 +160,7 @@ technique T { pass P { ComputeShader = CS; } }
             if (how == "disposed") texture.Dispose();
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, System.IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "unbound_source");
+            using var presenter = device.CreatePresenter(prms, "unbound_source");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.Presenter = presenter;
@@ -194,7 +194,7 @@ technique T { pass P { ComputeShader = CS; } }
             using var effect = new Effect(device, compiled.EffectData);
             var pass = effect.Techniques[0].Passes[0];
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, System.IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "left_unbound_source");
+            using var presenter = device.CreatePresenter(prms, "left_unbound_source");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.Presenter = presenter;
@@ -246,7 +246,7 @@ technique T { pass P { ComputeShader = CS; } }
             effect.Parameters["Output"].SetValue(output.GetDeviceAddress());
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, System.IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "unbound_buffer");
+            using var presenter = device.CreatePresenter(prms, "unbound_buffer");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.Presenter = presenter;

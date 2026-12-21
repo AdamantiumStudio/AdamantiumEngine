@@ -141,7 +141,7 @@ public class ParticleSystemTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var presentation = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, presentation, "particles");
+        using var presenter = device.CreatePresenter(presentation, "particles");
         using var particles = IParticleSystem.Create(device, settings);
         var target = (Texture)presenter.RenderTarget.ResolveTexture;
         var rate = settings.Rate;

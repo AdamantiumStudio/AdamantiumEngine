@@ -306,7 +306,7 @@ public unsafe class VulkanInstance : DisposableBase
             {
                 throw new NotSupportedException(
                     $"{Constants.VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME} is not available on this Vulkan loader. " +
-                    "Use PresenterType.RenderTarget for off-screen rendering instead.");
+                    "IGraphicsDevice.CreatePresenter gives a render target for PresenterType.Headless there.");
             }
 
             var headlessSurface = VkInstance.CreateHeadlessSurface(new HeadlessSurfaceCreateInfoEXT());

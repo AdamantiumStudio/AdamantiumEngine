@@ -107,7 +107,7 @@ public class TextureRegionUpdateTests
     private static void UploadInAFrame(IGraphicsDevice device, ITexture texture, TextureRegionUpdate[] regions)
     {
         var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "frame_texture");
+        using var presenter = device.CreatePresenter(prms, "frame_texture");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;

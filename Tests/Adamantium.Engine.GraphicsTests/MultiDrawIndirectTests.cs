@@ -63,7 +63,7 @@ public class MultiDrawIndirectTests
         indirect.SetData(commands);
 
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, parameters, "multi_draw_indirect");
+        using var presenter = device.CreatePresenter(parameters, "multi_draw_indirect");
         var target = (Texture)presenter.RenderTarget.ResolveTexture;
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);
@@ -108,7 +108,7 @@ public class MultiDrawIndirectTests
         using var indirect = Adamantium.Graphics.Buffer.New(device, 32, BufferUsageFlags.IndirectBuffer,
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, parameters, "multi_draw_indirect_refused");
+        using var presenter = device.CreatePresenter(parameters, "multi_draw_indirect_refused");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.Presenter = presenter;

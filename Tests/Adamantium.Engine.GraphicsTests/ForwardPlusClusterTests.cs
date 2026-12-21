@@ -97,7 +97,7 @@ public class ForwardPlusClusterTests
         effect.Parameters["ViewportRect"].SetValue(new Vector4F(0, 0, 160, 90));
 
         var parameters = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, parameters, "forward_plus_clusters");
+        using var presenter = device.CreatePresenter(parameters, "forward_plus_clusters");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;

@@ -291,8 +291,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <summary>Whether this device can record draws with <see cref="BeginRecording"/> and execute them in its pass.</summary>
     bool SupportsRecordedCommands { get; }
 
-    bool SupportsHeadlessPresenter { get; }
-
     ulong VideoMemorySize { get; }
 
     /// <summary>GPU time of the last finished frame, from its first command to its last, in milliseconds; work other
@@ -505,9 +503,8 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// The producer hands off the <paramref name="descriptor"/> after exporting its memory/semaphores.</summary>
     ITexture ImportSharedSurface(SharedSurfaceDescriptor descriptor);
 
-    /// <summary>This device's swapchain on the output of <paramref name="parameters"/>: a window's, or one without a
-    /// window for <see cref="PresenterType.Headless"/>.</summary>
-    SwapChainGraphicsPresenter CreateSwapChainPresenter(PresentationParameters parameters, string name = "");
+    /// <summary>A presenter of the parameters' type, of a kind this device can do.</summary>
+    GraphicsPresenter CreatePresenter(PresentationParameters parameters, string name = "");
 
     /// <summary>Whether the surface of the output's window can be composed with its alpha.</summary>
     bool SurfaceComposesWithAlpha(PresentationParameters parameters);

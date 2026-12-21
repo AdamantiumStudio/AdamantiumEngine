@@ -125,7 +125,7 @@ public class SharedSurfaceNv12Tests
 
     private static void Latch(IGraphicsDevice device, SharedSurface surface)
     {
-        using var presenter = GraphicsPresenter.Create(device,
+        using var presenter = device.CreatePresenter(
             new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero), "shared_surface_nv12");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);

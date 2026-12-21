@@ -2,8 +2,8 @@ using Adamantium.Graphics.Core.Presentation;
 
 namespace Adamantium.Graphics.Vulkan;
 
-/// <summary>A swapchain presenter on a window-less VK_EXT_headless_surface, for offscreen output such as the AUML
-/// designer; chosen by <see cref="PresenterType.Headless"/>.</summary>
+/// <summary>A swapchain on a window-less VK_EXT_headless_surface, for <see cref="PresenterType.Headless"/> where the
+/// instance has the extension.</summary>
 internal class HeadlessPresenter : VulkanSwapChainPresenter
 {
     public HeadlessPresenter(VulkanGraphicsDevice graphicsDevice, PresentationParameters description, string name = "")

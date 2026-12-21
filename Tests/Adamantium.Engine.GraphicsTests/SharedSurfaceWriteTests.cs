@@ -70,7 +70,7 @@ public class SharedSurfaceWriteTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var prms = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "shared_surface_write");
+        using var presenter = device.CreatePresenter(prms, "shared_surface_write");
         using var surface = SharedSurface.CreateInDevice(device, Size, Size, SurfaceFormat.B8G8R8A8.UNorm, bufferCount: 2);
         using var taken = SharedSurface.Import(device, surface.Descriptor);
         device.SetRenderTargets(presenter.RenderTarget);

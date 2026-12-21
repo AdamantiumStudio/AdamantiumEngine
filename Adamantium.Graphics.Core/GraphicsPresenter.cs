@@ -155,22 +155,6 @@ public abstract partial class GraphicsPresenter : DisposableObject
         
     public PresenterState LastPresenterState { get; protected set; }
 
-    public static GraphicsPresenter Create(IGraphicsDevice graphicsDevice, PresentationParameters parameters, string name = "")
-    {
-        switch (parameters.PresenterType)
-        {
-            case PresenterType.Swapchain:
-            case PresenterType.Headless:
-                return graphicsDevice.CreateSwapChainPresenter(parameters, name);
-            case PresenterType.RenderTarget:
-                return new RenderTargetGraphicsPresenter(graphicsDevice, parameters, name);
-            case PresenterType.Compositor:
-                return new CompositorPresenter(graphicsDevice, parameters, name);
-            default:
-                throw new NotSupportedException($"Presenter type: {parameters.PresenterType} is not supported");
-        }
-    }
-
     /// <summary>
     /// Takes screenshot from current backbuffer frame
     /// </summary>
