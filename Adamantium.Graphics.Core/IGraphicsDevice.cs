@@ -78,7 +78,6 @@ public interface IDestroyableDevice
     void Destroy(DeviceMemory deviceMemory);
     void Destroy(Image image);
     void Destroy(ImageView imageView);
-    void Destroy(SwapchainKHR swapchain);
     void Destroy(Semaphore semaphore);
 }
 
@@ -448,8 +447,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
 
     Fence GetCurrentFence();
 
-    Semaphore GetRenderFinishedSemaphore();
-
     PrimitiveType PrimitiveTopology { get; set; }
     
     /// <summary>The structure of the vertices drawn, the first buffer's when there are several; null for none.</summary>
@@ -508,14 +505,12 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// The producer hands off the <paramref name="descriptor"/> after exporting its memory/semaphores.</summary>
     ITexture ImportSharedSurface(SharedSurfaceDescriptor descriptor);
 
-    SurfaceKHR GetOrCreateSurface(PresentationParameters parameters);
+    /// <summary>This device's swapchain on the output of <paramref name="parameters"/>: a window's, or one without a
+    /// window for <see cref="PresenterType.Headless"/>.</summary>
+    SwapChainGraphicsPresenter CreateSwapChainPresenter(PresentationParameters parameters, string name = "");
 
     /// <summary>Whether the surface of the output's window can be composed with its alpha.</summary>
     bool SurfaceComposesWithAlpha(PresentationParameters parameters);
-
-    /// <summary>Lets go of the surface <see cref="GetOrCreateSurface"/> held for this window; the last to let go
-    /// destroys it.</summary>
-    void ReleaseSurface(IntPtr outputHandle);
 
     void InsertImageMemoryBarrier(CommandBuffer commandBuffer,
         ITexture texture,
