@@ -1,3 +1,4 @@
+using System;
 using Adamantium.Core;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
@@ -146,5 +147,27 @@ public class CameraLockedOrbitTests
         var now = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
         run.Stop();
         Assert.That((now - behind).Length(), Is.GreaterThan(5));
+    }
+
+    // Pitched as far as it goes either way, by a drag or a stick, it stops short of looking straight down or up.
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    public void PitchedFar_ItStopsShortOfStraightDownOrUp(bool down, bool byStick)
+    {
+        var (_, subject, camera) = Behind();
+        for (var step = 0; step < 30; step++)
+        {
+            if (byStick)
+                camera.RotateRight(down ? 10 : -10);
+            else
+                camera.RotateRelativeXY(down ? 10 : -10, 0);
+            camera.Update(new AppTime());
+        }
+
+        var offset = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        var steepness = double.RadiansToDegrees(Math.Asin(Math.Abs(offset.Y) / offset.Length()));
+        Assert.That(steepness, Is.EqualTo(Camera.MaxOrbitSteepness).Within(0.5));
     }
 }

@@ -1460,6 +1460,7 @@ namespace Adamantium.ECS.Components
             else if (Type == CameraType.ThirdPersonLocked)
             {
                 HoldRest();
+                angleX = OrbitPitch(angleX);
                 // Up and down about its own right, round level about its subject's up: its orbit is in its subject's axes.
                 Rotation =
                    QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(angleX)),
@@ -1744,6 +1745,29 @@ namespace Adamantium.ECS.Components
         private const float UprightTolerance = 1e-6f;
         private const float LevelTolerance = 0.01f;
 
+        /// <summary>How steep, in degrees, a camera locked behind its subject may look down on it or up at it.</summary>
+        public const float MaxOrbitSteepness = 85f;
+
+        // The part of a pitch of `degrees` that keeps a locked orbit within MaxOrbitSteepness: all of it inside, none
+        // past it; one already past it may still come back.
+        private float OrbitPitch(float degrees)
+        {
+            var now = OrbitSteepness(Rotation);
+            var probe = OrbitSteepness(QuaternionF.Multiply(
+                Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(1f)), Rotation));
+            var slope = probe >= now ? 1f : -1f;
+            var after = now + slope * degrees;
+            var kept = Math.Clamp(after, Math.Min(now, -MaxOrbitSteepness), Math.Max(now, MaxOrbitSteepness));
+            return (kept - now) * slope;
+        }
+
+        // How far, in degrees, a locked orbit's view dips along its subject's up: its rotation is in its subject's axes.
+        private static float OrbitSteepness(QuaternionF rotation)
+        {
+            var forward = Vector3F.Transform(Vector3F.UnitZ, QuaternionF.Conjugate(rotation));
+            return float.RadiansToDegrees(MathF.Asin(Math.Clamp(forward.Y, -1f, 1f)));
+        }
+
 
         /// <inheritdoc />
         public override void RotateRight(float angle)
@@ -1765,6 +1789,7 @@ namespace Adamantium.ECS.Components
                 HoldRest();
                 leftAlone = 0;
                 returning = false;
+                angle = OrbitPitch(angle);
             }
 
             Rotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(angle)), Rotation);
