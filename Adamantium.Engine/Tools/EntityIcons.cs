@@ -58,11 +58,15 @@ public class EntityIcons : ToolsProcessor
 
     public override void Update(AppTime appTime)
     {
-        // Each scene shown has icons of its own, which only the outputs showing it draw.
+        // Each scene shown has icons of its own, which only the outputs showing it draw; a played scene none, as a game
+        // shows it.
         seen.Clear();
         lookThisFrame.Clear();
         foreach (var scene in Tools.Observatory.ShownScenes)
         {
+            if (scene.IsPlayed)
+                continue;
+
             collectingInto = RootOf(scene);
             if (Shows.HasFlag(EntityIconKinds.Lights))
                 CollectOwnersOf<Light>(scene);

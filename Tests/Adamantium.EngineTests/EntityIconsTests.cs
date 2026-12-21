@@ -288,6 +288,43 @@ public class EntityIconsTests
         });
     }
 
+    // A game shows the scene as a player sees it: no icons while it plays, back once it stops.
+    [Test]
+    public void APlayedScene_HasNoIcons_TillTheGameStops()
+    {
+        var universe = new TestUniverse();
+        var output = new TestOutput();
+        universe.Add(output);
+        universe.Satellites.Add(new Observatory(universe, universe.EntityWorld));
+        var own = CameraEntity("Own");
+        var marked = Marked(new Entity(null, "Axle"));
+        universe.EntityWorld.EntityManager.AddEntity(own);
+        universe.EntityWorld.EntityManager.AddEntity(marked);
+        output.OwnCamera = own.GetComponent<Camera>();
+        output.Camera = output.OwnCamera;
+        universe.EntityWorld.ForceUpdate();
+        universe.Settle();
+        var tools = new ToolsService(universe.EntityWorld);
+        tools.Initialize();
+        var icons = new EntityIcons();
+        tools.AttachProcessor(icons);
+        tools.Update(new AppTime());
+        var before = icons.IconOf(marked);
+
+        var run = GameRun.Start(marked.Scene);
+        tools.Update(new AppTime());
+        var whilePlayed = icons.IconOf(marked);
+        run.Stop();
+        tools.Update(new AppTime());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.Not.Null, "before");
+            Assert.That(whilePlayed, Is.Null, "while played");
+            Assert.That(icons.IconOf(marked), Is.Not.Null, "once stopped");
+        });
+    }
+
     [Test]
     public void AnEntityUnderADisabledOne_HasNoIcon_TillItIsEnabled()
     {
