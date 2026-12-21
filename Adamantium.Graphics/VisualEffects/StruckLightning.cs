@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Adamantium.Core;
 using Adamantium.FX;
 using Adamantium.Graphics.Core;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.VisualEffects;
 

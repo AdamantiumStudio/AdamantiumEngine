@@ -2,7 +2,6 @@ using System;
 using Adamantium.Core;
 using Adamantium.FX;
 using Adamantium.Graphics.Core;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Particles;
 
