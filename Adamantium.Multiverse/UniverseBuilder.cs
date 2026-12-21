@@ -13,7 +13,8 @@ public static class UniverseBuilder
     {
         if (!container.IsRegistered<IGraphicsDeviceFactory>())
         {
-            container.RegisterSingleton<IGraphicsDeviceFactory>(GraphicsBackend.CreateDeviceFactory());
+            container.RegisterSingleton<IGraphicsDeviceFactory>(
+                GraphicsDeviceFactory.Create().WithPlatformBackends().Build());
         }
 
         if (!container.IsRegistered<IGamepadBackend>())

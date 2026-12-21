@@ -76,7 +76,7 @@ public class RetiredTextureBindingTests
             MainGraphicsDevice main;
             try
             {
-                main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), settings, $"Retired{model}", false);
+                main = MainGraphicsDevice.Create(GpuFixture.DeviceFactory(), settings, $"Retired{model}", false);
             }
             catch (ExtensionNotSupportedException) when (model == DescriptorModel.Heap)
             {

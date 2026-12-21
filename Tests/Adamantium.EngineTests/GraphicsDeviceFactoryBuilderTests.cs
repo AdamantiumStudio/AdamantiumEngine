@@ -1,0 +1,47 @@
+using System;
+using Adamantium.Graphics.Core;
+using NUnit.Framework;
+
+namespace Adamantium.EngineTests;
+
+/// <summary>The device factory comes from the first back end given that runs on this platform.</summary>
+[TestFixture]
+public class GraphicsDeviceFactoryBuilderTests
+{
+    [Test]
+    public void TheFirstBackEndThatRuns_MakesTheFactory()
+    {
+        var metal = new TestBackend("Metal", false);
+        var vulkan = new TestBackend("Vulkan", true);
+        var webGpu = new TestBackend("WebGPU", true);
+
+        var factory = GraphicsDeviceFactory.Create().With(metal).With(vulkan).With(webGpu).Build();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(factory, Is.InstanceOf<DevicelessFactory>());
+            Assert.That(metal.FactoriesMade, Is.EqualTo(0));
+            Assert.That(vulkan.FactoriesMade, Is.EqualTo(1));
+            Assert.That(webGpu.FactoriesMade, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public void WhenNoBackEndRuns_TheErrorNamesThoseGiven()
+    {
+        var builder = GraphicsDeviceFactory.Create().With(new TestBackend("Metal", false))
+            .With(new TestBackend("WebGPU", false));
+
+        var error = Assert.Throws<NotSupportedException>(() => builder.Build());
+
+        Assert.That(error.Message, Does.Contain("Metal, WebGPU"));
+    }
+
+    [Test]
+    public void WithoutBackEnds_NothingIsBuilt()
+    {
+        var error = Assert.Throws<NotSupportedException>(() => GraphicsDeviceFactory.Create().Build());
+
+        Assert.That(error.Message, Does.Contain("No graphics back end"));
+    }
+}
