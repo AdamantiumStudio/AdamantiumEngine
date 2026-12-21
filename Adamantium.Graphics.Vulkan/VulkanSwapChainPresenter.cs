@@ -8,8 +8,8 @@ using Serilog;
 
 namespace Adamantium.Graphics.Vulkan;
 
-/// <summary>A swapchain on a Vulkan surface: a window's, or a window-less VK_EXT_headless_surface for
-/// <see cref="PresenterType.Headless"/>.</summary>
+/// <summary>A swapchain on a Vulkan surface; <see cref="HeadlessPresenter"/> derives from it for a window-less one.
+/// </summary>
 internal class VulkanSwapChainPresenter : SwapChainGraphicsPresenter
 {
     private readonly VulkanGraphicsDevice _device;
@@ -70,8 +70,6 @@ internal class VulkanSwapChainPresenter : SwapChainGraphicsPresenter
         CreateRenderTarget();
         CreateDepthBuffer();
     }
-
-    protected override int FrameCopies => PresenterType == PresenterType.Headless ? 1 : base.FrameCopies;
 
     public Semaphore CurrentRenderFinishedSemaphore => renderFinishedSemaphores[currentImageIndex];
 

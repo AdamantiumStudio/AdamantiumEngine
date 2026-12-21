@@ -491,7 +491,9 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     public IBufferImplementation CreateBufferImplementation(IBuffer buffer) => new VulkanBufferImplementation(buffer);
 
     public SwapChainGraphicsPresenter CreateSwapChainPresenter(PresentationParameters parameters, string name = "") =>
-        new VulkanSwapChainPresenter(this, parameters, name);
+        parameters.PresenterType == PresenterType.Headless
+            ? new HeadlessPresenter(this, parameters, name)
+            : new VulkanSwapChainPresenter(this, parameters, name);
 
     public bool SurfaceComposesWithAlpha(PresentationParameters parameters) =>
         VulkanInstance.SurfaceComposesWithAlpha(parameters, MainDevice);

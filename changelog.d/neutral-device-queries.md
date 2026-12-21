@@ -16,12 +16,13 @@
 - `SwapChainGraphicsPresenter` is abstract and neutral: it keeps the frame render targets, `ComposesWithAlpha`,
   `NeedsRebuild` and the resize with its rebuild; each back end derives its own swapchain from it. The Vulkan one,
   with the surface, present modes, semaphores and present fences, is internal to `Adamantium.Graphics.Vulkan`.
+- `HeadlessPresenter` derives from the Vulkan swapchain presenter and is internal to `Adamantium.Graphics.Vulkan`;
+  `IGraphicsDevice.CreateSwapChainPresenter` makes it for `PresenterType.Headless`.
 - `GraphicsPresenter.AcquireNextImage` takes no fence or semaphore.
 - `GraphicsPresenter.SurfaceExtent` is `SurfaceSize`, a `Size<uint>`.
 
 ### Removed
 
-- `HeadlessPresenter`: a headless swapchain is the back end's swapchain presenter with `PresenterType.Headless`.
 - `IGraphicsDevice.GetOrCreateSurface`, `IGraphicsDevice.ReleaseSurface` and `IDestroyableDevice.Destroy(SwapchainKHR)`:
   the swapchain presenter holds its surface and swapchain itself.
 - `IGraphicsDevice.GetRenderFinishedSemaphore`, which read semaphores that were never made.
