@@ -1,15 +1,19 @@
-namespace Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core;
+
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>A ring of frames in memory of the process as a main device's surfaces take it: mapped once, and its slots
 /// imported once where the device takes the process's memory, for every surface showing frames of it, whatever their
 /// size. A slot a surface still copies from is not given back for another surface's newer frame. Held through
-/// <see cref="HostFrameRings.Hold"/>, let go of with <see cref="Release"/>; the last to let go of it closes it.</summary>
-public sealed class ImportedFrameRing
+/// <see cref="ImportedFrameRings.Hold"/>, let go of with <see cref="Release"/>; the last to let go of it closes
+/// it.</summary>
+internal sealed class ImportedFrameRing
 {
-    private readonly HostFrameRings _rings;
+    private readonly ImportedFrameRings _rings;
     private readonly int[] _copying;
 
-    internal ImportedFrameRing(HostFrameRings rings, string path, HostFrameReader reader, HostSlotBuffer[] slots)
+    internal ImportedFrameRing(ImportedFrameRings rings, string path, HostFrameReader reader,
+        ImportedHostMemoryBuffer[] slots)
     {
         _rings = rings;
         Path = path;
@@ -24,7 +28,7 @@ public sealed class ImportedFrameRing
     public HostFrameReader Reader { get; }
 
     /// <summary>The slots imported as buffers; null where the device takes none of the process's memory.</summary>
-    public HostSlotBuffer[] Slots { get; }
+    public ImportedHostMemoryBuffer[] Slots { get; }
 
     internal int Holders { get; set; }
 

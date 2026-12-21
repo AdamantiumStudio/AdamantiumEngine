@@ -39,7 +39,7 @@ public class SharedSurfaceCopyFromTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var imports = OperatingSystem.IsWindows()
-                      && device.MainDevice.IsExtensionEnabled(Constants.VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
+                      && GpuFixture.Main.IsExtensionEnabled(Constants.VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
 
         Assert.That(SharedSurface.CanCopyFrom(device, SharedHandleType.D3D11Texture, SurfaceFormat.B8G8R8A8.UNorm),
             Is.EqualTo(imports));
@@ -111,8 +111,8 @@ public class SharedSurfaceCopyFromTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var imports = OperatingSystem.IsLinux()
-                      && device.MainDevice.IsExtensionEnabled(Constants.VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME)
-                      && device.MainDevice.IsExtensionEnabled(Constants.VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME);
+                      && GpuFixture.Main.IsExtensionEnabled(Constants.VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME)
+                      && GpuFixture.Main.IsExtensionEnabled(Constants.VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME);
 
         Assert.That(SharedSurface.CanCopyFrom(device, SharedHandleType.DmaBuf, SurfaceFormat.B8G8R8A8.UNorm),
             Is.EqualTo(imports));
@@ -254,7 +254,7 @@ public class SharedSurfaceCopyFromTests
         using var texture = LinearDmaBuf.TryCreate(device, Size, Size, 0, 0, 255);
         Assume.That(texture, Is.Not.Null, "the device makes no DMA-BUF the CPU writes");
 
-        var drawn = VulkanSharedSurfaceImplementation.ImportPendingWrites(device, texture.Fd);
+        var drawn = VulkanSharedSurfaceImplementation.ImportPendingWrites(GpuFixture.Main.DeviceOf(device), texture.Fd);
         try
         {
             Assert.That(drawn, Is.Not.Null, "the kernel (6.0 and later) gives the writes as a sync file");
@@ -263,7 +263,7 @@ public class SharedSurfaceCopyFromTests
         {
             if (drawn != null)
             {
-                device.LogicalDevice.DestroySemaphore(drawn);
+                GpuFixture.Main.DeviceOf(device).LogicalDevice.DestroySemaphore(drawn);
             }
         }
     }
@@ -290,7 +290,7 @@ public class SharedSurfaceCopyFromTests
 
     private static void GiveBack(IGraphicsDevice device, SharedSurface surface, ulong frame)
     {
-        var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
+        var result = GpuFixture.Main.DeviceOf(device).LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
             Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ConsumeSemaphore,
             Value = frame
@@ -341,7 +341,7 @@ public class SharedSurfaceCopyFromTests
         public static LinearDmaBuf TryCreate(IGraphicsDevice device, uint width, uint height, byte b, byte g, byte r)
         {
             const ExternalMemoryHandleTypeFlagBits dmaBuf = ExternalMemoryHandleTypeFlagBits.DmaBufBitExt;
-            var logical = device.LogicalDevice;
+            var logical = GpuFixture.Main.DeviceOf(device).LogicalDevice;
             var created = logical.CreateImage(new ImageCreateInfo
             {
                 ImageType = ImageType._2d,
@@ -419,7 +419,7 @@ public class SharedSurfaceCopyFromTests
                 row[x + 3] = 255;
             }
 
-            var logical = device.LogicalDevice;
+            var logical = GpuFixture.Main.DeviceOf(device).LogicalDevice;
             if (logical.MapMemory(memory, 0, size, 0, out var mapped) != Result.Success || mapped == 0)
             {
                 return false;
@@ -437,8 +437,9 @@ public class SharedSurfaceCopyFromTests
         public void Dispose()
         {
             PosixInterop.Close(Fd);
-            device.LogicalDevice.DestroyImage(image);
-            device.LogicalDevice.FreeMemory(memory);
+            var logical = GpuFixture.Main.DeviceOf(device).LogicalDevice;
+            logical.DestroyImage(image);
+            logical.FreeMemory(memory);
         }
 
         private static int HostVisibleType(IGraphicsDevice device, uint typeBits)

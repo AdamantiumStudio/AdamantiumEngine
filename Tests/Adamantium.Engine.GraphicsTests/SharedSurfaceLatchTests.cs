@@ -195,7 +195,7 @@ public class SharedSurfaceLatchTests
 
     private static void Produce(IGraphicsDevice device, SharedSurface surface, ulong frame)
     {
-        var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
+        var result = GpuFixture.Main.DeviceOf(device).LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
             Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ProduceSemaphore,
             Value = frame

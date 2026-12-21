@@ -54,7 +54,7 @@ public sealed class DeviceMemoryCensus
     public long StagingBytes { get; }
 
     /// <summary>Counts the resources of every device made on <paramref name="main"/>.</summary>
-    public static DeviceMemoryCensus Take(MainGraphicsDevice main)
+    public static DeviceMemoryCensus Take(IMainGraphicsDevice main)
     {
         ArgumentNullException.ThrowIfNull(main);
         var resources = new List<GraphicsResource>();

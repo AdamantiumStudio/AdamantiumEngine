@@ -9,9 +9,9 @@ namespace Adamantium.Graphics.Vulkan;
 /// <summary>How a Vulkan device shares surfaces: external memory and timeline semaphores, or within itself.</summary>
 internal sealed class VulkanSurfaceSharing : ISurfaceSharing
 {
-    private readonly IGraphicsDevice _device;
+    private readonly VulkanGraphicsDevice _device;
 
-    public VulkanSurfaceSharing(IGraphicsDevice device)
+    public VulkanSurfaceSharing(VulkanGraphicsDevice device)
     {
         _device = device;
     }
@@ -75,5 +75,5 @@ internal sealed class VulkanSurfaceSharing : ISurfaceSharing
 
     public ISharedSurfaceProducer CreateHostMemoryProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format,
         uint largestWidth = 0, uint largestHeight = 0, uint slotCount = 3) =>
-        new HostMemorySurfaceProducer(consumer, format, largestWidth, largestHeight, slotCount);
+        new HostMemorySurfaceProducer(_device, consumer, format, largestWidth, largestHeight, slotCount);
 }

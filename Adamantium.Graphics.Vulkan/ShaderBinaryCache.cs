@@ -77,7 +77,8 @@ internal static class ShaderBinaryCache
 
     /// <summary>Persist the driver-compiled binary of a freshly created shader object, so later launches skip compiling
     /// from SPIR-V.</summary>
-    public static void Save(IGraphicsDevice device, ShaderCreateInfoEXT info, string name, ulong layout, ShaderEXT shader)
+    public static void Save(VulkanGraphicsDevice device, ShaderCreateInfoEXT info, string name, ulong layout,
+        ShaderEXT shader)
     {
         if (!Enabled) return;
         try

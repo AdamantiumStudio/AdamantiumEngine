@@ -53,5 +53,5 @@ public abstract partial class GraphicsResource: DisposableObject
 
    /// <summary>Marks it retired before the hand-over is stamped with the frames in flight: a draw that still found it
    /// alive is one of them.</summary>
-   internal void MarkRetired() => _retired = true;
+   public void MarkRetired() => _retired = true;
 }

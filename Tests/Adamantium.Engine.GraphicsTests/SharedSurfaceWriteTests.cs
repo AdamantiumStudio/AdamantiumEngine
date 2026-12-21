@@ -138,7 +138,7 @@ public class SharedSurfaceWriteTests
     [Test]
     public void ADevice_LetGoWhileItsSideWorkWaits_FreesNothingUntilTheWorkIsDone()
     {
-        var producer = GpuFixture.CreateRenderDevice();
+        var producer = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         var logical = producer.LogicalDevice;
         var gate = logical.CreateSemaphore(new SemaphoreCreateInfo
         {
@@ -184,7 +184,7 @@ public class SharedSurfaceWriteTests
 
     private static void GiveBack(IGraphicsDevice device, SharedSurface surface, ulong frame)
     {
-        var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
+        var result = GpuFixture.Main.DeviceOf(device).LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
             Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ConsumeSemaphore,
             Value = frame

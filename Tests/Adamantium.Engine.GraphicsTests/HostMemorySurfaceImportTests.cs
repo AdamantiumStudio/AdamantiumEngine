@@ -24,16 +24,16 @@ public class HostMemorySurfaceImportTests
     [Test]
     public void AnImportedRing_ShowsEachNewFrame_AsItComes()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var presenter = CreatePresenter(device);
         var consumer = new RecordingSurfaceConsumer();
-        using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm);
+        using var producer = new HostMemorySurfaceProducer(device, consumer, SurfaceFormat.B8G8R8A8.UNorm);
         device.ClearColor = Colors.Red;
         Produce(device, presenter, producer);
         Produce(device, presenter, producer);
         Assert.That(consumer.Bound, Has.Count.EqualTo(1), "the ring is handed over with its first frame");
 
-        var viewer = GpuFixture.CreateRenderDevice();
+        var viewer = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using (var probe = new HostFrameImport(viewer, consumer.Bound[0]))
         {
             // RADV takes none of the memory shared through a file, on either side; the staging test is the one for it.
@@ -60,15 +60,15 @@ public class HostMemorySurfaceImportTests
     [Test]
     public void ThroughAStagingBuffer_TheFramesLandTheSame_AndTheSlotsAreGivenBack()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var presenter = CreatePresenter(device);
         var consumer = new RecordingSurfaceConsumer();
-        using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm);
+        using var producer = new HostMemorySurfaceProducer(device, consumer, SurfaceFormat.B8G8R8A8.UNorm);
         device.ClearColor = Colors.Red;
         Produce(device, presenter, producer);
         Produce(device, presenter, producer);
 
-        var viewer = GpuFixture.CreateRenderDevice();
+        var viewer = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var target = SharedSurface.CreateInDevice(viewer, Size, Size, SurfaceFormat.B8G8R8A8.UNorm);
         using var import = new HostFrameImport(viewer, consumer.Bound[0], importSlots: false);
         var firstFrame = import.LatchInto(viewer, target);
@@ -99,16 +99,16 @@ public class HostMemorySurfaceImportTests
     [Test]
     public void ThroughTheProducersOwnBuffers_TheFramesLandTheSame_AndTheSlotsAreGivenBack()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var presenter = CreatePresenter(device);
         var consumer = new RecordingSurfaceConsumer();
-        using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm, 0, 0, 3,
+        using var producer = new HostMemorySurfaceProducer(device, consumer, SurfaceFormat.B8G8R8A8.UNorm, 0, 0, 3,
             importSlots: false);
         device.ClearColor = Colors.Red;
         Produce(device, presenter, producer);
         Produce(device, presenter, producer);
 
-        var viewer = GpuFixture.CreateRenderDevice();
+        var viewer = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var target = SharedSurface.CreateInDevice(viewer, Size, Size, SurfaceFormat.B8G8R8A8.UNorm);
         using var import = new HostFrameImport(viewer, consumer.Bound[0], importSlots: false);
         var firstFrame = import.LatchInto(viewer, target);
@@ -138,10 +138,11 @@ public class HostMemorySurfaceImportTests
     [Test]
     public void ANewSizeThatFits_IsTheSameRing_AndEachSizeTakesItsOwnFrames()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var presenter = CreatePresenter(device);
         var consumer = new RecordingSurfaceConsumer();
-        using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm, 2 * Size, 2 * Size);
+        using var producer =
+            new HostMemorySurfaceProducer(device, consumer, SurfaceFormat.B8G8R8A8.UNorm, 2 * Size, 2 * Size);
         device.ClearColor = Colors.Red;
         Produce(device, presenter, producer);
         Produce(device, presenter, producer);
@@ -169,12 +170,12 @@ public class HostMemorySurfaceImportTests
     [Test]
     public void AFrameLargerThanTheSlots_GetsANewRing()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         // No screen told: the slots are half again a 32 by 32 frame, rounded up to the device's alignment - 64 KiB at
         // most; a 160 by 160 frame (100 KiB) fits in none of them.
         using var presenter = CreatePresenter(device, 160);
         var consumer = new RecordingSurfaceConsumer();
-        using var producer = new HostMemorySurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm);
+        using var producer = new HostMemorySurfaceProducer(device, consumer, SurfaceFormat.B8G8R8A8.UNorm);
         Produce(device, presenter, producer, 32, 32);
         Produce(device, presenter, producer, 32, 32);
         Assume.That(consumer.Bound[0].AllocationSize, Is.LessThan(160ul * 160 * 4), "the device aligns to 64 KiB or less");

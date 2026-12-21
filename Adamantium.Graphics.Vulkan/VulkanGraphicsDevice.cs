@@ -200,16 +200,18 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         return value;
     }
 
+    public ITimelineImplementation CreateTimelineImplementation() => new VulkanTimelineImplementation(this);
+
     public void WaitForTimeline(TimelineSemaphore timeline, ulong value, PipelineStages stage) =>
-        AddWaitSemaphore(timeline.Semaphore, (PipelineStageFlagBits2)stage, value);
+        AddWaitSemaphore(timeline.GetSemaphore(), (PipelineStageFlagBits2)stage, value);
 
     public void SignalTimeline(TimelineSemaphore timeline, ulong value) =>
-        AddSignalSemaphore(timeline.Semaphore, value);
+        AddSignalSemaphore(timeline.GetSemaphore(), value);
         
     private readonly HashSet<GraphicsResource> _graphicsResources = new HashSet<GraphicsResource>();
     private readonly object _graphicsResourcesLock = new();
 
-    private VulkanGraphicsDevice(MainGraphicsDevice mainDevice, GraphicsDeviceType deviceType)
+    private VulkanGraphicsDevice(VulkanMainGraphicsDevice mainDevice, GraphicsDeviceType deviceType)
     {
         if (deviceType == GraphicsDeviceType.ResourceLoader)
         {
@@ -221,7 +223,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         }
     }
 
-    private void CreateResourceLoadingDevice(MainGraphicsDevice mainDevice)
+    private void CreateResourceLoadingDevice(VulkanMainGraphicsDevice mainDevice)
     {
         MainDevice = mainDevice;
         DeviceType = GraphicsDeviceType.ResourceLoader;
@@ -231,7 +233,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         Log.Logger.Debug($"Resource loader device created. Id: {DeviceId}");
     }
 
-    private void CreateRenderDevice(MainGraphicsDevice mainDevice)
+    private void CreateRenderDevice(VulkanMainGraphicsDevice mainDevice)
     {
         MainDevice = mainDevice;
         DeviceType = GraphicsDeviceType.Rendering;
@@ -279,7 +281,9 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public uint CurrentFrame => frame;
     
-    public IDescriptorManager DescriptorManager { get; private set; }
+    public VulkanDescriptorManager DescriptorManager { get; private set; }
+
+    IDescriptorManager IGraphicsDevice.DescriptorManager => DescriptorManager;
 
     // Per render device: the transient per-frame constant-buffer arena (see CreateRenderDevice for why it's not shared).
     private EffectPass.DynamicBufferPool[] _dynamicBufferPools;
@@ -292,8 +296,10 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public ulong FrameTicket { get; private set; }
 
-    public MainGraphicsDevice MainDevice { get; private set; }
-    
+    public VulkanMainGraphicsDevice MainDevice { get; private set; }
+
+    IMainGraphicsDevice IGraphicsDevice.MainDevice => MainDevice;
+
     public Fence GetCurrentFence()
     {
         return InFlightFences[CurrentFrame];
@@ -488,14 +494,15 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             ImageAspect = TextureAspects.Color,
             Samples = msaa
         };
-        return Texture.CreateFrom(this, description, texture => VulkanTextureImplementation.Borrow(texture, image, true),
-            usage, name);
+        return Texture.CreateFrom(this, description,
+            texture => VulkanTextureImplementation.Borrow(this, texture, image, true), usage, name);
     }
 
     public ITextureImplementation CreateTextureImplementation(ITexture texture) =>
-        new VulkanTextureImplementation(texture);
+        new VulkanTextureImplementation(this, texture);
 
-    public IBufferImplementation CreateBufferImplementation(IBuffer buffer) => new VulkanBufferImplementation(buffer);
+    public IBufferImplementation CreateBufferImplementation(IBuffer buffer) =>
+        new VulkanBufferImplementation(this, buffer);
 
     public GraphicsPresenter CreatePresenter(PresentationParameters parameters, string name = "")
     {
@@ -717,8 +724,9 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     }
 
     /// <summary>Hand a GPU resource over for disposal. Held by the LOGICAL device (see
-    /// <see cref="MainGraphicsDevice.RetireResource"/>) until every drawing wrapper has retired the frames it had in
-    /// flight - the wrappers share one VkDevice and share resources, so this device's own fences prove too little.</summary>
+    /// <see cref="VulkanMainGraphicsDevice.RetireResource"/>) until every drawing wrapper has retired the frames it had
+    /// in flight - the wrappers share one VkDevice and share resources, so this device's own fences prove too
+    /// little.</summary>
     public void AddToDeferDisposeQueue(IDisposable obj)
     {
         MainDevice.RetireResource(obj);
@@ -2725,7 +2733,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     {
         // Held across the whole single-time scope (until EndSingleTimeCommand): serializes command-pool access AND the
         // queue submit in EndSingleTimeCommand against the main render submit and other uploads
-        // (see MainGraphicsDevice.SubmissionLock).
+        // (see VulkanMainGraphicsDevice.SubmissionLock).
         MainDevice.SubmissionLock.Enter();
         try
         {
@@ -2929,7 +2937,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         }
     }
 
-    internal static IGraphicsDevice Create(MainGraphicsDevice device, GraphicsDeviceType deviceType)
+    internal static VulkanGraphicsDevice Create(VulkanMainGraphicsDevice device, GraphicsDeviceType deviceType)
     {
         return new VulkanGraphicsDevice(device, deviceType);
     }

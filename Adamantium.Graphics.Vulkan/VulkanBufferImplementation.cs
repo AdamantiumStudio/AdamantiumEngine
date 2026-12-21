@@ -10,13 +10,15 @@ namespace Adamantium.Graphics.Vulkan;
 /// <summary>A buffer in Vulkan: its handle, the memory allocated for it and the copies into it.</summary>
 internal sealed unsafe class VulkanBufferImplementation : IBufferImplementation
 {
+    private readonly VulkanGraphicsDevice _device;
     private readonly IBuffer _buffer;
     private IMemoryAllocation _allocation;
     private bool _hostVisible;
     private ulong _deviceAddress;
 
-    public VulkanBufferImplementation(IBuffer buffer)
+    public VulkanBufferImplementation(VulkanGraphicsDevice device, IBuffer buffer)
     {
+        _device = device;
         _buffer = buffer;
     }
 
@@ -26,7 +28,7 @@ internal sealed unsafe class VulkanBufferImplementation : IBufferImplementation
 
     public nuint MappedPointer => _allocation.MappedBase;
 
-    private IGraphicsDevice Device => _buffer.GraphicsDevice;
+    private VulkanGraphicsDevice Device => _device;
 
     public void Create(ulong size, BufferUsageFlags usage, MemoryPropertyFlags memory)
     {

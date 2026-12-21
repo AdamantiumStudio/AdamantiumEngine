@@ -1,18 +1,19 @@
 using System;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Vulkan.Core;
 using VulkanBuffer = Adamantium.Vulkan.Core.Buffer;
 
-namespace Adamantium.Graphics.Core;
+namespace Adamantium.Graphics.Vulkan;
 
-/// <summary>A slot of <see cref="SharedFrameMemory"/> imported into a device as a buffer (VK_EXT_external_memory_host).
-/// </summary>
-public sealed class HostSlotBuffer : IDisposable
+/// <summary>Memory of the process imported into a device as a buffer (VK_EXT_external_memory_host): a slot of
+/// <see cref="SharedFrameMemory"/>.</summary>
+internal sealed class ImportedHostMemoryBuffer : IDisposable
 {
-    private readonly IGraphicsDevice _device;
+    private readonly VulkanGraphicsDevice _device;
     private DeviceMemory _memory;
 
-    private HostSlotBuffer(IGraphicsDevice device, VulkanBuffer buffer)
+    private ImportedHostMemoryBuffer(VulkanGraphicsDevice device, VulkanBuffer buffer)
     {
         _device = device;
         Buffer = buffer;
@@ -21,15 +22,16 @@ public sealed class HostSlotBuffer : IDisposable
     public VulkanBuffer Buffer { get; private set; }
 
     /// <summary>Whether <paramref name="device"/> imports the memory of the process as its own.</summary>
-    public static bool CanImport(IGraphicsDevice device) =>
+    public static bool CanImport(VulkanGraphicsDevice device) =>
         device.Adapter.HostPointerAlignment != 0
         && device.MainDevice.IsExtensionEnabled(Constants.VK_EXT_EXTERNAL_MEMORY_HOST_EXTENSION_NAME);
 
     /// <summary>Imports <paramref name="size"/> bytes at <paramref name="pointer"/>, aligned as the device asks, for
     /// <paramref name="usage"/>; throws <see cref="NotSupportedException"/> when the device takes none of it.</summary>
-    public static HostSlotBuffer Import(IGraphicsDevice device, nuint pointer, ulong size, BufferUsageFlagBits usage)
+    public static ImportedHostMemoryBuffer Import(VulkanGraphicsDevice device, nuint pointer, ulong size,
+        BufferUsageFlagBits usage)
     {
-        var slot = new HostSlotBuffer(device, device.LogicalDevice.CreateBuffer(new BufferCreateInfo
+        var slot = new ImportedHostMemoryBuffer(device, device.LogicalDevice.CreateBuffer(new BufferCreateInfo
         {
             Size = size,
             Usage = usage,

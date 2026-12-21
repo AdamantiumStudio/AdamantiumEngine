@@ -8,10 +8,10 @@ namespace Adamantium.Graphics.Vulkan;
 /// <summary>A surface's side of a <see cref="SharedHandleType.HostMemory"/> ring on a device: copies the newest frame
 /// of the surface's size into it on the GPU - from the ring's slot imported as a buffer where the device takes memory of
 /// the process, else through a staging buffer - and gives the slot back once the copy is done. The ring itself is held
-/// in <see cref="MainGraphicsDevice.HostFrameRings"/>, shared with the surfaces of its other sizes.</summary>
+/// in <see cref="VulkanMainGraphicsDevice.ImportedFrameRings"/>, shared with the surfaces of its other sizes.</summary>
 internal sealed class HostFrameImport : IDisposable
 {
-    private readonly IGraphicsDevice _device;
+    private readonly VulkanGraphicsDevice _device;
     private readonly ImportedFrameRing _ring;
     private readonly uint _width;
     private readonly uint _height;
@@ -23,12 +23,12 @@ internal sealed class HostFrameImport : IDisposable
     private ulong _copiedFrame;
     private bool _disposed;
 
-    public HostFrameImport(IGraphicsDevice device, SharedSurfaceDescriptor descriptor, bool importSlots = true)
+    public HostFrameImport(VulkanGraphicsDevice device, SharedSurfaceDescriptor descriptor, bool importSlots = true)
     {
         _device = device;
         _width = descriptor.Width;
         _height = descriptor.Height;
-        _ring = device.MainDevice.HostFrameRings.Hold(device, descriptor);
+        _ring = device.MainDevice.ImportedFrameRings.Hold(device, descriptor);
         try
         {
             _copies = device.CreateTimelineSemaphore();
@@ -51,7 +51,7 @@ internal sealed class HostFrameImport : IDisposable
     /// <summary>Copies the newest frame of the surface's size finished since the last into <paramref name="target"/>,
     /// submitted on its own on <paramref name="device"/> ahead of its frame; gives the frame, or 0 when none is new or
     /// the last copy still runs.</summary>
-    public ulong LatchInto(IGraphicsDevice device, ITexture target)
+    public ulong LatchInto(VulkanGraphicsDevice device, ITexture target)
     {
         if (CopiesDone() < _copyValue)
         {
@@ -120,7 +120,8 @@ internal sealed class HostFrameImport : IDisposable
 
     // A target sampled since the copy before, or - nothing in it yet, before the first copy - in no layout at all: the
     // copy takes it from there, with no transition of its own submitted and waited for.
-    private void RecordCopy(IGraphicsDevice device, CommandBuffer commandBuffer, VulkanBuffer source, ITexture target)
+    private void RecordCopy(VulkanGraphicsDevice device, CommandBuffer commandBuffer, VulkanBuffer source,
+        ITexture target)
     {
         var sampled = target.Layout == TextureLayout.ShaderRead;
         device.InsertImageMemoryBarrier(commandBuffer, target,

@@ -19,7 +19,7 @@ public class PresenterCreationTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var hasHeadlessSurface =
-            device.MainDevice.VulkanInstance.IsExtensionEnabled(Constants.VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);
+            GpuFixture.Main.VulkanInstance.IsExtensionEnabled(Constants.VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);
 
         using var presenter =
             device.CreatePresenter(new PresentationParameters(PresenterType.Headless, 64, 64, IntPtr.Zero), "headless");
