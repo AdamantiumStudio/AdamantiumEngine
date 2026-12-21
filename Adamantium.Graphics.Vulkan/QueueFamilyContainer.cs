@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Linq;
 using Adamantium.Vulkan.Core;
 
@@ -32,16 +33,18 @@ internal sealed class QueueFamilyContainer
         return presentSupport;
     }
 
+    /// <summary>The family that shows frames on the surface: the graphics one if it can, else the first that can.</summary>
     public uint GetPresentFamilyIndex(SurfaceKHR surface)
     {
-        foreach (var familyInfo in _familyInfos)
+        var graphics = GetFamilyInfo(QueueFlagBits.GraphicsBit);
+        if (graphics != null && CanPresent(graphics, surface))
         {
-            PhysicalDevice.GetPhysicalDeviceSurfaceSupport(familyInfo.FamilyIndex, surface, out var presentSupport);
-            if (presentSupport) break;
-            return familyInfo.FamilyIndex;
+            return graphics.FamilyIndex;
         }
 
-        return 0;
+        var able = _familyInfos.FirstOrDefault(info => CanPresent(info, surface))
+                   ?? throw new NotSupportedException("No queue family of the graphics card shows frames on this surface.");
+        return able.FamilyIndex;
     }
 
     public QueueFamilyInfo GetFamilyInfo(QueueFlagBits flags)

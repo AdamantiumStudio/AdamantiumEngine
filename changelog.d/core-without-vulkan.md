@@ -19,6 +19,12 @@
 - `PresentationParameters.ImageSharingMode` is a `TextureSharing`.
 - `VulkanInstance` moved to `Adamantium.Graphics.Vulkan`; the graphics cards it found are the back end's own.
 
+### Fixed
+
+- A window's swapchain is set up for the queue family that shows its frames: the graphics one where it can. It was
+  always taken for the first family, so a card whose graphics family is another shared its images between two families
+  for nothing, and one whose first family shows no frames was set up for it all the same.
+
 ### Removed
 
 - From `Adamantium.Graphics.Core`, now the Vulkan back end's own: `IDescriptorHeapManager`, `IDeviceMemoryAllocator`,
