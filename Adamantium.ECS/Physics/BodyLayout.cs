@@ -22,6 +22,10 @@ internal sealed class BodyLayout
 
     public float Density { get; set; }
 
+    /// <summary>Where the center of mass stands around the body's origin, scaled as its parts are; none for its parts'
+    /// middle by volume.</summary>
+    public Vector3F? CenterOfMass { get; set; }
+
     /// <summary>The material its material file holds, the default for none.</summary>
     public PhysicsMaterial Material { get; set; }
 
@@ -38,5 +42,6 @@ internal sealed class BodyLayout
     /// <summary>Whether two weigh a body alike: by their masses when either has one, by their densities when not.
     /// </summary>
     public bool IsWeighedAs(BodyLayout other) =>
-        Mass > 0 || other.Mass > 0 ? Mass == other.Mass : Density == other.Density;
+        (Mass > 0 || other.Mass > 0 ? Mass == other.Mass : Density == other.Density)
+        && CenterOfMass == other.CenterOfMass;
 }

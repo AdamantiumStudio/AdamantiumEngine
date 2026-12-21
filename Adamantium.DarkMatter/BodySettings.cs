@@ -38,6 +38,9 @@ public ref struct BodySettings
     /// <summary>The density the mass follows from, in kilograms per cubic meter; water unless told.</summary>
     public float Density { get; init; } = 1000f;
 
+    /// <summary>Where its center of mass stands in its own axes; none for its parts' middle by volume.</summary>
+    public Vector3F? CenterOfMass { get; init; }
+
     /// <summary>How the body rubs and bounces.</summary>
     public PhysicsMaterial Material { get; init; } = PhysicsMaterial.Default;
 

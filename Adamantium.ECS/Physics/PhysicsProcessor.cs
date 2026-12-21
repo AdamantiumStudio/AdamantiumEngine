@@ -459,6 +459,10 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             layout.Mass = made.Mass;
             layout.Density = made.Density;
         }
+
+        if (layout.CenterOfMass is { } center
+            && !(float.IsFinite(center.X) && float.IsFinite(center.Y) && float.IsFinite(center.Z)))
+            layout.CenterOfMass = made.CenterOfMass;
     }
 
     private static bool IsAmount(float value) => float.IsFinite(value) && value >= 0;
@@ -508,7 +512,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             _simulation.SetMaterial(id, layout.Material);
             _simulation.SetLayer(id, layout.Layer);
             if (layout.Kind == BodyKind.Dynamic)
-                _simulation.SetMass(id, layout.Mass, layout.Density);
+                _simulation.SetMass(id, layout.Mass, layout.Density, layout.CenterOfMass);
 
             _simulation.SetDamping(id, layout.LinearDamping, layout.AngularDamping);
             _simulation.SetGravityScale(id, layout.GravityScale);
@@ -552,6 +556,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             Rotation = layout.Rotation,
             Mass = layout.Mass,
             Density = layout.Density,
+            CenterOfMass = layout.CenterOfMass,
             Material = layout.Material,
             Layer = layout.Layer,
             LinearDamping = layout.LinearDamping,
@@ -645,6 +650,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             Rotation = rotation,
             Mass = body.Mass,
             Density = body.Density,
+            CenterOfMass = body.HasCenterOfMass ? body.CenterOfMass * scale.As<float>() : null,
             Material = FindMaterial(body.MaterialPath, entity) ?? PhysicsMaterial.Default,
             Layer = FindLayer(body.Layer, entity) ?? _simulation.Layers.Default,
             LinearDamping = body.LinearDamping,

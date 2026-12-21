@@ -37,6 +37,18 @@ public sealed class SceneBody
     [XmlAttribute]
     public float Density { get; set; } = Defaults.Density;
 
+    /// <summary>Where its center of mass stands in the entity's own axes; null for its colliders' middle by volume.
+    /// </summary>
+    [XmlIgnore]
+    public Vector3F? CenterOfMass { get; set; }
+
+    [XmlAttribute("CenterOfMass"), EditorBrowsable(EditorBrowsableState.Never)]
+    public string CenterOfMassText
+    {
+        get => CenterOfMass is { } center ? SceneText.Format(center) : null;
+        set => CenterOfMass = string.IsNullOrEmpty(value) ? null : Vector3F.Parse(value);
+    }
+
     /// <summary>The physics material file the body rubs and bounces by; null for the default material.</summary>
     [XmlAttribute("Material")]
     public string MaterialPath { get; set; }
@@ -67,6 +79,9 @@ public sealed class SceneBody
     public bool ShouldSerializeDensity() => Density != Defaults.Density;
 
     [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool ShouldSerializeCenterOfMassText() => CenterOfMass != null;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
     public bool ShouldSerializeMaterialPath() => !string.IsNullOrEmpty(MaterialPath);
 
     [EditorBrowsable(EditorBrowsableState.Never)]
@@ -88,7 +103,8 @@ public sealed class SceneBody
     public BodyEdits ToEdits() => Kind is { } kind
         ? new BodyEdits
         {
-            Kind = kind, Mass = Mass, Density = Density, MaterialPath = MaterialPath, Layer = Layer,
+            Kind = kind, Mass = Mass, Density = Density, HasCenterOfMass = CenterOfMass != null,
+            CenterOfMass = CenterOfMass ?? Vector3F.Zero, MaterialPath = MaterialPath, Layer = Layer,
             LinearDamping = LinearDamping, AngularDamping = AngularDamping, GravityScale = GravityScale,
             CanSleep = CanSleep
         }
@@ -97,7 +113,8 @@ public sealed class SceneBody
     /// <summary>The entry of a body of <paramref name="edits"/>' settings.</summary>
     public static SceneBody From(BodyEdits edits) => new()
     {
-        Kind = edits.Kind, Mass = edits.Mass, Density = edits.Density, MaterialPath = edits.MaterialPath,
+        Kind = edits.Kind, Mass = edits.Mass, Density = edits.Density,
+        CenterOfMass = edits.HasCenterOfMass ? edits.CenterOfMass : null, MaterialPath = edits.MaterialPath,
         Layer = edits.Layer, LinearDamping = edits.LinearDamping, AngularDamping = edits.AngularDamping,
         GravityScale = edits.GravityScale, CanSleep = edits.CanSleep
     };

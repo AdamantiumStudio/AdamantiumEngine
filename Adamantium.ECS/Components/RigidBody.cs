@@ -32,6 +32,16 @@ public partial class RigidBody : Component
     [Bindable]
     public partial float Density { get; set; }
 
+    /// <summary>Whether <see cref="CenterOfMass"/> places the body's center of mass; if not, it is its colliders' middle
+    /// by volume - right for a solid of one stuff, high for a truck, whose cab and bed are mostly air.</summary>
+    [Bindable]
+    public partial bool HasCenterOfMass { get; set; }
+
+    /// <summary>Where the center of mass stands, in the entity's own axes, when <see cref="HasCenterOfMass"/>; the body
+    /// still turns as its colliders' shapes have it.</summary>
+    [Bindable]
+    public partial Vector3F CenterOfMass { get; set; }
+
     /// <summary>The physics material file (<c>.aphysmat</c>) the body and its colliders with none of their own rub and
     /// bounce by; null or empty for the default material.</summary>
     [Bindable]

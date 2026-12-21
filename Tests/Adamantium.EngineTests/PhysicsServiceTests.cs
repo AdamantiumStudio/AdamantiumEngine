@@ -1757,6 +1757,30 @@ public partial class PhysicsServiceTests
         return new Mesh(PrimitiveType.TriangleList).SetPoints(points).SetIndices([0, 1, 2, 0, 2, 3]);
     }
 
+    // A tall box leaned past where it topples weighed by its volume: so it falls; its center of mass given low, near its
+    // foot, it rights itself, as a truck does whose weight is in its frame, not in its cab.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ATallBoxLeaned_TopplesOrRightsItself_ByItsCenterOfMass(bool isWeighedLow)
+    {
+        UseSteppedPhysics();
+        AddGround();
+        var box = new Entity(null, "Tall box");
+        box.Transform.Position = new WorldPosition(0, -2.1, 0);
+        box.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, 20f * MathF.PI / 180).As<double>();
+        box.AddComponent(new BoxCollider { Size = new Vector3F(1, 4, 1) });
+        box.AddComponent(new RigidBody { HasCenterOfMass = isWeighedLow, CenterOfMass = new Vector3F(0, 1.8f, 0) });
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        Play();
+        Frames(4);
+
+        var up = Vector3<double>.Transform(new Vector3<double>(0, -1, 0), box.Transform.Rotation);
+        var leaned = Math.Acos(Math.Clamp(-up.Y, -1, 1)) * 180 / Math.PI;
+        TestContext.Out.WriteLine($"leaned {leaned:F1} degrees");
+        Assert.That(leaned, isWeighedLow ? Is.LessThan(3) : Is.GreaterThan(60));
+    }
+
     private Entity AddGround()
     {
         var ground = new Entity(null, "Ground");
