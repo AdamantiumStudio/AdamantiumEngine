@@ -1,7 +1,6 @@
 using System;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics
 {

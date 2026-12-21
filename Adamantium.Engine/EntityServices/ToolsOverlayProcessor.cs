@@ -11,7 +11,6 @@ using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Vertices;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.EntityServices;
 

@@ -11,7 +11,6 @@ using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.MVVM;
-using Adamantium.Vulkan.Core;
 using Rectangle = Adamantium.Mathematics.Rectangle<int>;
 
 namespace Adamantium.Multiverse
