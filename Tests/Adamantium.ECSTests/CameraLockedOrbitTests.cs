@@ -27,11 +27,15 @@ public class CameraLockedOrbitTests
 
     // Told the ground stands over where it orbits, it is lifted straight up onto the ground, still looking at the car;
     // told none, it orbits where it would.
-    [TestCase(true)]
-    [TestCase(false)]
-    public void ToldTheGroundOverIt_ItIsLiftedOntoIt_StillLookingAtWhatItFollows(bool isTold)
+    [TestCase(true, 1)]
+    [TestCase(false, 1)]
+    [TestCase(true, 2)]
+    [TestCase(false, 2)]
+    public void ToldTheGroundOverIt_ItIsLiftedOntoIt_StillLookingAtWhatItFollows(bool isTold, double scale)
     {
         var (_, subject, camera) = Behind();
+        subject.Transform.BaseScale = new Vector3F((float)scale);
+        camera.Update(new AppTime());
         var free = camera.Owner.Transform.WorldPosition;
         // Up is minus Y: the ground a meter over the camera.
         var ground = new WorldPosition(0, free.Y - 1, 0);

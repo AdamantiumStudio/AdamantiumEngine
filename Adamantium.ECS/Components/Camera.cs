@@ -964,7 +964,7 @@ namespace Adamantium.ECS.Components
                 SwingBack(appTime.FrameTime);
                 var back = OrbitBack(out var rotMatrix);
                 PlaceInOrbit(back);
-                back -= Upward.As<double>() * LiftOrbitOverGround();
+                back = LiftOrbitOverGround(back);
 
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
                     Vector3F.Zero,
@@ -996,7 +996,7 @@ namespace Adamantium.ECS.Components
             FollowSubjectSteadily(null);
             var back = OrbitBack(out var rotMatrix);
             PlaceInOrbit(back);
-            back -= Upward.As<double>() * LiftOrbitOverGround();
+            back = LiftOrbitOverGround(back);
             if (Type == CameraType.ThirdPersonLocked && !traveling)
             {
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
@@ -1075,25 +1075,34 @@ namespace Adamantium.ECS.Components
             placedInOrbit = Owner.Transform.Position;
         }
 
-        // Placed round its subject into the ground, it is lifted straight up out of it, still looking at its subject;
-        // how far, in meters.
-        private double LiftOrbitOverGround()
+        // Placed round its subject into the ground, it is lifted straight up out of it; what it looks along to see its
+        // subject still, given what it looked along - back as it was when it stands clear.
+        private Vector3<double> LiftOrbitOverGround(Vector3<double> back)
         {
             if (standingGround is not { } ground)
             {
-                return 0;
+                return back;
             }
 
             var up = Upward.As<double>();
             var under = -Vector3<double>.Dot(Owner.Transform.WorldPosition - ground, up);
             if (!(under > 0))
             {
-                return 0;
+                return back;
             }
 
-            Owner.Transform.Position += Vector3F.TransformNormal((up * under).As<float>(), HostTurnBack()).As<double>();
+            // Into the host's space by its whole world matrix: a scaled host scales what is put under it.
+            var intoHost = Owner.Owner is { } host
+                ? Matrix4x4<double>.Invert(host.Transform.GetWorldMatrix())
+                : Matrix4x4<double>.Identity;
+            Owner.Transform.Position += Vector3<double>.TransformNormal(up * under, intoHost);
             placedInOrbit = Owner.Transform.Position;
-            return under;
+            // As far as it truly stood - a scaled host stands it farther than its orbit - then lifted.
+            var fromHost = Owner.Owner is { } scaled
+                ? Vector3<double>.TransformNormal(
+                    Vector3F.TransformNormal(back.As<float>(), HostTurnBack()).As<double>(), scaled.Transform.GetWorldMatrix())
+                : back;
+            return Vector3<double>.Normalize(back) * fromHost.Length() - up * under;
         }
 
         private QuaternionF SteadySubjectTurn() => steadyTurn ?? SyncRotationWithEntityForwardLH();
