@@ -208,7 +208,7 @@ namespace Adamantium.Multiverse
                 OnOutputRemoved(wnd);
             }
 
-            GraphicsDeviceService?.MainGraphicsDevice?.DeviceWaitIdle();
+            GraphicsDeviceService?.MainGraphicsDevice?.WaitIdle();
             for (int i = 0; i < removed.Length; i++)
             {
                 removed[i].Dispose();

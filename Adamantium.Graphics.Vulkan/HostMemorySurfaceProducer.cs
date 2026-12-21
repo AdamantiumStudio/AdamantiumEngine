@@ -13,6 +13,7 @@ namespace Adamantium.Graphics.Vulkan;
 /// memory, handed over with its first frame in it; a frame larger than that gets a new ring.</summary>
 internal sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
 {
+    private readonly VulkanGraphicsDevice _device;
     private readonly ISharedSurfaceConsumer _consumer;
     private readonly SurfaceFormat _format;
     private readonly uint _slotCount;
@@ -37,17 +38,18 @@ internal sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
     /// <summary>Copies frames for <paramref name="consumer"/> into a ring whose slots hold a frame of
     /// <paramref name="largestWidth"/> by <paramref name="largestHeight"/> - the largest screen the consumer shows them
     /// on; a frame larger than that gets a ring of half again its size.</summary>
-    public HostMemorySurfaceProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format, uint largestWidth = 0,
-        uint largestHeight = 0, uint slotCount = 3)
-        : this(consumer, format, largestWidth, largestHeight, slotCount, importSlots: true)
+    public HostMemorySurfaceProducer(VulkanGraphicsDevice device, ISharedSurfaceConsumer consumer, SurfaceFormat format,
+        uint largestWidth = 0, uint largestHeight = 0, uint slotCount = 3)
+        : this(device, consumer, format, largestWidth, largestHeight, slotCount, importSlots: true)
     {
     }
 
     /// <summary>...with <paramref name="importSlots"/> false, through buffers of the device's own even where it imports
     /// the slots.</summary>
-    internal HostMemorySurfaceProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format, uint largestWidth,
-        uint largestHeight, uint slotCount, bool importSlots)
+    internal HostMemorySurfaceProducer(VulkanGraphicsDevice device, ISharedSurfaceConsumer consumer,
+        SurfaceFormat format, uint largestWidth, uint largestHeight, uint slotCount, bool importSlots)
     {
+        _device = device;
         _consumer = consumer ?? throw new ArgumentNullException(nameof(consumer));
         if (format.PlaneCount > 1)
         {
@@ -69,9 +71,10 @@ internal sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
             return;
         }
 
+        var drawing = _device.MainDevice.DeviceOf(device);
         if (_ring == null || !_ring.Fits(width, height))
         {
-            StartRing(device, frame, width, height);
+            StartRing(drawing, frame, width, height);
             _consumer.AskFrame();
             return;
         }
@@ -82,7 +85,7 @@ internal sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
             return;
         }
 
-        CopyInto(device, frame, (uint)slot, width, height);
+        CopyInto(drawing, frame, (uint)slot, width, height);
         if (width != _width || height != _height)
         {
             _resizeFrame = _lastFrame;
@@ -129,7 +132,7 @@ internal sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
 
     public void Dispose() => Release(retire: true);
 
-    private void CopyInto(IGraphicsDevice device, ITexture frame, uint slot, uint width, uint height)
+    private void CopyInto(VulkanGraphicsDevice device, ITexture frame, uint slot, uint width, uint height)
     {
         _ring.RecordCopy(frame, slot, width, height);
         _timelineValue++;
@@ -222,7 +225,7 @@ internal sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
 
     // Half again as large as a frame past the largest screen's - a window across two of them, or no screen told - so a
     // window still growing is not a new ring at each step.
-    private void StartRing(IGraphicsDevice device, ITexture frame, uint width, uint height)
+    private void StartRing(VulkanGraphicsDevice device, ITexture frame, uint width, uint height)
     {
         var frameBytes = HostFrameRing.FrameBytes(width, height, _format);
         var capacity = frameBytes <= _largestFrame ? _largestFrame : frameBytes + frameBytes / 2;

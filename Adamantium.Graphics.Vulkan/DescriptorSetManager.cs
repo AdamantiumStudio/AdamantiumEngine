@@ -11,12 +11,12 @@ namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>Descriptor sets for a device without VK_EXT_descriptor_heap: the shared set of a texture array of no length,
 /// and the samplers that passes push.</summary>
-public class DescriptorSetManager : DisposableObject, IDescriptorManager
+internal class DescriptorSetManager : VulkanDescriptorManager
 {
     /// <summary>Every stage a pass may have.</summary>
     internal const ShaderStageFlagBits EveryStage = ShaderStageFlagBits.AllGraphics | ShaderStageFlagBits.ComputeBit;
 
-    private readonly IGraphicsDevice graphicsDevice;
+    private readonly VulkanGraphicsDevice graphicsDevice;
     private readonly object _sync = new();
     private readonly ConcurrentDictionary<ITexture, uint> _textureIndices = new();
     private readonly Queue<uint> _freeIndices = new();
@@ -31,7 +31,7 @@ public class DescriptorSetManager : DisposableObject, IDescriptorManager
     private readonly ConditionalWeakTable<object, StrongBox<ulong>> _identities = new();
     private long _lastIdentity;
 
-    public DescriptorSetManager(IGraphicsDevice graphicsDevice)
+    public DescriptorSetManager(VulkanGraphicsDevice graphicsDevice)
     {
         this.graphicsDevice = graphicsDevice;
         MaxTextureArrayCapacity = MaxCapacityOf(graphicsDevice.Adapter);
@@ -69,13 +69,13 @@ public class DescriptorSetManager : DisposableObject, IDescriptorManager
     private Device LogicalDevice => graphicsDevice.LogicalDevice;
 
     /// <summary>Nothing to bind up front: each pass binds the sets it reads as it is applied.</summary>
-    public void BindTo(IGraphicsDevice device)
+    public override void BindTo(VulkanGraphicsDevice device)
     {
     }
 
-    public uint FallbackTextureIndex => TextureIndex(FallbackTexture);
+    public override uint FallbackTextureIndex => TextureIndex(FallbackTexture);
 
-    public uint TextureIndex(ITexture texture)
+    public override uint TextureIndex(ITexture texture)
     {
         if (texture is GraphicsResource { IsRetired: true })
         {

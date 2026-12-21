@@ -1,5 +1,3 @@
-using Adamantium.Vulkan.Core;
-
 namespace Adamantium.Graphics.Core;
 
 /// <summary>A timeline semaphore as a resource of its device - signaled by the frame that makes something, waited on by
@@ -8,18 +6,18 @@ public sealed class TimelineSemaphore : GraphicsResource
 {
     public TimelineSemaphore(IGraphicsDevice home, string name) : base(home, name)
     {
-        Semaphore = home.CreateTimelineSemaphore();
+        Implementation = home.CreateTimelineImplementation();
     }
 
-    public Semaphore Semaphore { get; }
+    public ITimelineImplementation Implementation { get; }
 
-    public ulong Value => GraphicsDevice.TimelineValueOf(Semaphore);
+    public ulong Value => Implementation.Value;
 
     protected override void Dispose(bool disposeManagedResources)
     {
         if (disposeManagedResources)
         {
-            GraphicsDevice.Destroy(Semaphore);
+            Implementation?.Dispose();
         }
 
         base.Dispose(disposeManagedResources);

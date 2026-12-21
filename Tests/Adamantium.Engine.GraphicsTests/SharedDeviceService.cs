@@ -15,7 +15,7 @@ public class SharedDeviceService : IGraphicsDeviceService
 
     public bool DeviceUpdateNeeded { get; set; }
 
-    public MainGraphicsDevice MainGraphicsDevice => GpuFixture.Main;
+    public IMainGraphicsDevice MainGraphicsDevice => GpuFixture.Main;
 
     public IGraphicsDevice ResourceLoaderDevice => GpuFixture.Main.ResourceLoaderDevice;
 

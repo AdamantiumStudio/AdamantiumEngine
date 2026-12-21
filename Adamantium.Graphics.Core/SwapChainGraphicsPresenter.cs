@@ -10,8 +10,8 @@ public abstract class SwapChainGraphicsPresenter : GraphicsPresenter
 {
     private bool _rebuildFailing;
 
-    protected SwapChainGraphicsPresenter(IGraphicsDevice graphicsDevice, PresentationParameters description,
-        string name = "") : base(graphicsDevice, description, name)
+    protected SwapChainGraphicsPresenter(PresentationParameters description, string name = "")
+        : base(description, name)
     {
     }
 

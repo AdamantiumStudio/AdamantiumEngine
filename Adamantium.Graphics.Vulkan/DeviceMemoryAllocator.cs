@@ -8,7 +8,7 @@ namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>Sub-allocates buffer memory from a few large blocks, staying under Vulkan's <c>maxMemoryAllocationCount</c>.
 /// Host-visible blocks are mapped once for life. Buffers only.</summary>
-public sealed class DeviceMemoryAllocator : IDeviceMemoryAllocator
+internal sealed class DeviceMemoryAllocator : IDeviceMemoryAllocator
 {
     // 64 MB blocks, but never more than a 64th of the heap: the host-visible BAR window (~214 MB without Resizable BAR) is
     // shared by every process on the GPU, so blocks there stay at the floor. A larger allocation gets a block of its own.
@@ -17,7 +17,7 @@ public sealed class DeviceMemoryAllocator : IDeviceMemoryAllocator
     private const ulong HeapShareOfBlock = 64;
     private const uint NoType = uint.MaxValue;
 
-    private readonly IGraphicsDevice _device;
+    private readonly VulkanGraphicsDevice _device;
     private readonly object _lock = new();
     private readonly Dictionary<int, List<Block>> _groups = new();   // key = GroupKey(memoryTypeIndex, deviceAddress)
     private readonly ulong[] _heapSizeByType;   // heap byte size behind each memory-type index (block-size cap)
@@ -28,7 +28,7 @@ public sealed class DeviceMemoryAllocator : IDeviceMemoryAllocator
     private readonly HashSet<Block> _retiring = [];
     private bool _disposed;
 
-    public DeviceMemoryAllocator(IGraphicsDevice device)
+    public DeviceMemoryAllocator(VulkanGraphicsDevice device)
     {
         _device = device;
         var memProps = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();

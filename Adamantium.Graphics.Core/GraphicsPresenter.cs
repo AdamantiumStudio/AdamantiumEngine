@@ -19,7 +19,7 @@ public abstract partial class GraphicsPresenter : DisposableObject
     [Bindable] private PresentInterval presentInterval;
     protected uint currentImageIndex;
         
-    public IGraphicsDevice GraphicsDevice { get; private set; }
+    public abstract IGraphicsDevice GraphicsDevice { get; }
 
     public PresentationParameters Description { get; private set; }
 
@@ -62,13 +62,14 @@ public abstract partial class GraphicsPresenter : DisposableObject
 
     public ITexture[] BackBuffers { get; protected set; }
 
-    protected GraphicsPresenter(IGraphicsDevice graphicsDevice, PresentationParameters description, String name = "")
+    /// <summary>A presenter of <paramref name="description"/>; the derived one makes its surfaces once it holds its
+    /// device.
+    /// </summary>
+    protected GraphicsPresenter(PresentationParameters description, String name = "")
     {
         Name = name;
-        GraphicsDevice = graphicsDevice;
         Description = description.Clone();
         PresenterType = Description.PresenterType;
-        CreateDepthBuffer();
         CreateViewPort();
     }
 

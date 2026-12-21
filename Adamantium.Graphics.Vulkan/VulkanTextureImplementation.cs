@@ -15,6 +15,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
 {
     private const ulong LoggedImageBytes = 16UL << 20;
 
+    private readonly VulkanGraphicsDevice _device;
     private readonly ITexture _texture;
     private readonly bool _ownsImage;
     private readonly bool _ownsView;
@@ -30,12 +31,15 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
     private ImageView[] _levelViews;
     private ulong _imageMemoryBytes;
 
-    public VulkanTextureImplementation(ITexture texture) : this(texture, null, true, true)
+    public VulkanTextureImplementation(VulkanGraphicsDevice device, ITexture texture)
+        : this(device, texture, null, true, true)
     {
     }
 
-    private VulkanTextureImplementation(ITexture texture, Image image, bool ownsImage, bool ownsView)
+    private VulkanTextureImplementation(VulkanGraphicsDevice device, ITexture texture, Image image, bool ownsImage,
+        bool ownsView)
     {
+        _device = device;
         _texture = texture;
         Image = image;
         _ownsImage = ownsImage;
@@ -60,7 +64,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
 
     public ulong DeviceMemoryBytes => _imageMemoryBytes;
 
-    private IGraphicsDevice Device => _texture.GraphicsDevice;
+    private VulkanGraphicsDevice Device => _device;
 
     private TextureDescription Description => _texture.Description;
 
@@ -69,9 +73,10 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
         : Description.DesiredImageLayout;
 
     /// <summary>The implementation of <paramref name="texture"/> made of <paramref name="image"/>, which another owns.</summary>
-    public static VulkanTextureImplementation Borrow(ITexture texture, Image image, bool withView)
+    public static VulkanTextureImplementation Borrow(VulkanGraphicsDevice device, ITexture texture, Image image,
+        bool withView)
     {
-        var made = new VulkanTextureImplementation(texture, image, false, withView);
+        var made = new VulkanTextureImplementation(device, texture, image, false, withView);
         if (withView)
         {
             try
@@ -89,10 +94,10 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
     }
 
     /// <summary>The implementation of <paramref name="texture"/> whose memory the given chains export or import.</summary>
-    public static VulkanTextureImplementation CreateExternal(ITexture texture, object imagePNext,
-        Func<Image, object> allocPNextFactory, Action allocationRefused, uint memoryTypeBits)
+    public static VulkanTextureImplementation CreateExternal(VulkanGraphicsDevice device, ITexture texture,
+        object imagePNext, Func<Image, object> allocPNextFactory, Action allocationRefused, uint memoryTypeBits)
     {
-        var made = new VulkanTextureImplementation(texture);
+        var made = new VulkanTextureImplementation(device, texture);
         try
         {
             made.CreateImage(MemoryPropertyFlags.DeviceLocal, imagePNext, allocPNextFactory, allocationRefused,
@@ -161,8 +166,8 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
     }
 
     /// <summary>Records each level below the first as a linear blit of the one above; read by shaders before and after.</summary>
-    internal static void FillMipmaps(IGraphicsDevice device, CommandBuffer commands, ITexture texture, uint levels,
-        uint layers, Blit blit)
+    internal static void FillMipmaps(VulkanGraphicsDevice device, CommandBuffer commands, ITexture texture,
+        uint levels, uint layers, Blit blit)
     {
         const PipelineStageFlagBits2 readers = VulkanGraphicsDevice.ShaderReaders;
         var image = texture.GetImage();
@@ -296,13 +301,13 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
 
     public ITextureImplementation CreateView(ITexture view)
     {
-        var made = Borrow(view, Image, true);
+        var made = Borrow(_device, view, Image, true);
         made.SharesImageOfAnotherTexture = true;
         return made;
     }
 
     public ITextureImplementation CreateLevelView(ITexture view, uint level) =>
-        new VulkanTextureImplementation(view, Image, false, false)
+        new VulkanTextureImplementation(_device, view, Image, false, false)
         {
             View = GetLevelView(level),
             Info = GetLevelViewInfo(level),
@@ -372,7 +377,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
 
     /// <summary>A Vulkan conversion of <paramref name="conversion"/>, made alike for a texture's view and its sampler.</summary>
     /// <exception cref="NotSupportedException">The device converts no texture, or none of that format.</exception>
-    internal static SamplerYcbcrConversion CreateConversion(IGraphicsDevice device, YCbCrConversion conversion)
+    internal static SamplerYcbcrConversion CreateConversion(VulkanGraphicsDevice device, YCbCrConversion conversion)
     {
         var result = device.LogicalDevice.CreateSamplerYcbcrConversion(ConversionInfoOf(device, conversion, out _), null,
             out var made);

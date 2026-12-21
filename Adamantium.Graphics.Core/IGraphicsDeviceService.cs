@@ -53,10 +53,7 @@ public interface IGraphicsDeviceService
     /// </summary>
     event EventHandler<EventArgs> DeviceDisposing;
 
-    /// <summary>
-    /// Returns D3DGraphicsDevice instance of GraphicsDevice manager
-    /// </summary>
-    MainGraphicsDevice MainGraphicsDevice { get;}
+    IMainGraphicsDevice MainGraphicsDevice { get;}
       
     IGraphicsDevice ResourceLoaderDevice { get; }
       

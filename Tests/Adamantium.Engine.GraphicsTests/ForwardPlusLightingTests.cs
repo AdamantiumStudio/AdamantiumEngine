@@ -343,7 +343,7 @@ public partial class ForwardPlusLightingTests
 
         var whileDrawn = EnvironmentCubesThere();
         _universe.ShutDown();
-        main.DeviceWaitIdle();
+        main.WaitIdle();
         main.ReleaseRetired();
 
         Assert.Multiple(() =>
@@ -385,7 +385,7 @@ public partial class ForwardPlusLightingTests
         var underDark = FaceUnder(dark, "forward-plus-skybox-dark.png");
         var underBright = FaceUnder(_texture, "forward-plus-skybox-bright.png");
         // Waited for before the dark cube goes: its map was made in the frames before.
-        _rendering.GraphicsDevice.MainDevice.DeviceWaitIdle();
+        _rendering.GraphicsDevice.MainDevice.WaitIdle();
 
         Assert.That(underBright, Is.GreaterThan(underDark + 60), $"under the bright one {underBright}, the dark {underDark}");
     }
@@ -409,7 +409,7 @@ public partial class ForwardPlusLightingTests
                 RunFrame();
             }
 
-            main.DeviceWaitIdle();
+            main.WaitIdle();
             main.ReleaseRetired();
         }
 
@@ -445,7 +445,7 @@ public partial class ForwardPlusLightingTests
         var skybox = TextureCube.OfColor(_rendering.GraphicsDevice, Vector4F.One);
         AddSkybox(skybox);
         Frame("forward-plus-skybox-white.png");
-        main.DeviceWaitIdle();
+        main.WaitIdle();
         skybox.Dispose();
         var gone = Frame("forward-plus-skybox-gone.png");
 

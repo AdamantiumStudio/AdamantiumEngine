@@ -7,6 +7,6 @@ public interface IGraphicsBackend
 
     bool RunsOnThisPlatform { get; }
 
-    /// <summary>A factory of the back end's devices, for <see cref="MainGraphicsDevice.Create"/>.</summary>
+    /// <summary>A factory of the back end's devices.</summary>
     IGraphicsDeviceFactory CreateDeviceFactory();
 }

@@ -14,7 +14,7 @@ public sealed class SharedSurface : Texture
     private bool _gone;
     private bool _freeWhenLetGo;
     private SharedSurface _producer;
-    private ulong _latched;
+    private ulong _takenFrame;
     private Texture _copy;
     private SharedSurface[] _others = [];
     private ISharedSurfaceImplementation[] _ring;
@@ -29,30 +29,30 @@ public sealed class SharedSurface : Texture
 
     public int BufferCount => 1 + _others.Length;
 
-    public bool AwaitsFrame => Descriptor != null && Descriptor.Submitted > _latched;
+    public bool AwaitsFrame => Descriptor != null && Descriptor.Submitted > _takenFrame;
 
-    public ITexture LatchedCopy => !Sharing.TakesHostFrames ? _copy : _latched > 0 ? this : null;
+    public ITexture FrameCopy => !Sharing.TakesHostFrames ? _copy : _takenFrame > 0 ? this : null;
 
     /// <summary>One of the surfaces the producer rotates through, each with its own timelines; 0 is this one.</summary>
     public SharedSurface SurfaceAt(int index) => index == 0 ? this : _others[index - 1];
 
     /// <summary>For the consumer: the newest frame finished in the ring, handed out once; 0 when none is new.</summary>
-    public ulong LatchNewFrame() => LatchNewest(out _);
+    public ulong TakeNewFrame() => TakeNewFrame(out _);
 
     /// <summary>For the producer: waits until the consumer is done with <paramref name="value"/>; false on timeout.</summary>
     public bool WaitConsumed(ulong value, TimeSpan timeout) => Sharing.WaitConsumed(value, timeout);
 
-    /// <summary>For the consumer: copies the newest frame into <see cref="LatchedCopy"/>, gives the ring back.</summary>
-    public void LatchCopy(IGraphicsDevice device)
+    /// <summary>For the consumer: copies the newest frame into <see cref="FrameCopy"/>, gives the ring back.</summary>
+    public void CopyNewestFrame(IGraphicsDevice device)
     {
         Descriptor?.Demand.Raise();
         if (Sharing.TakesHostFrames)
         {
-            _latched = Math.Max(_latched, Sharing.LatchHostFrame(device));
+            _takenFrame = Math.Max(_takenFrame, Sharing.CopyNewestHostFrame(device));
             return;
         }
 
-        var frame = LatchNewest(out var source);
+        var frame = TakeNewFrame(out var source);
         if (frame == 0)
         {
             return;
@@ -68,7 +68,7 @@ public sealed class SharedSurface : Texture
             }
         }
 
-        source.Sharing.CopyLatched(device, frame, _copy, _ring);
+        source.Sharing.CopyFrameAndRelease(device, frame, _copy, _ring);
     }
 
     /// <summary>For a producer with frames on the CPU: writes regions as <paramref name="frame"/>, done on return.</summary>
@@ -183,7 +183,7 @@ public sealed class SharedSurface : Texture
         _producer = producer;
     }
 
-    private ulong LatchNewest(out SharedSurface source)
+    private ulong TakeNewFrame(out SharedSurface source)
     {
         source = null;
         var newest = 0ul;
@@ -198,13 +198,13 @@ public sealed class SharedSurface : Texture
             }
         }
 
-        if (newest <= _latched)
+        if (newest <= _takenFrame)
         {
             source = null;
             return 0;
         }
 
-        _latched = newest;
+        _takenFrame = newest;
         return newest;
     }
 
