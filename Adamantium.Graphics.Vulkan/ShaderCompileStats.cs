@@ -12,7 +12,7 @@ namespace Adamantium.Graphics.Vulkan;
 /// timings, and whether building it took the process down. Lives beside the shader binaries, so a driver update
 /// starts a fresh folder and a fresh verdict, and names the card and driver in full because the folder is a hash.
 /// <para>Written through a temporary file: unlike the in-flight note, a structure caught half-written is worthless.</para></summary>
-public sealed class ShaderCompileStats
+internal sealed class ShaderCompileStats
 {
     public const string FileName = "compile-stats.xml";
 

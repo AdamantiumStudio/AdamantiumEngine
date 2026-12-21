@@ -151,6 +151,10 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public ulong VideoMemorySize => Adapter.VideoMemorySize;
 
+    public void EnsureShadersCompiled() => ShaderPrecompiler.EnsureCompiled(this);
+
+    public int ShaderVerdictsGeneration => ShaderCompileStats.Generation;
+
     public GraphicsPresenter Presenter { get; set; }
 
     public Queue GraphicsQueue { get; private set; }

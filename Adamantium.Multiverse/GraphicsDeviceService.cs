@@ -35,6 +35,12 @@ public sealed partial class GraphicsDeviceService : IGraphicsDeviceService, IDis
         Settings = settings;
     }
 
+    /// <summary>A service of the devices of this platform's back end (<see cref="GraphicsBackend"/>).</summary>
+    public GraphicsDeviceService(bool isInDebug, GraphicsSettings settings)
+        : this(GraphicsBackend.CreateDeviceFactory(), isInDebug, settings)
+    {
+    }
+
     /// <summary>How the devices this service creates set Vulkan up.</summary>
     public GraphicsSettings Settings { get; }
 

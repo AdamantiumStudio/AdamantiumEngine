@@ -293,6 +293,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
 
     ulong VideoMemorySize { get; }
 
+    /// <summary>Compiles the application's shaders before anything is shown; returns once they are known compiled.</summary>
+    void EnsureShadersCompiled();
+
+    int ShaderVerdictsGeneration { get; }
+
     /// <summary>GPU time of the last finished frame, from its first command to its last, in milliseconds; work other
     /// queues ran in between counts too. 0 when the device cannot time.</summary>
     double LastGpuFrameMs { get; }

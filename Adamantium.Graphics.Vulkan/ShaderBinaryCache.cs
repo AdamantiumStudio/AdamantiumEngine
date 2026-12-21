@@ -8,7 +8,7 @@ namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>On-disk cache of driver-compiled shader-object binaries, keyed by GPU, driver version and descriptor model, so
 /// later launches create shaders from the binary instead of SPIR-V. Any IO failure falls back to SPIR-V.</summary>
-public static class ShaderBinaryCache
+internal static class ShaderBinaryCache
 {
     /// <summary>Master switch (off = always compile from SPIR-V, the pre-cache behavior).</summary>
     public static bool Enabled = true;
