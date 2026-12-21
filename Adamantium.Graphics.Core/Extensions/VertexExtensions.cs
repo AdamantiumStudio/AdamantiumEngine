@@ -75,7 +75,7 @@ public static class VertexUtils
                     ?? throw new AttributeNotFoundException(
                         $"{field.DeclaringType?.Name}.{field.Name} has no {nameof(VertexInputElementAttribute)}");
 
-        if (input.Format != TexelFormat.UNDEFINED)
+        if (input.Format != PixelFormat.UNDEFINED)
         {
             return ((SurfaceFormat)input.Format).VulkanFormat();
         }

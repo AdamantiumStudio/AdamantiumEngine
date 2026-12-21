@@ -21,7 +21,7 @@ public sealed class OffscreenOutput : UniverseOutput
         {
             Width = width,
             Height = height,
-            PixelFormat = TexelFormat.B8G8R8A8_UNORM,
+            Format = PixelFormat.B8G8R8A8_UNORM,
             MsaaLevel = msaaLevel
         };
         OutputContext = new OutputContext(this);

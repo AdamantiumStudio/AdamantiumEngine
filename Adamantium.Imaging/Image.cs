@@ -319,7 +319,7 @@ public sealed class Image : DisposableObject
 
     private static ImageDescription Checked(ImageDescription description)
     {
-        if (description.Format == TexelFormat.UNDEFINED)
+        if (description.Format == PixelFormat.UNDEFINED)
         {
             throw new InvalidOperationException("An image has a format.");
         }

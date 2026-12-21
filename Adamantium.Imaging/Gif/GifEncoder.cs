@@ -124,7 +124,7 @@ public static class GifEncoder
     }
 
     private static byte[] Pixels(IRawBitmap image, uint frame) => image.GetRgba8Pixels(frame)
-        ?? throw new NotSupportedException($"GIF is not written from {(TexelFormat)image.PixelFormat} pixels.");
+        ?? throw new NotSupportedException($"GIF is not written from {(PixelFormat)image.Format} pixels.");
 
     private static bool AnyTransparent(byte[] rgba)
     {

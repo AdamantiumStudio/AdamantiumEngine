@@ -94,8 +94,8 @@ internal sealed class EnvironmentMap
     {
         RetireCubes();
         source = skybox;
-        irradiance = TextureCube.New(home, IrradianceWidth, 1, TexelFormat.R16G16B16A16_SFLOAT, "Environment light");
-        reflection = TextureCube.New(home, ReflectionWidth, ReflectionLevels, TexelFormat.R16G16B16A16_SFLOAT,
+        irradiance = TextureCube.New(home, IrradianceWidth, 1, PixelFormat.R16G16B16A16_SFLOAT, "Environment light");
+        reflection = TextureCube.New(home, ReflectionWidth, ReflectionLevels, PixelFormat.R16G16B16A16_SFLOAT,
             "Environment reflections");
         madeAt++;
         device.SignalTimeline(timeline, madeAt);

@@ -11,7 +11,7 @@ public class PresentationParameters
         PresenterType = presenterType;
 
         MSAALevel = MSAALevel.None;
-        ImageFormat = TexelFormat.B8G8R8A8_UNORM;
+        ImageFormat = PixelFormat.B8G8R8A8_UNORM;
         DepthFormat = DepthFormat.Depth32Stencil8X24;
         BuffersCount = 3;
         ImageColorSpace = ColorSpace.SRGBNonlinear;
@@ -60,7 +60,7 @@ public class PresentationParameters
         UInt32 height, 
         IntPtr handle, 
         MSAALevel msaaLevel = MSAALevel.None,
-        TexelFormat imageFormat = TexelFormat.B8G8R8A8_UNORM,
+        PixelFormat imageFormat = PixelFormat.B8G8R8A8_UNORM,
         DepthFormat depthFormat = DepthFormat.Depth32Stencil8X24,
         UInt32 buffersCount = 3)
     {
@@ -115,7 +115,7 @@ public class PresentationParameters
         uint height, 
         IntPtr handle,
         MSAALevel msaaLevel,
-        TexelFormat imageFormat = TexelFormat.B8G8R8A8_UNORM, 
+        PixelFormat imageFormat = PixelFormat.B8G8R8A8_UNORM, 
         DepthFormat depthFormat = DepthFormat.Depth32Stencil8X24, 
         uint buffers = 3)
     {
@@ -134,7 +134,7 @@ public class PresentationParameters
         uint width, 
         uint height, 
         MSAALevel msaaLevel,
-        TexelFormat imageFormat = TexelFormat.B8G8R8A8_UNORM, 
+        PixelFormat imageFormat = PixelFormat.B8G8R8A8_UNORM, 
         DepthFormat depthFormat = DepthFormat.Depth32Stencil8X24, 
         uint buffers = 3)
     {

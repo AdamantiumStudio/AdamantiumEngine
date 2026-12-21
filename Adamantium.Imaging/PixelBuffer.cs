@@ -12,7 +12,7 @@ public sealed class PixelBuffer
     /// <summary>The <paramref name="width"/> × <paramref name="height"/> pixels of <paramref name="format"/> at
     /// <paramref name="dataPointer"/>, rows <paramref name="rowStride"/> bytes apart and
     /// <paramref name="bufferStride"/> bytes in all.</summary>
-    public PixelBuffer(uint width, uint height, TexelFormat format, int rowStride, int bufferStride, IntPtr dataPointer)
+    public PixelBuffer(uint width, uint height, PixelFormat format, int rowStride, int bufferStride, IntPtr dataPointer)
     {
         var (row, rows) = TexelBlocks.Rows(format, width, height);
         if (rowStride < row || rows > 0 && bufferStride < (rows - 1) * rowStride + row)
@@ -32,7 +32,7 @@ public sealed class PixelBuffer
     public uint Height { get; }
 
     /// <summary>The pixels' format.</summary>
-    public TexelFormat Format { get; }
+    public PixelFormat Format { get; }
 
     /// <summary>Bytes a pixel takes - a block's for a compressed format.</summary>
     public int PixelSize => TexelBlocks.Of(Format).Bytes;

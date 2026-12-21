@@ -278,7 +278,7 @@ internal sealed class ColorBitmapAtlas : DisposableObject
             ArrayLayers = InitialLayerCount,
             MipLevels = Levels,
             Samples = MSAALevel.None,
-            Format = TexelFormat.R8G8B8A8_UNORM,
+            Format = PixelFormat.R8G8B8A8_UNORM,
             InitialLayout = TextureLayout.Undefined,
             DesiredImageLayout = TextureLayout.ShaderRead,
             ImageAspect = TextureAspects.Color,

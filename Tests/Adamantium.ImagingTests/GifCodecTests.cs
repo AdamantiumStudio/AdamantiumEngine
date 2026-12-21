@@ -251,7 +251,7 @@ public class GifCodecTests
     {
         public uint Width => inner.Width;
         public uint Height => inner.Height;
-        public SurfaceFormat PixelFormat => inner.PixelFormat;
+        public SurfaceFormat Format => inner.Format;
         public bool IsMultiFrame => inner.IsMultiFrame;
         public bool HasMipLevels => false;
         public uint MipLevelsCount => 0;

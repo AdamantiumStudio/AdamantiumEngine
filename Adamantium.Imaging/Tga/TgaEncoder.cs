@@ -23,7 +23,7 @@ public static class TgaEncoder
         }
 
         var rgba = image.GetRgba8Pixels()
-                   ?? throw new NotSupportedException($"TGA is not written from {(TexelFormat)image.PixelFormat} pixels.");
+                   ?? throw new NotSupportedException($"TGA is not written from {(PixelFormat)image.Format} pixels.");
         var count = width * height;
         bool gray = true, opaque = true;
         for (var i = 0; i < count && (gray || opaque); i++)

@@ -11,10 +11,10 @@ public class VertexInputElementAttribute : Attribute
    /// <summary>The input the field is, by the semantic the shader names it with.</summary>
    public String SemanticName { get; }
 
-   public TexelFormat Format { get; }
+   public PixelFormat Format { get; }
 
    /// <summary>An input read in <paramref name="format"/>, or in its field type's format when that is undefined.</summary>
-   public VertexInputElementAttribute(String semanticName, TexelFormat format = TexelFormat.UNDEFINED)
+   public VertexInputElementAttribute(String semanticName, PixelFormat format = PixelFormat.UNDEFINED)
    {
       SemanticName = semanticName ?? throw new ArgumentNullException(nameof(semanticName));
       Format = format;

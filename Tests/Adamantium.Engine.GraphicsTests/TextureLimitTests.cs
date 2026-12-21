@@ -17,7 +17,7 @@ public class TextureLimitTests
         Height = height,
         Depth = 1,
         Dimension = TextureDimension.Texture2D,
-        Format = TexelFormat.R8G8B8A8_UNORM,
+        Format = PixelFormat.R8G8B8A8_UNORM,
         MipLevels = 1,
         ArrayLayers = layers,
         Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,

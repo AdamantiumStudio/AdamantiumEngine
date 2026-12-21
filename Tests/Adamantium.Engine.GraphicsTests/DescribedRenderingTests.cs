@@ -274,7 +274,7 @@ public class DescribedRenderingTests
         ArrayLayers = 1,
         MipLevels = levels,
         Samples = MSAALevel.None,
-        Format = TexelFormat.R8G8B8A8_UNORM,
+        Format = PixelFormat.R8G8B8A8_UNORM,
         InitialLayout = TextureLayout.Undefined,
         DesiredImageLayout = TextureLayout.ShaderRead,
         ImageAspect = TextureAspects.Color,

@@ -10,5 +10,5 @@ public static class SurfaceFormatInVulkan
     public static Format VulkanFormat(this SurfaceFormat format) => (Format)format.Value;
 
     /// <summary>The format of Vulkan's <paramref name="format"/>.</summary>
-    public static SurfaceFormat ToSurfaceFormat(this Format format) => (TexelFormat)format;
+    public static SurfaceFormat ToSurfaceFormat(this Format format) => (PixelFormat)format;
 }

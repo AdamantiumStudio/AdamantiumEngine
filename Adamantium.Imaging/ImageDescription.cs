@@ -25,7 +25,7 @@ public record struct ImageDescription
     public uint MipLevels;
 
     /// <summary>The texels' format.</summary>
-    public TexelFormat Format;
+    public PixelFormat Format;
 
     /// <summary>Bytes a row of the full size takes - a row of blocks for a compressed format.</summary>
     public readonly long RowStride => TexelBlocks.Rows(Format, Width, Height).RowBytes;

@@ -11,14 +11,14 @@ namespace Adamantium.ImagingTests;
 [TestFixture]
 public class ImageSaveTests
 {
-    [TestCase(ImageFileType.Gif, TexelFormat.BC7_UNORM_BLOCK)]
-    [TestCase(ImageFileType.Png, TexelFormat.BC7_UNORM_BLOCK)]
-    [TestCase(ImageFileType.Bmp, TexelFormat.BC7_UNORM_BLOCK)]
-    [TestCase(ImageFileType.Tga, TexelFormat.BC7_UNORM_BLOCK)]
-    [TestCase(ImageFileType.Jpg, TexelFormat.BC7_UNORM_BLOCK)]
-    [TestCase(ImageFileType.Tiff, TexelFormat.BC7_UNORM_BLOCK)]
-    [TestCase(ImageFileType.Dds, TexelFormat.R64_SFLOAT)]
-    public void APictureTheEncoderRefuses_LeavesTheFileThere(ImageFileType type, TexelFormat format)
+    [TestCase(ImageFileType.Gif, PixelFormat.BC7_UNORM_BLOCK)]
+    [TestCase(ImageFileType.Png, PixelFormat.BC7_UNORM_BLOCK)]
+    [TestCase(ImageFileType.Bmp, PixelFormat.BC7_UNORM_BLOCK)]
+    [TestCase(ImageFileType.Tga, PixelFormat.BC7_UNORM_BLOCK)]
+    [TestCase(ImageFileType.Jpg, PixelFormat.BC7_UNORM_BLOCK)]
+    [TestCase(ImageFileType.Tiff, PixelFormat.BC7_UNORM_BLOCK)]
+    [TestCase(ImageFileType.Dds, PixelFormat.R64_SFLOAT)]
+    public void APictureTheEncoderRefuses_LeavesTheFileThere(ImageFileType type, PixelFormat format)
     {
         using var image = Image.New2D(4, 4, format);
         var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, $"refused-{type}.bin");
@@ -38,7 +38,7 @@ public class ImageSaveTests
     [Test]
     public void ATypeNothingWrites_IsRefused()
     {
-        using var image = Image.New2D(1, 1, TexelFormat.R8G8B8A8_UNORM);
+        using var image = Image.New2D(1, 1, PixelFormat.R8G8B8A8_UNORM);
         var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "unknown.bin");
 
         Assert.That(() => image.Save(new MemoryStream(), ImageFileType.Unknown), Throws.InstanceOf<NotSupportedException>());

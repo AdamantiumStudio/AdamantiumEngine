@@ -9,26 +9,26 @@ namespace Adamantium.Imaging;
 /// name.</summary>
 internal static class TexelBlocks
 {
-    private static readonly ConcurrentDictionary<TexelFormat, (int Width, int Height, int Bytes)> Known = new();
+    private static readonly ConcurrentDictionary<PixelFormat, (int Width, int Height, int Bytes)> Known = new();
 
     /// <summary>A block's width and height in texels and its size in bytes.</summary>
-    public static (int Width, int Height, int Bytes) Of(TexelFormat format) => Known.GetOrAdd(format, Find);
+    public static (int Width, int Height, int Bytes) Of(PixelFormat format) => Known.GetOrAdd(format, Find);
 
     /// <summary>The bits a block of the format takes, or 0 for no format and for one stored in planes.</summary>
-    public static int SizeInBits(TexelFormat format) =>
-        !Enum.IsDefined(format) || format == TexelFormat.UNDEFINED || format.ToString().Contains("PLANE")
+    public static int SizeInBits(PixelFormat format) =>
+        !Enum.IsDefined(format) || format == PixelFormat.UNDEFINED || format.ToString().Contains("PLANE")
             ? 0
             : Of(format).Bytes * 8;
 
     /// <summary>The bytes a row of <paramref name="width"/> texels takes, whole blocks, and the rows of blocks
     /// <paramref name="height"/> texels make.</summary>
-    public static (long RowBytes, long Rows) Rows(TexelFormat format, uint width, uint height)
+    public static (long RowBytes, long Rows) Rows(PixelFormat format, uint width, uint height)
     {
         var (blockWidth, blockHeight, bytes) = Of(format);
         return ((width + blockWidth - 1) / blockWidth * (long)bytes, (height + blockHeight - 1) / blockHeight);
     }
 
-    private static (int Width, int Height, int Bytes) Find(TexelFormat format)
+    private static (int Width, int Height, int Bytes) Find(PixelFormat format)
     {
         var name = format.ToString();
         if (name.Contains("PLANE"))

@@ -77,7 +77,7 @@ public class PngCodecTests
         PngEncoder.Encode(source, stream);
         var read = PngImage.Read(stream.ToArray());
 
-        Assert.That(read.PixelFormat, Is.EqualTo(SurfaceFormat.R16G16B16A16.UNorm));
+        Assert.That(read.Format, Is.EqualTo(SurfaceFormat.R16G16B16A16.UNorm));
         Assert.That(read.GetRawPixels(0), Is.EqualTo(pixels));
     }
 

@@ -23,7 +23,7 @@ public sealed class BmpImage : IRawBitmap
 
     public uint Height { get; }
 
-    public SurfaceFormat PixelFormat => SurfaceFormat.R8G8B8A8.UNorm;
+    public SurfaceFormat Format => SurfaceFormat.R8G8B8A8.UNorm;
 
     public bool IsMultiFrame => false;
 
@@ -39,7 +39,7 @@ public sealed class BmpImage : IRawBitmap
 
     public FrameData GetMipLevelData(uint mipLevel) => GetFrameData(0);
 
-    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, PixelFormat);
+    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, Format);
 
     public FrameData GetFrameData(uint frameIndex) => _frame ??= new FrameData(_pixels, GetImageDescription());
 

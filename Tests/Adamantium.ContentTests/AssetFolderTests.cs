@@ -183,7 +183,7 @@ public class AssetFolderTests
 
     private static byte[] CreatePng(uint width, uint height)
     {
-        var bitmap = new FrameBitmap(width, height, TexelFormat.R8G8B8A8_UNORM, [new byte[width * height * 4]]);
+        var bitmap = new FrameBitmap(width, height, PixelFormat.R8G8B8A8_UNORM, [new byte[width * height * 4]]);
         var stream = new MemoryStream();
         BitmapLoader.Save(bitmap, stream, ImageFileType.Png);
         return stream.ToArray();

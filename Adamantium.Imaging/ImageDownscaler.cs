@@ -28,7 +28,7 @@ public static class ImageDownscaler
         var (channels, bytes, alpha, srgb) = Layout(format);
         if (channels == 0)
         {
-            throw new NotSupportedException($"{(TexelFormat)format} pixels are not shrunk.");
+            throw new NotSupportedException($"{(PixelFormat)format} pixels are not shrunk.");
         }
 
         if (maxWidth == 0 || maxHeight == 0)
@@ -50,17 +50,17 @@ public static class ImageDownscaler
     }
 
     // Channels, bytes a channel, which channel is alpha (-1 for none) and whether the colors are sRGB-encoded.
-    private static (int Channels, int Bytes, int Alpha, bool Srgb) Layout(SurfaceFormat format) => (TexelFormat)format switch
+    private static (int Channels, int Bytes, int Alpha, bool Srgb) Layout(SurfaceFormat format) => (PixelFormat)format switch
     {
-        TexelFormat.R8_UNORM => (1, 1, -1, false),
-        TexelFormat.R8_SRGB => (1, 1, -1, true),
-        TexelFormat.R8G8B8_UNORM or TexelFormat.B8G8R8_UNORM => (3, 1, -1, false),
-        TexelFormat.R8G8B8_SRGB or TexelFormat.B8G8R8_SRGB => (3, 1, -1, true),
-        TexelFormat.R8G8B8A8_UNORM or TexelFormat.B8G8R8A8_UNORM => (4, 1, 3, false),
-        TexelFormat.R8G8B8A8_SRGB or TexelFormat.B8G8R8A8_SRGB => (4, 1, 3, true),
-        TexelFormat.R16_UNORM => (1, 2, -1, false),
-        TexelFormat.R16G16B16_UNORM => (3, 2, -1, false),
-        TexelFormat.R16G16B16A16_UNORM => (4, 2, 3, false),
+        PixelFormat.R8_UNORM => (1, 1, -1, false),
+        PixelFormat.R8_SRGB => (1, 1, -1, true),
+        PixelFormat.R8G8B8_UNORM or PixelFormat.B8G8R8_UNORM => (3, 1, -1, false),
+        PixelFormat.R8G8B8_SRGB or PixelFormat.B8G8R8_SRGB => (3, 1, -1, true),
+        PixelFormat.R8G8B8A8_UNORM or PixelFormat.B8G8R8A8_UNORM => (4, 1, 3, false),
+        PixelFormat.R8G8B8A8_SRGB or PixelFormat.B8G8R8A8_SRGB => (4, 1, 3, true),
+        PixelFormat.R16_UNORM => (1, 2, -1, false),
+        PixelFormat.R16G16B16_UNORM => (3, 2, -1, false),
+        PixelFormat.R16G16B16A16_UNORM => (4, 2, 3, false),
         _ => (0, 0, -1, false)
     };
 

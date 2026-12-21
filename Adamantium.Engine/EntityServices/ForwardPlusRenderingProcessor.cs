@@ -1055,9 +1055,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         ReleaseWeightedLayers();
         weightedSums = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            TexelFormat.R16G16B16A16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through sums");
+            PixelFormat.R16G16B16A16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through sums");
         weightedCoverage = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            TexelFormat.R16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through coverage");
+            PixelFormat.R16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through coverage");
     }
 
     // Each by the device that made it, which may no longer be the processor's.

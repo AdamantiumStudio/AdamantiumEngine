@@ -124,17 +124,17 @@ public static class PngEncoder
         output.Flush();
     }
 
-    private static (int Channels, bool Wide, bool Bgr) Layout(SurfaceFormat format) => (TexelFormat)format switch
+    private static (int Channels, bool Wide, bool Bgr) Layout(SurfaceFormat format) => (PixelFormat)format switch
     {
-        TexelFormat.R8_UNORM or TexelFormat.R8_UINT or TexelFormat.R8_SRGB => (1, false, false),
-        TexelFormat.R8G8B8_UNORM or TexelFormat.R8G8B8_SRGB => (3, false, false),
-        TexelFormat.B8G8R8_UNORM or TexelFormat.B8G8R8_SRGB => (3, false, true),
-        TexelFormat.R8G8B8A8_UNORM or TexelFormat.R8G8B8A8_SRGB => (4, false, false),
-        TexelFormat.B8G8R8A8_UNORM or TexelFormat.B8G8R8A8_SRGB => (4, false, true),
-        TexelFormat.R16_UNORM or TexelFormat.R16_UINT => (1, true, false),
-        TexelFormat.R16G16B16_UNORM => (3, true, false),
-        TexelFormat.R16G16B16A16_UNORM => (4, true, false),
-        _ => throw new NotSupportedException($"PNG is not written from {(TexelFormat)format} pixels.")
+        PixelFormat.R8_UNORM or PixelFormat.R8_UINT or PixelFormat.R8_SRGB => (1, false, false),
+        PixelFormat.R8G8B8_UNORM or PixelFormat.R8G8B8_SRGB => (3, false, false),
+        PixelFormat.B8G8R8_UNORM or PixelFormat.B8G8R8_SRGB => (3, false, true),
+        PixelFormat.R8G8B8A8_UNORM or PixelFormat.R8G8B8A8_SRGB => (4, false, false),
+        PixelFormat.B8G8R8A8_UNORM or PixelFormat.B8G8R8A8_SRGB => (4, false, true),
+        PixelFormat.R16_UNORM or PixelFormat.R16_UINT => (1, true, false),
+        PixelFormat.R16G16B16_UNORM => (3, true, false),
+        PixelFormat.R16G16B16A16_UNORM => (4, true, false),
+        _ => throw new NotSupportedException($"PNG is not written from {(PixelFormat)format} pixels.")
     };
 
     // The color type and depth that hold every pixel of every frame and the background, and the palette when one does.

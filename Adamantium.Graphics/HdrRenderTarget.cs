@@ -45,7 +45,7 @@ public sealed class HdrRenderTarget : RenderTarget
             Dimension = TextureDimension.Texture2D,
             ArrayLayers = 1,
             Usage = TextureUsage.ColorTarget | TextureUsage.Sampled,
-            Format = TexelFormat.R16G16B16A16_SFLOAT,
+            Format = PixelFormat.R16G16B16A16_SFLOAT,
             DesiredImageLayout = TextureLayout.ColorTarget,
             ImageTiling = TextureTiling.Optimal,
             MipLevels = 1,
@@ -80,7 +80,7 @@ public sealed class HdrRenderTarget : RenderTarget
         {
             while (copies.Count < MostGlowCopies && Math.Min(width, height) >= SmallestGlow)
             {
-                copies.Add(device.CreateRenderTarget(width, height, MSAALevel.None, TexelFormat.R16G16B16A16_SFLOAT,
+                copies.Add(device.CreateRenderTarget(width, height, MSAALevel.None, PixelFormat.R16G16B16A16_SFLOAT,
                     TextureUsage.Sampled, TextureLayout.ColorTarget, $"{name} glow {copies.Count + 1}"));
                 width /= 2;
                 height /= 2;

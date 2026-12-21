@@ -14,7 +14,7 @@ public sealed class RemoteSurface
     public uint Height { get; init; }
 
     /// <summary>The surfaces' pixel format, as its value: <see cref="SurfaceFormat"/> is made from it.</summary>
-    public TexelFormat Format { get; init; }
+    public PixelFormat Format { get; init; }
 
     public SharedHandleType HandleType { get; init; }
 

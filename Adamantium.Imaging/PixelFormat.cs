@@ -1,7 +1,7 @@
 namespace Adamantium.Imaging;
 
-/// <summary>The format of a texel, named and numbered as Vulkan's formats are, so a back end converts it by a cast.</summary>
-public enum TexelFormat
+/// <summary>The format of a pixel, named and numbered as Vulkan's formats are, so a back end converts it by a cast.</summary>
+public enum PixelFormat
 {
     UNDEFINED = 0,
     R4G4_UNORM_PACK8 = 1,

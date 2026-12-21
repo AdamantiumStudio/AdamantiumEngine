@@ -390,7 +390,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     internal static void CheckRegion(ITexture texture, TextureRegionUpdate region, int pixelSize, bool inPlanes = false)
     {
         var planar = texture.SurfaceFormat.PlaneCount > 1;
-        if (planar && (!inPlanes || texture.SurfaceFormat.Value != TexelFormat.G8_B8R8_2PLANE_420_UNORM))
+        if (planar && (!inPlanes || texture.SurfaceFormat.Value != PixelFormat.G8_B8R8_2PLANE_420_UNORM))
         {
             throw new NotSupportedException($"A texture of {texture.SurfaceFormat} takes no regions here: its planes do not.");
         }

@@ -14,7 +14,7 @@ public static class BmpEncoder
     {
         int width = (int)image.Width, height = (int)image.Height;
         var rgba = image.GetRgba8Pixels()
-                   ?? throw new NotSupportedException($"BMP is not written from {(TexelFormat)image.PixelFormat} pixels.");
+                   ?? throw new NotSupportedException($"BMP is not written from {(PixelFormat)image.Format} pixels.");
         var opaque = true;
         for (var i = 3; i < rgba.Length && opaque; i += 4)
         {

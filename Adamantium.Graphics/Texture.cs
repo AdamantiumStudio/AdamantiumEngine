@@ -112,7 +112,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         if (_description.ArrayLayers > 1 || _description.MipLevels > 1 || _description.Depth > 1)
         {
             using var image = Image.From(bitmap);
-            if (srgb && _description.Format == TexelFormat.R16G16B16A16_UNORM)
+            if (srgb && _description.Format == PixelFormat.R16G16B16A16_UNORM)
             {
                 DecodeSrgb16(new Span<byte>((void*)image.DataPointer, checked((int)image.TotalSizeInBytes)));
             }
@@ -129,7 +129,7 @@ public unsafe class Texture : GraphicsResource, ITexture
         }
 
         var pixels = bitmap.GetRawPixels(0);
-        if (srgb && _description.Format == TexelFormat.R16G16B16A16_UNORM)
+        if (srgb && _description.Format == PixelFormat.R16G16B16A16_UNORM)
         {
             pixels = LinearOfSrgb16Pixels(pixels);
         }
@@ -286,7 +286,7 @@ public unsafe class Texture : GraphicsResource, ITexture
             return;
         }
 
-        if (description.Format != TexelFormat.G8_B8R8_2PLANE_420_UNORM || description.ArrayLayers > 1
+        if (description.Format != PixelFormat.G8_B8R8_2PLANE_420_UNORM || description.ArrayLayers > 1
                                                                   || description.MipLevels > 1)
         {
             throw new NotSupportedException(
@@ -476,20 +476,20 @@ public unsafe class Texture : GraphicsResource, ITexture
         return table;
     }
 
-    private static TexelFormat SrgbOf(TexelFormat format) => format switch
+    private static PixelFormat SrgbOf(PixelFormat format) => format switch
     {
-        TexelFormat.R8_UNORM => TexelFormat.R8_SRGB,
-        TexelFormat.R8G8_UNORM => TexelFormat.R8G8_SRGB,
-        TexelFormat.R8G8B8_UNORM => TexelFormat.R8G8B8_SRGB,
-        TexelFormat.B8G8R8_UNORM => TexelFormat.B8G8R8_SRGB,
-        TexelFormat.R8G8B8A8_UNORM => TexelFormat.R8G8B8A8_SRGB,
-        TexelFormat.B8G8R8A8_UNORM => TexelFormat.B8G8R8A8_SRGB,
-        TexelFormat.A8B8G8R8_UNORM_PACK32 => TexelFormat.A8B8G8R8_SRGB_PACK32,
-        TexelFormat.BC1_RGB_UNORM_BLOCK => TexelFormat.BC1_RGB_SRGB_BLOCK,
-        TexelFormat.BC1_RGBA_UNORM_BLOCK => TexelFormat.BC1_RGBA_SRGB_BLOCK,
-        TexelFormat.BC2_UNORM_BLOCK => TexelFormat.BC2_SRGB_BLOCK,
-        TexelFormat.BC3_UNORM_BLOCK => TexelFormat.BC3_SRGB_BLOCK,
-        TexelFormat.BC7_UNORM_BLOCK => TexelFormat.BC7_SRGB_BLOCK,
+        PixelFormat.R8_UNORM => PixelFormat.R8_SRGB,
+        PixelFormat.R8G8_UNORM => PixelFormat.R8G8_SRGB,
+        PixelFormat.R8G8B8_UNORM => PixelFormat.R8G8B8_SRGB,
+        PixelFormat.B8G8R8_UNORM => PixelFormat.B8G8R8_SRGB,
+        PixelFormat.R8G8B8A8_UNORM => PixelFormat.R8G8B8A8_SRGB,
+        PixelFormat.B8G8R8A8_UNORM => PixelFormat.B8G8R8A8_SRGB,
+        PixelFormat.A8B8G8R8_UNORM_PACK32 => PixelFormat.A8B8G8R8_SRGB_PACK32,
+        PixelFormat.BC1_RGB_UNORM_BLOCK => PixelFormat.BC1_RGB_SRGB_BLOCK,
+        PixelFormat.BC1_RGBA_UNORM_BLOCK => PixelFormat.BC1_RGBA_SRGB_BLOCK,
+        PixelFormat.BC2_UNORM_BLOCK => PixelFormat.BC2_SRGB_BLOCK,
+        PixelFormat.BC3_UNORM_BLOCK => PixelFormat.BC3_SRGB_BLOCK,
+        PixelFormat.BC7_UNORM_BLOCK => PixelFormat.BC7_SRGB_BLOCK,
         _ => format
     };
 

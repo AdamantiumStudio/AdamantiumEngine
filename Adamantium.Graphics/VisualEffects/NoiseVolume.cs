@@ -40,7 +40,7 @@ internal static class NoiseVolume
         return Texture.CreateFrom(device, new TextureDescription
         {
             Width = Side, Height = Side, Depth = Side, ArrayLayers = 1, MipLevels = 1, Samples = MSAALevel.None,
-            Format = TexelFormat.R8_UNORM, InitialLayout = TextureLayout.Undefined,
+            Format = PixelFormat.R8_UNORM, InitialLayout = TextureLayout.Undefined,
             DesiredImageLayout = TextureLayout.ShaderRead,
             ImageAspect = TextureAspects.Color, Dimension = TextureDimension.Texture3D,
             Usage = TextureUsage.Sampled | TextureUsage.CopyDestination

@@ -50,7 +50,7 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
         {
             Width = width,
             Height = height,
-            PixelFormat = TexelFormat.B8G8R8A8_UNORM,
+            Format = PixelFormat.B8G8R8A8_UNORM,
             MsaaLevel = MSAALevel.X4
         };
         OutputContext = new OutputContext(this);

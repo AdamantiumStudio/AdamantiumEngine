@@ -35,7 +35,7 @@ public class DepthStencilBuffer : Texture, IDepthStencilBuffer
             ArrayLayers = 1,
             // Copied from, one sample, for a drawing to read the depth drawn before it (CopyDepthBuffer).
             Usage = TextureUsage.DepthStencilTarget | TextureUsage.CopySource,
-            Format = (TexelFormat)format,
+            Format = (PixelFormat)format,
             DesiredImageLayout = TextureLayout.DepthStencilTarget,
             ImageTiling = TextureTiling.Optimal,
             MipLevels = 1,

@@ -217,12 +217,12 @@ public partial class ForwardPlusRenderingProcessor
         capture.RetireCubes();
         var home = GraphicsDevice.MainDevice.ResourceLoaderDevice ?? GraphicsDevice;
         var levels = (uint)Texture.CountMipLevels((int)side, (int)side, 1);
-        capture.Snapshot = TextureCube.New(home, side, levels, TexelFormat.R16G16B16A16_SFLOAT, "Environment capture",
+        capture.Snapshot = TextureCube.New(home, side, levels, PixelFormat.R16G16B16A16_SFLOAT, "Environment capture",
             TextureUsage.CopySource | TextureUsage.CopyDestination);
-        capture.Irradiance = TextureCube.New(home, CaptureIrradianceWidth, 1, TexelFormat.R16G16B16A16_SFLOAT,
+        capture.Irradiance = TextureCube.New(home, CaptureIrradianceWidth, 1, PixelFormat.R16G16B16A16_SFLOAT,
             "Environment capture light");
         capture.Reflection = TextureCube.New(home, side, Math.Min(levels, CaptureReflectionLevels),
-            TexelFormat.R16G16B16A16_SFLOAT, "Environment capture reflections");
+            PixelFormat.R16G16B16A16_SFLOAT, "Environment capture reflections");
         if (capture.Timeline is null or { IsDisposed: true })
         {
             capture.Timeline = new TimelineSemaphore(home, "Environment capture timeline");
@@ -239,7 +239,7 @@ public partial class ForwardPlusRenderingProcessor
         }
 
         ReleaseCaptureFace();
-        captureFace = GraphicsDevice.CreateRenderTarget(side, side, MSAALevel.None, TexelFormat.R16G16B16A16_SFLOAT,
+        captureFace = GraphicsDevice.CreateRenderTarget(side, side, MSAALevel.None, PixelFormat.R16G16B16A16_SFLOAT,
             TextureUsage.CopySource, TextureLayout.ColorTarget, "Environment capture face");
         captureDepth = GraphicsDevice.CreateDepthBuffer(side, side, DepthFormat.Depth32Stencil8X24, MSAALevel.None,
             name: "Environment capture depth");
