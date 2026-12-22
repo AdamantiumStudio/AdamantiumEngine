@@ -144,7 +144,8 @@ public class InputService : EntityService
         followAlt = Button("FollowAlt", Keys.F4);
         followLocked = Button("FollowLocked", Keys.F5);
         lookBack = Button("LookBack", Keys.C);
-        returnBehind = Button("ReturnBehind", Keys.V);
+        returnBehind = CameraActions.Add("ReturnBehind", InputActionType.Button, InputBinding.Control(Key(Keys.V)),
+            InputBinding.Control(InputControl.Gamepad(GamepadButton.RightThumb)));
         returnOnItsOwn = Button("ReturnOnItsOwn", Keys.B);
         wireframe = Button("Wireframe", Keys.F11);
         screenshot = Button("Screenshot", Keys.F12);

@@ -42,7 +42,8 @@ public class SceneFileTests
         scene.Cameras.Add(new SceneCamera
         {
             Uid = 20, Name = "Map", Projection = CameraProjectionType.Ortho, OrthoScale = new Vector2F(40, 30),
-            Near = 1, Far = 500, Type = CameraType.ThirdPersonLocked, Parent = Robot, Distance = 7.5
+            Near = 1, Far = 500, Type = CameraType.ThirdPersonLocked, Parent = Robot, Distance = 7.5,
+            ReturnsOnItsOwn = false
         });
         scene.Markers.Add(new SceneMarker { Uid = 40, Name = "Props", Kind = SceneMarkerKind.Group });
         var floor = new SceneShape
@@ -400,6 +401,7 @@ public class SceneFileTests
             Assert.That((map.Near, map.Far), Is.EqualTo((1f, 500f)));
             Assert.That((map.Type, map.Parent), Is.EqualTo((CameraType.ThirdPersonLocked, (UInt128?)Robot)));
             Assert.That(map.Distance, Is.EqualTo(7.5));
+            Assert.That(map.ReturnsOnItsOwn, Is.False);
 
             Assert.That((read.Markers[0].Uid, read.Markers[0].Kind), Is.EqualTo(((UInt128)40, SceneMarkerKind.Group)));
             var floor = read.Shapes[0];

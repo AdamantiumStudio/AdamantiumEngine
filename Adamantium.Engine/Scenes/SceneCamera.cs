@@ -29,6 +29,10 @@ public sealed class SceneCamera : ScenePlacement
     [XmlAttribute]
     public double Distance { get; set; }
 
+    /// <summary>Whether a camera locked behind what it follows swings back behind on its own in a game.</summary>
+    [XmlAttribute]
+    public bool ReturnsOnItsOwn { get; set; } = true;
+
     [XmlAttribute]
     public float Far { get; set; } = 1000;
 
@@ -54,4 +58,6 @@ public sealed class SceneCamera : ScenePlacement
     public bool ShouldSerializeOrthoScaleText() => Projection == CameraProjectionType.Ortho;
 
     public bool ShouldSerializeDistance() => Distance > 0;
+
+    public bool ShouldSerializeReturnsOnItsOwn() => !ReturnsOnItsOwn;
 }

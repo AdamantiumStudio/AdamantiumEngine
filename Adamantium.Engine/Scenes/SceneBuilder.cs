@@ -431,6 +431,7 @@ public sealed class SceneBuilder
         camera.Type = entry.Type;
         camera.ProjectionType = entry.Projection;
         camera.OrthoScale = entry.OrthoScale;
+        camera.ReturnsOnItsOwn = entry.ReturnsOnItsOwn;
         // A third-person camera round what it follows, as far as it stood: not in its middle.
         if (entry.Type.IsThirdPerson() && entry.Distance > 0)
             camera.Radius = entry.Distance;
