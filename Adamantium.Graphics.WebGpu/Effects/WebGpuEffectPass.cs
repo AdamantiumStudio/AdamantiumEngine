@@ -7,7 +7,6 @@ using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.WebGpu;
-using Serilog;
 using EffectTechnique = Adamantium.Graphics.Core.EffectsFramework.EffectTechnique;
 
 namespace Adamantium.Graphics.WebGpu.Effects;
@@ -77,6 +76,7 @@ internal sealed class WebGpuEffectPass : DisposableObject, IEffectPass
         }
 
         _resources = [];
+        _bound = [];
         _technique = technique;
         _pass = pass;
     }
@@ -258,8 +258,7 @@ internal sealed class WebGpuEffectPass : DisposableObject, IEffectPass
         ResourcesBound = false;
         if (_reportedUnbound.Add(parameter))
         {
-            Log.Logger.Warning("{Effect}.{Parameter} is not bound to a live resource: the pass reads a stand-in.",
-                _effect.Name, parameter.Name);
+            _device.MainDevice.ReportUnbound(_effect.Name, parameter.Name);
         }
     }
 }

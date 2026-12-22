@@ -5,12 +5,13 @@ using Serilog;
 namespace Adamantium.Graphics.Core;
 
 /// <summary>GPU resources let go of, held until no frame of the main device's render devices can read them.</summary>
-public sealed class RetiredResources(IMainGraphicsDevice main)
+/// <param name="main">The device whose render devices may read them.</param>
+/// <param name="devicesLock">What guards its list: none is disposed while it is asked about its frames.</param>
+public sealed class RetiredResources(IMainGraphicsDevice main, object devicesLock)
 {
     private readonly List<(IDisposable Resource, IGraphicsDevice[] Devices, ulong[] Due)> _retired = [];
     private readonly List<IGraphicsDevice> _devices = [];
     private readonly HashSet<IGraphicsDevice> _idle = [];
-    private readonly object _sync = new();
 
     /// <summary>Takes a resource over for disposal once no submitted work can still reference it.</summary>
     public void Add(IDisposable resource)
@@ -21,7 +22,7 @@ public sealed class RetiredResources(IMainGraphicsDevice main)
         }
 
         (resource as GraphicsResource)?.MarkRetired();
-        lock (_sync)
+        lock (devicesLock)
         {
             CollectDevices();
             var devices = _devices.ToArray();
@@ -40,7 +41,7 @@ public sealed class RetiredResources(IMainGraphicsDevice main)
     public void Release()
     {
         List<IDisposable> due = null;
-        lock (_sync)
+        lock (devicesLock)
         {
             if (_retired.Count == 0)
             {
@@ -92,7 +93,7 @@ public sealed class RetiredResources(IMainGraphicsDevice main)
     public void ReleaseAll()
     {
         List<IDisposable> all = [];
-        lock (_sync)
+        lock (devicesLock)
         {
             foreach (var (resource, _, _) in _retired)
             {

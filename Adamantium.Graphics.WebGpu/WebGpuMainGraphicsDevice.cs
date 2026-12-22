@@ -15,12 +15,13 @@ internal sealed class WebGpuMainGraphicsDevice : DisposableBase, IMainGraphicsDe
 {
     private readonly List<WebGpuGraphicsDevice> _devices = [];
     private readonly RetiredResources _retired;
+    private readonly HashSet<string> _reportedUnbound = [];
     private int _allocationsToAllow;
     private int _allocationsToRefuse;
 
     public WebGpuMainGraphicsDevice(Gpu gpu, GpuDevice device, GraphicsSettings settings)
     {
-        _retired = new RetiredResources(this);
+        _retired = new RetiredResources(this, _devices);
         Settings = settings;
         Gpu = gpu;
         Device = device;
@@ -181,6 +182,16 @@ internal sealed class WebGpuMainGraphicsDevice : DisposableBase, IMainGraphicsDe
         IsLost = true;
         Log.Logger.Error($"The GPU lost the device; a new one has to be made.{reason}");
         Lost?.Invoke();
+    }
+
+    /// <summary>Logs, once for every effect of the name, that a parameter is not bound.</summary>
+    public void ReportUnbound(string effect, string parameter)
+    {
+        var key = $"{effect}.{parameter}";
+        if (_reportedUnbound.Add(key))
+        {
+            Log.Logger.Warning("{Key} is not bound to a live resource: the pass reads a stand-in.", key);
+        }
     }
 
     /// <summary>A buffer the card copies into for the page to read.</summary>

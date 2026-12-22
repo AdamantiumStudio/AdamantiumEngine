@@ -267,7 +267,7 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
     private VulkanMainGraphicsDevice(GraphicsSettings settings, VulkanSettings vulkanSettings, string name,
         bool enableDebug)
     {
-        _retired = new RetiredResources(this);
+        _retired = new RetiredResources(this, _devicesLock);
         graphicsDevices = new List<IGraphicsDevice>();
         deviceMap = new Dictionary<Guid, VulkanGraphicsDevice>();
         EnableDynamicRendering = true;
