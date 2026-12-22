@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Adamantium.EffectsCompiler;
 using NUnit.Framework;
 
@@ -82,6 +83,22 @@ public class WgslTargetTests
 
         Assert.That(data.Shaders.Select(shader => shader.Wgsl),
             Is.All.StartsWith("diagnostic(off, derivative_uniformity);\n"));
+    }
+
+    [Test]
+    public void AVertexShadersPosition_IsTurnedOver_WhereverItReturns()
+    {
+        var source = Source.Replace("    return position;\n}\n\n[shader(\"fragment\")]",
+            "    if (position.x > 2) return float4(0, 0, 0, 1);\n    return position;\n}\n\n[shader(\"fragment\")]");
+        Assert.That(source, Is.Not.EqualTo(Source));
+
+        var data = Compile(source, EffectTargets.Wgsl);
+
+        var vertex = data.Shaders.Single(shader => shader.Stage == EffectStage.Vertex).Wgsl;
+        var pixel = data.Shaders.Single(shader => shader.Stage == EffectStage.Pixel).Wgsl;
+        Assert.That(Regex.Matches(vertex, @"return adamantiumTurnPosition\("), Has.Count.EqualTo(2));
+        Assert.That(vertex, Does.Match(@"turned\.(\w+)\.y = -turned\.\1\.y;"));
+        Assert.That(pixel, Does.Not.Contain("adamantiumTurnPosition"));
     }
 
     [Test]

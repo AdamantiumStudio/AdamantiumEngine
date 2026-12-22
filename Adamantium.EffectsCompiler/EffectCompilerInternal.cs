@@ -281,7 +281,11 @@ internal sealed class EffectCompilerInternal : IDisposable
                 {
                     // WGSL refuses ddx/ddy under a branch on a varying, which SPIR-V allows and every effect does; the
                     // directive gives WebGPU the same rule. Slang has no option that writes it.
-                    shader.Wgsl = WgslDerivativesAnywhere + Encoding.UTF8.GetString(wgsl.Bytecode).TrimEnd('\0');
+                    var code = Encoding.UTF8.GetString(wgsl.Bytecode).TrimEnd('\0');
+
+                    // Slang's own option for it, VulkanInvertY, changes nothing in WGSL.
+                    shader.Wgsl = WgslDerivativesAnywhere +
+                                  (stage.Stage == EffectStage.Vertex ? WgslVertexPosition.TurnOver(code) : code);
                 }
             }
 
