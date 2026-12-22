@@ -1,8 +1,10 @@
 using System.Reflection;
+using Adamantium.Engine.GraphicsTests;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Graphics.Particles;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Buffer = Adamantium.Graphics.Buffer;
@@ -209,6 +211,35 @@ public sealed class Pictures : IDisposable
         _device.Draw(3, 1);
     });
 
+    public Task<byte[]> Particles_BornMovedAndGoneOnTheCard_OfEveryLook()
+    {
+        var looks = Enum.GetValues<ParticleLook>();
+        var systems = Array.ConvertAll(looks, look => Made(IParticleSystem.Create(_device, new ParticleTestSettings
+        {
+            Look = look, Capacity = 300, Rate = 200, Shape = ParticleShape.Circle, ShapeSize = new(0.1f, 0.1f, 0),
+            Direction = new(0, -1, 0), Spread = 40, IsFlat = true, SpeedMin = 0.3f, SpeedMax = 0.7f, LifeMin = 0.3f,
+            LifeMax = 0.9f, SpinMin = -90, SpinMax = 90, SizeSpread = 0.4f, Gravity = new(0, 0.6f, 0), Drag = 0.4f,
+            Turbulence = 0.8f, TurbulenceScale = 3, ColorEnd = new(1, 0.2f, 0), OpacityStart = 0.4f,
+            OpacityMiddle = 0.3f, OpacityEnd = 0, Softness = 0.6f
+        })));
+        return Draw(MSAALevel.None, () =>
+        {
+            _device.ColorBlendEnabled = true;
+            for (var i = 0; i < systems.Length; i++)
+            {
+                systems[i].Draw(Matrix4x4.CreateTranslation<float>(i % 2 - 0.5f, i / 2 - 0.4f, 0),
+                    Matrix4x4<float>.Identity, Matrix4x4<float>.Identity);
+            }
+        }, before: () =>
+        {
+            const int steps = 40;
+            foreach (var system in systems)
+            {
+                for (var step = 0; step < steps; step++) system.Step(1 / 30f, Matrix4x4<float>.Identity);
+            }
+        });
+    }
+
     public void Dispose()
     {
         _device.DeviceWaitIdle();
@@ -248,7 +279,7 @@ public sealed class Pictures : IDisposable
     }
 
     private async Task<byte[]> Draw(MSAALevel samples, Action draw,
-        DepthFormat depth = DepthFormat.Depth32Stencil8X24)
+        DepthFormat depth = DepthFormat.Depth32Stencil8X24, Action before = null)
     {
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Side, Side, IntPtr.Zero, samples,
             depthFormat: depth);
@@ -260,7 +291,7 @@ public sealed class Pictures : IDisposable
         _device.MSAALevel = samples;
         _device.CullMode = CullMode.None;
         _device.ColorBlendEnabled = false;
-        if (!_device.BeginDraw())
+        if (!_device.BeginDraw(beforeRenderPass: before))
         {
             throw new InvalidOperationException($"No frame: {_device.LastFrameError}");
         }
