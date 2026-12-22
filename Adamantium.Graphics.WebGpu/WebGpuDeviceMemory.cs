@@ -25,7 +25,7 @@ internal sealed class WebGpuDeviceMemory : IDisposable
     public WebGpuDeviceMemory(WebGpuMainGraphicsDevice main)
     {
         _main = main;
-        Size = ulong.Min(FirstSize, main.Adapter.MaxDeviceMemory);
+        Size = ulong.Min(FirstSize, main.GraphicsAdapter.MaxDeviceMemory);
         _buffer = CreateBuffer(Size);
 
         // Nothing lies at the start: the address 0 is that of nothing.
@@ -96,7 +96,7 @@ internal sealed class WebGpuDeviceMemory : IDisposable
 
     private void Grow(ulong size)
     {
-        var largest = _main.Adapter.MaxDeviceMemory / Alignment * Alignment;
+        var largest = _main.GraphicsAdapter.MaxDeviceMemory / Alignment * Alignment;
         var freeAtEnd = _free.Count > 0 && _free[^1].Offset + _free[^1].Size == Size ? _free[^1].Size : 0;
         var needed = Size + size - freeAtEnd;
         if (needed > largest)

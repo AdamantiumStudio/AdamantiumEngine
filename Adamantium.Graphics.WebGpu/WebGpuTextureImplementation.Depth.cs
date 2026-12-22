@@ -56,8 +56,8 @@ internal sealed partial class WebGpuTextureImplementation
         var image = _main.Device.CreateTexture(new GpuTextureDescriptor
         {
             Label = _texture.Name ?? "", Size = new GpuExtent3D(width, height),
-            SampleCount = (uint)Description.Samples, Format = Description.Format.WebGpuFormat(_main.Adapter),
-            Usage = GpuTextureUsage.RenderAttachment
+            SampleCount = (uint)Description.Samples,
+            Format = Description.Format.WebGpuFormat(_main.GraphicsAdapter), Usage = GpuTextureUsage.RenderAttachment
         });
         _parts.Add((width, height), new DepthPart(image, image.CreateView()) { Frame = frame });
         return (image, _parts[(width, height)].View);

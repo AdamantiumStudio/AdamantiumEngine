@@ -15,8 +15,9 @@
   back end asked to draw with an effect that has no shaders for it says so.
 - `ITexture.ToImageAsync` and `IBuffer.GetDataAsync`, which read back without holding the thread: the only way in a
   browser, and the same as `ToImage` and `GetData` on Vulkan.
-- `RetiredResources`, which holds what was let go of until no frame can read it, `DynamicBufferPool`, the pages a frame
-  uploads into, and `VertexStructure`: what every back end needs alike. The first two were parts of the Vulkan one.
+- `MainGraphicsDevice`, the base of every back end's main device: it keeps the render devices and what was let go of
+  until no frame can read it. `DynamicBufferPool`, the pages a frame uploads into, and `VertexStructure` are for every
+  back end too. All but the last were parts of the Vulkan one.
 - `TextureRegionUpdate.CheckFits`, which refuses a region a texture has no place for, and `RenderingDescription.Check`,
   which refuses targets that cannot be drawn into together.
 

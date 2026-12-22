@@ -29,7 +29,7 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
         _main = main;
         _texture = texture;
         _ownsImage = ownsImage;
-        _isFiltered = texture.SurfaceFormat.IsFiltered(main.Adapter);
+        _isFiltered = texture.SurfaceFormat.IsFiltered(main.GraphicsAdapter);
     }
 
     /// <summary>A texture of a canvas, whose image is another each frame (<see cref="ReplaceImage"/>).</summary>
@@ -82,13 +82,13 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
                 TextureDimension.Texture3D => GpuTextureDimension.Dimension3D,
                 _ => GpuTextureDimension.Dimension2D
             },
-            Format = Description.Format.WebGpuFormat(_main.Adapter),
+            Format = Description.Format.WebGpuFormat(_main.GraphicsAdapter),
             Usage = UsageOf(Description)
         });
         View = CreateView(Description.Dimension, 0, Levels);
     }
 
-    public bool CanFillMipmaps(SurfaceFormat format) => format.IsDrawnAndFiltered(_main.Adapter);
+    public bool CanFillMipmaps(SurfaceFormat format) => format.IsDrawnAndFiltered(_main.GraphicsAdapter);
 
     public void FillMipmaps()
     {
@@ -234,7 +234,7 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
 
         var (width, height) = CopySizeOf(Description.Width, Description.Height);
         if ((width != Description.Width || height != Math.Max(1u, Description.Height)) &&
-            !_main.Adapter.Has(GpuFeatureName.TextureCompressionUnaligned))
+            !_main.GraphicsAdapter.Has(GpuFeatureName.TextureCompressionUnaligned))
         {
             throw new NotSupportedException($"A texture of {Description.Format} is whole blocks on this browser: " +
                                             $"{width}x{height}, not {Description.Width}x{Description.Height}.");

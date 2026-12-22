@@ -4,17 +4,12 @@ using Serilog;
 
 namespace Adamantium.Graphics.Core;
 
-/// <summary>GPU resources let go of, held until no frame of the main device's render devices can read them.</summary>
-/// <param name="main">The device whose render devices may read them.</param>
-/// <param name="devicesLock">What guards its list: none is disposed while it is asked about its frames.</param>
-public sealed class RetiredResources(IMainGraphicsDevice main, object devicesLock)
+public abstract partial class MainGraphicsDevice
 {
     private readonly List<(IDisposable Resource, IGraphicsDevice[] Devices, ulong[] Due)> _retired = [];
-    private readonly List<IGraphicsDevice> _devices = [];
     private readonly HashSet<IGraphicsDevice> _idle = [];
 
-    /// <summary>Takes a resource over for disposal once no submitted work can still reference it.</summary>
-    public void Add(IDisposable resource)
+    public void RetireResource(IDisposable resource)
     {
         if (resource == null)
         {
@@ -22,9 +17,8 @@ public sealed class RetiredResources(IMainGraphicsDevice main, object devicesLoc
         }
 
         (resource as GraphicsResource)?.MarkRetired();
-        lock (devicesLock)
+        lock (_devicesLock)
         {
-            CollectDevices();
             var devices = _devices.ToArray();
             var due = new ulong[devices.Length];
             for (var i = 0; i < devices.Length; i++)
@@ -37,18 +31,20 @@ public sealed class RetiredResources(IMainGraphicsDevice main, object devicesLoc
         }
     }
 
-    /// <summary>Disposes what no frame can read any more.</summary>
-    public void Release()
+    /// <summary>Disposes what was retired and no frame can read any more. Called as frames begin, and between them by
+    /// whoever draws while nothing does.</summary>
+    public void ReleaseRetired()
     {
         List<IDisposable> due = null;
-        lock (devicesLock)
+
+        // The list's own lock: a device disposed while it is asked about its frames would have no fences to look at.
+        lock (_devicesLock)
         {
             if (_retired.Count == 0)
             {
                 return;
             }
 
-            CollectDevices();
             _idle.Clear();
             foreach (var device in _devices)
             {
@@ -89,11 +85,12 @@ public sealed class RetiredResources(IMainGraphicsDevice main, object devicesLoc
         }
     }
 
-    /// <summary>Disposes all of them without waiting for frames; the caller has waited for the device.</summary>
-    public void ReleaseAll()
+    /// <summary>Disposes all that was retired without waiting for frames; the caller has waited for the device.
+    /// </summary>
+    public void FlushRetiredAfterIdle()
     {
         List<IDisposable> all = [];
-        lock (devicesLock)
+        lock (_devicesLock)
         {
             foreach (var (resource, _, _) in _retired)
             {
@@ -107,12 +104,6 @@ public sealed class RetiredResources(IMainGraphicsDevice main, object devicesLoc
         {
             resource.Dispose();
         }
-    }
-
-    private void CollectDevices()
-    {
-        _devices.Clear();
-        main.CollectDevices(_devices);
     }
 
     private bool IsDue(IGraphicsDevice[] devices, ulong[] due)

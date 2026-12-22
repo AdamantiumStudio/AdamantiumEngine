@@ -103,7 +103,7 @@ internal sealed class WebGpuBlit : IDisposable
     private void Draw(GpuCommandEncoder encoder, GpuTextureView source, GpuBufferBinding part, TextureFilter filter,
         GpuTextureView target, SurfaceFormat format, GpuLoadOp load, Rectangle<int>? into)
     {
-        var (pipeline, layout) = PipelineOf(format.WebGpuFormat(_main.Adapter));
+        var (pipeline, layout) = PipelineOf(format.WebGpuFormat(_main.GraphicsAdapter));
         var sampler = _main.Samplers.SamplerOf(new SamplerDescription
         {
             MagFilter = filter, MinFilter = filter, AddressModeU = TextureAddressMode.ClampToEdge,

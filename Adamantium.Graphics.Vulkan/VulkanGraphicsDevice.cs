@@ -670,7 +670,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     }
 
     /// <summary>Hand a GPU resource over for disposal. Held by the LOGICAL device (see
-    /// <see cref="VulkanMainGraphicsDevice.RetireResource"/>) until every drawing wrapper has retired the frames it had
+    /// <see cref="MainGraphicsDevice.RetireResource"/>) until every drawing wrapper has retired the frames it had
     /// in flight - the wrappers share one VkDevice and share resources, so this device's own fences prove too
     /// little.</summary>
     public void AddToDeferDisposeQueue(IDisposable obj)

@@ -22,7 +22,7 @@ internal sealed partial class WebGpuGraphicsDevice : DisposableObject, IGraphics
 
     public WebGpuMainGraphicsDevice MainDevice { get; }
 
-    public GraphicsAdapter Adapter => MainDevice.Adapter;
+    public GraphicsAdapter Adapter => MainDevice.GraphicsAdapter;
 
     public IDescriptorManager DescriptorManager => MainDevice.DescriptorManager;
 
@@ -112,7 +112,6 @@ internal sealed partial class WebGpuGraphicsDevice : DisposableObject, IGraphics
     protected override void Dispose(bool disposeManagedResources)
     {
         base.Dispose(disposeManagedResources);
-        MainDevice.LetGoOf(this);
         foreach (var effect in MainDevice.ShaderHotReload.GetEffects(this))
         {
             effect.Dispose();

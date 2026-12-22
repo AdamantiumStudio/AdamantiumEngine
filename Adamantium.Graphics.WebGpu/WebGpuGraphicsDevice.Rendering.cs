@@ -174,7 +174,7 @@ internal sealed partial class WebGpuGraphicsDevice
                 throw new NotSupportedException("WebGPU draws into several targets only of one size.");
             }
 
-            formats[i] = target.SurfaceFormat.WebGpuFormat(MainDevice.Adapter);
+            formats[i] = target.SurfaceFormat.WebGpuFormat(MainDevice.GraphicsAdapter);
             colors[i] = new GpuRenderPassColorAttachment
             {
                 View = target.WebGpu.View, LoadOp = LoadOf(colorLoad), StoreOp = GpuStoreOp.Store,
@@ -190,7 +190,7 @@ internal sealed partial class WebGpuGraphicsDevice
     private void OpenLevel(LoadAction load, Color clearColor)
     {
         EndPass();
-        Span<GpuTextureFormat> formats = [_levelTexture.SurfaceFormat.WebGpuFormat(MainDevice.Adapter)];
+        Span<GpuTextureFormat> formats = [_levelTexture.SurfaceFormat.WebGpuFormat(MainDevice.GraphicsAdapter)];
         GpuRenderPassColorAttachment[] colors =
         [
             new()
@@ -235,7 +235,7 @@ internal sealed partial class WebGpuGraphicsDevice
             ColorAttachments = colors, DepthStencilAttachment = depth
         });
         _targetLayout = MainDevice.KnownStates.TargetsOf(formats,
-            depth == null ? null : _depth.SurfaceFormat.WebGpuFormat(MainDevice.Adapter), samples);
+            depth == null ? null : _depth.SurfaceFormat.WebGpuFormat(MainDevice.GraphicsAdapter), samples);
         _passSize = size;
         _resumePending = false;
         ForgetPassState();

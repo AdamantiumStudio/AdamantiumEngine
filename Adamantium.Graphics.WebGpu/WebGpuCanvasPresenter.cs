@@ -88,7 +88,7 @@ internal sealed class WebGpuCanvasPresenter : SwapChainGraphicsPresenter
         _context.Configure(new GpuCanvasConfiguration
         {
             Device = _device.MainDevice.Device,
-            Format = SurfaceFormat.WebGpuFormat(_device.MainDevice.Adapter),
+            Format = SurfaceFormat.WebGpuFormat(_device.MainDevice.GraphicsAdapter),
             AlphaMode = ComposesWithAlpha ? GpuCanvasAlphaMode.Premultiplied : GpuCanvasAlphaMode.Opaque
         });
         _shown = Texture.CreateFrom(_device, new TextureDescription

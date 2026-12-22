@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
@@ -15,8 +16,16 @@ namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>The Vulkan device of one graphics card: its logical device, queues and what its render devices
 /// share.</summary>
-internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDevice
+internal sealed class VulkanMainGraphicsDevice : MainGraphicsDevice
 {
+    private readonly ConcurrentDictionary<Guid, VulkanGraphicsDevice> _renderDevices = new();
+
+    private VulkanGraphicsDevice _resourceLoaderDevice;
+
+    private VulkanDescriptorManager _descriptorManager;
+
+    private IEffectPassShaderCache _effectPassShaders;
+
     private uint _availableComputeQueueIndex;
 
     private int[] _graphicsQueueHolders;
@@ -29,12 +38,6 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
     /// and submit from different threads, on shared queues.</summary>
     public Lock SubmissionLock { get; } = new();
 
-    private int _lost;
-
-    private readonly List<IGraphicsDevice> graphicsDevices;
-
-    private readonly Dictionary<Guid, VulkanGraphicsDevice> deviceMap;
-
     public uint BuffersCount { get; }
 
     private long _imageBytes;
@@ -42,10 +45,10 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
 
     /// <summary>The bytes the images of textures made on this device hold now, counted where they are allocated and freed -
     /// whichever wrapper made them, and whether or not it still lists them.</summary>
-    public long ImageBytes => Interlocked.Read(ref _imageBytes);
+    public override long ImageBytes => Interlocked.Read(ref _imageBytes);
 
     /// <summary>The bytes the staging buffers textures keep for reading back hold now, counted like <see cref="ImageBytes"/>.</summary>
-    public long StagingBytes => Interlocked.Read(ref _stagingBytes);
+    public override long StagingBytes => Interlocked.Read(ref _stagingBytes);
 
     /// <summary>Counts <paramref name="bytes"/> of image memory allocated, or freed when negative; for the texture code.</summary>
     public void CountImageBytes(long bytes) => Interlocked.Add(ref _imageBytes, bytes);
@@ -58,86 +61,18 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
     /// <summary>True when VK_EXT_device_fault was enabled, so a device-lost can be queried for its real cause.</summary>
     public bool DeviceFaultSupported { get; private set; }
 
-    /// <summary>True when the tessellationShader feature was enabled: passes may run hull and domain shaders, and every
-    /// graphics pass binds those stages, empty when it has none.</summary>
-    public bool IsTessellationEnabled { get; private set; }
-
-    /// <summary>True when the depthClamp feature was enabled, so a draw may set
-    /// <c>DepthClampEnable</c>: drawn past the far plane, held at the farthest depth.</summary>
-    public bool IsDepthClampEnabled { get; private set; }
-
-    /// <summary>True when the depthBiasClamp feature was enabled, so a draw's <c>DepthBiasClamp</c> caps its bias;
-    /// otherwise the cap is ignored.</summary>
-    public bool IsDepthBiasClampEnabled { get; private set; }
-
-    /// <summary>True when the fillModeNonSolid feature was enabled, so a wireframe draws its polygons as lines; otherwise
-    /// they are filled.</summary>
-    public bool IsFillModeNonSolidEnabled { get; private set; }
-
-    /// <summary>True when multiDrawIndirect and drawIndirectFirstInstance were enabled: one indirect draw may issue up to
-    /// <see cref="MaxDrawIndirectCount"/> draws, each naming its own first instance.</summary>
-    public bool IsMultiDrawIndirectEnabled { get; private set; }
-
-    /// <summary>The most draws one indirect draw may issue: the device's limit when multi-draw is enabled, else one.</summary>
-    public uint MaxDrawIndirectCount { get; private set; } = 1;
-
-    /// <summary>True when VK_EXT_mesh_shader's meshShader feature was enabled: passes may run mesh shaders, and every
-    /// graphics pass binds the mesh stage, empty when it has none.</summary>
-    public bool IsMeshShaderEnabled { get; private set; }
-
-    /// <summary>True when VK_EXT_mesh_shader's taskShader feature was enabled, as <see cref="IsMeshShaderEnabled"/> is for
-    /// the task stage.</summary>
-    public bool IsTaskShaderEnabled { get; private set; }
-
     public VulkanInstance VulkanInstance { get; private set; }
 
-    public VulkanGraphicsAdapter GraphicsAdapter { get; private set; }
+    public override VulkanGraphicsAdapter GraphicsAdapter { get; }
 
-    GraphicsAdapter IMainGraphicsDevice.GraphicsAdapter => GraphicsAdapter;
-
-    public VulkanGraphicsDevice ResourceLoaderDevice { get; private set; }
-
-    IGraphicsDevice IMainGraphicsDevice.ResourceLoaderDevice => ResourceLoaderDevice;
-
-    public ShaderHotReload ShaderHotReload { get; } = new();
-
-    private readonly RetiredResources _retired;
-    private readonly object _devicesLock = new();
-
-    /// <summary>Hand a GPU resource over for disposal once no submitted work can still reference it.</summary>
-    public void RetireResource(IDisposable resource) => _retired.Add(resource);
-
-    /// <summary>Adds the drawing wrappers made on this device to <paramref name="into"/>, as they are at this moment -
-    /// safe while another thread makes or disposes one.</summary>
-    public void CollectDevices(List<IGraphicsDevice> into)
-    {
-        lock (_devicesLock)
-        {
-            into.AddRange(graphicsDevices);
-        }
-    }
+    public override VulkanGraphicsDevice ResourceLoaderDevice => _resourceLoaderDevice;
 
     /// <summary>Called by a drawing wrapper as it begins a frame, once its own fence wait has returned.</summary>
     public void OnFrameStarted() => ReleaseRetired();
 
-    /// <summary>Disposes what was retired and no frame can read any more: every wrapper has begun the frames it owed, or
-    /// has none in flight. Called as frames begin, and between them by whoever draws while nothing does - what was
-    /// retired just before a scene went still is otherwise held until something draws again.</summary>
-    public void ReleaseRetired() => _retired.Release();
+    public override VulkanDescriptorManager DescriptorManager => _descriptorManager;
 
-    /// <summary>Disposes everything retired without waiting for frames; the caller must have waited the device idle.
-    /// For teardown: what is retired after the last frame is otherwise never freed.</summary>
-    public void FlushRetiredAfterIdle() => _retired.ReleaseAll();
-
-    /// <summary>The descriptor heap or the descriptor sets, as <see cref="DescriptorModel"/> chose: one per logical device,
-    /// shared by every render-device wrapper.</summary>
-    public VulkanDescriptorManager DescriptorManager { get; private set; }
-
-    IDescriptorManager IMainGraphicsDevice.DescriptorManager => DescriptorManager;
-
-    /// <summary>The shaders of effect passes, made once for a pass's data and shared by every effect of that data on
-    /// the render devices.</summary>
-    public IEffectPassShaderCache EffectPassShaders { get; private set; }
+    public override IEffectPassShaderCache EffectPassShaders => _effectPassShaders;
 
     /// <summary>The rings of frames in memory of the process the surfaces show, each opened once for every size its
     /// frames come in.</summary>
@@ -148,15 +83,12 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
     public IDeviceMemoryAllocator MemoryAllocator =>
         _memoryAllocator ??= new DeviceMemoryAllocator(ResourceLoaderDevice);
 
-    public ulong MemoryBlockBytes => MemoryAllocator.BytesInBlocks;
+    public override ulong MemoryBlockBytes => MemoryAllocator.BytesInBlocks;
 
     public Device LogicalDevice { get; private set; }
 
-    // How many allocations are still to be refused; see RefuseMemory.
-    private int _allocationsToRefuse;
-
     /// <summary>Allocates GPU memory, the one way every buffer and image of the device takes it - refused with
-    /// <see cref="Result.ErrorOutOfDeviceMemory"/> while <see cref="RefuseMemory"/> says so.</summary>
+    /// <see cref="Result.ErrorOutOfDeviceMemory"/> while <see cref="MainGraphicsDevice.RefuseMemory"/> says.</summary>
     public Result AllocateMemory(MemoryAllocateInfo info, out DeviceMemory memory)
     {
         if (TakeRefusal())
@@ -168,58 +100,9 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
         return LogicalDevice.AllocateMemory(info, null, out memory);
     }
 
-    /// <summary>For tests: after <paramref name="after"/> allocations of GPU memory are given, the next
-    /// <paramref name="allocations"/> - a buffer's place in a block as much as a block of its own, an image's memory -
-    /// are refused as a GPU whose memory another application holds refuses them; 0 gives memory again. How a recovery
-    /// from a full GPU - halfway through what a frame makes - is tested without filling the GPU.</summary>
-    public void RefuseMemory(int allocations, int after = 0)
-    {
-        Volatile.Write(ref _allocationsToAllow, Math.Max(0, after));
-        Volatile.Write(ref _allocationsToRefuse, Math.Max(0, allocations));
-    }
-
-    // How many allocations are still to be given before RefuseMemory's refusals begin.
-    private int _allocationsToAllow;
-
-    /// <summary>Whether this allocation is one <see cref="RefuseMemory"/> said to refuse - counted as refused. Asked by
-    /// whatever hands out GPU memory, before it does.</summary>
-    public bool TakeRefusal()
-    {
-        if (Volatile.Read(ref _allocationsToRefuse) == 0)
-        {
-            return false;
-        }
-
-        if (Interlocked.Decrement(ref _allocationsToAllow) >= 0)
-        {
-            return false;
-        }
-
-        Volatile.Write(ref _allocationsToAllow, 0);
-        var left = Volatile.Read(ref _allocationsToRefuse);
-        while (left > 0)
-        {
-            var seen = Interlocked.CompareExchange(ref _allocationsToRefuse, left - 1, left);
-            if (seen == left)
-            {
-                return true;
-            }
-
-            left = seen;
-        }
-
-        return false;
-    }
-
     public uint AvailableQueuesCount { get; private set; }
 
     public QueueFamilyContainer QueueFamilyContainer { get; private set; }
-
-    public GraphicsSettings Settings { get; }
-
-    /// <summary>How shaders reach their resources on this device: the heap, or descriptor sets where the device has no
-    /// heap or the settings ask for sets.</summary>
-    public DescriptorModel DescriptorModel { get; private set; }
 
     private static readonly Dictionary<string, string> OptionalExtensionInstancePrerequisites = new()
     {
@@ -247,17 +130,6 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
 
     public uint CurrentFrame { get; private set; }
 
-    public IReadOnlyList<IGraphicsDevice> GraphicsDevices
-    {
-        get
-        {
-            lock (_devicesLock)
-            {
-                return graphicsDevices.ToArray();
-            }
-        }
-    }
-
     public bool IsInDebugMode
     {
         get => VulkanInstance.IsInDebugMode;
@@ -265,13 +137,9 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
     }
 
     private VulkanMainGraphicsDevice(GraphicsSettings settings, VulkanSettings vulkanSettings, string name,
-        bool enableDebug)
+        bool enableDebug) : base(settings)
     {
-        _retired = new RetiredResources(this, _devicesLock);
-        graphicsDevices = new List<IGraphicsDevice>();
-        deviceMap = new Dictionary<Guid, VulkanGraphicsDevice>();
         EnableDynamicRendering = true;
-        Settings = settings;
         VulkanInstance = VulkanInstance.Create(name, enableDebug, vulkanSettings);
         GraphicsAdapter = VulkanInstance.MainGraphicsAdapter;
         QueueFamilyContainer = GraphicsAdapter.FindQueueFamilies();
@@ -286,55 +154,11 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
             }
         }
 
-        ResourceLoaderDevice = VulkanGraphicsDevice.Create(this, GraphicsDeviceType.ResourceLoader);
-        DescriptorManager = DescriptorModel == DescriptorModel.Sets
+        _resourceLoaderDevice = VulkanGraphicsDevice.Create(this, GraphicsDeviceType.ResourceLoader);
+        _descriptorManager = DescriptorModel == DescriptorModel.Sets
             ? new DescriptorSetManager(ResourceLoaderDevice)
             : new DescriptorHeapManager(ResourceLoaderDevice);
-        EffectPassShaders = new EffectPassShaderCache(ResourceLoaderDevice);
-    }
-
-    public void RemoveDevice(IGraphicsDevice device)
-    {
-        if (device == null)
-        {
-            return;
-        }
-
-        // Only a render device of this one: not the resource loader, nor one of another card or already let go of.
-        lock (_devicesLock)
-        {
-            if (!deviceMap.TryGetValue(device.DeviceId, out var own) || !ReferenceEquals(own, device))
-            {
-                return;
-            }
-
-            deviceMap.Remove(device.DeviceId);
-            graphicsDevices.Remove(device);
-        }
-
-        device.Dispose();
-    }
-
-    public void RemoveDeviceById(Guid deviceId)
-    {
-        VulkanGraphicsDevice device;
-        lock (_devicesLock)
-        {
-            if (!deviceMap.TryGetValue(deviceId, out device)) return;
-
-            deviceMap.Remove(deviceId);
-            graphicsDevices.Remove(device);
-        }
-
-        device?.Dispose();
-    }
-
-    public IGraphicsDevice GetDeviceById(Guid deviceId)
-    {
-        lock (_devicesLock)
-        {
-            return deviceMap.GetValueOrDefault(deviceId);
-        }
+        _effectPassShaders = new EffectPassShaderCache(ResourceLoaderDevice);
     }
 
     /// <summary>This card's device <paramref name="device"/> is; throws for a device of another card.</summary>
@@ -345,30 +169,12 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
             return ResourceLoaderDevice;
         }
 
-        lock (_devicesLock)
+        if (device != null && _renderDevices.TryGetValue(device.DeviceId, out var own) && ReferenceEquals(own, device))
         {
-            if (device != null && deviceMap.TryGetValue(device.DeviceId, out var own) && ReferenceEquals(own, device))
-            {
-                return own;
-            }
+            return own;
         }
 
         throw new ArgumentException("The device is not one of this graphics card's.", nameof(device));
-    }
-
-    public IGraphicsDevice UpdateDevice(Guid deviceId)
-    {
-        VulkanGraphicsDevice device;
-        lock (_devicesLock)
-        {
-            if (!deviceMap.TryGetValue(deviceId, out device)) return null;
-
-            deviceMap.Remove(deviceId);
-            graphicsDevices.Remove(device);
-        }
-
-        device?.Dispose();
-        return CreateRenderDevice();
     }
 
     private void CreateLogicalDevice()
@@ -612,21 +418,13 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
         }
     }
 
-    /// <summary>True once the GPU has lost this device: nothing it is asked to do runs any more, and only a new device
-    /// draws again.</summary>
-    public bool IsLost => Volatile.Read(ref _lost) != 0;
-
-    /// <summary>Raised once, on whichever thread first finds the device lost.</summary>
-    public event Action Lost;
-
     /// <summary>Hands back <paramref name="result"/> of a call to this device, reporting the device lost the first time a
     /// call says so.</summary>
     public Result Observe(Result result)
     {
-        if (result == Result.ErrorDeviceLost && Interlocked.Exchange(ref _lost, 1) == 0)
+        if (result == Result.ErrorDeviceLost)
         {
-            Log.Logger.Error($"The GPU lost the device; a new one has to be made.{DescribeFault()}");
-            Lost?.Invoke();
+            ReportLost();
         }
 
         return result;
@@ -685,9 +483,9 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
         return LogicalDevice == null ? Result.Success : Observe(WaitIdleHoldingQueuesFrom(0));
     }
 
-    void IMainGraphicsDevice.WaitIdle() => DeviceWaitIdle();
+    public override void WaitIdle() => DeviceWaitIdle();
 
-    void IMainGraphicsDevice.ReportLost() => Observe(Result.ErrorDeviceLost);
+    public override void ReportLost() => ReportLost(DescribeFault);
 
     private Result WaitIdleHoldingQueuesFrom(int index)
     {
@@ -702,28 +500,17 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
         }
     }
 
-    public VulkanGraphicsDevice CreateRenderDevice()
+    public override VulkanGraphicsDevice CreateRenderDevice()
     {
         var renderDevice = VulkanGraphicsDevice.Create(this, GraphicsDeviceType.Rendering);
-        lock (_devicesLock)
+        _renderDevices[renderDevice.DeviceId] = renderDevice;
+        Register(renderDevice);
+        renderDevice.Disposing += (_, _) =>
         {
-            deviceMap.Add(renderDevice.DeviceId, renderDevice);
-            graphicsDevices.Add(renderDevice);
-        }
-
-        renderDevice.Disposing += (_, _) => Unregister(renderDevice);
+            Unregister(renderDevice);
+            _renderDevices.TryRemove(renderDevice.DeviceId, out _);
+        };
         return renderDevice;
-    }
-
-    IGraphicsDevice IMainGraphicsDevice.CreateRenderDevice() => CreateRenderDevice();
-
-    private void Unregister(IGraphicsDevice device)
-    {
-        lock (_devicesLock)
-        {
-            deviceMap.Remove(device.DeviceId);
-            graphicsDevices.Remove(device);
-        }
     }
 
     public static VulkanMainGraphicsDevice Create(GraphicsSettings settings, VulkanSettings vulkanSettings, string name,
@@ -795,33 +582,17 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
         Log.Logger.Debug("Start disposing main device");
         ShaderHotReload.Dispose();
         DeviceWaitIdle();
-        ShaderHotReload.DisposeEffects();
-        FlushRetiredAfterIdle();
-        // A copy, taken under the lock: a device takes itself off this list as it is disposed.
-        List<IGraphicsDevice> devices = [];
-        CollectDevices(devices);
-        foreach (var device in devices)
-        {
-            device?.Dispose();
-        }
+        DisposeRenderDevices();
 
-        // What the devices retired as they went.
-        FlushRetiredAfterIdle();
-        lock (_devicesLock)
-        {
-            graphicsDevices.Clear();
-            deviceMap.Clear();
-        }
-
-        EffectPassShaders?.Dispose();
-        EffectPassShaders = null;
+        _effectPassShaders?.Dispose();
+        _effectPassShaders = null;
 
         // The heap's buffers were allocated through the resource-loader device, so they go first.
-        DescriptorManager?.Dispose();
-        DescriptorManager = null;
+        _descriptorManager?.Dispose();
+        _descriptorManager = null;
 
-        ResourceLoaderDevice?.Dispose();
-        ResourceLoaderDevice = null;
+        _resourceLoaderDevice?.Dispose();
+        _resourceLoaderDevice = null;
 
         // After every device returned its sub-ranges, before the logical device goes.
         _memoryAllocator?.Dispose();
@@ -840,11 +611,4 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
         _availableComputeQueueIndex = 0;
         Log.Logger.Debug("End disposing main device");
     }
-
-    public void OnFrameFinished()
-    {
-        FrameFinished?.Invoke();
-    }
-
-    public event Action FrameFinished;
 }
