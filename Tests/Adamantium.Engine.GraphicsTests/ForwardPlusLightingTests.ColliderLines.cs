@@ -78,6 +78,61 @@ public partial class ForwardPlusLightingTests
             $"collider lines drawn: {onTheModelsRoot} on the model's root, {onItsOwnMesh} on its own mesh");
     }
 
+    // What a derived processor knows an entity for, with no collider on it, is drawn as a collider is, in the color it
+    // gives: with every collider shown, with its entity selected, and not otherwise.
+    [Test]
+    public void AShapeWithoutACollider_IsDrawnWhenACollidersWouldBe_InItsOwnColor()
+    {
+        var eye = _output.Camera;
+        eye.Owner.Transform.Position = new WorldPosition(-3, -6, -9);
+        eye.SetFreeLookAt(new WorldPosition(4, 0, 4));
+        var scene = _universe.EntityWorld.MainScene;
+        var model = new Entity(null, "Model");
+        model.Transform.Position = new WorldPosition(4, 0, 4);
+        _rendering.DetachProcessor(_processor);
+        _processor = new OutliningSceneProcessor(model, new Vector3F(4, 3, 4), new Vector3F(0.1f, 0.2f, 1f));
+        _rendering.AttachProcessor(_processor);
+        _universe.EntityWorld.EntityManager.AddEntity(model, scene);
+
+        var hidden = BlueNow("forward-plus-shape-hidden.png");
+        _processor.ShowColliders = true;
+        var shown = BlueNow("forward-plus-shape-shown.png");
+        _processor.ShowColliders = false;
+        _processor.ShowsSelectedColliders = true;
+        var notSelected = BlueNow("forward-plus-shape-not-selected.png");
+        scene.Selection.Select([model]);
+        var selected = BlueNow("forward-plus-shape-selected.png");
+
+        TestContext.Out.WriteLine($"blue pixels: {hidden}, {shown}, {notSelected}, {selected}");
+        Assert.Multiple(() =>
+        {
+            Assert.That(hidden, Is.Zero);
+            Assert.That(shown, Is.GreaterThan(100), "every collider shown");
+            Assert.That(notSelected, Is.Zero);
+            Assert.That(selected, Is.EqualTo(shown).Within(2).Percent);
+        });
+    }
+
+    private int BlueNow(string savedAs)
+    {
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            RunFrame();
+        }
+
+        var pixels = Pixels(_output.ReadFrame(), savedAs);
+        var blue = 0;
+        for (var pixel = 0; pixel < pixels.Length; pixel += 4)
+        {
+            if (pixels[pixel + 2] > pixels[pixel] + 60 && pixels[pixel + 2] > pixels[pixel + 1] + 30)
+            {
+                blue++;
+            }
+        }
+
+        return blue;
+    }
+
     // The pixels of a selected blue box its collider's lines are drawn over, the collider on the box's root or on the box.
     private int GreenOf(bool colliderOnRoot, string savedAs)
     {
