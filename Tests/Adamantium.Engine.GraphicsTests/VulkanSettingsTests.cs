@@ -21,6 +21,10 @@ public class VulkanSettingsTests
             factory.CreateMainDevice(GraphicsSettings.CreateDefault(), "MissingExtension", false));
 
         Assert.That(error.Message, Does.Contain(missing));
+
+        // What was half made is collected later, and must not take the process with it.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
     }
 
     [Test]

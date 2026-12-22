@@ -47,6 +47,14 @@ public sealed partial class EffectData
         [Key(8)]
         public string Wgsl;
 
+        /// <summary>The resources the shader reads in WGSL, which are numbered as WGSL numbers them.</summary>
+        [Key(11)]
+        public List<WgslResource> WgslResources = [];
+
+        /// <summary>How many color targets a pixel shader writes in WGSL.</summary>
+        [Key(12)]
+        public uint WgslColorCount;
+
         public override string ToString() => $"{Stage} shader '{EntryPoint}' {Level}";
     }
 }

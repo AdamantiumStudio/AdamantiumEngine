@@ -10,7 +10,7 @@ using Color = Adamantium.Mathematics.Color;
 
 namespace Adamantium.Graphics;
 
-public unsafe class Texture : GraphicsResource, ITexture
+public unsafe partial class Texture : GraphicsResource, ITexture
 {
     private static readonly Lazy<ushort[]> LinearOfSrgb16 = new(MakeLinearOfSrgb16);
 
@@ -534,26 +534,6 @@ public unsafe class Texture : GraphicsResource, ITexture
 
         using var fs = new FileStream(path, FileMode.Create, FileAccess.Write);
         fs.Write(new ReadOnlySpan<byte>((void*)_rawImage.DataPointer, (int)_rawImage.TotalSizeInBytes));
-    }
-
-    public Image ToImage(uint layer = 0, uint level = 0)
-    {
-        if (level >= _description.MipLevels)
-        {
-            throw new ArgumentOutOfRangeException(nameof(level), level,
-                $"The texture has {_description.MipLevels} mip levels.");
-        }
-
-        var img = Image.New2D(Math.Max(1, Width >> (int)level), Math.Max(1, Height >> (int)level), 1, _description.Format);
-        CopyTo(img, layer, level);
-        Implementation.ReleaseReadBackBuffer();
-        return img;
-    }
-
-    public void CopyTo(Image destination, uint layer = 0, uint level = 0)
-    {
-        RefusePlanes("read back");
-        Implementation.CopyTo(destination, layer, level);
     }
 
     protected override void Dispose(bool disposeManaged)

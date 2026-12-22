@@ -107,7 +107,7 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
         effect.Particles.SetValue(particles.GetDeviceAddress());
         effect.Survivors.SetValue(Survivors.GetDeviceAddress());
         effect.World.SetValue(settings.Space == ParticleSpace.Emitter ? emitter * world : world);
-        effect.ViewProjection.SetValue(viewProjection);
+        effect.ViewProjection.SetValue(device.ToClipSpace(viewProjection));
         effect.CameraRight.SetValue(new Vector3F(view.M11, view.M21, view.M31));
         effect.CameraUp.SetValue(new Vector3F(view.M12, view.M22, view.M32));
         effect.StartColor.SetValue(settings.ColorStart);

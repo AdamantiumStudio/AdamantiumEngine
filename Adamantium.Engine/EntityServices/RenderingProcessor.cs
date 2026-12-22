@@ -30,8 +30,6 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
 
     protected InputWormhole InputManager => Window.Input;
 
-    protected SpriteBatch SpriteBatch { get; set; }
-
     protected Camera ActiveCamera { get; set; }
     protected bool ShowDebugOutput { get; set; }
 
@@ -72,25 +70,26 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
 
     }
 
+    /// <summary>Lets go of what <see cref="CreateDeviceResources"/> made, while the device it was made on is still alive;
+    /// nothing is drawn until it is made again.</summary>
+    protected virtual void ReleaseDeviceResources()
+    {
+    }
+
+    internal void OnOutputDeviceChanging()
+    {
+        ReleaseDeviceResources();
+    }
+
     internal void OnOutputDeviceChanged()
     {
         GraphicsDevice = AssociatedService.GraphicsDevice;
         CreateDeviceResources();
     }
 
-    protected virtual void OnDeviceChangeBegin()
-    {
-        SpriteBatch?.Dispose();
-    }
-
     public override void EndDraw()
     {
         Window.CopyOutput(GraphicsDevice);
-    }
-
-    protected virtual void OnDeviceChangeEnd()
-    {
-        SpriteBatch = new SpriteBatch(GraphicsDevice, 25000);
     }
 
     /// <summary>See <see cref="OverTargetDrawing.DrawOverTarget"/>, on the processor's device.</summary>

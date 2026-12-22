@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
@@ -17,7 +18,7 @@ public class TextureLevelsTests
     public void ReleaseDevices() => GpuFixture.ReleaseRenderDevices();
 
     [Test]
-    public void ATextureOfPixels_WithLevels_HasThemMadeFromTheFirst()
+    public async Task ATextureOfPixels_WithLevels_HasThemMadeFromTheFirst()
     {
         const uint side = 4;
         var device = GpuFixture.CreateRenderDevice();
@@ -48,8 +49,10 @@ public class TextureLevelsTests
         }
 
         var last = Texel(2, 0);
+        using var later = await texture.ToImageAsync(level: 2);
         Assert.Multiple(() =>
         {
+            Assert.That(Marshal.ReadInt32(later.DataPointer), Is.EqualTo(BitConverter.ToInt32(last)), "read later");
             Assert.That(Texel(0, 5), Is.EqualTo(new byte[] { 80, 175, 0, 255 }), "the first level as given");
             Assert.That((int)last[0], Is.EqualTo(120).Within(2), "red, averaged");
             Assert.That((int)last[1], Is.EqualTo(135).Within(2), "green, averaged");

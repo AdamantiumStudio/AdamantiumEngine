@@ -9,7 +9,7 @@ public class NoDeviceGraphicsService : IGraphicsDeviceService
 {
     public bool IsInDebugMode { get; set; }
 
-    public IGraphicsDeviceFactory GraphicsDeviceFactory => null;
+    public IGraphicsDeviceFactory GraphicsDeviceFactory { get; set; }
 
     public bool IsReady => false;
 
@@ -38,9 +38,12 @@ public class NoDeviceGraphicsService : IGraphicsDeviceService
     {
     }
 
+    /// <summary>Says the device is about to be made again.</summary>
+    public void BeginDeviceChange() => DeviceChangeBegin?.Invoke(this, EventArgs.Empty);
+
     public event EventHandler<EventArgs> DeviceCreated { add { } remove { } }
 
-    public event EventHandler<EventArgs> DeviceChangeBegin { add { } remove { } }
+    public event EventHandler<EventArgs> DeviceChangeBegin;
 
     public event EventHandler<EventArgs> DeviceChangeEnd { add { } remove { } }
 

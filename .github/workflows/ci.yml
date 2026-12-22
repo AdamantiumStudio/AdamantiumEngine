@@ -97,6 +97,19 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: dotnet build AdamantiumEngine.sln -c Release -warnaserror
 
+      # Adamantium.Engine.WebGpuTests runs in the runner's own Edge or Chrome, on Windows and Linux with SwiftShader; on
+      # macOS it is ignored if the browser has no WebGPU. The same as in AdamantiumVulkan's CI.
+      - name: WebGPU on the CPU
+        if: steps.changes.outputs.code == 'true' && runner.os != 'macOS'
+        shell: bash
+        run: |
+          arguments="--use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader"
+          if [ "$RUNNER_OS" = Linux ]; then
+            arguments="$arguments --no-sandbox --enable-features=Vulkan --use-vulkan=swiftshader"
+          fi
+          echo "ADAMANTIUM_WEBGPU_TESTS_BROWSER_ARGUMENTS=$arguments" >> "$GITHUB_ENV"
+          echo "ADAMANTIUM_WEBGPU_TESTS_NEED_A_BROWSER=1" >> "$GITHUB_ENV"
+
       # The runners have no GPU. Adamantium.Engine.GraphicsTests and Adamantium.UniverseHost.Tests create a Vulkan device, so
       # they are left out; every other test runs without one.
       #

@@ -132,7 +132,7 @@ public class FontRenderer : GraphicsResource
 
         effectSampler.SetResource(samplerState);
         effectTexture.SetResource(atlas.Atlas);
-        effectMatrixTransform.SetValue(mvp);
+        effectMatrixTransform.SetValue(GraphicsDevice.ToClipSpace(mvp));
         effectUVCornerCoords.SetValue(UVCornerCoords);
         effectForegroundColor.SetValue(fg);
         effectGlyphFade.SetValue(MathF.Pow(opacity, 2.2f));
@@ -174,7 +174,7 @@ public class FontRenderer : GraphicsResource
 
         effectSampler.SetResource(samplerState);
         effectTexture.SetResource(atlas.Atlas);
-        effectMatrixTransform.SetValue(projection);
+        effectMatrixTransform.SetValue(GraphicsDevice.ToClipSpace(projection));
         effectUVCornerCoords.SetValue(UVCornerCoords);
         effectFontWeight.SetValue(FontWeight);
         effectPixelRange.SetValue(atlas.PixelRange);

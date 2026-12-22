@@ -105,7 +105,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private int paletteMatrices;
     private readonly List<MeshWire> wires = [];
     private readonly List<MeshWire> wiresOverBlended = [];
-    private readonly List<(Entity Entity, Collider Collider)> colliders = [];
+    private readonly List<(Entity Entity, ColliderOutline Outline)> colliders = [];
     private long trianglesCounted;
     private long trianglesInScene;
     private SceneIndex sceneIndex;
@@ -253,6 +253,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// it needs again after. Gives the draw calls it made.</summary>
     protected virtual int DrawIntoScene() => 0;
 
+    /// <summary>The shape the physics takes <paramref name="entity"/> for with no <see cref="Collider"/> on it to tell -
+    /// a derived processor's to give -, drawn as a collider is and when one would be; null for none.</summary>
+    protected virtual ColliderOutline? OutlineWithoutCollider(Entity entity) => null;
+
     /// <summary>Adds what <see cref="DrawIntoScene"/> draws its own way to the counts: the triangles it holds,
     /// <paramref name="inScene"/>, and those of them it drew, <paramref name="drawn"/>.</summary>
     protected void CountTriangles(long inScene, long drawn)
@@ -346,10 +350,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             var paletteAddress = GraphicsDevice.UploadFrameData<Matrix4x4F>(palettes.AsSpan(0, paletteMatrices));
             var drawCalls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count
                             + captureFrames.Count;
-            // The opaque nearest first: the depth test then turns away every pixel they hide before it is shaded - a far
-            // hill behind a near one costs nothing. The see-through layers are weighted, in any order.
+            // The opaque leave their depth first, so only what is seen of them is shaded - not their backs, nor what they
+            // hide of themselves. Nearest first, for those that leave none: the depth test turns away what the nearer
+            // hide. The see-through layers are weighted, in any order.
             SortNearestFirst(groupsDrawn);
             UploadInstances(paletteAddress);
+            drawCalls += DrawDepth(groupsDrawn);
             DrawGroups(groupsDrawn);
             // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
             // see-through surface's own wire goes over it.
@@ -659,6 +665,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var meshData = entity.GetComponent<MeshData>();
         var shown = display?.Display ?? EntityDisplay.AsView;
         var drawsMesh = meshData is { Mesh: not null, IsEnabled: true, IsDrawn: true } && shown != EntityDisplay.Collider;
+        var showsCollider = ShowColliders || shown == EntityDisplay.Collider;
+        if (!capturing && (showsCollider || underSelected) && OutlineWithoutCollider(entity) is { } without)
+        {
+            colliders.Add((entity, without));
+        }
+
         if (collider == null && !drawsMesh)
         {
             return true;
@@ -666,10 +678,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         var inView = InView(entity, collider);
         if (collider != null && inView && !capturing && collider.ContainsDataFor(ActiveCamera)
-            && (collider.DisplayCollider || ShowColliders || shown == EntityDisplay.Collider
-                || underSelected && collider.IsEnabled))
+            && (collider.DisplayCollider || showsCollider || underSelected && collider.IsEnabled)
+            && collider.GetVisualRepresentation() is { } lines)
         {
-            colliders.Add((entity, collider));
+            colliders.Add((entity, new ColliderOutline(lines, entity.Transform.GetMetadata(ActiveCamera).WorldMatrixF,
+                ColliderColor)));
         }
 
         if (!drawsMesh)
@@ -990,6 +1003,42 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// <summary>The <paramref name="opaque"/> groups nearest first; as near, in the order they were met.</summary>
     internal static void SortNearestFirst(List<MeshDrawGroup> opaque) => opaque.Sort(NearerFirst);
 
+    // The depth of the opaque surfaces that write it whole, which their shading is then tested against. Gives the calls
+    // made.
+    private int DrawDepth(List<MeshDrawGroup> drawn)
+    {
+        var calls = 0;
+        foreach (var group in drawn)
+        {
+            var key = group.Key;
+            if (!key.DepthTest || !key.DepthWrite || DepthPassOf(key.Pass) is not { } pass)
+            {
+                continue;
+            }
+
+            effect.InstanceBase.SetValue(group.First);
+            pass.Apply();
+            key.Geometry.Draw(GraphicsDevice, key.State, (uint)group.Instances.Count);
+            calls++;
+        }
+
+        return calls;
+    }
+
+    // The pass that leaves the depth of what the opaque pass draws; none for a masked one, whose texture cuts holes in it.
+    private IEffectPass DepthPassOf(IEffectPass pass)
+    {
+        if (pass == effect.PBROpaquePass || pass == effect.ForwardPlusColoredPass || pass == effect.ForwardPlusTexturedPass)
+        {
+            return effect.ForwardPlusDepthPass;
+        }
+
+        return pass == effect.PBRSkinnedOpaquePass || pass == effect.ForwardPlusSkinnedColoredPass
+               || pass == effect.ForwardPlusSkinnedTexturedPass
+            ? effect.ForwardPlusSkinnedDepthPass
+            : null;
+    }
+
     private void DrawGroups(List<MeshDrawGroup> drawn)
     {
         foreach (var group in drawn)
@@ -1085,9 +1134,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         DrawWires(wires, paletteAddress);
 
-        foreach (var (entity, collider) in colliders)
+        foreach (var (entity, outline) in colliders)
         {
-            DrawCollider(entity, collider);
+            DrawCollider(entity, outline);
         }
 
         foreach (var capture in captureFrames)
@@ -1129,16 +1178,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     // What is hidden of the outline first, dimmed, through the entity's OWN meshes only - a ground's collider under the
     // ground's coarser mesh, a car's under its body - never through anything else standing in front of it; then what is
     // seen of it, in its own color. A collider with no mesh of its own to be hidden by shows only what is seen of it.
-    private void DrawCollider(Entity entity, Collider collider)
+    private void DrawCollider(Entity entity, ColliderOutline outline)
     {
-        if (collider.GetVisualRepresentation() is not { } outline)
-        {
-            return;
-        }
-
-        var transform = entity.Transform.GetMetadata(ActiveCamera);
-        var geometry = geometryCache.GetOrCreate(outline, typeof(MeshVertex));
-        basicEffect.Wvp.SetValue(transform.WorldMatrixF * ActiveCamera.ViewProjectionMatrix);
+        var geometry = geometryCache.GetOrCreate(outline.Mesh, typeof(MeshVertex));
+        basicEffect.Wvp.SetValue(outline.World * ActiveCamera.ViewProjectionMatrix);
         // In front of the surface it lies on - a ground's collider on the ground's mesh - not in and out of it.
         basicEffect.TowardEye.SetValue(ColliderTowardEye);
         try
@@ -1146,10 +1189,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             FindCoveringParts(entity);
             if (coveringParts.Count > 0)
             {
-                DrawHiddenLines(geometry, transform.WorldMatrixF);
+                DrawHiddenLines(geometry, outline);
             }
 
-            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor));
+            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(outline.Color));
             basicEffect.BasicColoredPass.Apply();
             geometry.Draw(GraphicsDevice, RenderState.Default);
         }
@@ -1193,7 +1236,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
     // The stencil is marked where the covering parts are the nearest thing drawn - pushed toward the eye as the
     // outline is, so they are not lost to their own depth - and the hidden lines are drawn there alone.
-    private void DrawHiddenLines(RenderGeometry outline, Matrix4x4F outlineWorld)
+    private void DrawHiddenLines(RenderGeometry lines, ColliderOutline outline)
     {
         var colorMask = GraphicsDevice.ColorComponentFlags;
         colliderMark = (byte)(colliderMark == byte.MaxValue ? 1 : colliderMark + 1);
@@ -1216,10 +1259,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             GraphicsDevice.StencilPassOp = StencilOperation.Unchanged;
             GraphicsDevice.StencilWriteMask = 0;
             GraphicsDevice.ColorComponentFlags = colorMask;
-            basicEffect.Wvp.SetValue(outlineWorld * ActiveCamera.ViewProjectionMatrix);
-            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor * HiddenLineShare));
+            basicEffect.Wvp.SetValue(outline.World * ActiveCamera.ViewProjectionMatrix);
+            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(outline.Color * HiddenLineShare));
             basicEffect.BasicColoredPass.Apply();
-            outline.Draw(GraphicsDevice, HiddenLines);
+            lines.Draw(GraphicsDevice, HiddenLines);
         }
         finally
         {
@@ -1242,7 +1285,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         return new Vector4F(color, alpha);
     }
 
-    private void ReleaseDeviceResources()
+    protected override void ReleaseDeviceResources()
     {
         ReleaseWeightedLayers();
         ReleaseSceneLight();
@@ -1269,5 +1312,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect = null;
         toneMapEffect = null;
         basicEffect = null;
+        base.ReleaseDeviceResources();
     }
 }

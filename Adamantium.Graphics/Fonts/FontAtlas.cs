@@ -215,8 +215,9 @@ namespace Adamantium.Graphics.Fonts
                         }
                     });
                 }
-                catch
+                catch (Exception error)
                 {
+                    Serilog.Log.Logger.Error(error, "[FONT] Glyphs could not be rasterized; they are not drawn");
                     lock (_asyncGate)
                     {
                         foreach (var pair in toGenerate)

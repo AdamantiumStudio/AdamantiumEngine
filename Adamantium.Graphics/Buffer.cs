@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
 
@@ -161,6 +162,15 @@ namespace Adamantium.Graphics
 
             System.Buffer.MemoryCopy((void*)Implementation.MappedPointer, toData.Pointer.ToPointer(), toData.Size,
                 toData.Size);
+        }
+
+        public async Task<TData[]> GetDataAsync<TData>() where TData : struct
+        {
+            RequireCopiedAsIs<TData>();
+            var data = new TData[TotalSize / (ulong)Utilities.SizeOf<TData>()];
+            var bytes = await Implementation.ReadAsync((ulong)data.Length * (ulong)Utilities.SizeOf<TData>());
+            bytes.CopyTo(MemoryMarshal.AsBytes(data.AsSpan()));
+            return data;
         }
 
         public nuint MapMemory()

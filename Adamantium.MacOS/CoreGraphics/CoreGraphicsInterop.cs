@@ -21,6 +21,10 @@ public static unsafe class CoreGraphicsInterop
     [DllImport(CoreGraphics, EntryPoint = "CGColorSpaceCreateDeviceRGB")]
     public static extern IntPtr CreateDeviceRgbColorSpace();
 
+    /// <summary>CGColorSpaceCreateWithName.</summary>
+    [DllImport(CoreGraphics, EntryPoint = "CGColorSpaceCreateWithName")]
+    public static extern IntPtr CreateNamedColorSpace(IntPtr name);
+
     /// <summary>CGDataProviderCreateWithCFData.</summary>
     [DllImport(CoreGraphics, EntryPoint = "CGDataProviderCreateWithCFData")]
     public static extern IntPtr CreateDataProvider(IntPtr data);

@@ -263,7 +263,8 @@ public sealed class ShaderHotReload : IDisposable
 
     private void Watch(string directory)
     {
-        if (watchers.ContainsKey(directory) || !Directory.Exists(directory))
+        // A page has no sources to watch, and its files no watcher.
+        if (OperatingSystem.IsBrowser() || watchers.ContainsKey(directory) || !Directory.Exists(directory))
         {
             return;
         }

@@ -30,7 +30,7 @@ public interface IDrawableDevice
     /// <summary>Ends the rendering <see cref="BeginRendering(in RenderingDescription)"/> began, leaves its targets to be read by shaders, and goes on with the rendering set aside as it was: its targets, depth, samples, target origin, viewports and scissors.</summary>
     void EndRendering();
 
-    /// <summary>Copies <paramref name="from"/> of <paramref name="source"/>, drawn into, scaled over <paramref name="into"/> of <paramref name="target"/>'s first level, read by shaders before and after; drawing goes on.</summary>
+    /// <summary>Copies <paramref name="from"/> of <paramref name="source"/>, drawn into, scaled over <paramref name="into"/> of <paramref name="target"/>'s first level, read by shaders before and after; a region of negative height is taken upside down; drawing goes on.</summary>
     void CopyRegion(ITexture source, Rectangle<int> from, ITexture target, Rectangle<int> into, TextureFilter filter);
 
     /// <summary>Copies the whole of <paramref name="source"/>, drawn into, over the whole of <paramref name="target"/> to be shown; the source is left to be drawn into again.</summary>
@@ -229,6 +229,8 @@ public interface IGraphicsDevice: IDrawableDevice, IDynamicStateDevice, IDisposa
     Guid DeviceId { get; }
     
     uint MaxFramesInFlight { get; }
+
+    bool IsClipSpaceYUp { get; }
 
     /// <summary>Frames this device has BEGUN, counted after each one's fence wait. Deferred disposal reads it to know
     /// when whatever was in flight at hand-over time has certainly retired. Zero on a device that never draws.</summary>

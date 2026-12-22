@@ -9,7 +9,7 @@ namespace Adamantium.Mathematics;
 /// The same color as a <see cref="Color"/>, its bytes in another order: the two convert into each other unchanged.
 /// Equality is exact.
 /// </summary>
-[StructLayout(LayoutKind.Sequential, Size = 4)]
+[StructLayout(LayoutKind.Sequential)]
 public struct ColorBGRA : IEquatable<ColorBGRA>, IFormattable
 {
     /// <summary>The blue component.</summary>

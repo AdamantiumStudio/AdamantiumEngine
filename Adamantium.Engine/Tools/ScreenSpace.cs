@@ -26,9 +26,10 @@ public static class ScreenSpace
         return worldPoint.OffsetFrom(camera.WorldPosition);
     }
 
+    // From its view, not its rotation: a camera locked behind what it follows keeps its rotation in that's axes.
     internal static QuaternionF Facing(CameraBase camera)
     {
-        return QuaternionF.Conjugate(camera.Rotation);
+        return QuaternionF.Conjugate(QuaternionF.Normalize(Quaternion.CreateFromRotationMatrix(camera.ViewMatrix)));
     }
 
     internal static Vector2F ToPixel(Vector3F inRender, CameraBase camera)

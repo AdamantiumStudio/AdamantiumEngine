@@ -19,6 +19,8 @@
 		<ProjectReference Include="..\Adamantium.Graphics.Core\Adamantium.Graphics.Core.csproj" />
 		<ProjectReference Include="..\Adamantium.Graphics\Adamantium.Graphics.csproj" />
 		<ProjectReference Include="..\Adamantium.Graphics.Vulkan\Adamantium.Graphics.Vulkan.csproj" />
+		<ProjectReference Include="..\Adamantium.Graphics.Metal\Adamantium.Graphics.Metal.csproj" />
+		<ProjectReference Include="..\Adamantium.Graphics.WebGpu\Adamantium.Graphics.WebGpu.csproj" />
 		<ProjectReference Include="..\Adamantium.ECS\Adamantium.ECS.csproj" />
 		<ProjectReference Include="..\Adamantium.Imaging\Adamantium.Imaging.csproj" />
 		<ProjectReference Include="..\Adamantium.Mathematics\Adamantium.Mathematics.csproj" />

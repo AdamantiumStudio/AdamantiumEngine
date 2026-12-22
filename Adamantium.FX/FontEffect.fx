@@ -1,3 +1,5 @@
+#include "Includes/TargetModel.fxh"
+
 static const float EPSILON = 1.401298E-45;
 static const int VERTICES_PER_SPRITE = 4;
 
@@ -40,6 +42,15 @@ struct PSInput
     // (see ClipFromSlot).
     nointerpolation float4 ClipBox : TEXCOORD1;
     nointerpolation float4 ClipRadii : TEXCOORD2;
+#ifdef ADAMANTIUM_WGSL
+    // WebGPU promises 16 values between the stages, one fewer than these are: four of a number each share one there.
+    nointerpolation float4 Numbers : TEXCOORD3;
+    property float Layer { [ForceInline] get { return Numbers.x; } set { Numbers.x = newValue; } }
+    property float Embolden { [ForceInline] get { return Numbers.y; } set { Numbers.y = newValue; } }
+    property float PaintProgram { [ForceInline] get { return Numbers.z; } set { Numbers.z = newValue; } }
+    property float OwnFade { [ForceInline] get { return Numbers.w; } set { Numbers.w = newValue; } }
+    float2 PaintPoint : TEXCOORD6;
+#else
     // The atlas array slice, as a runtime value - see the note above for why it was a compile-time 0 for so long.
     nointerpolation float Layer : TEXCOORD3;
     // How far a synthesized bold moves the glyph's edge out, in field units; 0 for a face drawn as it is.
@@ -49,6 +60,7 @@ struct PSInput
     nointerpolation float PaintProgram : TEXCOORD5;
     float2 PaintPoint : TEXCOORD6;
     nointerpolation float OwnFade : TEXCOORD7;
+#endif
     // A glyph between two key instances: the point in the second key's cell, and that cell's layer (x, negative for a
     // glyph drawn from one field) and its share (y).
     float2 SecondUV : TEXCOORD8;
@@ -126,8 +138,8 @@ float2 TargetOrigin;
 
 // Instanced glyph batch: per-instance GlyphData, and the transform table indexed by slot (0 = identity), so node-local
 // glyphs move with one matrix write instead of a CPU re-bake.
-GlyphData* GlyphInstances;
-NodeSlot* Transforms;
+POINTER_PARAMETER(GlyphData, GlyphInstances);
+POINTER_PARAMETER(NodeSlot, Transforms);
 
 // The paint programs of 'COLR' version 1 glyphs (Adamantium.Graphics/Fonts/ColorPaintStore.cs), in float4s: a header
 // - the glyph's box in font units with y up (xy = its lower left corner, zw = its size), then the number of float4s of
@@ -144,8 +156,8 @@ NodeSlot* Transforms;
 //               (m11 m12 m21 m22), (m31 m32, deepest level, -), the image's cell (u0 v0 u1 v1)
 // Kinds: 0 solid, 1 linear (start, end), 2 radial (the two centers), 3 sweep (center, start and end angle in radians).
 // Extends: 0 pad, 1 repeat, 2 reflect.
-float4* PaintPrograms;
-PaintStop* PaintStops;
+POINTER_PARAMETER(float4, PaintPrograms);
+POINTER_PARAMETER(PaintStop, PaintStops);
 
 static const uint PaintGroupDepth = 8;
 static const uint PaintClipDepth = 8;
@@ -277,7 +289,7 @@ float3 GlyphEffectsAt(float2 p, float4 cell, float2 place, float head, inout flo
         return h;
     }
 
-    NodeSlot* slots = Transforms;
+    POINTER(NodeSlot) slots = Transforms;
     float3 laid = h;
     float clipSlot = -1.0;
     float next = head;
@@ -361,7 +373,7 @@ float ExtendPosition(float t, float extend)
 float4 ColorLine(uint firstStop, uint count, float extend, float t, float4 foreground, float foregroundAlpha,
     float fade, out float lineFade)
 {
-    PaintStop* stops = PaintStops + firstStop;
+    POINTER(PaintStop) stops = PaintStops + firstStop;
     lineFade = 0.0;
     if (count == 0) return float4(0.0, 0.0, 0.0, 0.0);
     float first = stops[0].Params.x;
@@ -427,7 +439,7 @@ bool RadialPosition(float4 shape, float2 radii, float2 p, out float t)
 }
 
 // The fill step at `at`, at a point of the glyph's space: straight color, alpha linear.
-float4 FillColor(float4* steps, uint at, float2 glyphPoint, float4 foreground, float foregroundAlpha, float fade)
+float4 FillColor(POINTER(float4) steps, uint at, float2 glyphPoint, float4 foreground, float foregroundAlpha, float fade)
 {
     float4 head = steps[at];
     float4 linear = steps[at + 1];
@@ -754,7 +766,7 @@ float MaskField(float2 uv, float layer, float blend)
 // reconstruction as a glyph's, its derivatives carried through the step's mapping, as the loop that calls it is not
 // uniform. A point outside the outline's cell is outside the outline. The field's distance becomes pixels along the
 // outline's normal, so a mapping that squeezes one axis (a bar drawn from another bar scaled 1/8 by 8) keeps its edges.
-float MaskCoverage(float4* steps, uint at, float2 p, float2 dx, float2 dy)
+float MaskCoverage(POINTER(float4) steps, uint at, float2 p, float2 dx, float2 dy)
 {
     float4 head = steps[at];
     float4 linear = steps[at + 2];
@@ -779,7 +791,7 @@ float MaskCoverage(float4* steps, uint at, float2 p, float2 dx, float2 dy)
 
 // An image step's color at a point of the glyph's space, premultiplied: the level the point's steps per pixel ask for,
 // trilinear, kept half a texel of that level inside the image's cell so no neighbor bleeds in.
-float4 ImageColor(float4* steps, uint at, float2 p, float2 dx, float2 dy)
+float4 ImageColor(POINTER(float4) steps, uint at, float2 p, float2 dx, float2 dy)
 {
     float4 head = steps[at];
     float4 linear = steps[at + 1];
@@ -799,7 +811,7 @@ float4 ImageColor(float4* steps, uint at, float2 p, float2 dx, float2 dy)
 // one under it, and a stack of clips whose coverage multiplies. Premultiplied, its alpha linear.
 float4 RunPaint(float paint, float2 p, float2 dx, float2 dy, float4 foreground, float foregroundAlpha, float fade)
 {
-    float4* steps = PaintPrograms;
+    POINTER(float4) steps = PaintPrograms;
     uint at = (uint)(paint - 1.0);
     uint end = at + 2 + (uint)steps[at + 1].x;
     at += 2;
@@ -876,7 +888,7 @@ PSInput FontVertexShader(FontItem item, uint vertexId : SV_VertexID)
 }
 
 // The rounded ancestor clip and the clip of the glyph's effects, as one coverage.
-float Cut(PSInput input)
+TAKES_PIXEL_INPUT float Cut(PSInput input)
 {
     return ClipCoverage(input.Position.xy, input.ClipBox, input.ClipRadii)
            * EffectClipCoverage(input.EffectClipPoint, input.EffectClipBox, input.EffectClipRadii);
@@ -971,7 +983,7 @@ struct GlyphData
 [shader("vertex")]
 PSInput FontBatchInstancedVS(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID)
 {
-    GlyphData* items = GlyphInstances;
+    POINTER(GlyphData) items = GlyphInstances;
     GlyphData g = items[instanceId];
 
     PSInput o;
@@ -1005,7 +1017,7 @@ PSInput FontBatchInstancedVS(uint vertexId : SV_VertexID, uint instanceId : SV_I
         effectW = moved.z;
     }
     // Node-local -> world via the instance's transform-table matrix (slot 0 = identity for legacy world bakes).
-    NodeSlot* nodes = Transforms;
+    POINTER(NodeSlot) nodes = Transforms;
     float4x4 nodeWorld = nodes[(uint)g.Params.x].World;
     float4 worldPos = mul(float4(localPos, g.Params.z * effectW, effectW), nodeWorld);
     o.Position = mul(worldPos, MatrixTransform);   // MatrixTransform = the (transposed-on-upload) projection

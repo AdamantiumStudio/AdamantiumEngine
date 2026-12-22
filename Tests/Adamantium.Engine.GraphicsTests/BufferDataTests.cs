@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using NUnit.Framework;
@@ -69,6 +70,15 @@ public class BufferDataTests
 
         Assert.DoesNotThrow(() => buffer.SetData(new[] { 1, 2, 3, 4 }, startIndex: 4));
         Assert.DoesNotThrow(() => buffer.SetData(Array.Empty<int>()));
+    }
+
+    [Test]
+    public async Task GetDataAsync_GivesWhatWasWritten()
+    {
+        using var buffer = Adamantium.Graphics.Buffer.New(_device, new[] { 4, 5, 6 }, BufferUsageFlags.StorageBuffer,
+            BufferMemoryUsage.ReadFromGpu);
+
+        Assert.That(await buffer.GetDataAsync<int>(), Is.EqualTo(new[] { 4, 5, 6 }));
     }
 
     [Test]

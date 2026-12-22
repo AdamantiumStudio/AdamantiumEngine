@@ -10,6 +10,7 @@ using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Graphics.Effects;
 using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
@@ -249,10 +250,10 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
         // The per-frame constant-buffer arena stays per render device: devices render concurrently (parallel universes)
         // and cycle frames independently, so this can't be shared.
-        _dynamicBufferPools = new EffectPass.DynamicBufferPool[MaxFramesInFlight];
+        _dynamicBufferPools = new DynamicBufferPool[MaxFramesInFlight];
         for (int i = 0; i < MaxFramesInFlight; i++)
         {
-            _dynamicBufferPools[i] = new EffectPass.DynamicBufferPool(this);
+            _dynamicBufferPools[i] = new DynamicBufferPool(this);
         }
 
         Log.Logger.Debug($"Primary render device created. Id: {DeviceId}");
@@ -287,8 +288,8 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     IDescriptorManager IGraphicsDevice.DescriptorManager => DescriptorManager;
 
     // Per render device: the transient per-frame constant-buffer arena (see CreateRenderDevice for why it's not shared).
-    private EffectPass.DynamicBufferPool[] _dynamicBufferPools;
-    public EffectPass.DynamicBufferPool CurrentBufferPool =>
+    private DynamicBufferPool[] _dynamicBufferPools;
+    public DynamicBufferPool CurrentBufferPool =>
         _asideConstants ?? _recording?.Constants ?? _dynamicBufferPools[CurrentFrame];
 
     public uint MaxFramesInFlight { get; private set; }
@@ -345,11 +346,10 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             return;
         }
 
-        var pixelSize = texture.SurfaceFormat.SizeInBytes;
         var total = 0;
         foreach (var region in regions)
         {
-            CheckRegion(texture, region, pixelSize);
+            CheckRegion(texture, region);
             total += region.Pixels.Length;
         }
 
@@ -396,71 +396,16 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         EndSingleTimeCommand(commandBuffer);
     }
 
-    /// <summary>Throws unless <paramref name="region"/> fits <paramref name="texture"/> with pixels of
-    /// <paramref name="pixelSize"/> bytes.</summary>
-    // inPlanes: the caller copies each of an NV12 region's planes - its pixels Y' rows then CbCr rows, its edges even.
-    internal static void CheckRegion(ITexture texture, TextureRegionUpdate region, int pixelSize, bool inPlanes = false)
+    /// <summary>Throws unless <paramref name="region"/> fits <paramref name="texture"/>, an image's owner.</summary>
+    internal static void CheckRegion(ITexture texture, TextureRegionUpdate region, bool inPlanes = false)
     {
-        var planar = texture.SurfaceFormat.PlaneCount > 1;
-        if (planar && (!inPlanes || texture.SurfaceFormat.Value != PixelFormat.G8_B8R8_2PLANE_420_UNORM))
-        {
-            throw new NotSupportedException($"A texture of {texture.SurfaceFormat} takes no regions here: its planes do not.");
-        }
-
-        if (planar && (region.X % 2 != 0 || region.Y % 2 != 0 || region.Width % 2 != 0 || region.Height % 2 != 0))
-        {
-            throw new ArgumentException(
-                $"{region.Width}x{region.Height} at ({region.X}, {region.Y}) of NV12: its color is one to 2 by 2 pixels, " +
-                "so a region's edges are even.", nameof(region));
-        }
-
-        if (texture.ImageAspect != TextureAspects.Color)
-        {
-            throw new NotSupportedException($"Only color textures take regions; this one is {texture.ImageAspect}.");
-        }
-
-        if (!planar && texture.SurfaceFormat.IsCompressed)
-        {
-            throw new NotSupportedException($"A compressed texture ({texture.SurfaceFormat}) takes no regions of texels.");
-        }
-
         if (texture.Vulkan is { SharesImageOfAnotherTexture: true })
         {
             throw new ArgumentException("A view of one level shares its image; write through the texture that owns it.",
                 nameof(texture));
         }
 
-        var range = texture.Info.SubresourceRange;
-        var layers = Math.Max(1u, range.LayerCount);
-        var levels = Math.Max(1u, range.LevelCount);
-        if (region.Layer >= layers || region.Level >= levels)
-        {
-            throw new ArgumentOutOfRangeException(nameof(region),
-                $"Layer {region.Layer}, level {region.Level} is not in a texture of {layers} layers and {levels} levels.");
-        }
-
-        var levelWidth = Math.Max(1u, texture.Width >> (int)region.Level);
-        var levelHeight = Math.Max(1u, texture.Height >> (int)region.Level);
-        if (region.X < 0 || region.Y < 0 || region.Width == 0 || region.Height == 0 ||
-            region.X + region.Width > levelWidth || region.Y + region.Height > levelHeight)
-        {
-            throw new ArgumentOutOfRangeException(nameof(region),
-                $"{region.Width}x{region.Height} at ({region.X}, {region.Y}) does not fit level {region.Level} ({levelWidth}x{levelHeight}).");
-        }
-
-        if (planar && region.Pixels.Length != (long)region.Width * region.Height * 3 / 2)
-        {
-            throw new ArgumentException(
-                $"{region.Pixels.Length} bytes given for {region.Width}x{region.Height} pixels of NV12, which take " +
-                $"{(long)region.Width * region.Height * 3 / 2}: Y' rows, then CbCr rows.", nameof(region));
-        }
-
-        if (!planar && region.Pixels.Length != (long)region.Width * region.Height * pixelSize)
-        {
-            throw new ArgumentException(
-                $"{region.Pixels.Length} bytes given for {region.Width}x{region.Height} pixels of {pixelSize} bytes.",
-                nameof(region));
-        }
+        region.CheckFits(texture, inPlanes);
     }
 
     public ITexture ImportSharedSurface(SharedSurfaceDescriptor descriptor)
@@ -725,7 +670,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     }
 
     /// <summary>Hand a GPU resource over for disposal. Held by the LOGICAL device (see
-    /// <see cref="VulkanMainGraphicsDevice.RetireResource"/>) until every drawing wrapper has retired the frames it had
+    /// <see cref="MainGraphicsDevice.RetireResource"/>) until every drawing wrapper has retired the frames it had
     /// in flight - the wrappers share one VkDevice and share resources, so this device's own fences prove too
     /// little.</summary>
     public void AddToDeferDisposeQueue(IDisposable obj)
@@ -733,13 +678,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         MainDevice.RetireResource(obj);
     }
 
-    public ulong UploadFrameData<T>(ReadOnlySpan<T> data) where T : unmanaged
-    {
-        var bytes = (ulong)(data.Length * Unsafe.SizeOf<T>());
-        var (page, offset) = CurrentBufferPool.Allocate(Math.Max(bytes, 16), 16);
-        page.SetData(data, (uint)offset);
-        return page.GetDeviceAddress() + offset;
-    }
+    public ulong UploadFrameData<T>(ReadOnlySpan<T> data) where T : unmanaged => CurrentBufferPool.Upload(data);
 
     public void UploadFrameTexture(ITexture texture, IReadOnlyList<TextureRegionUpdate> regions)
     {
@@ -758,7 +697,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         ulong total = 0;
         foreach (var region in regions)
         {
-            CheckRegion(texture, region, pixelSize);
+            CheckRegion(texture, region);
             total += (ulong)region.Pixels.Length;
         }
 
@@ -1033,6 +972,8 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     {
         return (GraphicsResult)MainDevice.DeviceWaitIdle();
     }
+
+    public bool IsClipSpaceYUp => false;
 
     public bool HasNoFramesInFlight
     {

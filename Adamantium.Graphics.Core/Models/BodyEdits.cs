@@ -13,6 +13,12 @@ public sealed class BodyEdits
     /// <summary>The density, in kilograms per cubic meter.</summary>
     public float Density { get; set; } = 1000f;
 
+    /// <summary>Whether <see cref="CenterOfMass"/> places the body's center of mass, not its colliders' middle.</summary>
+    public bool HasCenterOfMass { get; set; }
+
+    /// <summary>Where the center of mass stands in the part's own axes, when <see cref="HasCenterOfMass"/>.</summary>
+    public Vector3F CenterOfMass { get; set; }
+
     /// <summary>The physics material file the body rubs and bounces by; null for the default material.</summary>
     public string MaterialPath { get; set; }
 

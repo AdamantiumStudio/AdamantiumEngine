@@ -73,6 +73,38 @@ public class BodyChangeTests
         Assert.That(scene.World.GetPose(body).Position.X, Is.EqualTo(0).Within(0.02f));
     }
 
+    // A center of mass given stands in for the shape's middle - added, set, kept through a new shape - until it is taken
+    // back; its origin stays where it stood throughout.
+    [Test]
+    public void ACenterOfMassGiven_StandsInForTheShapes_UntilTakenBack()
+    {
+        var scene = new SceneBuilder();
+        var low = new Vector3F(0, 0.4f, 0.2f);
+        var body = scene.World.Add(new BodyDescription
+        {
+            Kind = BodyKind.Dynamic, Shape = new BoxCollisionShape(0.5f, 1f, 0.5f), Position = new WorldPosition(0, -5, 0),
+            CenterOfMass = low
+        });
+        var added = scene.World.GetLocalCenterOfMass(body);
+        scene.World.SetMass(body, 10f, 0f, new Vector3F(0, 0.8f, 0));
+        var set = scene.World.GetLocalCenterOfMass(body);
+        scene.World.SetShape(body, new BoxCollisionShape(1f, 1f, 1f));
+        var reshaped = scene.World.GetLocalCenterOfMass(body);
+        scene.World.SetMass(body, 10f, 0f);
+        var takenBack = scene.World.GetLocalCenterOfMass(body);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((added - low).Length(), Is.LessThan(1e-6f));
+            Assert.That((set - new Vector3F(0, 0.8f, 0)).Length(), Is.LessThan(1e-6f));
+            Assert.That((reshaped - new Vector3F(0, 0.8f, 0)).Length(), Is.LessThan(1e-6f), "kept through a new shape");
+            Assert.That(takenBack.Length(), Is.LessThan(1e-6f), "the box's own middle");
+            Assert.That(scene.World.GetPose(body).Position, Is.EqualTo(new WorldPosition(0, -5, 0)));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                scene.World.SetMass(body, 10f, 0f, new Vector3F(float.NaN, 0, 0)));
+        });
+    }
+
     // A sleeping stack's bottom made fifty times heavier: the stack still stands.
     [Test]
     public void SleepingStacksBottomMadeHeavier_StillStands()

@@ -1757,6 +1757,92 @@ public partial class PhysicsServiceTests
         return new Mesh(PrimitiveType.TriangleList).SetPoints(points).SetIndices([0, 1, 2, 0, 2, 3]);
     }
 
+    // A tall box leaned past where it topples weighed by its volume: so it falls; its center of mass given low, near its
+    // foot, it rights itself, as a truck does whose weight is in its frame, not in its cab.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ATallBoxLeaned_TopplesOrRightsItself_ByItsCenterOfMass(bool isWeighedLow)
+    {
+        UseSteppedPhysics();
+        AddGround();
+        var box = new Entity(null, "Tall box");
+        box.Transform.Position = new WorldPosition(0, -2.1, 0);
+        box.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, 20f * MathF.PI / 180).As<double>();
+        box.AddComponent(new BoxCollider { Size = new Vector3F(1, 4, 1) });
+        box.AddComponent(new RigidBody { HasCenterOfMass = isWeighedLow, CenterOfMass = new Vector3F(0, 1.8f, 0) });
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        Play();
+        Frames(4);
+
+        var up = Vector3<double>.Transform(new Vector3<double>(0, -1, 0), box.Transform.Rotation);
+        var leaned = Math.Acos(Math.Clamp(-up.Y, -1, 1)) * 180 / Math.PI;
+        TestContext.Out.WriteLine($"leaned {leaned:F1} degrees");
+        Assert.That(leaned, isWeighedLow ? Is.LessThan(3) : Is.GreaterThan(60));
+    }
+
+    // A camera orbiting a box from under the ground is held over it while the game plays: the physics tells it the ground
+    // under it, the box's own body passed by.
+    [Test]
+    public void ACameraOrbitingFromUnderTheGround_IsHeldOverIt()
+    {
+        UseSteppedPhysics();
+        AddGround();
+        var box = MakeBox("Box", new WorldPosition(0, -0.5, 0), 0.5);
+        var camera = new Camera(60, 800, 600, 0.1f, 10000f);
+        new Entity(box, "Camera").AddComponent(camera);
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        camera.Update(new AppTime());
+        // Down is +Y: pitched to look up from under the box, the orbit puts it six meters into the ground.
+        camera.SetThirdPersonCamera(box, new Vector3F(-60, 0, 0), CameraType.ThirdPersonLocked, distanceToObject: 8);
+        camera.Update(new AppTime());
+        var unheld = camera.Owner.Transform.WorldPosition.Y;
+        Play();
+        for (var frame = 0; frame < 30; frame++)
+        {
+            Frame(FrameSeconds);
+            camera.Update(new AppTime { FrameTime = FrameSeconds });
+        }
+
+        var held = camera.Owner.Transform.WorldPosition.Y;
+        TestContext.Out.WriteLine($"{unheld:F2} m down unheld, {held:F2} m held");
+        Assert.Multiple(() =>
+        {
+            Assert.That(unheld, Is.GreaterThan(1), "in the ground unheld");
+            Assert.That(held, Is.EqualTo(-0.3).Within(0.01), "just over the ground");
+        });
+    }
+
+    // Paused, the camera still turns: turned under the ground then, it is held over it all the same.
+    [Test]
+    public void ACameraTurnedUnderTheGroundWhilePaused_IsHeldOverIt()
+    {
+        UseSteppedPhysics();
+        AddGround();
+        var box = MakeBox("Box", new WorldPosition(0, -0.5, 0), 0.5);
+        var camera = new Camera(60, 800, 600, 0.1f, 10000f);
+        new Entity(box, "Camera").AddComponent(camera);
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        camera.Update(new AppTime());
+        camera.SetThirdPersonCamera(box, new Vector3F(-10, 0, 0), CameraType.ThirdPersonLocked, distanceToObject: 8);
+        Play();
+        Frame(FrameSeconds);
+        _run.IsPaused = true;
+        // Down is +Y: pitched to look up from under the box, the orbit puts it six meters into the ground.
+        camera.SetThirdPersonCamera(box, new Vector3F(-60, 0, 0), CameraType.ThirdPersonLocked, distanceToObject: 8);
+        for (var frame = 0; frame < 30; frame++)
+        {
+            Frame(FrameSeconds);
+            camera.Update(new AppTime { FrameTime = FrameSeconds });
+        }
+
+        var held = camera.Owner.Transform.WorldPosition.Y;
+        TestContext.Out.WriteLine($"{held:F2} m held while paused");
+        Assert.That(held, Is.EqualTo(-Camera.GroundClearance).Within(0.01), "just over the ground");
+    }
+
     private Entity AddGround()
     {
         var ground = new Entity(null, "Ground");

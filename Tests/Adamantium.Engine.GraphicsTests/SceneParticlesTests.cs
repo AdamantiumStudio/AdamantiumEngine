@@ -100,8 +100,9 @@ public class SceneParticlesTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(Channel(pixels, Size / 2, Size / 2, Red),
-                Is.GreaterThan(Channel(pixels, Size / 2, Size / 2, Blue) + 40), "warm at the center");
+            // Over an area: tongues of the fire pass any single pixel, and the moment caught is each run's own.
+            Assert.That(AverageAtCenter(pixels, Red), Is.GreaterThan(AverageAtCenter(pixels, Blue) + 40),
+                "warm at the center");
             Assert.That(Brightness(pixels, 4, Size / 2), Is.LessThan(0.05f), "nothing far to the side");
         });
     }
@@ -226,6 +227,21 @@ public class SceneParticlesTests
         _output.Camera?.Update(default);
         _universe.RunOnce(default(AppTime));
         _universe.Submit();
+    }
+
+    private static double AverageAtCenter(byte[] pixels, int channel)
+    {
+        const uint half = Size / 10;
+        var sum = 0L;
+        for (var y = Size / 2 - half; y < Size / 2 + half; y++)
+        {
+            for (var x = Size / 2 - half; x < Size / 2 + half; x++)
+            {
+                sum += Channel(pixels, x, y, channel);
+            }
+        }
+
+        return sum / (4.0 * half * half);
     }
 
     private static float Brightness(byte[] pixels, uint x, uint y) =>
