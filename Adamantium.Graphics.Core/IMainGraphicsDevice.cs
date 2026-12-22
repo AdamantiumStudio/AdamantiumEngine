@@ -21,9 +21,9 @@ public interface IMainGraphicsDevice : IDisposable
 
     IEffectPassShaderCache EffectPassShaders { get; }
 
-    IDeviceMemoryAllocator MemoryAllocator { get; }
-
     IReadOnlyList<IGraphicsDevice> GraphicsDevices { get; }
+
+    ulong MemoryBlockBytes { get; }
 
     long ImageBytes { get; }
 

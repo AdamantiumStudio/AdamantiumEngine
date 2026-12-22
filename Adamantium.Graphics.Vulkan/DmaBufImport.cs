@@ -1,4 +1,4 @@
-namespace Adamantium.Graphics.Core;
+namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>The device's answer to a <see cref="DmaBufImportQuery"/>: whether it imports such an image from a DMA-BUF, in
 /// how many planes, and up to what size.</summary>

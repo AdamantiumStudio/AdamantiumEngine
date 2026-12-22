@@ -229,7 +229,7 @@ public class TessellationAndMeshDrawTests
     {
         var device = CreateDevice();
         Assume.That(device.MainDevice.IsMeshShaderEnabled, Is.True, "the device has no mesh shaders");
-        var most = device.Adapter.MeshShaderProperties.MaxMeshWorkGroupCount.Span[0];
+        var most = GpuFixture.Main.GraphicsAdapter.MeshShaderProperties.MaxMeshWorkGroupCount.Span[0];
 
         DrawMiddle(device, "Meshed", () =>
             Assert.Throws<ArgumentOutOfRangeException>(() => device.DrawMeshTasks(most + 1)));

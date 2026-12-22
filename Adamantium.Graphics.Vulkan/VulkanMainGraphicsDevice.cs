@@ -7,7 +7,6 @@ using Adamantium.Core;
 using Adamantium.Core.Shared;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
-using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Vulkan.Core;
 using Serilog;
@@ -92,7 +91,9 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
 
     public VulkanInstance VulkanInstance { get; private set; }
 
-    public GraphicsAdapter GraphicsAdapter { get; private set; }
+    public VulkanGraphicsAdapter GraphicsAdapter { get; private set; }
+
+    GraphicsAdapter IMainGraphicsDevice.GraphicsAdapter => GraphicsAdapter;
 
     public VulkanGraphicsDevice ResourceLoaderDevice { get; private set; }
 
@@ -250,6 +251,8 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
     public IDeviceMemoryAllocator MemoryAllocator =>
         _memoryAllocator ??= new DeviceMemoryAllocator(ResourceLoaderDevice);
 
+    public ulong MemoryBlockBytes => MemoryAllocator.BytesInBlocks;
+
     public Device LogicalDevice { get; private set; }
 
     // How many allocations are still to be refused; see RefuseMemory.
@@ -315,7 +318,6 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
 
     public QueueFamilyContainer QueueFamilyContainer { get; private set; }
 
-    /// <summary>What the device was asked for: its extensions and how shaders reach their resources.</summary>
     public GraphicsSettings Settings { get; }
 
     /// <summary>How shaders reach their resources on this device: the heap, or descriptor sets where the device has no
@@ -365,13 +367,14 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
         set => VulkanInstance.IsInDebugMode = value;
     }
 
-    private VulkanMainGraphicsDevice(GraphicsSettings settings, string name, bool enableDebug)
+    private VulkanMainGraphicsDevice(GraphicsSettings settings, VulkanSettings vulkanSettings, string name,
+        bool enableDebug)
     {
         graphicsDevices = new List<IGraphicsDevice>();
         deviceMap = new Dictionary<Guid, VulkanGraphicsDevice>();
         EnableDynamicRendering = true;
         Settings = settings;
-        VulkanInstance = VulkanInstance.Create(name, enableDebug, settings);
+        VulkanInstance = VulkanInstance.Create(name, enableDebug, vulkanSettings);
         GraphicsAdapter = VulkanInstance.MainGraphicsAdapter;
         QueueFamilyContainer = GraphicsAdapter.FindQueueFamilies();
         BuffersCount = settings.FramesInFlight;
@@ -509,7 +512,7 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
         if (apiVersion < Constants.VK_MAKE_API_VERSION(0, 1, 4, 0))
         {
             throw new NotSupportedException(
-                $"{GraphicsAdapter.AdapterProperties.DeviceName} supports Vulkan {apiVersion >> 22}.{(apiVersion >> 12) & 0x3FF}; " +
+                $"{GraphicsAdapter.Name} supports Vulkan {apiVersion >> 22}.{(apiVersion >> 12) & 0x3FF}; " +
                 "the engine needs Vulkan 1.4. Choose another adapter or update drivers");
         }
 
@@ -523,13 +526,14 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
         DescriptorModel = Settings.DescriptorModel switch
         {
             DescriptorModel.Heap when !hasHeap => throw new ExtensionNotSupportedException(
-                GraphicsAdapter.AdapterProperties.DeviceName, [Constants.VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME]),
+                GraphicsAdapter.Name, [Constants.VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME]),
             DescriptorModel.Auto => hasHeap ? DescriptorModel.Heap : DescriptorModel.Sets,
             var asked => asked
         };
 
         var finalDeviceExtensions = new List<string>();
-        foreach (var extension in Settings.DeviceExtensions.Distinct())
+        var requiredExtensions = VulkanInstance.Settings.DeviceExtensions;
+        foreach (var extension in requiredExtensions.Distinct())
         {
             if (availableDeviceExtensions.Contains(extension))
             {
@@ -537,13 +541,13 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
             }
         }
 
-        var missing = Settings.DeviceExtensions.Except(finalDeviceExtensions).ToArray();
+        var missing = requiredExtensions.Except(finalDeviceExtensions).ToArray();
         if (missing.Length > 0)
         {
-            throw new ExtensionNotSupportedException(GraphicsAdapter.AdapterProperties.DeviceName, missing);
+            throw new ExtensionNotSupportedException(GraphicsAdapter.Name, missing);
         }
 
-        foreach (var extension in Settings.OptionalDeviceExtensions)
+        foreach (var extension in VulkanInstance.Settings.OptionalDeviceExtensions)
         {
             if (availableDeviceExtensions.Contains(extension) && !finalDeviceExtensions.Contains(extension)
                                                               && (!OptionalExtensionInstancePrerequisites.TryGetValue(extension, out var instanceExtension)
@@ -824,9 +828,10 @@ internal sealed class VulkanMainGraphicsDevice : DisposableBase, IMainGraphicsDe
         }
     }
 
-    public static VulkanMainGraphicsDevice Create(GraphicsSettings settings, string name, bool enableDebug)
+    public static VulkanMainGraphicsDevice Create(GraphicsSettings settings, VulkanSettings vulkanSettings, string name,
+        bool enableDebug)
     {
-        return new(settings, name, enableDebug);
+        return new(settings, vulkanSettings, name, enableDebug);
     }
 
     /// <summary>Leases the graphics queue the fewest devices hold, so a queue is shared only once every one is taken.

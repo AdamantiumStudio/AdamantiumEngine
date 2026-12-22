@@ -8,11 +8,7 @@ using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
-using Adamantium.Vulkan.Core.Interop;
-using Buffer = Adamantium.Vulkan.Core.Buffer;
 using EffectTechnique = Adamantium.Graphics.Core.EffectsFramework.EffectTechnique;
-using Image = Adamantium.Vulkan.Core.Image;
 
 namespace Adamantium.Graphics.Core;
 
@@ -228,7 +224,7 @@ public interface IDynamicStateDevice
     UInt32 CurrentFrame { get; }
 }
 
-public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, IDisposable
+public interface IGraphicsDevice: IDrawableDevice, IDynamicStateDevice, IDisposable
 {
     Guid DeviceId { get; }
     

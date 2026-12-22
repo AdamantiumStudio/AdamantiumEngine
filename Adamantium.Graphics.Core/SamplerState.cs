@@ -1,19 +1,18 @@
 using Adamantium.Core;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Core;
 
 public class SamplerState : NamedObject
 {
-    public SamplerCreateInfo Info { get; init; }
+    public SamplerDescription Description { get; }
 
-    private SamplerState(string name, SamplerCreateInfo info) : base(name)
+    private SamplerState(string name, SamplerDescription description) : base(name)
     {
-        Info = info;
+        Description = description;
     }
 
-    public static SamplerState New(string name, SamplerCreateInfo info)
+    public static SamplerState New(string name, SamplerDescription description)
     {
-        return new SamplerState(name, info);
+        return new SamplerState(name, description);
     }
 }

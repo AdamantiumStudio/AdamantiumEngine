@@ -179,7 +179,7 @@ public class SharedSurfaceConsumerTests
     {
         var device = GpuFixture.CreateRenderDevice();
         Assume.That(SharedSurface.CanExport(device) && SharedSurface.CanImport(device), Is.True,
-            $"{device.Adapter.AdapterProperties.DeviceName} cannot share timeline semaphores");
+            $"{device.Adapter.Name} cannot share timeline semaphores");
         return device;
     }
 
