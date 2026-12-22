@@ -44,8 +44,6 @@ GizmoInstance InstanceOf(uint instanceId)
 float4x4 viewProjection;
 // The view's rotation for the instanced normals: identity when the instances are placed on the screen.
 float4x4 view;
-// The selection outline's width as a clip-space offset per unit of w, along x and along y.
-float2 outlineStep;
 // The viewport's size in pixels, which lines are spread on.
 float2 viewportSize;
 // How wide lines and rings are drawn, in pixels.
@@ -293,29 +291,6 @@ float4 SdfRing_PS(PS_OUTPUT_RING input) : SV_TARGET
     return float4(input.color.rgb, input.color.a * coverage);
 }
 
-// The selection outline: every instance drawn once per direction, shifted that way by the outline's width on screen,
-// and the stencil keeps only what lands outside the selection itself. Instance k is drawn by k * directions and on.
-static const uint OutlineDirections = 8;
-
-float4 Shifted(float4 position, uint instanceId)
-{
-    float angle = (instanceId % OutlineDirections) * (6.2831853f / OutlineDirections);
-    position.xy += float2(cos(angle), sin(angle)) * outlineStep * position.w;
-    return position;
-}
-
-[shader("vertex")]
-PS_OUTPUT_BASIC OutlineInstanced_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
-{
-    GizmoInstance instance = InstanceOf(instanceId / OutlineDirections);
-    PS_OUTPUT_BASIC output;
-    output.position = Shifted(mul(instance.Placed(input.position.xyz), viewProjection), instanceId);
-    output.uv = input.uv0;
-    output.color = instance.color;
-    output.normal = input.normal;
-    return output;
-}
-
 // The skinned twins: the vertex goes where its joints carry it first, then the instance places it. A skin has one
 // palette, so a skinned mesh is drawn one instance at a time.
 GizmoInstance SkinnedInstanceOf(uint instanceId, SKINNED_VERTEX input)
@@ -335,18 +310,6 @@ PS_OUTPUT_BASIC SkinnedLitInstanced_VS(SKINNED_VERTEX input, uint instanceId : S
     output.uv = input.uv0;
     output.color = instance.color;
     output.normal = InView(instance, input.normal);
-    return output;
-}
-
-[shader("vertex")]
-PS_OUTPUT_BASIC SkinnedOutlineInstanced_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
-{
-    GizmoInstance instance = SkinnedInstanceOf(instanceId / OutlineDirections, input);
-    PS_OUTPUT_BASIC output;
-    output.position = Shifted(mul(instance.Placed(input.position.xyz), viewProjection), instanceId);
-    output.uv = input.uv0;
-    output.color = instance.color;
-    output.normal = input.normal;
     return output;
 }
 
@@ -383,12 +346,6 @@ technique Basic
         PixelShader = BasicVertexColored_PS;
     }
 
-    pass OutlineInstanced
-    {
-        VertexShader = OutlineInstanced_VS;
-        PixelShader = BasicVertexColored_PS;
-    }
-
     pass SkinnedLitInstanced
     {
         VertexShader = SkinnedLitInstanced_VS;
@@ -398,12 +355,6 @@ technique Basic
     pass SkinnedFlatInstanced
     {
         VertexShader = SkinnedLitInstanced_VS;
-        PixelShader = BasicVertexColored_PS;
-    }
-
-    pass SkinnedOutlineInstanced
-    {
-        VertexShader = SkinnedOutlineInstanced_VS;
         PixelShader = BasicVertexColored_PS;
     }
 
