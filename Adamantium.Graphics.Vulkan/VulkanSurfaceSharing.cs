@@ -15,6 +15,9 @@ internal sealed class VulkanSurfaceSharing : ISurfaceSharing
         _device = device;
     }
 
+    public ulong HostMemoryAlignment =>
+        ImportedHostMemory.CanImport(_device) ? _device.Adapter.HostPointerAlignment : 0;
+
     public bool CanExport(SharedHandleType? handleType = null) =>
         VulkanSharedSurfaceImplementation.HasSemaphoreFeature(_device,
             handleType ?? VulkanSharedSurfaceImplementation.DefaultHandleType,
@@ -56,8 +59,7 @@ internal sealed class VulkanSurfaceSharing : ISurfaceSharing
     {
         if (descriptor.HandleType == SharedHandleType.HostMemory)
         {
-            return new VulkanSharedSurfaceImplementation(_device, SharedSurfaceKind.InHostMemory,
-                descriptor.HandleType, descriptor);
+            return new HostMemorySurfaceImplementation(_device, _device.MainDevice.ImportedFrameRings);
         }
 
         if (!CanImport(descriptor.HandleType))
@@ -71,8 +73,4 @@ internal sealed class VulkanSurfaceSharing : ISurfaceSharing
         return new VulkanSharedSurfaceImplementation(_device, SharedSurfaceKind.Imported, descriptor.HandleType,
             descriptor);
     }
-
-    public ISharedSurfaceProducer CreateHostMemoryProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format,
-        uint largestWidth = 0, uint largestHeight = 0, uint slotCount = 3) =>
-        new HostMemorySurfaceProducer(_device, consumer, format, largestWidth, largestHeight, slotCount);
 }

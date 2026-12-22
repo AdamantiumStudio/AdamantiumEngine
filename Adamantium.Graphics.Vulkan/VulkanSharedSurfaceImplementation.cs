@@ -39,7 +39,6 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
     private ulong _consumeSignaled;
     private Buffer _writeStaging;
     private ulong _lastWritten;
-    private HostFrameImport _hostFrames;
 
     private static bool IsWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
 
@@ -54,7 +53,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
 
     public ulong ConsumeValue => GetCounter(_consumeSemaphore);
 
-    public bool TakesHostFrames => _hostFrames != null;
+    public bool TakesHostFrames => false;
 
     internal int ImportedDmaBufCount => _dmaBufs.Count;
 
@@ -128,9 +127,6 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
                 }
 
                 break;
-            case SharedSurfaceKind.InHostMemory:
-                _hostFrames = new HostFrameImport(_device, descriptor);
-                break;
         }
     }
 
@@ -158,8 +154,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         return _device.LogicalDevice.WaitSemaphores(wait, (ulong)timeout.Ticks * 100) == Result.Success;
     }
 
-    public ulong CopyNewestHostFrame(IGraphicsDevice device) =>
-        _hostFrames.CopyNewestInto(_device.MainDevice.DeviceOf(device), _surface);
+    public ulong CopyNewestHostFrame(IGraphicsDevice device) => 0;
 
     public void CopyFrameAndRelease(IGraphicsDevice graphicsDevice, ulong frame, ITexture copy,
         IReadOnlyList<ISharedSurfaceImplementation> ring)
@@ -392,8 +387,6 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         }
 
         _dmaBufs.Clear();
-        _hostFrames?.Dispose();
-        _hostFrames = null;
         WaitForLastWrite();
         _writeStaging?.Dispose();
         _writeStaging = null;

@@ -4,26 +4,28 @@ using Adamantium.Imaging;
 
 namespace Adamantium.Graphics.Metal;
 
-/// <summary>The Metal back end shares surfaces within a main device, and none with other processes or APIs yet.</summary>
-internal sealed class MetalSurfaceSharing(MetalMainGraphicsDevice main) : ISurfaceSharing
+/// <summary>The Metal back end shares surfaces within a main device, and with other processes through memory both map;
+/// through handles it shares none. The surfaces are made on <paramref name="device"/>.</summary>
+internal sealed class MetalSurfaceSharing(MetalGraphicsDevice device) : ISurfaceSharing
 {
+    public ulong HostMemoryAlignment => (ulong)Environment.SystemPageSize;
+
     public bool CanExport(SharedHandleType? handleType = null) => false;
 
-    public bool CanImport(SharedHandleType? handleType = null) => false;
+    public bool CanImport(SharedHandleType? handleType = null) => handleType == SharedHandleType.HostMemory;
 
     public bool CanCopyFrom(SharedHandleType handleType, SurfaceFormat format) => false;
 
     public bool CanCopyFrom(SurfaceFormat format, ulong modifier, int planeCount, uint width, uint height) => false;
 
-    public ISharedSurfaceImplementation CreateInDevice() => new MetalSharedSurfaceImplementation(main);
+    public ISharedSurfaceImplementation CreateInDevice() => new MetalSharedSurfaceImplementation(device.MainDevice);
 
     public ISharedSurfaceImplementation CreateExportable(SharedHandleType? handleType) => throw NotShared();
 
-    public ISharedSurfaceImplementation Import(SharedSurfaceDescriptor descriptor) => throw NotShared();
+    public ISharedSurfaceImplementation Import(SharedSurfaceDescriptor descriptor) => CanImport(descriptor.HandleType)
+        ? new HostMemorySurfaceImplementation(device, device.MainDevice.ImportedFrameRings)
+        : throw NotShared();
 
-    public ISharedSurfaceProducer CreateHostMemoryProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format,
-        uint largestWidth = 0, uint largestHeight = 0, uint slotCount = 3) => throw NotShared();
-
-    private static NotSupportedException NotShared() => 
-        new("The Metal back end shares no surfaces with other processes or APIs yet.");
+    private static NotSupportedException NotShared() =>
+        new("The Metal back end shares no surfaces through handles, only through memory (SharedHandleType.HostMemory).");
 }

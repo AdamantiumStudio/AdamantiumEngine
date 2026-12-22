@@ -1,3 +1,5 @@
+using System;
+using System.Buffers.Binary;
 using Adamantium.Graphics.Core;
 using Adamantium.Metal;
 
@@ -27,5 +29,15 @@ internal sealed class MetalGraphicsAdapter : GraphicsAdapter
         SupportsFillModeNonSolid = true;
         SupportsMultiDrawIndirect = true;
         Supports8BitStorage = true;
+        DeviceUuid = CreateUuid(device.RegistryID);
+    }
+
+    /// <summary>The card's number in the system's registry as Vulkan on a Mac writes it into the UUID.</summary>
+    private static Guid CreateUuid(ulong registryId)
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        bytes.Clear();
+        BinaryPrimitives.WriteUInt64LittleEndian(bytes, registryId);
+        return new Guid(bytes);
     }
 }

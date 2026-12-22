@@ -14,17 +14,14 @@ internal sealed class MetalBufferImplementation(MetalMainGraphicsDevice main) : 
 
     public MetalMemory Memory => _memory ?? throw new ObjectDisposedException(nameof(IBuffer));
 
-    public ulong DeviceMemoryBytes => _memory?.Size ?? 0;
+    /// <summary>What was allocated for the buffer: nothing for one over the process's memory.</summary>
+    public ulong DeviceMemoryBytes { get; private set; }
 
     public nuint MappedPointer => Memory.Contents;
 
     public void Create(ulong size, BufferUsageFlags usage, MemoryPropertyFlags memory)
     {
-        if (_memory != null)
-        {
-            throw new InvalidOperationException("The buffer is made already.");
-        }
-
+        CheckNotMade();
         if (main.TakeRefusal())
         {
             throw new OutOfDeviceMemoryException($"Out of GPU memory: {size} bytes refused on purpose (RefuseMemory)");
@@ -33,6 +30,14 @@ internal sealed class MetalBufferImplementation(MetalMainGraphicsDevice main) : 
         _isHostVisible = memory.HasFlag(MemoryPropertyFlags.HostVisible);
         _madeAfter = main.Queue.Last;
         _memory = main.AllocateMemory(ulong.Max(size, 1));
+        DeviceMemoryBytes = _memory.Size;
+    }
+
+    public void ImportHostMemory(nuint address, ulong size, BufferUsageFlags usage)
+    {
+        CheckNotMade();
+        _isHostVisible = true;
+        _memory = main.ImportHostMemory(address, size);
     }
 
     public void Write(DataPointer data, ulong offset)
@@ -76,6 +81,15 @@ internal sealed class MetalBufferImplementation(MetalMainGraphicsDevice main) : 
     {
         _memory?.Dispose();
         _memory = null;
+        DeviceMemoryBytes = 0;
+    }
+
+    private void CheckNotMade()
+    {
+        if (_memory != null)
+        {
+            throw new InvalidOperationException("The buffer is made already.");
+        }
     }
 
     private static unsafe void Copy(DataPointer data, nuint into) =>

@@ -108,8 +108,8 @@ public class SharedSurfaceNv12Tests
             Assert.Throws<NotSupportedException>(() => device.UpdateTextureRegions(surface, [Red(0, 0, 2, 2)]),
                 "regions written as one color plane");
             Assert.Throws<NotSupportedException>(
-                () => _ = new HostMemorySurfaceProducer(GpuFixture.Main.DeviceOf(device),
-                    new RecordingSurfaceConsumer(), PixelFormat.G8_B8R8_2PLANE_420_UNORM),
+                () => _ = new HostMemorySurfaceProducer(new RecordingSurfaceConsumer(),
+                    PixelFormat.G8_B8R8_2PLANE_420_UNORM),
                 "frames through memory of the process");
             Assert.Throws<NotSupportedException>(() => _ = new SharedSurfaceProducer(new RecordingSurfaceConsumer(),
                 PixelFormat.G8_B8R8_2PLANE_420_UNORM), "frames drawn into it");

@@ -8,8 +8,7 @@
 - `IGraphicsDevice.EnsureShadersCompiled()` and `IGraphicsDevice.ShaderCompileResultsVersion`: the application's
   shaders compiled before anything is shown, and the version of the shader compile results, asked of the device.
 - `IGraphicsDevice.SurfaceSharing` (`ISurfaceSharing`): whether the device exports, imports or copies shared surfaces,
-  the back end's side of each surface it makes (`ISharedSurfaceImplementation`), and the producer of frames in memory
-  of the process (`CreateHostMemoryProducer`).
+  and the back end's side of each surface it makes (`ISharedSurfaceImplementation`).
 - `SharedSurface.Sharing`: the back end's side of a shared surface.
 
 ### Changed
@@ -18,9 +17,9 @@
   Vulkan work of a shared surface is `VulkanSharedSurfaceImplementation`, inside the back end, as a texture's is
   `VulkanTextureImplementation`. Their members are as before, but for the Vulkan semaphores.
 - `ISharedSurfaceProducer` and `ISharedSurfaceConsumer` are in Adamantium.Graphics.Core (namespace
-  `Adamantium.Graphics.Core`), for the device to make a producer.
-- `ShaderPrecompiler`, `ShaderCompileStats`, `ShaderBinaryCache`, `HostMemorySurfaceProducer` and
-  `GraphicsDeviceExtension` are internal to Adamantium.Graphics.Vulkan.
+  `Adamantium.Graphics.Core`).
+- `ShaderPrecompiler`, `ShaderCompileStats`, `ShaderBinaryCache` and `GraphicsDeviceExtension` are internal to
+  Adamantium.Graphics.Vulkan.
 - Vulkan's `GraphicsDeviceFactory` is the internal `VulkanDeviceFactory`; `VulkanBackend` gives it.
 
 ### Removed

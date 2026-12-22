@@ -60,6 +60,9 @@ internal sealed class WebGpuBufferImplementation : IBufferImplementation
         _length = size;
     }
 
+    public void ImportHostMemory(nuint address, ulong size, BufferUsageFlags usage) =>
+        throw new NotSupportedException("A browser gives its GPU no memory of the process.");
+
     public unsafe void Write(DataPointer data, ulong offset)
     {
         if (data.Size == 0)

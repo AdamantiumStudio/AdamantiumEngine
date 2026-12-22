@@ -5,6 +5,10 @@ namespace Adamantium.Graphics.Core;
 /// <summary>How a device shares surfaces, and the back end's side of each surface it makes.</summary>
 public interface ISurfaceSharing
 {
+    /// <summary>What the start and size of the process's memory are multiples of for the card to use it in place; 0 when
+    /// it uses none.</summary>
+    ulong HostMemoryAlignment { get; }
+
     /// <summary>Whether surfaces are exported through handles of this type, the platform's by default.</summary>
     bool CanExport(SharedHandleType? handleType = null);
 
@@ -25,8 +29,4 @@ public interface ISurfaceSharing
 
     /// <summary>The side of one surface of <paramref name="descriptor"/>, imported from its producer.</summary>
     ISharedSurfaceImplementation Import(SharedSurfaceDescriptor descriptor);
-
-    /// <summary>A producer copying frames for <paramref name="consumer"/> into memory shared through a file.</summary>
-    ISharedSurfaceProducer CreateHostMemoryProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format,
-        uint largestWidth = 0, uint largestHeight = 0, uint slotCount = 3);
 }

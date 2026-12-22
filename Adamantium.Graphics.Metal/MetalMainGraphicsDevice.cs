@@ -74,6 +74,9 @@ internal sealed class MetalMainGraphicsDevice : MainGraphicsDevice
 
     public override IEffectPassShaderCache EffectPassShaders { get; }
 
+    /// <summary>The rings of frames in memory of the process that the surfaces show.</summary>
+    public ImportedFrameRings ImportedFrameRings { get; } = new();
+
     public override ulong MemoryBlockBytes => Device.CurrentAllocatedSize;
 
     public override long ImageBytes => CountImageBytes();
@@ -90,6 +93,11 @@ internal sealed class MetalMainGraphicsDevice : MainGraphicsDevice
 
     /// <summary>Memory of <paramref name="size"/> bytes that the processor writes and shaders read.</summary>
     public MetalMemory AllocateMemory(ulong size) => new(Device, Residency, Releases, size);
+
+    /// <summary>The process's own memory at <paramref name="address"/>, in whole pages, for the card to use in place.</summary>
+    /// <exception cref="System.NotSupportedException">Metal does not take that memory.</exception>
+    public MetalMemory ImportHostMemory(nuint address, ulong size) =>
+        new(Device, Residency, Releases, address, size);
 
     /// <summary>A library of the shaders in <paramref name="source"/>, in Metal's language.</summary>
     public Library CompileLibrary(string name, string source)

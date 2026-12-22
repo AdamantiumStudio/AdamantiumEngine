@@ -6,6 +6,5 @@ internal enum SharedSurfaceKind
     InDevice,
     Exported,
     Imported,
-    InHostMemory,
     Taken
 }
