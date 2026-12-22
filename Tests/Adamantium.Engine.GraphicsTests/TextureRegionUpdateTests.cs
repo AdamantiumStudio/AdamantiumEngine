@@ -5,6 +5,7 @@ using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
@@ -149,7 +150,7 @@ public class TextureRegionUpdateTests
     public void FrameRegionsOfATexelNotAPowerOfTwoLandWhereTheyBelong(PixelFormat format, uint texel)
     {
         var device = GpuFixture.CreateRenderDevice();
-        device.Adapter.Adapter.GetPhysicalDeviceFormatProperties((Format)format, out var properties);
+        GpuFixture.Main.GraphicsAdapter.Adapter.GetPhysicalDeviceFormatProperties((Format)format, out var properties);
         const FormatFeatureFlagBits needed = FormatFeatureFlagBits.SampledImageBit | FormatFeatureFlagBits.TransferDstBit
                                              | FormatFeatureFlagBits.TransferSrcBit;
         Assume.That((properties.OptimalTilingFeatures & needed) == needed, $"this device keeps no {format} textures");

@@ -24,7 +24,7 @@ public class GraphicsQueueLeaseTests
     {
         var queueCount = (int)GpuFixture.Main.AvailableQueuesCount;
         Assume.That(queueCount, Is.GreaterThan(2), "a queue to spare beside the loader's and the live device's");
-        var live = GpuFixture.CreateRenderDevice();
+        var live = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         HashSet<object> taken = [live.GraphicsQueueLock, GpuFixture.Main.ResourceLoaderDevice.GraphicsQueueLock];
 
         var shared = 0;
@@ -46,7 +46,7 @@ public class GraphicsQueueLeaseTests
     [Test]
     public void ALostDevice_IsReportedOnce()
     {
-        var main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), GpuFixture.Settings(), "LostDevice", false);
+        var main = GpuFixture.CreateMain(GpuFixture.Settings(), "LostDevice");
         try
         {
             var reports = 0;
@@ -72,7 +72,7 @@ public class GraphicsQueueLeaseTests
     [Test]
     public void WaitingForTheDeviceToIdle_WaitsForAQueueInUse()
     {
-        var device = GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         Task<Result> waiting;
         lock (device.GraphicsQueueLock)
         {

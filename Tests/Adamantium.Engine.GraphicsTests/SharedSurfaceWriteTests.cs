@@ -80,7 +80,7 @@ public class SharedSurfaceWriteTests
         surface.SurfaceAt(0).WriteRegions(device, [Whole(255, 0, 0)], 1);
         device.DeviceWaitIdle();
         Frame(device, presenter, taken);
-        var first = PixelAt(taken.LatchedCopy, 1, 2);
+        var first = PixelAt(taken.FrameCopy, 1, 2);
 
         Assert.That(surface.SurfaceAt(0).ConsumeValue, Is.EqualTo(1ul), "given back to the producer");
         surface.SurfaceAt(0).WriteRegions(device, [Whole(0, 255, 0)], 2);
@@ -90,7 +90,7 @@ public class SharedSurfaceWriteTests
         Assert.Multiple(() =>
         {
             Assert.That(first, Is.EqualTo(new byte[] { 255, 0, 0, 255 }), "the first frame");
-            Assert.That(PixelAt(taken.LatchedCopy, 1, 2), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the second");
+            Assert.That(PixelAt(taken.FrameCopy, 1, 2), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the second");
             Assert.That(surface.SurfaceAt(0).ConsumeValue, Is.EqualTo(2ul));
         });
     }
@@ -138,7 +138,7 @@ public class SharedSurfaceWriteTests
     [Test]
     public void ADevice_LetGoWhileItsSideWorkWaits_FreesNothingUntilTheWorkIsDone()
     {
-        var producer = GpuFixture.CreateRenderDevice();
+        var producer = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         var logical = producer.LogicalDevice;
         var gate = logical.CreateSemaphore(new SemaphoreCreateInfo
         {
@@ -174,7 +174,7 @@ public class SharedSurfaceWriteTests
 
     private static void Frame(IGraphicsDevice device, GraphicsPresenter presenter, SharedSurface surface)
     {
-        Assert.That(device.BeginDraw(beforeRenderPass: () => surface.LatchCopy(device)), Is.True);
+        Assert.That(device.BeginDraw(beforeRenderPass: () => surface.CopyNewestFrame(device)), Is.True);
         device.EndDraw();
         device.Submit();
         presenter.Present();
@@ -184,9 +184,9 @@ public class SharedSurfaceWriteTests
 
     private static void GiveBack(IGraphicsDevice device, SharedSurface surface, ulong frame)
     {
-        var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
+        var result = GpuFixture.Main.DeviceOf(device).LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
-            Semaphore = surface.ConsumeSemaphore,
+            Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ConsumeSemaphore,
             Value = frame
         });
         Assert.That(result, Is.EqualTo(Result.Success));

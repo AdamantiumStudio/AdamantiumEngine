@@ -14,7 +14,7 @@ public interface IGraphicsDeviceService
     IGraphicsDeviceFactory GraphicsDeviceFactory { get; }
        
     /// <summary>
-    /// Create VulkanInstance, PhysicalDevice and LogicalDevice with certain parameters
+    /// Creates the main device of the graphics card the back end picks, named <paramref name="name"/>
     /// </summary>
     void CreateMainDevice(string name);
 
@@ -53,10 +53,7 @@ public interface IGraphicsDeviceService
     /// </summary>
     event EventHandler<EventArgs> DeviceDisposing;
 
-    /// <summary>
-    /// Returns D3DGraphicsDevice instance of GraphicsDevice manager
-    /// </summary>
-    MainGraphicsDevice MainGraphicsDevice { get;}
+    IMainGraphicsDevice MainGraphicsDevice { get;}
       
     IGraphicsDevice ResourceLoaderDevice { get; }
       

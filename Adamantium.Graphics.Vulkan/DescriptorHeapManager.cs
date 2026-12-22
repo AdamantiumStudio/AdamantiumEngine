@@ -6,15 +6,15 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Vulkan;
 
-public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
+internal class DescriptorHeapManager : VulkanDescriptorManager, IDescriptorHeapManager
 {
-    private readonly IGraphicsDevice graphicsDevice;
+    private readonly VulkanGraphicsDevice graphicsDevice;
     private ulong currentResourceOffset = 0;
     private ulong currentSamplerOffset = 0;
     private readonly object _heapSync = new object();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<ITexture, uint> _textureHeapOffsets = new();
     private readonly System.Collections.Concurrent.ConcurrentDictionary<SamplerState, uint> _samplerHeapOffsets = new();
-    private readonly System.Collections.Generic.Dictionary<SamplerKey, uint> _samplerOffsetsByDescription = new();
+    private readonly System.Collections.Generic.Dictionary<SamplerDescription, uint> _samplerOffsetsByDescription = new();
     private readonly System.Collections.Generic.Dictionary<IBuffer, uint> _bufferHeapOffsets = new();
     private readonly System.Collections.Generic.Queue<uint> _freeImageSlots = new();
     private readonly System.Collections.Generic.Queue<uint> _freeBufferSlots = new();
@@ -36,7 +36,7 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
 
     public PhysicalDeviceDescriptorHeapPropertiesEXT DeviceHeapProperties => graphicsDevice.Adapter.DeviceHeapProperties;
 
-    public DescriptorHeapManager(IGraphicsDevice graphicsDevice)
+    public DescriptorHeapManager(VulkanGraphicsDevice graphicsDevice)
     {
         Id = Guid.NewGuid();
         this.graphicsDevice = graphicsDevice;
@@ -44,7 +44,7 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
     }
 
     /// <summary>Binds the shared heaps onto <paramref name="device"/>'s current command buffer.</summary>
-    public void BindTo(IGraphicsDevice device)
+    public override void BindTo(VulkanGraphicsDevice device)
     {
         var (resourceBindInfo, samplerBindInfo) = HeapBindInfos(device);
         device.CurrentCommandBuffer.BindResourceHeapEXT(resourceBindInfo);
@@ -52,7 +52,7 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
     }
 
     /// <summary>The heaps as <paramref name="device"/> binds them: what a secondary command buffer inherits.</summary>
-    public (BindHeapInfoEXT Resource, BindHeapInfoEXT Sampler) HeapBindInfos(IGraphicsDevice device)
+    public (BindHeapInfoEXT Resource, BindHeapInfoEXT Sampler) HeapBindInfos(VulkanGraphicsDevice device)
     {
         IBuffer resourceBuffer = ResourceHeapBuffer;
         IBuffer samplerBuffer = SamplerHeapBuffer;
@@ -250,13 +250,13 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
         return x / p * y;
     }
 
-    public uint TextureIndex(ITexture texture)
+    public override uint TextureIndex(ITexture texture)
     {
         return GetOrAllocateTextureOffset(texture, DescriptorType.SampledImage) /
                (uint)DeviceHeapProperties.ImageDescriptorSize;
     }
 
-    public uint FallbackTextureIndex => FallbackTextureOffset / (uint)DeviceHeapProperties.ImageDescriptorSize;
+    public override uint FallbackTextureIndex => FallbackTextureOffset / (uint)DeviceHeapProperties.ImageDescriptorSize;
 
     public uint GetOrAllocateTextureOffset(ITexture texture, DescriptorType type)
     {
@@ -364,12 +364,11 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
         {
             if (_samplerHeapOffsets.TryGetValue(samplerState, out var existing)) return existing;
 
-            var key = SamplerKey.Of(samplerState.Info);
-            if (!_samplerOffsetsByDescription.TryGetValue(key, out var offset))
+            if (!_samplerOffsetsByDescription.TryGetValue(samplerState.Description, out var offset))
             {
                 offset = AllocateSamplerOffset((uint)DeviceHeapProperties.SamplerDescriptorSize);
                 WriteSampler(offset, samplerState);
-                _samplerOffsetsByDescription[key] = offset;
+                _samplerOffsetsByDescription[samplerState.Description] = offset;
             }
             _samplerHeapOffsets[samplerState] = offset;
             return offset;
@@ -438,7 +437,7 @@ public class DescriptorHeapManager : DisposableObject, IDescriptorHeapManager
             Size = descriptorSize
         };
 
-        graphicsDevice.LogicalDevice.WriteSamplerDescriptorsEXT(1, samplerState.Info, range);
+        graphicsDevice.LogicalDevice.WriteSamplerDescriptorsEXT(1, samplerState.Description.ToSamplerCreateInfo(), range);
         SamplerHeapBuffer.UnmapMemory();
     }
 

@@ -6,11 +6,12 @@ using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Vulkan;
 
-public static class GraphicsDeviceExtension
+internal static class GraphicsDeviceExtension
 {
     /// <summary>Records into the current command buffer a copy of a resolved render target into a shared surface, leaving the
     /// destination in ShaderReadOnly for the consumer. Call after EndDraw, before Submit.</summary>
-    public static void RecordSharedSurfaceCopy(this IGraphicsDevice graphicsDevice, ITexture source, ITexture destination)
+    public static void RecordSharedSurfaceCopy(this VulkanGraphicsDevice graphicsDevice, ITexture source,
+        ITexture destination)
     {
         if (source == null || destination == null) return;
         var commandBuffer = graphicsDevice.CurrentCommandBuffer;
@@ -51,7 +52,7 @@ public static class GraphicsDeviceExtension
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit);
     }
 
-    public static void CopyImage(this IGraphicsDevice graphicsDevice, ITexture sourceTexture,
+    public static void CopyImage(this VulkanGraphicsDevice graphicsDevice, ITexture sourceTexture,
         ITexture destinationTexture)
     {
         if (sourceTexture == null)
@@ -81,8 +82,8 @@ public static class GraphicsDeviceExtension
         graphicsDevice.EndSingleTimeCommand(commandBuffer);
     }
 
-    private static void RecordCopy(IGraphicsDevice graphicsDevice, CommandBuffer commandBuffer, ITexture sourceTexture,
-        ITexture destinationTexture)
+    private static void RecordCopy(VulkanGraphicsDevice graphicsDevice, CommandBuffer commandBuffer,
+        ITexture sourceTexture, ITexture destinationTexture)
     {
         var imageCopy = new ImageCopy();
         imageCopy.Extent = new Extent3D();

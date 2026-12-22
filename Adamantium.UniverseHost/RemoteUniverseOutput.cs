@@ -2,7 +2,6 @@ using Adamantium.Core.Events;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
-using Adamantium.Graphics.Vulkan;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse;
@@ -178,9 +177,10 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
             return;
         }
 
+        ISharedSurfaceProducer producer;
         try
         {
-            _producer ??= CreateProducer(graphicsDevice);
+            producer = _producer ??= CreateProducer(graphicsDevice);
         }
         catch (Exception exception) when (exception is NotSupportedException or PlatformNotSupportedException)
         {
@@ -192,10 +192,10 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
         if (_newSurfaceAsked)
         {
             _newSurfaceAsked = false;
-            _producer.Release(retire: true);
+            producer.Release(retire: true);
         }
 
-        _producer.Produce(graphicsDevice, frame, Width, Height, inDevice: false);
+        producer.Produce(graphicsDevice, frame, Width, Height, inDevice: false);
     }
 
     /// <summary>Why the frames cannot be shared with the viewer; null while they can, or before the first frame.</summary>
@@ -265,9 +265,13 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
         base.Dispose(disposeManagedResources);
     }
 
+    // The producer is the device's, as the presenter is: the next frame makes one on the device that comes, which may
+    // share where this one could not.
     protected override void ReleaseDeviceResources()
     {
         _producer?.Release(retire: false);
+        _producer = null;
+        SharingFailure = null;
         base.ReleaseDeviceResources();
     }
 
@@ -297,11 +301,12 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
                          && SharedSurface.CanExport(device);
         if (gpuHandles)
         {
-            _handles = new HandleTransfer(_viewerProcessId);
+            _handles ??= new HandleTransfer(_viewerProcessId);
             return new SharedSurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm);
         }
 
-        return new HostMemorySurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm, _largestScreenWidth, _largestScreenHeight);
+        return device.SurfaceSharing.CreateHostMemoryProducer(this, SurfaceFormat.B8G8R8A8.UNorm, _largestScreenWidth,
+            _largestScreenHeight);
     }
 
     private RemoteSurfaceBuffer Describe(SharedSurfaceDescriptor surface) =>

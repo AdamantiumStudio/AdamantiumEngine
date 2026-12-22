@@ -15,7 +15,7 @@ public sealed partial class GraphicsDeviceService : IGraphicsDeviceService, IDis
 
     private volatile bool _deviceUpdateNeeded;
 
-    public MainGraphicsDevice MainGraphicsDevice { get; private set; }
+    public IMainGraphicsDevice MainGraphicsDevice { get; private set; }
 
     // Owned and created by the main device itself; just expose it.
     public IGraphicsDevice ResourceLoaderDevice => MainGraphicsDevice?.ResourceLoaderDevice;
@@ -35,7 +35,12 @@ public sealed partial class GraphicsDeviceService : IGraphicsDeviceService, IDis
         Settings = settings;
     }
 
-    /// <summary>How the devices this service creates set Vulkan up.</summary>
+    /// <summary>A service of the devices of the platform's back ends (<c>WithPlatformBackends()</c>).</summary>
+    public GraphicsDeviceService(bool isInDebug, GraphicsSettings settings)
+        : this(new GraphicsDeviceFactoryBuilder().WithPlatformBackends().Build(), isInDebug, settings)
+    {
+    }
+
     public GraphicsSettings Settings { get; }
 
     void IGraphicsDeviceService.CreateMainDevice(string name)
@@ -75,7 +80,7 @@ public sealed partial class GraphicsDeviceService : IGraphicsDeviceService, IDis
     {
         if (DeviceUpdateNeeded || forceUpdate)
         {
-            MainGraphicsDevice.DeviceWaitIdle();
+            MainGraphicsDevice.WaitIdle();
             OnDeviceChangeBegin();
             // The old resource-loader device is disposed when the old main device is disposed inside CreateMainDevice.
             CreateMainDevice(name, IsInDebugMode);
@@ -125,7 +130,7 @@ public sealed partial class GraphicsDeviceService : IGraphicsDeviceService, IDis
             MainGraphicsDevice.Dispose();
         }
 
-        MainGraphicsDevice = MainGraphicsDevice.Create(GraphicsDeviceFactory, Settings, name, debugEnabled);
+        MainGraphicsDevice = GraphicsDeviceFactory.CreateMainDevice(Settings, name, debugEnabled);
         // The main device now creates and owns its resource-loader device + shared descriptor heap; we only read them.
         MainGraphicsDevice.Disposing += GraphicsDeviceDisposing;
         MainGraphicsDevice.Lost += MainDeviceLost;

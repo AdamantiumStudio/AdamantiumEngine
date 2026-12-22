@@ -8,11 +8,7 @@ using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
-using Adamantium.Vulkan.Core.Interop;
-using Buffer = Adamantium.Vulkan.Core.Buffer;
 using EffectTechnique = Adamantium.Graphics.Core.EffectsFramework.EffectTechnique;
-using Image = Adamantium.Vulkan.Core.Image;
 
 namespace Adamantium.Graphics.Core;
 
@@ -70,15 +66,6 @@ public interface IDrawableDevice
     /// shader when it has no task shader.</summary>
     /// <exception cref="ArgumentOutOfRangeException">More workgroups than the device's limits for that stage.</exception>
     void DrawMeshTasks(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1);
-}
-
-public interface IDestroyableDevice
-{
-    void Destroy(Buffer buffer);
-    void Destroy(DeviceMemory deviceMemory);
-    void Destroy(Image image);
-    void Destroy(ImageView imageView);
-    void Destroy(Semaphore semaphore);
 }
 
 public interface IDynamicStateDevice
@@ -141,7 +128,7 @@ public interface IDynamicStateDevice
     float DepthBiasClamp { get; set; }
 
     /// <summary>Whether draws hold each fragment's depth to the depth range instead of clipping at the near and far
-    /// planes; only where <see cref="MainGraphicsDevice.IsDepthClampEnabled"/>.</summary>
+    /// planes; only where <see cref="IMainGraphicsDevice.IsDepthClampEnabled"/>.</summary>
     bool DepthClampEnable { get; set; }
 
     bool StencilTestEnabled { get; set; }
@@ -208,8 +195,8 @@ public interface IDynamicStateDevice
     /// <summary><paramref name="drawCount"/> draws whose counts come from <paramref name="indirectBuffer"/> from
     /// <paramref name="offset"/> on (four counts, 16 bytes each), with no vertex buffer: for passes that read
     /// their vertices by address. More than one draw, or a draw naming a first instance other than zero, needs
-    /// <see cref="MainGraphicsDevice.IsMultiDrawIndirectEnabled"/>; at most <see cref="MainGraphicsDevice.MaxDrawIndirectCount"/>
-    /// draws at once.</summary>
+    /// <see cref="IMainGraphicsDevice.IsMultiDrawIndirectEnabled"/>; at most
+    /// <see cref="IMainGraphicsDevice.MaxDrawIndirectCount"/> draws at once.</summary>
     void DrawIndirect(IBuffer indirectBuffer, ulong offset, uint drawCount, uint stride = 16);
 
     /// <summary>A buffer memory barrier on the current frame's command buffer.</summary>
@@ -229,12 +216,6 @@ public interface IDynamicStateDevice
     void SetIndexBuffer(IBuffer indexBuffer);
 
     void SetVertexBuffers(params ReadOnlySpan<IBuffer> vertexBuffers);
-    
-    Queue GraphicsQueue { get; }
-
-    /// <summary>The lock every submit and present on <see cref="GraphicsQueue"/> goes under: another device may hold the
-    /// same queue.</summary>
-    object GraphicsQueueLock { get; }
 
     IRenderTarget CurrentRenderTarget { get; }
     
@@ -243,7 +224,7 @@ public interface IDynamicStateDevice
     UInt32 CurrentFrame { get; }
 }
 
-public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, IDestroyableDevice, IDisposable
+public interface IGraphicsDevice: IDrawableDevice, IDynamicStateDevice, IDisposable
 {
     Guid DeviceId { get; }
     
@@ -282,16 +263,20 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     
     IEffectPass CreateEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name);
 
-    /// <summary>The shaders of <paramref name="pass"/> for these Y'CbCr conversions, unmade until their Create; <see cref="MainGraphicsDevice.EffectPassShaders"/> shares them.</summary>
+    /// <summary>The shaders of <paramref name="pass"/> for these Y'CbCr conversions, unmade until their Create;
+    /// <see cref="IMainGraphicsDevice.EffectPassShaders"/> shares them.</summary>
     IEffectPassShaders CreateEffectPassShaders(EffectData data, EffectData.Pass pass, string effectName,
         string techniqueName, string passName, YCbCrConversion[] conversions);
-
-    CommandBuffer CurrentCommandBuffer { get; }
 
     /// <summary>Whether this device can record draws with <see cref="BeginRecording"/> and execute them in its pass.</summary>
     bool SupportsRecordedCommands { get; }
 
     ulong VideoMemorySize { get; }
+
+    /// <summary>Compiles the application's shaders before anything is shown; returns once they are known compiled.</summary>
+    void EnsureShadersCompiled();
+
+    int ShaderCompileResultsVersion { get; }
 
     /// <summary>GPU time of the last finished frame, from its first command to its last, in milliseconds; work other
     /// queues ran in between counts too. 0 when the device cannot time.</summary>
@@ -319,34 +304,6 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
 
     /// <summary>Executes recorded draws in the frame's render pass. They must be recorded for this frame slot.</summary>
     void ExecuteRecorded(IRecordedCommands commands);
-
-    /// <summary>
-    /// Records a short piece of work with <paramref name="record"/> and submits it at once, ahead of the frame: it waits
-    /// for <paramref name="wait"/> to reach <paramref name="waitValue"/> and signals each of <paramref name="signals"/> as
-    /// soon as it is done, not when the whole frame is. Outside a render pass. Anything but Success means nothing was
-    /// submitted and nothing will be signaled.
-    /// </summary>
-    Result SubmitAside(Action<CommandBuffer> record, Semaphore wait, PipelineStageFlagBits2 waitStage, ulong waitValue,
-        IReadOnlyList<SemaphoreSignal> signals);
-
-    /// <summary>As the other <c>SubmitAside</c>, waiting for each of <paramref name="waits"/>.</summary>
-    Result SubmitAside(Action<CommandBuffer> record, IReadOnlyList<SemaphoreWait> waits,
-        IReadOnlyList<SemaphoreSignal> signals);
-
-    /// <summary>Register a semaphore the next <see cref="IDrawableDevice.Submit"/> must wait on (timelineValue=0 for
-    /// binary).</summary>
-    void AddWaitSemaphore(Semaphore semaphore, PipelineStageFlagBits2 stage, ulong timelineValue = 0);
-
-    /// <summary>Register a semaphore the next <see cref="IDrawableDevice.Submit"/> must signal (timelineValue=0 for
-    /// binary).</summary>
-    void AddSignalSemaphore(Semaphore semaphore, ulong timelineValue = 0);
-
-    /// <summary>A timeline semaphore at 0: what work on one queue signals and work on another waits for. Let go of with
-    /// Destroy.</summary>
-    Semaphore CreateTimelineSemaphore();
-
-    /// <summary>The value the GPU has brought <paramref name="timeline"/> to so far.</summary>
-    ulong TimelineValueOf(Semaphore timeline);
 
     /// <summary>The next submit waits for the timeline to reach the value before the stage.</summary>
     void WaitForTimeline(TimelineSemaphore timeline, ulong value, PipelineStages stage);
@@ -397,24 +354,10 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <see cref="IDynamicStateDevice.ResumeRendering"/>.</summary>
     void CopyDepthBuffer(IDepthStencilBuffer into);
 
-    nuint MapMemory(DeviceMemory memory, ulong offset, ulong size, MemoryMapFlagBits flags);
-
-    public void UnmapMemory(DeviceMemory memory);
-    
     public IEffectPass CurrentEffectPass { get; set; }
 
-    CommandBuffer BeginSingleTimeCommand();
-
-    /// <summary>Gives back a single-time scope begun but not to be submitted: its command buffer freed, the submission
-    /// lock released.</summary>
-    void AbandonSingleTimeCommand(CommandBuffer commandBuffer);
-
-    void EndSingleTimeCommand(CommandBuffer commandBuffer);
-
     Color ClearColor { get; set; }
-    
-    Device LogicalDevice { get; }
-    
+
     GraphicsAdapter Adapter { get; }
     
     GraphicsPresenter Presenter { get; set; }
@@ -437,13 +380,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// one at once where nobody will ask for it - a one-shot render into a texture.</summary>
     bool FrameWithheld { get; }
 
-    MainGraphicsDevice MainDevice { get; }
+    IMainGraphicsDevice MainDevice { get; }
 
     IDescriptorManager DescriptorManager { get; }
 
     int RegisteredResourceCount { get; }
-
-    Fence GetCurrentFence();
 
     PrimitiveType PrimitiveTopology { get; set; }
     
@@ -480,14 +421,8 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <summary>The memory of <paramref name="buffer"/> on this device, not made yet.</summary>
     IBufferImplementation CreateBufferImplementation(IBuffer buffer);
 
-    ITexture CreateTextureFromImage(Image image,
-        UInt32 width, 
-        UInt32 height, 
-        MSAALevel msaa, 
-        SurfaceFormat format, 
-        TextureUsage usage = TextureUsage.CopySource,
-        TextureLayout desiredLayout = TextureLayout.ColorTarget,
-        string name = "");
+    /// <summary>The semaphore of a <see cref="TimelineSemaphore"/> on this device, at 0.</summary>
+    ITimelineImplementation CreateTimelineImplementation();
 
     ITexture CreateTexture(TextureDescription description, byte[] pixelData);
 
@@ -503,32 +438,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// The producer hands off the <paramref name="descriptor"/> after exporting its memory/semaphores.</summary>
     ITexture ImportSharedSurface(SharedSurfaceDescriptor descriptor);
 
+    ISurfaceSharing SurfaceSharing { get; }
+
     /// <summary>A presenter of the parameters' type, of a kind this device can do.</summary>
     GraphicsPresenter CreatePresenter(PresentationParameters parameters, string name = "");
 
     /// <summary>Whether the surface of the output's window can be composed with its alpha.</summary>
     bool SurfaceComposesWithAlpha(PresentationParameters parameters);
-
-    void InsertImageMemoryBarrier(CommandBuffer commandBuffer,
-        ITexture texture,
-        AccessFlagBits2 sourceAccessMask,
-        AccessFlagBits2 destinationAccessMask,
-        ImageLayout oldLayout,
-        ImageLayout newLayout,
-        PipelineStageFlagBits2 sourceStageMask,
-        PipelineStageFlagBits2 destinationStageMask);
-
-    /// <summary>The same barrier over one range of mip levels.</summary>
-    void InsertImageMemoryBarrier(CommandBuffer commandBuffer,
-        ITexture texture,
-        AccessFlagBits2 sourceAccessMask,
-        AccessFlagBits2 destinationAccessMask,
-        ImageLayout oldLayout,
-        ImageLayout newLayout,
-        PipelineStageFlagBits2 sourceStageMask,
-        PipelineStageFlagBits2 destinationStageMask,
-        uint baseMipLevel,
-        uint levelCount);
-
-    void SetObjectDebugName(ulong objectHandle, ObjectType objectType, string name);
 }

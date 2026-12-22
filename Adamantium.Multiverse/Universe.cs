@@ -1256,7 +1256,7 @@ public class Universe : IUniverse
         lock (this)
         {
             // Nothing of this universe may still be in flight on the GPU when its resources go.
-            GraphicsDeviceService?.MainGraphicsDevice?.DeviceWaitIdle();
+            GraphicsDeviceService?.MainGraphicsDevice?.WaitIdle();
             contextsMapping.Clear();
             platform?.Dispose();
             Assets.Unload();

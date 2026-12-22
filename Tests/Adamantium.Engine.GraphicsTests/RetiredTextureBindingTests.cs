@@ -66,17 +66,17 @@ public class RetiredTextureBindingTests
             }
         });
 
-    private static void WithEachModel(Action<MainGraphicsDevice> check)
+    private static void WithEachModel(Action<VulkanMainGraphicsDevice> check)
     {
         System.Collections.Generic.List<DescriptorModel> ran = [];
         foreach (var model in (DescriptorModel[])[DescriptorModel.Sets, DescriptorModel.Heap])
         {
             var settings = GraphicsSettings.CreateDefault();
             settings.DescriptorModel = model;
-            MainGraphicsDevice main;
+            VulkanMainGraphicsDevice main;
             try
             {
-                main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), settings, $"Retired{model}", false);
+                main = GpuFixture.CreateMain(settings, $"Retired{model}");
             }
             catch (ExtensionNotSupportedException) when (model == DescriptorModel.Heap)
             {

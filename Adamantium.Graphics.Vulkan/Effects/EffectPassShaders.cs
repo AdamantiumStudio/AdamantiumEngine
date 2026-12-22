@@ -131,7 +131,7 @@ internal abstract class EffectPassShaders : IEffectPassShaders
         var conversion = Conversions[index];
         if (conversion == null)
         {
-            return SamplerStates.LinearClampToEdge.Info;
+            return SamplerStates.LinearClampToEdge.Description.ToSamplerCreateInfo();
         }
 
         madeConversions[index] ??= VulkanTextureImplementation.CreateConversion(graphicsDevice, conversion);
@@ -338,7 +338,7 @@ internal abstract class EffectPassShaders : IEffectPassShaders
         or EffectParameterType.TextureWithSampler;
 
     private string GetMissingFeatureReason(string what, string feature) =>
-        $"{passName}: {what} need {feature}, which {graphicsDevice.Adapter.AdapterProperties.DeviceName} does not have.";
+        $"{passName}: {what} need {feature}, which {graphicsDevice.Adapter.Name} does not have.";
 
     private string GetRayTracingReason() =>
         $"{passName}: ray-tracing shaders run in a ray-tracing pipeline, which effects do not create yet.";

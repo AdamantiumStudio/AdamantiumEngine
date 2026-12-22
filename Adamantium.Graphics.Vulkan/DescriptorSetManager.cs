@@ -11,18 +11,18 @@ namespace Adamantium.Graphics.Vulkan;
 
 /// <summary>Descriptor sets for a device without VK_EXT_descriptor_heap: the shared set of a texture array of no length,
 /// and the samplers that passes push.</summary>
-public class DescriptorSetManager : DisposableObject, IDescriptorManager
+internal class DescriptorSetManager : VulkanDescriptorManager
 {
     /// <summary>Every stage a pass may have.</summary>
     internal const ShaderStageFlagBits EveryStage = ShaderStageFlagBits.AllGraphics | ShaderStageFlagBits.ComputeBit;
 
-    private readonly IGraphicsDevice graphicsDevice;
+    private readonly VulkanGraphicsDevice graphicsDevice;
     private readonly object _sync = new();
     private readonly ConcurrentDictionary<ITexture, uint> _textureIndices = new();
     private readonly Queue<uint> _freeIndices = new();
     private uint _nextIndex;
     private readonly ConcurrentDictionary<SamplerState, Sampler> _samplersByState = new();
-    private readonly Dictionary<SamplerKey, Sampler> _samplers = new();
+    private readonly Dictionary<SamplerDescription, Sampler> _samplers = new();
     private readonly Dictionary<uint, TextureArray> _arrays = new();
     private uint _capacity;
     private DescriptorSetLayout _emptyLayout;
@@ -31,7 +31,7 @@ public class DescriptorSetManager : DisposableObject, IDescriptorManager
     private readonly ConditionalWeakTable<object, StrongBox<ulong>> _identities = new();
     private long _lastIdentity;
 
-    public DescriptorSetManager(IGraphicsDevice graphicsDevice)
+    public DescriptorSetManager(VulkanGraphicsDevice graphicsDevice)
     {
         this.graphicsDevice = graphicsDevice;
         MaxTextureArrayCapacity = MaxCapacityOf(graphicsDevice.Adapter);
@@ -54,7 +54,7 @@ public class DescriptorSetManager : DisposableObject, IDescriptorManager
         }
     }
 
-    private static uint MaxCapacityOf(GraphicsAdapter adapter)
+    private static uint MaxCapacityOf(VulkanGraphicsAdapter adapter)
     {
         var limits = adapter.Vulkan12Properties;
         var pushed = adapter.MaxPushDescriptors;
@@ -69,13 +69,13 @@ public class DescriptorSetManager : DisposableObject, IDescriptorManager
     private Device LogicalDevice => graphicsDevice.LogicalDevice;
 
     /// <summary>Nothing to bind up front: each pass binds the sets it reads as it is applied.</summary>
-    public void BindTo(IGraphicsDevice device)
+    public override void BindTo(VulkanGraphicsDevice device)
     {
     }
 
-    public uint FallbackTextureIndex => TextureIndex(FallbackTexture);
+    public override uint FallbackTextureIndex => TextureIndex(FallbackTexture);
 
-    public uint TextureIndex(ITexture texture)
+    public override uint TextureIndex(ITexture texture)
     {
         if (texture is GraphicsResource { IsRetired: true })
         {
@@ -158,7 +158,7 @@ public class DescriptorSetManager : DisposableObject, IDescriptorManager
         if (MaxTextureArrayCapacity == 0)
         {
             throw new NotSupportedException(
-                $"{graphicsDevice.Adapter.AdapterProperties.DeviceName} has no room for update-after-bind sampled images: " +
+                $"{graphicsDevice.Adapter.Name} has no room for update-after-bind sampled images: " +
                 "a texture array of no length cannot be bound on descriptor sets");
         }
 
@@ -304,11 +304,11 @@ public class DescriptorSetManager : DisposableObject, IDescriptorManager
         {
             if (_samplersByState.TryGetValue(state, out var existing)) return existing;
 
-            var key = SamplerKey.Of(state.Info);
-            if (!_samplers.TryGetValue(key, out var sampler))
+            if (!_samplers.TryGetValue(state.Description, out var sampler))
             {
-                Check(LogicalDevice.CreateSampler(state.Info, null, out sampler), "a sampler");
-                _samplers.Add(key, sampler);
+                var info = state.Description.ToSamplerCreateInfo();
+                Check(LogicalDevice.CreateSampler(info, null, out sampler), "a sampler");
+                _samplers.Add(state.Description, sampler);
             }
 
             _samplersByState[state] = sampler;

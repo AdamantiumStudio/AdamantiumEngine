@@ -116,9 +116,9 @@ public class SharedSurfaceProducerTests
 
     private static void GiveBack(IGraphicsDevice device, SharedSurface surface, ulong frame)
     {
-        var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
+        var result = GpuFixture.Main.DeviceOf(device).LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
-            Semaphore = surface.ConsumeSemaphore,
+            Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ConsumeSemaphore,
             Value = frame
         });
         Assert.That(result, Is.EqualTo(Result.Success));

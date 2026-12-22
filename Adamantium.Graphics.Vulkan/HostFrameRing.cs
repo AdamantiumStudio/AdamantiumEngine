@@ -1,6 +1,5 @@
 using System;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using VulkanBuffer = Adamantium.Vulkan.Core.Buffer;
@@ -13,21 +12,21 @@ namespace Adamantium.Graphics.Vulkan;
 /// consumer finds the frames of one size by <see cref="Describe"/>.</summary>
 internal sealed unsafe class HostFrameRing : IDisposable
 {
-    private readonly IGraphicsDevice _device;
+    private readonly VulkanGraphicsDevice _device;
     private readonly SurfaceFormat _format;
-    private readonly HostSlotBuffer[] _slots;
+    private readonly ImportedHostMemoryBuffer[] _slots;
     private readonly Buffer[] _readback;
 
     /// <summary>A ring of <paramref name="slotCount"/> slots of <paramref name="slotCapacity"/> bytes; with
     /// <paramref name="importSlots"/> false its frames go through buffers of the device's own even where it imports
     /// the slots.</summary>
-    public HostFrameRing(IGraphicsDevice device, ulong slotCapacity, SurfaceFormat format, uint slotCount,
+    public HostFrameRing(VulkanGraphicsDevice device, ulong slotCapacity, SurfaceFormat format, uint slotCount,
         bool importSlots = true)
     {
         _device = device;
         _format = format;
         Memory = SharedFrameMemory.Create(slotCapacity, slotCount, Math.Max(device.Adapter.HostPointerAlignment, 4096));
-        _slots = new HostSlotBuffer[slotCount];
+        _slots = new ImportedHostMemoryBuffer[slotCount];
         try
         {
             Timeline = device.CreateTimelineSemaphore();
@@ -61,7 +60,7 @@ internal sealed unsafe class HostFrameRing : IDisposable
         }
     }
 
-    private static MemoryPropertyFlags ChooseReadbackMemory(IGraphicsDevice device)
+    private static MemoryPropertyFlags ChooseReadbackMemory(VulkanGraphicsDevice device)
     {
         const MemoryPropertyFlags cached =
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent | MemoryPropertyFlags.HostCached;
@@ -70,16 +69,16 @@ internal sealed unsafe class HostFrameRing : IDisposable
             : MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;
     }
 
-    private HostSlotBuffer TryImport(IGraphicsDevice device, uint slot)
+    private ImportedHostMemoryBuffer TryImport(VulkanGraphicsDevice device, uint slot)
     {
-        if (!HostSlotBuffer.CanImport(device))
+        if (!ImportedHostMemoryBuffer.CanImport(device))
         {
             return null;
         }
 
         try
         {
-            return HostSlotBuffer.Import(device, (nuint)Memory.At(Memory.SlotOffset(slot)), Memory.SlotSize,
+            return ImportedHostMemoryBuffer.Import(device, (nuint)Memory.At(Memory.SlotOffset(slot)), Memory.SlotSize,
                 BufferUsageFlagBits.TransferDstBit);
         }
         catch (NotSupportedException)
@@ -88,7 +87,7 @@ internal sealed unsafe class HostFrameRing : IDisposable
         }
     }
 
-    public IGraphicsDevice Device => _device;
+    public VulkanGraphicsDevice Device => _device;
 
     public SharedFrameMemory Memory { get; }
 

@@ -9,7 +9,6 @@ using Adamantium.Core.Collections;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
-using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Imaging;
@@ -33,6 +32,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     private object _locker = new object();
     private bool _withheld;
     private volatile bool _recordingFrame;
+    private VulkanSurfaceSharing _surfaceSharing;
     public Guid DeviceId { get; private set; }
 
     private CommandBuffer[] commandBuffers;
@@ -144,12 +144,18 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     private bool depthResolveBegun;
 
     public Device LogicalDevice => MainDevice?.LogicalDevice;
-    public GraphicsAdapter Adapter => VulkanInstance?.MainGraphicsAdapter;
+    public VulkanGraphicsAdapter Adapter => VulkanInstance?.MainGraphicsAdapter;
+
+    GraphicsAdapter IGraphicsDevice.Adapter => Adapter;
 
     private bool SupportsHeadlessSurface =>
         VulkanInstance.IsExtensionEnabled(Constants.VK_EXT_HEADLESS_SURFACE_EXTENSION_NAME);
 
     public ulong VideoMemorySize => Adapter.VideoMemorySize;
+
+    public void EnsureShadersCompiled() => ShaderPrecompiler.EnsureCompiled(this);
+
+    public int ShaderCompileResultsVersion => ShaderCompileStats.Generation;
 
     public GraphicsPresenter Presenter { get; set; }
 
@@ -195,16 +201,18 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         return value;
     }
 
+    public ITimelineImplementation CreateTimelineImplementation() => new VulkanTimelineImplementation(this);
+
     public void WaitForTimeline(TimelineSemaphore timeline, ulong value, PipelineStages stage) =>
-        AddWaitSemaphore(timeline.Semaphore, (PipelineStageFlagBits2)stage, value);
+        AddWaitSemaphore(timeline.GetSemaphore(), (PipelineStageFlagBits2)stage, value);
 
     public void SignalTimeline(TimelineSemaphore timeline, ulong value) =>
-        AddSignalSemaphore(timeline.Semaphore, value);
+        AddSignalSemaphore(timeline.GetSemaphore(), value);
         
     private readonly HashSet<GraphicsResource> _graphicsResources = new HashSet<GraphicsResource>();
     private readonly object _graphicsResourcesLock = new();
 
-    private VulkanGraphicsDevice(MainGraphicsDevice mainDevice, GraphicsDeviceType deviceType)
+    private VulkanGraphicsDevice(VulkanMainGraphicsDevice mainDevice, GraphicsDeviceType deviceType)
     {
         if (deviceType == GraphicsDeviceType.ResourceLoader)
         {
@@ -216,7 +224,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         }
     }
 
-    private void CreateResourceLoadingDevice(MainGraphicsDevice mainDevice)
+    private void CreateResourceLoadingDevice(VulkanMainGraphicsDevice mainDevice)
     {
         MainDevice = mainDevice;
         DeviceType = GraphicsDeviceType.ResourceLoader;
@@ -226,7 +234,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         Log.Logger.Debug($"Resource loader device created. Id: {DeviceId}");
     }
 
-    private void CreateRenderDevice(MainGraphicsDevice mainDevice)
+    private void CreateRenderDevice(VulkanMainGraphicsDevice mainDevice)
     {
         MainDevice = mainDevice;
         DeviceType = GraphicsDeviceType.Rendering;
@@ -274,7 +282,9 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public uint CurrentFrame => frame;
     
-    public IDescriptorManager DescriptorManager { get; private set; }
+    public VulkanDescriptorManager DescriptorManager { get; private set; }
+
+    IDescriptorManager IGraphicsDevice.DescriptorManager => DescriptorManager;
 
     // Per render device: the transient per-frame constant-buffer arena (see CreateRenderDevice for why it's not shared).
     private EffectPass.DynamicBufferPool[] _dynamicBufferPools;
@@ -287,8 +297,10 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public ulong FrameTicket { get; private set; }
 
-    public MainGraphicsDevice MainDevice { get; private set; }
-    
+    public VulkanMainGraphicsDevice MainDevice { get; private set; }
+
+    IMainGraphicsDevice IGraphicsDevice.MainDevice => MainDevice;
+
     public Fence GetCurrentFence()
     {
         return InFlightFences[CurrentFrame];
@@ -456,6 +468,8 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         return SharedSurface.Import(this, descriptor);
     }
 
+    public ISurfaceSharing SurfaceSharing => _surfaceSharing ??= new VulkanSurfaceSharing(this);
+
     public ITexture CreateTextureFromImage(Image image, 
         uint width, 
         uint height, 
@@ -481,14 +495,15 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             ImageAspect = TextureAspects.Color,
             Samples = msaa
         };
-        return Texture.CreateFrom(this, description, texture => VulkanTextureImplementation.Borrow(texture, image, true),
-            usage, name);
+        return Texture.CreateFrom(this, description,
+            texture => VulkanTextureImplementation.Borrow(this, texture, image, true), usage, name);
     }
 
     public ITextureImplementation CreateTextureImplementation(ITexture texture) =>
-        new VulkanTextureImplementation(texture);
+        new VulkanTextureImplementation(this, texture);
 
-    public IBufferImplementation CreateBufferImplementation(IBuffer buffer) => new VulkanBufferImplementation(buffer);
+    public IBufferImplementation CreateBufferImplementation(IBuffer buffer) =>
+        new VulkanBufferImplementation(this, buffer);
 
     public GraphicsPresenter CreatePresenter(PresentationParameters parameters, string name = "")
     {
@@ -710,8 +725,9 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     }
 
     /// <summary>Hand a GPU resource over for disposal. Held by the LOGICAL device (see
-    /// <see cref="MainGraphicsDevice.RetireResource"/>) until every drawing wrapper has retired the frames it had in
-    /// flight - the wrappers share one VkDevice and share resources, so this device's own fences prove too little.</summary>
+    /// <see cref="VulkanMainGraphicsDevice.RetireResource"/>) until every drawing wrapper has retired the frames it had
+    /// in flight - the wrappers share one VkDevice and share resources, so this device's own fences prove too
+    /// little.</summary>
     public void AddToDeferDisposeQueue(IDisposable obj)
     {
         MainDevice.RetireResource(obj);
@@ -1460,7 +1476,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     // Append whatever they reported so the report isn't a guess. Empty (with a hint) when validation is off.
     private static string DescribeRecentValidation()
     {
-        var messages = Adamantium.Graphics.Core.VulkanInstance.RecentValidationMessages;
+        var messages = Adamantium.Graphics.Vulkan.VulkanInstance.RecentValidationMessages;
         if (messages.Count == 0)
             return " (no validation messages captured — run with graphics debug enabled to get the real cause)";
         return "\nValidation layer messages leading up to it:\n  - " + string.Join("\n  - ", messages);
@@ -1579,7 +1595,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         TransitionImagesForRendering(commandBuffer, renderTargets);
         TransitionDepthBufferForRendering(commandBuffer, depthBuffer);
 
-        // Out-of-render-pass work (e.g. shared-surface latch copies) must be recorded here, before BeginRendering,
+        // Out-of-render-pass work (e.g. shared-surface frame copies) must be recorded here, before BeginRendering,
         // so a later in-pass draw can sample the result the SAME frame (no latency).
         beforeRenderPass?.Invoke();
 
@@ -2513,7 +2529,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         var limits = Adapter.MeshShaderProperties;
         if (limits == null)
         {
-            throw new NotSupportedException($"{Adapter.AdapterProperties.DeviceName} has no VK_EXT_mesh_shader to " +
+            throw new NotSupportedException($"{Adapter.Name} has no VK_EXT_mesh_shader to " +
                                             "draw mesh tasks with.");
         }
 
@@ -2718,7 +2734,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     {
         // Held across the whole single-time scope (until EndSingleTimeCommand): serializes command-pool access AND the
         // queue submit in EndSingleTimeCommand against the main render submit and other uploads
-        // (see MainGraphicsDevice.SubmissionLock).
+        // (see VulkanMainGraphicsDevice.SubmissionLock).
         MainDevice.SubmissionLock.Enter();
         try
         {
@@ -2834,9 +2850,9 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         LogicalDevice.UnmapMemory(memory);
     }
 
-    public SamplerState CreateSampler(SamplerCreateInfo samplerInfo, string name)
+    public SamplerState CreateSampler(SamplerDescription description, string name)
     {
-        return SamplerState.New(name, samplerInfo);
+        return SamplerState.New(name, description);
     }
 
     internal Semaphore GetImageAvailableSemaphoreForCurrentFrame()
@@ -2922,7 +2938,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         }
     }
 
-    internal static IGraphicsDevice Create(MainGraphicsDevice device, GraphicsDeviceType deviceType)
+    internal static VulkanGraphicsDevice Create(VulkanMainGraphicsDevice device, GraphicsDeviceType deviceType)
     {
         return new VulkanGraphicsDevice(device, deviceType);
     }

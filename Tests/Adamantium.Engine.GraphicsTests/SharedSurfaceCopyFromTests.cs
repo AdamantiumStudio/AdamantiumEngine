@@ -39,7 +39,7 @@ public class SharedSurfaceCopyFromTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var imports = OperatingSystem.IsWindows()
-                      && device.MainDevice.IsExtensionEnabled(Constants.VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
+                      && GpuFixture.Main.IsExtensionEnabled(Constants.VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
 
         Assert.That(SharedSurface.CanCopyFrom(device, SharedHandleType.D3D11Texture, SurfaceFormat.B8G8R8A8.UNorm),
             Is.EqualTo(imports));
@@ -111,8 +111,8 @@ public class SharedSurfaceCopyFromTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var imports = OperatingSystem.IsLinux()
-                      && device.MainDevice.IsExtensionEnabled(Constants.VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME)
-                      && device.MainDevice.IsExtensionEnabled(Constants.VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME);
+                      && GpuFixture.Main.IsExtensionEnabled(Constants.VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME)
+                      && GpuFixture.Main.IsExtensionEnabled(Constants.VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME);
 
         Assert.That(SharedSurface.CanCopyFrom(device, SharedHandleType.DmaBuf, SurfaceFormat.B8G8R8A8.UNorm),
             Is.EqualTo(imports));
@@ -196,7 +196,8 @@ public class SharedSurfaceCopyFromTests
         {
             Assert.That(red, Is.EqualTo(new byte[] { 0, 0, 255, 255 }), "the first frame, red");
             Assert.That(PixelAt(surface, 2, 2), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the next, green");
-            Assert.That(surface.KeptDmaBufCount, Is.EqualTo(1), "imported once");
+            Assert.That(((VulkanSharedSurfaceImplementation)surface.Sharing).ImportedDmaBufCount, Is.EqualTo(1),
+                "imported once");
         });
     }
 
@@ -247,13 +248,15 @@ public class SharedSurfaceCopyFromTests
     {
         Assume.That(OperatingSystem.IsLinux(), "DMA-BUF is Linux's");
         var device = GpuFixture.CreateRenderDevice();
-        Assume.That(device.Adapter.GetBinarySemaphoreFeatures(ExternalSemaphoreHandleTypeFlagBits.SyncFdBit)
-                    & ExternalSemaphoreFeatureFlagBits.ImportableBit, Is.Not.EqualTo((ExternalSemaphoreFeatureFlagBits)0),
+        var features = GpuFixture.Main.GraphicsAdapter.GetBinarySemaphoreFeatures(
+            ExternalSemaphoreHandleTypeFlagBits.SyncFdBit);
+        Assume.That(features & ExternalSemaphoreFeatureFlagBits.ImportableBit,
+            Is.Not.EqualTo((ExternalSemaphoreFeatureFlagBits)0),
             "the device takes no sync file");
         using var texture = LinearDmaBuf.TryCreate(device, Size, Size, 0, 0, 255);
         Assume.That(texture, Is.Not.Null, "the device makes no DMA-BUF the CPU writes");
 
-        var drawn = SharedSurface.ImportPendingWrites(device, texture.Fd);
+        var drawn = VulkanSharedSurfaceImplementation.ImportPendingWrites(GpuFixture.Main.DeviceOf(device), texture.Fd);
         try
         {
             Assert.That(drawn, Is.Not.Null, "the kernel (6.0 and later) gives the writes as a sync file");
@@ -262,7 +265,7 @@ public class SharedSurfaceCopyFromTests
         {
             if (drawn != null)
             {
-                device.LogicalDevice.DestroySemaphore(drawn);
+                GpuFixture.Main.DeviceOf(device).LogicalDevice.DestroySemaphore(drawn);
             }
         }
     }
@@ -275,23 +278,24 @@ public class SharedSurfaceCopyFromTests
         Assume.That(SharedSurface.CanCopyFrom(device, SharedHandleType.DmaBuf, SurfaceFormat.B8G8R8A8.UNorm),
             "the device imports no DMA-BUF");
         const ImageUsageFlagBits usage = ImageUsageFlagBits.TransferSrcBit | ImageUsageFlagBits.SampledBit;
+        var adapter = GpuFixture.Main.GraphicsAdapter;
 
         Assert.Multiple(() =>
         {
-            Assert.That(device.Adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 1, Size, Size),
+            Assert.That(adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 1, Size, Size),
                 Is.True);
-            Assert.That(device.Adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 2, Size, Size),
+            Assert.That(adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 2, Size, Size),
                 Is.False, "a linear image has one plane");
-            Assert.That(device.Adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 1,
+            Assert.That(adapter.ImportsDmaBuf(Format.B8G8R8A8_UNORM, usage, LinearDmaBuf.LinearModifier, 1,
                 uint.MaxValue, Size), Is.False, "past the device's size");
         });
     }
 
     private static void GiveBack(IGraphicsDevice device, SharedSurface surface, ulong frame)
     {
-        var result = device.LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
+        var result = GpuFixture.Main.DeviceOf(device).LogicalDevice.SignalSemaphore(new SemaphoreSignalInfo
         {
-            Semaphore = surface.ConsumeSemaphore,
+            Semaphore = ((VulkanSharedSurfaceImplementation)surface.Sharing).ConsumeSemaphore,
             Value = frame
         });
         Assert.That(result, Is.EqualTo(Result.Success));
@@ -340,7 +344,7 @@ public class SharedSurfaceCopyFromTests
         public static LinearDmaBuf TryCreate(IGraphicsDevice device, uint width, uint height, byte b, byte g, byte r)
         {
             const ExternalMemoryHandleTypeFlagBits dmaBuf = ExternalMemoryHandleTypeFlagBits.DmaBufBitExt;
-            var logical = device.LogicalDevice;
+            var logical = GpuFixture.Main.DeviceOf(device).LogicalDevice;
             var created = logical.CreateImage(new ImageCreateInfo
             {
                 ImageType = ImageType._2d,
@@ -369,7 +373,7 @@ public class SharedSurfaceCopyFromTests
             }
 
             logical.GetImageMemoryRequirements(image, out var requirements);
-            var type = HostVisibleType(device, requirements.MemoryTypeBits);
+            var type = HostVisibleType(requirements.MemoryTypeBits);
             if (type < 0 || logical.AllocateMemory(new MemoryAllocateInfo
                 {
                     AllocationSize = requirements.Size,
@@ -418,7 +422,7 @@ public class SharedSurfaceCopyFromTests
                 row[x + 3] = 255;
             }
 
-            var logical = device.LogicalDevice;
+            var logical = GpuFixture.Main.DeviceOf(device).LogicalDevice;
             if (logical.MapMemory(memory, 0, size, 0, out var mapped) != Result.Success || mapped == 0)
             {
                 return false;
@@ -436,14 +440,15 @@ public class SharedSurfaceCopyFromTests
         public void Dispose()
         {
             PosixInterop.Close(Fd);
-            device.LogicalDevice.DestroyImage(image);
-            device.LogicalDevice.FreeMemory(memory);
+            var logical = GpuFixture.Main.DeviceOf(device).LogicalDevice;
+            logical.DestroyImage(image);
+            logical.FreeMemory(memory);
         }
 
-        private static int HostVisibleType(IGraphicsDevice device, uint typeBits)
+        private static int HostVisibleType(uint typeBits)
         {
             const MemoryPropertyFlagBits wanted = MemoryPropertyFlagBits.HostVisibleBit | MemoryPropertyFlagBits.HostCoherentBit;
-            var properties = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();
+            var properties = GpuFixture.Main.GraphicsAdapter.Adapter.GetPhysicalDeviceMemoryProperties();
             for (var i = 0; i < properties.MemoryTypeCount; i++)
             {
                 if ((typeBits & (1u << i)) != 0 && (properties.MemoryTypes.Span[i].PropertyFlags & wanted) == wanted)

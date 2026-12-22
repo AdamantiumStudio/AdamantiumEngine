@@ -12,7 +12,7 @@ namespace Adamantium.Graphics.Vulkan;
 /// timings, and whether building it took the process down. Lives beside the shader binaries, so a driver update
 /// starts a fresh folder and a fresh verdict, and names the card and driver in full because the folder is a hash.
 /// <para>Written through a temporary file: unlike the in-flight note, a structure caught half-written is worthless.</para></summary>
-public sealed class ShaderCompileStats
+internal sealed class ShaderCompileStats
 {
     public const string FileName = "compile-stats.xml";
 
@@ -32,13 +32,13 @@ public sealed class ShaderCompileStats
 
     private ShaderCompileStats(string path) => _path = path;
 
-    public static ShaderCompileStats ForDevice(IGraphicsDevice device) => _current ??= Load(device);
+    public static ShaderCompileStats ForDevice(VulkanGraphicsDevice device) => _current ??= Load(device);
 
     /// <summary>Bumped when the verdicts are re-read, so anything that gave up on an effect can tell, for the price
     /// of an int compare, that it is worth asking again.</summary>
     public static int Generation { get; private set; }
 
-    public static void Refresh(IGraphicsDevice device)
+    public static void Refresh(VulkanGraphicsDevice device)
     {
         _current = Load(device);
         Generation++;
@@ -89,7 +89,7 @@ public sealed class ShaderCompileStats
         };
     }
 
-    public static ShaderCompileStats Load(IGraphicsDevice device)
+    public static ShaderCompileStats Load(VulkanGraphicsDevice device)
     {
         var folder = SafeFolder(device);
         var stats = new ShaderCompileStats(folder == null ? null : Path.Combine(folder, FileName));
@@ -246,7 +246,7 @@ public sealed class ShaderCompileStats
         return element;
     }
 
-    private static string SafeFolder(IGraphicsDevice device)
+    private static string SafeFolder(VulkanGraphicsDevice device)
     {
         try
         {
