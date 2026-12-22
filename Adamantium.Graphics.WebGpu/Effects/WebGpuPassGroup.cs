@@ -13,11 +13,13 @@ internal sealed class WebGpuPassGroup : IDisposable
     private const ulong ForgottenFrames = 120;
 
     private readonly GpuDevice _device;
+    private readonly GpuBindGroupEntry[] _entries;
     private readonly Dictionary<object[], (GpuBindGroup Group, ulong Frame)> _made = new(new SameObjects());
 
     public WebGpuPassGroup(GpuDevice device, WgslBinding[] bindings, int[] resources, GpuShaderStage[] stages)
     {
         _device = device;
+        _entries = new GpuBindGroupEntry[bindings.Length];
         Bindings = bindings;
         Resources = resources;
         var entries = new GpuBindGroupLayoutEntry[bindings.Length];
@@ -71,10 +73,9 @@ internal sealed class WebGpuPassGroup : IDisposable
 
     private GpuBindGroup Create(object[] bound, ulong[] sizes)
     {
-        var entries = new GpuBindGroupEntry[bound.Length];
-        for (var i = 0; i < entries.Length; i++)
+        for (var i = 0; i < _entries.Length; i++)
         {
-            entries[i] = new GpuBindGroupEntry
+            _entries[i] = new GpuBindGroupEntry
             {
                 Binding = Bindings[i].Binding,
                 Resource = bound[i] switch
@@ -88,7 +89,7 @@ internal sealed class WebGpuPassGroup : IDisposable
             };
         }
 
-        return _device.CreateBindGroup(new GpuBindGroupDescriptor { Layout = Layout, Entries = entries });
+        return _device.CreateBindGroup(new GpuBindGroupDescriptor { Layout = Layout, Entries = _entries });
     }
 
     private void ForgetUnused(ulong frame)

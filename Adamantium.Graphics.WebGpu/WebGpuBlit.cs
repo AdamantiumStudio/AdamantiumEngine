@@ -46,12 +46,20 @@ internal sealed class WebGpuBlit : IDisposable
     private readonly WebGpuMainGraphicsDevice _main;
     private readonly Dictionary<GpuTextureFormat, (GpuRenderPipeline Pipeline, GpuBindGroupLayout Layout)>
         _pipelines = [];
+    private readonly GpuBindGroupEntry[] _entries = new GpuBindGroupEntry[3];
+    private readonly GpuRenderPassColorAttachment?[] _targets = new GpuRenderPassColorAttachment?[1];
+    private readonly GpuBindGroupDescriptor _group;
+    private readonly GpuRenderPassDescriptor _pass;
     private GpuShaderModule _module;
     private GpuBuffer _whole;
+    private GpuSampler _linear;
+    private GpuSampler _nearest;
 
     public WebGpuBlit(WebGpuMainGraphicsDevice main)
     {
         _main = main;
+        _group = new GpuBindGroupDescriptor { Layout = null, Entries = _entries };
+        _pass = new GpuRenderPassDescriptor { ColorAttachments = _targets };
     }
 
     /// <summary>Makes <paramref name="level"/> of one layer from the level above it, half its size.</summary>
@@ -104,28 +112,16 @@ internal sealed class WebGpuBlit : IDisposable
         GpuTextureView target, SurfaceFormat format, GpuLoadOp load, Rectangle<int>? into)
     {
         var (pipeline, layout) = PipelineOf(format.WebGpuFormat(_main.GraphicsAdapter));
-        var sampler = _main.Samplers.SamplerOf(new SamplerDescription
-        {
-            MagFilter = filter, MinFilter = filter, AddressModeU = TextureAddressMode.ClampToEdge,
-            AddressModeV = TextureAddressMode.ClampToEdge
-        });
-        using var group = _main.Device.CreateBindGroup(new GpuBindGroupDescriptor
-        {
-            Layout = layout,
-            Entries =
-            [
-                new GpuBindGroupEntry { Binding = 0, Resource = source },
-                new GpuBindGroupEntry { Binding = 1, Resource = sampler },
-                new GpuBindGroupEntry { Binding = 2, Resource = part }
-            ]
-        });
-        var pass = encoder.BeginRenderPass(new GpuRenderPassDescriptor
-        {
-            ColorAttachments =
-            [
-                new GpuRenderPassColorAttachment { View = target, LoadOp = load, StoreOp = GpuStoreOp.Store }
-            ]
-        });
+        var sampler = filter == TextureFilter.Linear
+            ? _linear ??= SamplerOf(TextureFilter.Linear)
+            : _nearest ??= SamplerOf(filter);
+        _entries[0] = new GpuBindGroupEntry { Binding = 0, Resource = source };
+        _entries[1] = new GpuBindGroupEntry { Binding = 1, Resource = sampler };
+        _entries[2] = new GpuBindGroupEntry { Binding = 2, Resource = part };
+        _group.Layout = layout;
+        using var group = _main.Device.CreateBindGroup(_group);
+        _targets[0] = new GpuRenderPassColorAttachment { View = target, LoadOp = load, StoreOp = GpuStoreOp.Store };
+        var pass = encoder.BeginRenderPass(_pass);
         if (into is { } area)
         {
             pass.SetViewport(area.X, area.Y, area.Width, area.Height, 0, 1);
@@ -137,6 +133,12 @@ internal sealed class WebGpuBlit : IDisposable
         pass.Draw(3);
         pass.End();
     }
+
+    private GpuSampler SamplerOf(TextureFilter filter) => _main.Samplers.SamplerOf(new SamplerDescription
+    {
+        MagFilter = filter, MinFilter = filter, AddressModeU = TextureAddressMode.ClampToEdge,
+        AddressModeV = TextureAddressMode.ClampToEdge
+    });
 
     private GpuBuffer WholePart()
     {
@@ -167,7 +169,7 @@ internal sealed class WebGpuBlit : IDisposable
             Vertex = new GpuVertexState { Module = _module },
             Fragment = new GpuFragmentState
             {
-                Module = _module, Targets = [new GpuColorTargetState { Format = format }]
+                Module = _module, Targets = new[] { new GpuColorTargetState { Format = format } }
             }
         });
         made = (pipeline, pipeline.GetBindGroupLayout(0));

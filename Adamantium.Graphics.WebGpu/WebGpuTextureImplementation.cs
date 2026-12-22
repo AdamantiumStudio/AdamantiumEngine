@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Runtime.Versioning;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
@@ -203,18 +202,23 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
     {
         View?.Dispose();
         View = null;
-        foreach (var view in _otherViews?.Values.ToArray() ?? [])
+        DisposeAll(_otherViews);
+        DisposeAll(_levels);
+    }
+
+    private static void DisposeAll<TKey>(Dictionary<TKey, GpuTextureView> views)
+    {
+        if (views == null)
+        {
+            return;
+        }
+
+        foreach (var view in views.Values)
         {
             view.Dispose();
         }
 
-        foreach (var view in _levels?.Values.ToArray() ?? [])
-        {
-            view.Dispose();
-        }
-
-        _otherViews = null;
-        _levels = null;
+        views.Clear();
     }
 
     private void CheckSupported()

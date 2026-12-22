@@ -34,7 +34,7 @@ internal readonly record struct WebGpuPipelineState(
     {
         Label = name,
         Layout = layout,
-        Vertex = new GpuVertexState { Module = vertex, Buffers = Vertices?.Buffers ?? [] },
+        Vertex = new GpuVertexState { Module = vertex, Buffers = Vertices?.Buffers },
         Primitive = new GpuPrimitiveState
         {
             Topology = TopologyOf(Topology),
