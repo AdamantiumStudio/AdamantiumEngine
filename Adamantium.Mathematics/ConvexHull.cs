@@ -41,20 +41,32 @@ public sealed class ConvexHull : IConvexShape<float>
 
     /// <summary>The space the hull holds, in cubic units; none for a flat one. Summed as tetrahedra from its first corner
     /// to each face, in double so a large hull keeps its digits.</summary>
-    public double MeasureVolume()
+    public double MeasureVolume() => MeasureVolume(out _);
+
+    /// <summary>The space the hull holds, with the <paramref name="center"/> of it: where a solid of its form balances. A
+    /// flat hull holds none; its center is its first corner.</summary>
+    public double MeasureVolume(out Vector3<double> center)
     {
+        var apex = vertices[0].As<double>();
+        center = apex;
         if (IsFlat)
             return 0;
 
-        var apex = vertices[0].As<double>();
         var volume = 0.0;
+        var moment = Vector3<double>.Zero;
         for (var index = 0; index < triangles.Length; index += 3)
         {
             var first = vertices[triangles[index]].As<double>() - apex;
             var second = vertices[triangles[index + 1]].As<double>() - apex;
             var third = vertices[triangles[index + 2]].As<double>() - apex;
-            volume += Vector3<double>.Dot(first, Vector3<double>.Cross(second, third));
+            var held = Vector3<double>.Dot(first, Vector3<double>.Cross(second, third));
+            volume += held;
+            // A tetrahedron's center is its corners' mean, the apex the origin here.
+            moment += (first + second + third) * (held / 4);
         }
+
+        if (volume != 0)
+            center = apex + moment / volume;
 
         return Math.Abs(volume) / 6;
     }

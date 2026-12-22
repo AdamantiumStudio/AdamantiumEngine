@@ -34,6 +34,10 @@ namespace Adamantium.ECS.Components
         private double centerDistance;
         // The nearest surface told of since the last update; infinite while none was.
         private double surfaceTold = double.PositiveInfinity;
+
+        // The highest ground told since the last update, and the ground it stands over this one: that and Ground's.
+        private WorldPosition? groundTold;
+        private WorldPosition? standingGround;
         private double sightTold = double.PositiveInfinity;
         private double _sight = double.PositiveInfinity;
         private SightUnder? _sightUnder;
@@ -106,18 +110,31 @@ namespace Adamantium.ECS.Components
 
         /// <summary>
         /// How long, in seconds, a camera locked behind its subject and turned round it by hand is left where it was
-        /// turned while a game plays its scene, before it swings back behind: as a driving game's camera does. 0 leaves
-        /// it where it was turned. In the editor it stays where it is turned, whatever this is.
+        /// turned while its subject goes along in a game, before it swings back behind: as a driving game's camera does.
+        /// Standing, it is left where it was turned however long; 0 leaves it there going too. In the editor it stays
+        /// where it is turned, whatever this is.
         /// </summary>
         public float ReturnDelay { get; set; } = 1.5f;
+
+        /// <summary>How fast, in meters a second, its subject goes along for it to swing back on its own.</summary>
+        public float ReturnSpeed { get; set; } = 1f;
 
         /// <summary>How long, in seconds, it takes to swing back behind its subject once <see cref="ReturnDelay"/> is
         /// up: about two thirds of the way in this time, the rest more slowly.</summary>
         public float ReturnTime { get; set; } = 0.5f;
 
-        // Where in its orbit it stood behind its subject before it was turned by hand in the game, and how long since.
+        /// <summary>Whether a camera locked behind its subject swings back behind on its own once it has gone along
+        /// <see cref="ReturnDelay"/>; off, it stays where it was turned - to watch from the side - until
+        /// <see cref="ReturnBehind"/> brings it back.</summary>
+        public bool ReturnsOnItsOwn { get; set; } = true;
+
+        // Where in its orbit it stood behind its subject before it was turned by hand in the game, and how long since;
+        // and whether it was told to swing back now.
         private QuaternionF? restOrbit;
         private double leftAlone;
+        // Where its subject stood the frame before, to tell how fast it goes.
+        private WorldPosition? subjectWas;
+        private bool returning;
         private double travelElapsed;
         private WorldPosition travelFrom;
         private QuaternionF travelViewFrom;
@@ -231,6 +248,26 @@ namespace Adamantium.ECS.Components
         /// in it, it is lifted straight up onto it, so it slides along the ground. None, and nothing holds it up.</summary>
         public WorldPosition? Ground { get; set; }
 
+        /// <summary>How far, in meters, a camera is held over a ground told it (<see cref="TellGround"/>): clear of its
+        /// near plane.</summary>
+        public const double GroundClearance = 0.3;
+
+        /// <summary>Tells the camera the ground's surface stands at <paramref name="point"/> under it this frame - the
+        /// game's physics does, from the colliders below it, and a module from a ground of its own, such as soft soil; the
+        /// highest told, <see cref="GroundClearance"/> over, or <see cref="Ground"/> if higher, holds the camera up as it
+        /// updates, one orbiting its subject too.</summary>
+        public void TellGround(WorldPosition point)
+        {
+            point += Upward.As<double>() * GroundClearance;
+            if (groundTold is not { } told || Vector3<double>.Dot(point - told, Upward.As<double>()) > 0)
+            {
+                groundTold = point;
+            }
+        }
+
+        /// <summary>Up for the ground: the camera's <see cref="Zenith"/>, the world's up while it has none.</summary>
+        internal Vector3F Upward => _zenith ?? WorldUp;
+
         /// <summary>How far, in meters, the nearest surface the world's modules told of (<see cref="TellSurface"/>) in the
         /// last frame stands from the camera - a planet's ground, a star's; infinite while none was. The wheel over nothing
         /// and the movement keys go by it, so the camera crosses space as it crosses a room.</summary>
@@ -278,7 +315,7 @@ namespace Adamantium.ECS.Components
 
         private void LiftOverGround()
         {
-            if (Ground is not { } ground || Owner is not { Owner: null } entity)
+            if (standingGround is not { } ground || Owner is not { Owner: null } entity)
                 return;
 
             // Moved into the ground, or the ground risen over it: lifted straight up onto it - the move along the ground is
@@ -881,6 +918,11 @@ namespace Adamantium.ECS.Components
             // What was told since the last update is this frame's; the next is told anew.
             SurfaceDistance = surfaceTold;
             surfaceTold = double.PositiveInfinity;
+            standingGround = Ground is { } own && (groundTold is not { } told
+                                                   || Vector3<double>.Dot(own - told, Upward.As<double>()) > 0)
+                ? own
+                : groundTold;
+            groundTold = null;
             _sight = sightTold;
             sightTold = double.PositiveInfinity;
             _sightUnder = _sightUnderTold;
@@ -941,6 +983,7 @@ namespace Adamantium.ECS.Components
                 SwingBack(appTime.FrameTime);
                 var back = OrbitBack(out var rotMatrix);
                 PlaceInOrbit(back);
+                back = LiftOrbitOverGround(back);
 
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
                     Vector3F.Zero,
@@ -972,6 +1015,7 @@ namespace Adamantium.ECS.Components
             FollowSubjectSteadily(null);
             var back = OrbitBack(out var rotMatrix);
             PlaceInOrbit(back);
+            back = LiftOrbitOverGround(back);
             if (Type == CameraType.ThirdPersonLocked && !traveling)
             {
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
@@ -995,22 +1039,27 @@ namespace Adamantium.ECS.Components
             }
         }
 
-        // Left alone past its delay in the game, it swings back to where it stood behind its subject.
+        // Left alone past its delay in the game while its subject goes along, it swings back to where it stood behind
+        // it; with its subject standing, only when told to.
         private void SwingBack(double seconds)
         {
+            var at = Subject.Transform.WorldPosition;
+            var was = subjectWas;
+            subjectWas = at;
             if (Type != CameraType.ThirdPersonLocked || !InPlayedScene)
             {
                 restOrbit = null;
                 return;
             }
 
-            if (restOrbit is not { } rest || ReturnDelay <= 0 || seconds <= 0)
+            if (restOrbit is not { } rest || seconds <= 0)
             {
                 return;
             }
 
-            leftAlone += seconds;
-            if (leftAlone < ReturnDelay)
+            var going = was is { } before && (at - before).Length() > ReturnSpeed * seconds;
+            leftAlone = going ? leftAlone + seconds : 0;
+            if (!returning && (!ReturnsOnItsOwn || ReturnDelay <= 0 || leftAlone < ReturnDelay))
             {
                 return;
             }
@@ -1027,6 +1076,17 @@ namespace Adamantium.ECS.Components
             {
                 Rotation = rest;
                 restOrbit = null;
+                returning = false;
+            }
+        }
+
+        /// <summary>Swings a camera locked behind its subject and turned round it by hand in the game back behind it now,
+        /// over <see cref="ReturnTime"/>, whether or not it <see cref="ReturnsOnItsOwn"/>.</summary>
+        public void ReturnBehind()
+        {
+            if (Type == CameraType.ThirdPersonLocked && restOrbit != null)
+            {
+                returning = true;
             }
         }
 
@@ -1048,6 +1108,36 @@ namespace Adamantium.ECS.Components
             var fromCenter = back.As<float>() - EntityRotationMatrix.Up * (float)steadyLift;
             Owner.Transform.Position = new WorldPosition(center - Vector3F.TransformNormal(fromCenter, HostTurnBack()).As<double>());
             placedInOrbit = Owner.Transform.Position;
+        }
+
+        // Placed round its subject into the ground, it is lifted straight up out of it; what it looks along to see its
+        // subject still, given what it looked along - back as it was when it stands clear.
+        private Vector3<double> LiftOrbitOverGround(Vector3<double> back)
+        {
+            if (standingGround is not { } ground)
+            {
+                return back;
+            }
+
+            var up = Upward.As<double>();
+            var under = -Vector3<double>.Dot(Owner.Transform.WorldPosition - ground, up);
+            if (!(under > 0))
+            {
+                return back;
+            }
+
+            // Into the host's space by its whole world matrix: a scaled host scales what is put under it.
+            var intoHost = Owner.Owner is { } host
+                ? Matrix4x4<double>.Invert(host.Transform.GetWorldMatrix())
+                : Matrix4x4<double>.Identity;
+            Owner.Transform.Position += Vector3<double>.TransformNormal(up * under, intoHost);
+            placedInOrbit = Owner.Transform.Position;
+            // As far as it truly stood - a scaled host stands it farther than its orbit - then lifted.
+            var fromHost = Owner.Owner is { } scaled
+                ? Vector3<double>.TransformNormal(
+                    Vector3F.TransformNormal(back.As<float>(), HostTurnBack()).As<double>(), scaled.Transform.GetWorldMatrix())
+                : back;
+            return Vector3<double>.Normalize(back) * fromHost.Length() - up * under;
         }
 
         private QuaternionF SteadySubjectTurn() => steadyTurn ?? SyncRotationWithEntityForwardLH();
@@ -1381,12 +1471,14 @@ namespace Adamantium.ECS.Components
             else if (Type == CameraType.ThirdPersonLocked)
             {
                 HoldRest();
+                angleX = OrbitPitch(angleX);
                 // Up and down about its own right, round level about its subject's up: its orbit is in its subject's axes.
                 Rotation =
                    QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(angleX)),
                       Rotation);
                 Rotation = QuaternionF.Multiply(Rotation, Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(angleY)));
                 leftAlone = 0;
+                returning = false;
             }
             else if (Type == CameraType.ThirdPersonFreeAlt)
             {
@@ -1664,6 +1756,29 @@ namespace Adamantium.ECS.Components
         private const float UprightTolerance = 1e-6f;
         private const float LevelTolerance = 0.01f;
 
+        /// <summary>How steep, in degrees, a camera locked behind its subject may look down on it or up at it.</summary>
+        public const float MaxOrbitSteepness = 85f;
+
+        // The part of a pitch of `degrees` that keeps a locked orbit within MaxOrbitSteepness: all of it inside, none
+        // past it; one already past it may still come back.
+        private float OrbitPitch(float degrees)
+        {
+            var now = OrbitSteepness(Rotation);
+            var probe = OrbitSteepness(QuaternionF.Multiply(
+                Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(1f)), Rotation));
+            var slope = probe >= now ? 1f : -1f;
+            var after = now + slope * degrees;
+            var kept = Math.Clamp(after, Math.Min(now, -MaxOrbitSteepness), Math.Max(now, MaxOrbitSteepness));
+            return (kept - now) * slope;
+        }
+
+        // How far, in degrees, a locked orbit's view dips along its subject's up: its rotation is in its subject's axes.
+        private static float OrbitSteepness(QuaternionF rotation)
+        {
+            var forward = Vector3F.Transform(Vector3F.UnitZ, QuaternionF.Conjugate(rotation));
+            return float.RadiansToDegrees(MathF.Asin(Math.Clamp(forward.Y, -1f, 1f)));
+        }
+
 
         /// <inheritdoc />
         public override void RotateRight(float angle)
@@ -1684,6 +1799,8 @@ namespace Adamantium.ECS.Components
             {
                 HoldRest();
                 leftAlone = 0;
+                returning = false;
+                angle = OrbitPitch(angle);
             }
 
             Rotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(angle)), Rotation);
@@ -1692,7 +1809,12 @@ namespace Adamantium.ECS.Components
         /// <inheritdoc />
         public override void RotateUp(float angle)
         {
-            if (Type != CameraType.ThirdPersonLocked)
+            // Locked behind its subject, it goes round it level, as a drag turns it.
+            if (Type == CameraType.ThirdPersonLocked)
+            {
+                RotateRelativeXY(0, angle);
+            }
+            else
             {
                 if ((Type == CameraType.ThirdPersonFree) ||
                     (Type == CameraType.ThirdPersonFreeAlt))

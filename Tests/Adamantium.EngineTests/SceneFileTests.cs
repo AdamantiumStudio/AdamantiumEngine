@@ -42,7 +42,8 @@ public class SceneFileTests
         scene.Cameras.Add(new SceneCamera
         {
             Uid = 20, Name = "Map", Projection = CameraProjectionType.Ortho, OrthoScale = new Vector2F(40, 30),
-            Near = 1, Far = 500, Type = CameraType.ThirdPersonLocked, Parent = Robot, Distance = 7.5
+            Near = 1, Far = 500, Type = CameraType.ThirdPersonLocked, Parent = Robot, Distance = 7.5,
+            ReturnsOnItsOwn = false
         });
         scene.Markers.Add(new SceneMarker { Uid = 40, Name = "Props", Kind = SceneMarkerKind.Group });
         var floor = new SceneShape
@@ -195,7 +196,8 @@ public class SceneFileTests
         var scene = Sample();
         scene.Shapes[0].Body = new SceneBody
         {
-            Kind = Adamantium.DarkMatter.BodyKind.Dynamic, Mass = 2.5f, MaterialPath = "Materials/Ice.aphysmat"
+            Kind = Adamantium.DarkMatter.BodyKind.Dynamic, Mass = 2.5f, MaterialPath = "Materials/Ice.aphysmat",
+            CenterOfMass = new Vector3F(0, 0.5f, -1)
         };
         scene.Shapes[0].Collider = new SceneCollider
         {
@@ -211,6 +213,8 @@ public class SceneFileTests
         {
             Assert.That(back.Shapes[0].Body.Mass, Is.EqualTo(2.5f));
             Assert.That(back.Shapes[0].Body.MaterialPath, Is.EqualTo("Materials/Ice.aphysmat"));
+            Assert.That(back.Shapes[0].Body.CenterOfMass, Is.EqualTo(new Vector3F(0, 0.5f, -1)));
+            Assert.That(back.Markers[0].Body.CenterOfMass, Is.Null, "not written, its colliders' middle");
             Assert.That(back.Shapes[0].Collider.Traits, Is.EqualTo(new ColliderTraits { IsTrigger = true, Layer = "Zones" }));
             Assert.That(back.Shapes[0].Body.Density, Is.EqualTo(new RigidBody().Density), "not written, read as a new body's");
             Assert.That(back.Shapes[0].Collider.Kind, Is.EqualTo(ColliderKind.Sphere));
@@ -218,7 +222,7 @@ public class SceneFileTests
             Assert.That(back.Markers[0].Collider.Kind, Is.EqualTo(ColliderKind.None));
             Assert.That(back.Models[0].Body, Is.Null);
             Assert.That(back.Models[0].Collider, Is.Null);
-            Assert.That(text, Does.Contain("<Body Mass=\"2.5\" Material=\"Materials/Ice.aphysmat\" />"),
+            Assert.That(text, Does.Contain("<Body Mass=\"2.5\" CenterOfMass=\"0, 0.5, -1\" Material=\"Materials/Ice.aphysmat\" />"),
                 "Dynamic and the rest by default");
             Assert.That(text, Does.Contain("<Collider Kind=\"Sphere\" Trigger=\"true\" Layer=\"Zones\" />"));
             Assert.That(text, Does.Contain("<Collider Kind=\"None\" />"));
@@ -397,6 +401,7 @@ public class SceneFileTests
             Assert.That((map.Near, map.Far), Is.EqualTo((1f, 500f)));
             Assert.That((map.Type, map.Parent), Is.EqualTo((CameraType.ThirdPersonLocked, (UInt128?)Robot)));
             Assert.That(map.Distance, Is.EqualTo(7.5));
+            Assert.That(map.ReturnsOnItsOwn, Is.False);
 
             Assert.That((read.Markers[0].Uid, read.Markers[0].Kind), Is.EqualTo(((UInt128)40, SceneMarkerKind.Group)));
             var floor = read.Shapes[0];

@@ -93,6 +93,8 @@ public static class PhysicsParts
         ArgumentNullException.ThrowIfNull(body);
         ArgumentNullException.ThrowIfNull(settings);
         return body.Kind == settings.Kind && body.Mass == settings.Mass && body.Density == settings.Density
+               && body.HasCenterOfMass == settings.HasCenterOfMass
+               && (!body.HasCenterOfMass || body.CenterOfMass == settings.CenterOfMass)
                && IsSameName(body.MaterialPath, settings.MaterialPath) && IsSameName(body.Layer, settings.Layer)
                && body.LinearDamping == settings.LinearDamping && body.AngularDamping == settings.AngularDamping
                && body.GravityScale == settings.GravityScale && body.CanSleep == settings.CanSleep;
@@ -129,6 +131,8 @@ public static class PhysicsParts
         target.Kind = body.Kind;
         target.Mass = body.Mass;
         target.Density = body.Density;
+        target.HasCenterOfMass = body.HasCenterOfMass;
+        target.CenterOfMass = body.CenterOfMass;
         target.MaterialPath = body.MaterialPath;
         target.Layer = body.Layer;
         target.LinearDamping = body.LinearDamping;
@@ -152,6 +156,8 @@ public static class PhysicsParts
             Kind = body.Kind,
             Mass = body.Mass,
             Density = body.Density,
+            HasCenterOfMass = body.HasCenterOfMass,
+            CenterOfMass = body.CenterOfMass,
             MaterialPath = NullForEmpty(body.MaterialPath),
             Layer = NullForEmpty(body.Layer),
             LinearDamping = body.LinearDamping,
@@ -350,7 +356,8 @@ public static class PhysicsParts
     // A kind this engine knows, and amounts that are finite and not negative; gravity may pull either way.
     private static bool IsSound(BodyEdits body) =>
         Enum.IsDefined(body.Kind) && IsAmount(body.Mass) && IsAmount(body.Density) && IsAmount(body.LinearDamping)
-        && IsAmount(body.AngularDamping) && float.IsFinite(body.GravityScale);
+        && IsAmount(body.AngularDamping) && float.IsFinite(body.GravityScale) && float.IsFinite(body.CenterOfMass.X)
+        && float.IsFinite(body.CenterOfMass.Y) && float.IsFinite(body.CenterOfMass.Z);
 
     private static bool IsAmount(float value) => float.IsFinite(value) && value >= 0;
 

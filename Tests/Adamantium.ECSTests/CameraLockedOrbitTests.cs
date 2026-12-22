@@ -1,3 +1,4 @@
+using System;
 using Adamantium.Core;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
@@ -25,14 +26,52 @@ public class CameraLockedOrbitTests
         return (world.MainScene, subject, camera);
     }
 
-    // Turned a quarter round level, it stands as far from the car and as high, a quarter round from where it was.
-    [Test]
-    public void TurnedLevel_ItGoesRoundWhatItFollows_AsHighAsItWas()
+    // Told the ground stands over where it orbits, it is lifted straight up onto the ground, still looking at the car;
+    // told none, it orbits where it would.
+    [TestCase(true, 1)]
+    [TestCase(false, 1)]
+    [TestCase(true, 2)]
+    [TestCase(false, 2)]
+    public void ToldTheGroundOverIt_ItIsLiftedOntoIt_StillLookingAtWhatItFollows(bool isTold, double scale)
+    {
+        var (_, subject, camera) = Behind();
+        subject.Transform.BaseScale = new Vector3F((float)scale);
+        camera.Update(new AppTime());
+        var free = camera.Owner.Transform.WorldPosition;
+        // Up is minus Y: the ground a meter over the camera; it is held its clearance over that.
+        var ground = new WorldPosition(0, free.Y - 1, 0);
+        for (var frame = 0; frame < 3; frame++)
+        {
+            if (isTold)
+                camera.TellGround(ground);
+
+            camera.Update(new AppTime { FrameTime = 0.016 });
+        }
+
+        var at = camera.Owner.Transform.WorldPosition;
+        var toSubject = Vector3<double>.Normalize(subject.Transform.WorldPosition - at);
+        Assert.Multiple(() =>
+        {
+            Assert.That(at.Y, Is.EqualTo(isTold ? ground.Y - Camera.GroundClearance : free.Y).Within(1e-3),
+                isTold ? "over the ground" : "as it was");
+            Assert.That(at.X, Is.EqualTo(free.X).Within(1e-3), "straight up");
+            Assert.That(Vector3<double>.Dot(camera.Forward, toSubject), Is.GreaterThan(0.999), "looking at it");
+        });
+    }
+
+    // Turned a quarter round level, by a drag or a stick, it stands as far from the car and as high, a quarter round
+    // from where it was.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void TurnedLevel_ItGoesRoundWhatItFollows_AsHighAsItWas(bool byStick)
     {
         var (_, subject, camera) = Behind();
         var before = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
 
-        camera.RotateRelativeXY(0, 90);
+        if (byStick)
+            camera.RotateUp(90);
+        else
+            camera.RotateRelativeXY(0, 90);
         camera.Update(new AppTime());
         var after = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
 
@@ -46,11 +85,12 @@ public class CameraLockedOrbitTests
         });
     }
 
-    // Let go while its scene plays, it swings back behind once it has been left alone a while; in the editor it stays
-    // where it was turned.
-    [TestCase(true, ExpectedResult = true)]
-    [TestCase(false, ExpectedResult = false)]
-    public bool LetGo_ItSwingsBackBehind_OnlyWhileItsScenePlays(bool plays)
+    // Let go while its scene plays, it swings back behind once its subject has gone along a while; with its subject
+    // standing it stays where it was turned, as it does in the editor.
+    [TestCase(true, true, ExpectedResult = true)]
+    [TestCase(true, false, ExpectedResult = false)]
+    [TestCase(false, true, ExpectedResult = false)]
+    public bool LetGo_ItSwingsBackBehind_OnlyAsItsSubjectGoesInAGame(bool plays, bool goes)
     {
         var (scene, subject, camera) = Behind();
         var run = plays ? GameRun.Start(scene) : null;
@@ -59,11 +99,42 @@ public class CameraLockedOrbitTests
         camera.Update(new AppTime { FrameTime = 0.016 });
 
         for (var frame = 0; frame < 300; frame++)
+        {
+            if (goes)
+                subject.Transform.Position += new Vector3<double>(0, 0, 5 * 0.016);
+
             camera.Update(new AppTime { FrameTime = 0.016 });
+        }
 
         var now = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
         run?.Stop();
         return (now - behind).Length() < 0.05;
+    }
+
+    // Not swinging back on its own, it stays turned to the side as long as it is left; told to, it swings back behind.
+    [Test]
+    public void NotReturningOnItsOwn_ItStaysTurned_UntilToldBack()
+    {
+        var (scene, subject, camera) = Behind();
+        camera.ReturnsOnItsOwn = false;
+        var run = GameRun.Start(scene);
+        var behind = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        camera.RotateRelativeXY(0, 90);
+        for (var frame = 0; frame < 300; frame++)
+            camera.Update(new AppTime { FrameTime = 0.016 });
+
+        var left = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        camera.ReturnBehind();
+        for (var frame = 0; frame < 300; frame++)
+            camera.Update(new AppTime { FrameTime = 0.016 });
+
+        var told = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        run.Stop();
+        Assert.Multiple(() =>
+        {
+            Assert.That((left - behind).Length(), Is.GreaterThan(5), "left turned");
+            Assert.That((told - behind).Length(), Is.LessThan(0.05), "back behind");
+        });
     }
 
     // Held turned - turned again each frame - it does not swing back meanwhile.
@@ -82,5 +153,27 @@ public class CameraLockedOrbitTests
         var now = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
         run.Stop();
         Assert.That((now - behind).Length(), Is.GreaterThan(5));
+    }
+
+    // Pitched as far as it goes either way, by a drag or a stick, it stops short of looking straight down or up.
+    [TestCase(true, false)]
+    [TestCase(false, false)]
+    [TestCase(true, true)]
+    [TestCase(false, true)]
+    public void PitchedFar_ItStopsShortOfStraightDownOrUp(bool down, bool byStick)
+    {
+        var (_, subject, camera) = Behind();
+        for (var step = 0; step < 30; step++)
+        {
+            if (byStick)
+                camera.RotateRight(down ? 10 : -10);
+            else
+                camera.RotateRelativeXY(down ? 10 : -10, 0);
+            camera.Update(new AppTime());
+        }
+
+        var offset = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        var steepness = double.RadiansToDegrees(Math.Asin(Math.Abs(offset.Y) / offset.Length()));
+        Assert.That(steepness, Is.EqualTo(Camera.MaxOrbitSteepness).Within(0.5));
     }
 }

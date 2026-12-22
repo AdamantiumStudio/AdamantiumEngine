@@ -47,6 +47,10 @@ internal struct BodyState
     public float Mass;
     public float Density;
 
+    /// <summary>The center of mass it was given in place of its shape's, to weigh it again; none for the shape's.
+    /// </summary>
+    public Vector3F? GivenCenterOfMass;
+
     /// <summary>The body's material, its parts' with none of their own.</summary>
     public PhysicsMaterial Material;
 

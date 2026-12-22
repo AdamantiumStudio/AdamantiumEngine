@@ -109,7 +109,8 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         var rotation = NormalizeRotation(description.Rotation, nameof(description));
         var mass = default(MassProperties);
         if (description.Kind == BodyKind.Dynamic)
-            mass = ComputeMass(description.Shape, description.PartTraits, description.Mass, description.Density);
+            mass = ComputeMass(description.Shape, description.PartTraits, description.Mass, description.Density,
+                description.CenterOfMass);
 
         var index = TakeSlot();
         ref var state = ref _bodies[index];
@@ -124,6 +125,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         state.PartTraits = description.PartTraits;
         state.Mass = description.Mass;
         state.Density = description.Density;
+        state.GivenCenterOfMass = description.CenterOfMass;
         state.FirstPart = NoPart;
         state.CenterOfMass = mass.Center;
         state.InertiaRotation = description.Kind == BodyKind.Dynamic ? mass.InertiaRotation : QuaternionF.Identity;
@@ -1489,6 +1491,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         RequireFinite(description.Position, nameof(description));
         RequireFinite(description.LinearVelocity, nameof(description));
         RequireFinite(description.AngularVelocity, nameof(description));
+        BodyDescription.RequireCenter(description.CenterOfMass, nameof(description));
         PhysicsMaterial.RequireUsable(description.Material, nameof(description));
         RequirePartTraits(description.Shape, description.PartTraits, nameof(description));
         RequireFiniteNotNegative(description.LinearDamping, nameof(description));
@@ -1559,8 +1562,10 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
             throw new ArgumentOutOfRangeException(parameterName, position, "The position must be finite.");
     }
 
-    // Weighed by the parts that are not triggers; by all of them when every one is.
-    private static MassProperties ComputeMass(CollisionShape shape, PartTraits[] partTraits, float mass, float density)
+    // Weighed by the parts that are not triggers; by all of them when every one is. A center given stands in for the
+    // shape's; the moments stay the shape's, about their own axes.
+    private static MassProperties ComputeMass(CollisionShape shape, PartTraits[] partTraits, float mass, float density,
+        Vector3F? center)
     {
         RequireMassAndDensity(mass, density);
         shape = WeighedShape(shape, partTraits);
@@ -1573,7 +1578,9 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
             throw new ArgumentException("A dynamic body needs a density or a mass that gives it a finite weight.",
                 nameof(mass));
 
-        return properties;
+        return center is { } given
+            ? new MassProperties(properties.Mass, inertia, given, properties.InertiaRotation)
+            : properties;
     }
 
     private static void RequireMassAndDensity(float mass, float density)
