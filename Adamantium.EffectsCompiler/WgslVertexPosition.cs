@@ -22,7 +22,7 @@ internal static class WgslVertexPosition
             throw new FormatException("no vertex entry point");
         }
 
-        var arguments = Brackets.FindEnd(wgsl, entry.Index + entry.Length - 1, '(', ')');
+        var arguments = FindEnd(wgsl, entry.Index + entry.Length - 1, '(', ')');
         var start = wgsl.IndexOf('{', arguments);
         var type = Regex.Match(wgsl.Substring(arguments, start - arguments), @"->\s*(?<type>\w+)\s*$");
         var name = type.Groups["type"].Value;
@@ -34,7 +34,7 @@ internal static class WgslVertexPosition
         }
 
         var member = position.Groups["name"].Value;
-        var end = Brackets.FindEnd(wgsl, start, '{', '}');
+        var end = FindEnd(wgsl, start, '{', '}');
         var turned = new StringBuilder(wgsl.Length + 256);
         turned.Append(wgsl, 0, start);
         turned.Append(Return.Replace(wgsl.Substring(start, end - start), $"return {Turn}(${{value}});"));
@@ -42,5 +42,23 @@ internal static class WgslVertexPosition
         turned.Append($"\nfn {Turn}(given : {name}) -> {name}\n{{\n    var turned = given;\n");
         turned.Append($"    turned.{member}.y = -turned.{member}.y;\n    return turned;\n}}\n");
         return turned.ToString();
+    }
+
+    private static int FindEnd(string text, int start, char open, char close)
+    {
+        var depth = 0;
+        for (var i = start; i < text.Length; i++)
+        {
+            if (text[i] == open)
+            {
+                depth++;
+            }
+            else if (text[i] == close && --depth == 0)
+            {
+                return i + 1;
+            }
+        }
+
+        throw new FormatException($"'{open}' is not closed");
     }
 }

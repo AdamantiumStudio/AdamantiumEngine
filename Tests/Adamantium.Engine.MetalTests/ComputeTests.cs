@@ -25,9 +25,9 @@ public class ComputeTests
     [TearDown]
     public void CloseCard() => _metal?.Dispose();
 
-    // Metal lays constants out otherwise than SPIR-V, whose offsets the parameters have.
+    // The parameters have the offsets of SPIR-V, where Metal's own layout would differ.
     [Test]
-    public void Constants_ReachTheShader_WhereMetalLaysThemOutOtherwise()
+    public void Constants_ReachTheShader_WhereSpirvPutsThem()
     {
         using var effect = Compile("""
             float2 First;
@@ -123,17 +123,137 @@ public class ComputeTests
     }
 
     [Test]
-    public void AnEffectWithoutMetal_IsRefusedByName()
+    public void AnEffectWithoutSpirv_IsRefusedByName()
     {
         using var effect = Compile("""
             RWStructuredBuffer<uint> Values;
             [numthreads(1, 1, 1)]
             void CS() { Values[0] = 1; }
             technique Fill { pass { ComputeShader = CS; } }
-            """, EffectTargets.Spirv);
+            """, EffectTargets.Wgsl);
 
         Assert.That(() => Run(() => effect.Techniques[0].Passes[0].Apply()),
             Throws.InstanceOf<NotSupportedException>().With.Message.Contains("AdamantiumShaderTargets"));
+    }
+
+    // Written into one expression the index lands on the wrong pointer, and Metal does not compile it.
+    [Test]
+    public void APointer_ReadThroughAnother_IsIndexedInItsOwnPlace()
+    {
+        using var effect = Compile("""
+            struct Record { float2* Points; };
+            Record* Records;
+            uint Number;
+            RWStructuredBuffer<float2> Out;
+            [numthreads(1, 1, 1)]
+            void CS()
+            {
+                Record record = Records[Number];
+                float2* points = record.Points;
+                Out[0] = points[0];
+                Out[1] = points[2];
+            }
+            technique T { pass { ComputeShader = CS; } }
+            """);
+
+        Assert.That(() => Run(effect.Techniques[0].Passes[0].Apply), Throws.Nothing);
+    }
+
+    // The name a local has in the effect hides Metal's function.
+    [Test]
+    public void ALocalNamedAsAFunctionOfMetal_LeavesTheFunctionCallable()
+    {
+        using var effect = Compile("""
+            float Side;
+            RWStructuredBuffer<float> Out;
+            [numthreads(1, 1, 1)]
+            void CS()
+            {
+                float step = 1.0f / Side;
+                float mix = Side * 3;
+                Out[0] = step;
+                Out[1] = lerp(step, mix, 0.5f);
+                Out[2] = smoothstep(0, mix, Side);
+                Out[3] = ::step(step, Side);
+            }
+            technique T { pass { ComputeShader = CS; } }
+            """);
+        using var output = MakeStorage(4);
+        effect.Parameters["Side"].SetValue(2f);
+        effect.Parameters["Out"].SetResource(output);
+
+        Run(() =>
+        {
+            effect.Techniques[0].Passes[0].Apply();
+            _device.Dispatch(1);
+        });
+
+        Assert.That(output.GetData<float>(), Is.EqualTo(new[] { 0.5f, 3.25f, 7 / 27f, 1 }).Within(1e-4f));
+    }
+
+    [Test]
+    public void AConstantToBeSpecialized_HasItsDefault()
+    {
+        using var effect = Compile("""
+            [vk::constant_id(1)] const uint Value = 7;
+            RWStructuredBuffer<uint> Values;
+            [numthreads(1, 1, 1)]
+            void CS() { Values[0] = Value; }
+            technique T { pass { ComputeShader = CS; } }
+            """);
+        using var values = MakeStorage(1);
+        effect.Parameters["Values"].SetResource(values);
+
+        Run(() =>
+        {
+            effect.Techniques[0].Passes[0].Apply();
+            _device.Dispatch(1);
+        });
+
+        Assert.That(values.GetData<uint>(), Is.All.EqualTo(7u));
+    }
+
+    [Test]
+    public void APassMetalCannotRun_IsRefusedByName_AndLeavesTheOthers()
+    {
+        using var effect = Compile("""
+            RWStructuredBuffer<uint> Values;
+            [numthreads(1, 1, 1)]
+            void Fill() { Values[0] = 5; }
+            [numthreads(1, 1, 1)]
+            void Ask() { uint count, stride; Values.GetDimensions(count, stride); Values[0] = count; }
+            technique Good { pass { ComputeShader = Fill; } }
+            technique Asking { pass { ComputeShader = Ask; } }
+            """);
+        using var values = MakeStorage(1);
+        effect.Parameters["Values"].SetResource(values);
+
+        Assert.That(() => Run(() => effect.Techniques["Asking"].Passes[0].Apply()),
+            Throws.InstanceOf<NotSupportedException>().With.Message.Contains("Asking").And.Message.Contains("how long"));
+        Run(() =>
+        {
+            effect.Techniques["Good"].Passes[0].Apply();
+            _device.Dispatch(1);
+        });
+
+        Assert.That(values.GetData<uint>(), Is.All.EqualTo(5u));
+    }
+
+    [Test]
+    public void MoreSamplersThanMetalTakes_AreRefusedByName()
+    {
+        var names = Enumerable.Range(0, 17).Select(i => $"Sampler{i}").ToArray();
+        using var effect = Compile($$"""
+            Texture2D Image;
+            {{string.Concat(names.Select(name => $"SamplerState {name};"))}}
+            RWStructuredBuffer<float> Out;
+            [numthreads(1, 1, 1)]
+            void CS() { Out[0] = {{string.Join("+", names.Select(name => $"Image.SampleLevel({name}, 0, 0).x"))}}; }
+            technique Many { pass { ComputeShader = CS; } }
+            """);
+
+        Assert.That(() => Run(() => effect.Techniques[0].Passes[0].Apply()),
+            Throws.InstanceOf<NotSupportedException>().With.Message.Contains("17 samplers"));
     }
 
     [Test]
@@ -150,7 +270,7 @@ public class ComputeTests
         });
     }
 
-    private Effect Compile(string source, EffectTargets targets = EffectTargets.Metal)
+    private Effect Compile(string source, EffectTargets targets = EffectTargets.Spirv)
     {
         var compiled = EffectCompiler.Compile(source, "Compute.fx", targets: targets);
         Assert.That(compiled.HasErrors, Is.False, string.Join("\n", compiled.Logger.Messages));

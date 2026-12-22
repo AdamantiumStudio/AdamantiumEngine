@@ -16,8 +16,8 @@
     <CompilerVisibleProperty Include="ProjectDir" />
     <CompilerVisibleProperty Include="AdamantiumSlangPath" />
     <CompilerVisibleProperty Include="AdamantiumShaderHotReload" />
-    <!-- Spirv (the default), Wgsl, Metal or several, split by ';' or ',': of the project, or of one effect as metadata
-         of its AdditionalFiles, where they are split by ',' alone. -->
+    <!-- Spirv (the default), Wgsl or both, split by ';' or ',': of the project, or of one effect as metadata of its
+         AdditionalFiles, where they are split by ',' alone. -->
     <CompilerVisibleProperty Include="AdamantiumShaderTargets" />
     <CompilerVisibleItemMetadata Include="AdditionalFiles" MetadataName="AdamantiumShaderTargets" />
   </ItemGroup>

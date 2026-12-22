@@ -21,7 +21,6 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
     private MetalEffectPassShaders _shaders;
     private MetalEffectPassShaders _previousShaders;
     private MetalPassResource[] _resources = [];
-    private EffectConstantBuffer[][] _moved = [];
 
     public MetalEffectPass(MetalGraphicsDevice device, Effect effect, EffectTechnique technique, EffectData.Pass pass,
         string name) : base(name)
@@ -87,8 +86,6 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
             _resources[i] = new MetalPassResource(declared, _effect.Parameters[declared.Name],
                 declared.Type == EffectParameterType.UniformBuffer ? _effect.ConstantBuffers[declared.Name] : null);
         }
-
-        MakeRoom();
     }
 
     public void Apply()
@@ -109,17 +106,15 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
 
         _device.UseShaders(_shaders);
         var linker = (MetalResourceLinker)_effect.ResourceLinker;
-        for (var i = 0; i < _shaders.Stages.Length; i++)
+        foreach (var stage in _shaders.Stages)
         {
-            var stage = _shaders.Stages[i];
             var arguments = _device.GetArguments(stage.Stage);
-            for (var binding = 0; binding < stage.Bindings.Length; binding++)
+            foreach (var declared in stage.Bindings)
             {
-                var declared = stage.Bindings[binding];
                 switch (declared.Kind)
                 {
                     case BindingType.Buffer:
-                        arguments.SetBuffer(declared.Index, FindAddress(linker, declared, _moved[i][binding]));
+                        arguments.SetBuffer(declared.Index, FindAddress(linker, declared));
                         break;
                     case BindingType.Texture:
                         SetTextures(linker, arguments, declared);
@@ -141,7 +136,6 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
             _shaders = null;
         }
 
-        DisposeMoved();
         _resources = [];
         base.Dispose(disposeManagedResources);
     }
@@ -175,33 +169,7 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
         }
     }
 
-    /// <summary>Makes a second buffer for the constants a shader reads at places of its own.</summary>
-    private void MakeRoom()
-    {
-        DisposeMoved();
-        _moved = Array.ConvertAll(_shaders.Stages, stage => Array.ConvertAll(stage.Bindings, binding =>
-            binding.Constants is { HasSameLayout: false } constants
-                ? new EffectConstantBuffer(new EffectData.ConstantBuffer
-                {
-                    Name = _resources[binding.Resource].Declared.Name, Size = constants.Size
-                })
-                : null));
-    }
-
-    private void DisposeMoved()
-    {
-        foreach (var stage in _moved)
-        {
-            foreach (var constants in stage)
-            {
-                constants?.Dispose();
-            }
-        }
-
-        _moved = [];
-    }
-
-    private ulong FindAddress(MetalResourceLinker linker, MetalBinding declared, EffectConstantBuffer moved)
+    private ulong FindAddress(MetalResourceLinker linker, MetalBinding declared)
     {
         if (declared.IsTextureTable)
         {
@@ -209,15 +177,9 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
         }
 
         var resource = _resources[declared.Resource];
-        if (declared.Constants != null)
+        if (resource.Constants != null)
         {
-            if (moved == null)
-            {
-                return _device.Pages.Upload(resource.Constants, ConstantsAlignment);
-            }
-
-            declared.Constants.Copy(resource.Constants, moved);
-            return _device.Pages.Upload(moved, ConstantsAlignment);
+            return _device.Pages.Upload(resource.Constants, ConstantsAlignment);
         }
 
         var bound = linker.GetBound(resource.Parameter.ParameterDescription);

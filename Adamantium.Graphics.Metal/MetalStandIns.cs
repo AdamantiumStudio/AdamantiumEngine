@@ -85,7 +85,6 @@ internal sealed class MetalStandIns(MetalMainGraphicsDevice main) : IDisposable
 
     private static MetalPixelFormat GetFormat(MetalBinding declared) => declared.DataType switch
     {
-        _ when declared.IsDepth => MetalPixelFormat.Depth32Float,
         DataType.UInt or DataType.UShort => MetalPixelFormat.RGBA8Uint,
         DataType.Int or DataType.Short => MetalPixelFormat.RGBA8Sint,
         _ => MetalPixelFormat.RGBA8Unorm
@@ -109,9 +108,7 @@ internal sealed class MetalStandIns(MetalMainGraphicsDevice main) : IDisposable
             for (var face = 0u; face < faces; face++)
             {
                 using var pass = new RenderPassDescriptor();
-                RenderPassAttachmentDescriptor target = format == MetalPixelFormat.Depth32Float
-                    ? pass.DepthAttachment
-                    : pass.ColorAttachments[0];
+                var target = pass.ColorAttachments[0];
                 target.Texture = texture;
                 target.Slice = face;
                 target.LoadAction = MetalLoadAction.Clear;

@@ -1,11 +1,13 @@
 using Adamantium.Core;
 using Adamantium.EffectsCompiler;
+using Adamantium.Engine.WebGpuTests.Scene;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using NUnit.Framework;
+using Buffer = Adamantium.Graphics.Buffer;
 
 namespace Adamantium.Engine.MetalTests;
 
@@ -81,7 +83,7 @@ public class DrawingTests
     public void ATexture_NumberedAfterThePassIsApplied_IsFoundInTheGrownTable()
     {
         using var effect = Compile(WholeTarget + """
-            Texture2D Numbered[];
+            [[vk::binding(0, 1)]] Texture2D Numbered[];
             uint Number;
             float4 VS(uint id : SV_VertexID) : SV_Position { return Corner(id); }
             float4 PS(float4 at : SV_Position) : SV_Target { return Numbered[Number].Load(int3(0, 0, 0)); }
@@ -102,6 +104,61 @@ public class DrawingTests
         });
 
         Assert.That(ReadCorner(), Is.EqualTo(new Color(last, 0, 0, 255)));
+    }
+
+    [Test]
+    public void OutputsDeclaredAsAnArray_AreWrittenToEachTarget()
+    {
+        using var effect = Compile(WholeTarget + """
+            struct Outputs { float4 Colors[3] : SV_Target0; };
+            float4 VS(uint id : SV_VertexID) : SV_Position { return Corner(id); }
+            Outputs PS(float4 at : SV_Position)
+            {
+                Outputs outputs;
+                outputs.Colors[0] = float4(1, 0, 0, 1);
+                outputs.Colors[1] = float4(0, 1, 0, 1);
+                outputs.Colors[2] = float4(0, 0, 1, 1);
+                return outputs;
+            }
+            technique T { pass { VertexShader = VS; PixelShader = PS; } }
+            """);
+        var targets = Enumerable.Range(0, 3)
+            .Select(_ => RenderTarget.New(_device, 16, 16, MSAALevel.None, PixelFormat.R8G8B8A8_UNORM)).ToArray();
+
+        Draw(() =>
+        {
+            _device.BeginRendering(new RenderingDescription
+            {
+                Colors = [.. targets], ColorLoad = LoadAction.Clear, ClearColor = Colors.Black
+            });
+            DrawWhole(effect);
+            _device.EndRendering();
+        });
+
+        Assert.That(targets.Select(ReadCorner), Is.EqualTo(new[] { Colors.Red, new Color(0, 255, 0, 255), Colors.Blue }));
+    }
+
+    [Test]
+    public void AVertexShaderWithAsManyBuffersAsMetalTakes_IsRefusedVertexBuffersOfItsOwn()
+    {
+        var names = Enumerable.Range(0, 31).Select(i => $"Buffer{i}").ToArray();
+        using var effect = Compile($$"""
+            {{string.Concat(names.Select(name => $"StructuredBuffer<float> {name};"))}}
+            float4 VS(float3 at : POSITION) : SV_Position { return float4(at, {{string.Join("+", names.Select(name => $"{name}[0]"))}}); }
+            float4 PS(float4 at : SV_Position) : SV_Target { return 1; }
+            technique T { pass { VertexShader = VS; PixelShader = PS; } }
+            """);
+        using var vertices = Buffer.Vertex.New(_device, new Place[3]);
+
+        Draw(() =>
+        {
+            Prepare();
+            _device.SetVertexTypes(typeof(Place));
+            _device.SetVertexBuffer(vertices);
+            effect.Techniques[0].Passes[0].Apply();
+            Assert.That(() => _device.Draw(3, 1),
+                Throws.InstanceOf<NotSupportedException>().With.Message.Contains("more than the 31"));
+        });
     }
 
     [Test]
@@ -200,15 +257,17 @@ public class DrawingTests
         _device.ColorBlendEnabled = false;
     }
 
-    private Color ReadCorner()
+    private Color ReadCorner() => ReadCorner(_target);
+
+    private static Color ReadCorner(RenderTarget target)
     {
-        using var image = _target.ToImage();
+        using var image = target.ToImage();
         return TextureTests.ReadPixel(image);
     }
 
     private Effect Compile(string source)
     {
-        var compiled = EffectCompiler.Compile(source, "Drawing.fx", targets: EffectTargets.Metal);
+        var compiled = EffectCompiler.Compile(source, "Drawing.fx");
         Assert.That(compiled.HasErrors, Is.False, string.Join("\n", compiled.Logger.Messages));
         return new Effect(_device, compiled.EffectData);
     }

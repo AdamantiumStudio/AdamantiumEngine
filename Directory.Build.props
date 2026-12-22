@@ -79,6 +79,7 @@
     <AdamantiumVulkanVersion>1.4.1</AdamantiumVulkanVersion>
     <AdamantiumWebGpuVersion>0.1.0</AdamantiumWebGpuVersion>
     <AdamantiumMetalVersion>0.1.0</AdamantiumMetalVersion>
+    <AdamantiumSpirvVersion>2.3.0</AdamantiumSpirvVersion>
   </PropertyGroup>
 
   <!-- The WebGPU and Metal bindings live in AdamantiumVulkan too, under versions of their own, named where they are referenced. -->

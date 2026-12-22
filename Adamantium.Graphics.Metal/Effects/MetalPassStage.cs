@@ -10,19 +10,21 @@ internal sealed class MetalPassStage : IDisposable
 {
     private readonly Library _library;
 
-    public MetalPassStage(MetalMainGraphicsDevice main, EffectStage stage, EffectData.Pass pass,
-        EffectData.Shader shader, string name)
+    public MetalPassStage(MetalMainGraphicsDevice main, EffectStage stage, MetalShader shader, EffectData.Pass pass,
+        MetalPassLayout layout, string name)
     {
         using var pool = AutoreleasePool.Create();
         Stage = stage;
-        _library = main.CompileLibrary(name, shader.Metal);
-        Function = new LibraryFunctionDescriptor { Name = shader.EntryPoint, Library = _library };
+        _library = main.CompileLibrary(name, shader.Code);
+        // Metal ends the process over a constant left to be specialized; so, each has its default.
+        using var function = new LibraryFunctionDescriptor { Name = shader.EntryPoint, Library = _library };
+        Function = new SpecializedFunctionDescriptor { FunctionDescriptor = function };
 
         try
         {
             // Reflection gives a shader with nothing bound no list at all.
             var declared = _library.ReflectionForFunction(shader.EntryPoint)?.Bindings ?? [];
-            Bindings = Array.ConvertAll(declared, binding => new MetalBinding(binding, pass, shader));
+            Bindings = Array.ConvertAll(declared, binding => new MetalBinding(binding, pass, layout));
         }
         catch
         {
@@ -33,7 +35,7 @@ internal sealed class MetalPassStage : IDisposable
 
     public EffectStage Stage { get; }
 
-    public LibraryFunctionDescriptor Function { get; }
+    public FunctionDescriptor Function { get; }
 
     public MetalBinding[] Bindings { get; }
 

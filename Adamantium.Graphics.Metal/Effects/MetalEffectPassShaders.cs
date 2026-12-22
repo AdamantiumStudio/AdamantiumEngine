@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
 using System.Threading;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
@@ -10,12 +9,13 @@ using QuantumBinding.Utils;
 namespace Adamantium.Graphics.Metal.Effects;
 
 /// <summary>The shaders of a pass on Metal, and a pipeline for each state met; every render device draws with them.</summary>
-internal sealed partial class MetalEffectPassShaders : IEffectPassShaders
+internal sealed class MetalEffectPassShaders : IEffectPassShaders
 {
     private readonly Lock _sync = new();
     private readonly MetalMainGraphicsDevice _main;
     private readonly EffectData _data;
     private readonly string _name;
+    private readonly MetalPassLayout _layout;
     private readonly Dictionary<MetalPipelineState, RenderPipelineState> _pipelines = [];
     private MetalPassStage _vertex;
     private MetalPassStage _pixel;
@@ -29,6 +29,7 @@ internal sealed partial class MetalEffectPassShaders : IEffectPassShaders
         _name = name;
         Pass = pass;
         Conversions = conversions;
+        _layout = new MetalPassLayout(pass);
         UnsupportedReason = FindUnsupported();
     }
 
@@ -36,7 +37,7 @@ internal sealed partial class MetalEffectPassShaders : IEffectPassShaders
 
     public YCbCrConversion[] Conversions { get; }
 
-    public string UnsupportedReason { get; }
+    public string UnsupportedReason { get; private set; }
 
     public MetalPassStage[] Stages { get; private set; } = [];
 
@@ -64,16 +65,26 @@ internal sealed partial class MetalEffectPassShaders : IEffectPassShaders
             {
                 foreach (var link in Pass.Stages)
                 {
-                    var shader = _data.Shaders[link.Index];
-                    var stage = new MetalPassStage(_main, link.Stage, Pass, shader, $"{_name} {shader.EntryPoint}");
+                    var compiled = _data.Shaders[link.Index];
+                    var shader = new MetalShader(compiled.Bytecode, compiled.EntryPoint, _layout);
+                    var stage = new MetalPassStage(_main, link.Stage, shader, Pass, _layout,
+                        $"{_name} {compiled.EntryPoint}");
                     made.Add(stage);
                     Take(stage, shader);
                 }
             }
-            catch
+            catch (Exception failure)
             {
-                made.ForEach(stage => stage.Dispose());
-                throw;
+                Stages = [.. made];
+                Dispose();
+                if (failure is not (NotSupportedException or NSErrorException))
+                {
+                    throw;
+                }
+
+                // Known only once translated: applying the pass throws this, and the effect's others run.
+                UnsupportedReason = $"{_name}: {failure.Message}";
+                return;
             }
 
             Stages = [.. made];
@@ -88,6 +99,11 @@ internal sealed partial class MetalEffectPassShaders : IEffectPassShaders
             if (_pipelines.TryGetValue(state, out var made))
             {
                 return made;
+            }
+
+            if (state.Vertices != null)
+            {
+                CheckBuffers(state.Vertices.Types.Length);
             }
 
             using var pool = AutoreleasePool.Create();
@@ -125,13 +141,12 @@ internal sealed partial class MetalEffectPassShaders : IEffectPassShaders
 
         _pipelines.Clear();
         Stages = [];
+        _vertex = null;
+        _pixel = null;
         Compute = null;
     }
 
-    [GeneratedRegex(@"\[\[color\(\d+\)")]
-    private static partial Regex Output();
-
-    private void Take(MetalPassStage stage, EffectData.Shader shader)
+    private void Take(MetalPassStage stage, MetalShader shader)
     {
         switch (stage.Stage)
         {
@@ -142,11 +157,10 @@ internal sealed partial class MetalEffectPassShaders : IEffectPassShaders
                 break;
             case EffectStage.Pixel:
                 _pixel = stage;
-                _outputs = Output().Count(shader.Metal);
+                _outputs = shader.OutputCount;
                 break;
             default:
-                var size = shader.GroupSize;
-                GroupSize = new Size { Width = size[0], Height = size[1], Depth = size[2] };
+                GroupSize = shader.GroupSize;
                 using (var descriptor = new ComputePipelineDescriptor { ComputeFunctionDescriptor = stage.Function })
                 {
                     descriptor.Label = _name;
@@ -155,6 +169,17 @@ internal sealed partial class MetalEffectPassShaders : IEffectPassShaders
                 }
 
                 break;
+        }
+    }
+
+    /// <summary>Throws where the vertex shader's own buffers reach the numbers of the vertex buffers.</summary>
+    private void CheckBuffers(int vertexBuffers)
+    {
+        var lowest = MetalVertexLayout.GetBufferIndex(vertexBuffers - 1);
+        if (Array.Exists(_vertex.Bindings, binding => binding.Kind == BindingType.Buffer && binding.Index >= lowest))
+        {
+            throw new NotSupportedException(
+                $"{_name}: its buffers and those of the vertices are more than the {MetalArguments.BufferCount} Metal takes.");
         }
     }
 
@@ -168,17 +193,20 @@ internal sealed partial class MetalEffectPassShaders : IEffectPassShaders
             }
 
             var shader = _data.Shaders[link.Index];
-            if (shader.Metal == null)
+            if (shader.Bytecode == null)
             {
-                return $"{_name} was compiled without Metal: add Metal to AdamantiumShaderTargets.";
+                return $"{_name} was compiled without SPIR-V: add Spirv to AdamantiumShaderTargets.";
             }
 
-            if (link.Stage == EffectStage.Compute && shader.GroupSize.Length == 0)
+            var unplaced = shader.ResourceParameters.Find(declared =>
+                !Pass.Resources.Exists(resource => resource.Name == declared.Name));
+            if (unplaced != null)
             {
-                return $"{_name}: {shader.EntryPoint} declares no fixed size of its groups, which Metal has to be told.";
+                return $"{_name}: the Metal back end binds no {unplaced.Type}, as {unplaced.Name} is.";
             }
         }
 
-        return null;
+        var reason = _layout.FindUnsupported();
+        return reason == null ? null : $"{_name}: {reason}.";
     }
 }

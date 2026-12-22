@@ -9,8 +9,9 @@ internal sealed class MetalArguments : IDisposable
     /// <summary>The most Metal takes of each kind.</summary>
     public const uint BufferCount = 31;
 
-    private const uint TextureCount = 128;
-    private const uint SamplerCount = 16;
+    public const uint TextureCount = 128;
+
+    public const uint SamplerCount = 16;
 
     private readonly ulong[] _buffers = new ulong[BufferCount];
     private readonly ulong[] _textures = new ulong[TextureCount];

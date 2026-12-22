@@ -5,8 +5,6 @@
   copies, and frames shown in a window through its `CAMetalLayer`. It has no tessellation, mesh shaders, recorded
   commands, Y'CbCr textures or shared surfaces, and says so when asked for them. `SampleMask` has no counterpart in Metal
   and changes nothing.
+- Effects need nothing of their own for Metal: it is given the SPIR-V that Vulkan is, and SPIRV-Cross translates it as an
+  effect is loaded. As on Vulkan's descriptor sets, a texture array of no length needs a set of its own.
 - `GraphicsDeviceFactoryBuilder.WithMetalBackend()`. `WithPlatformBackends()` takes Vulkan on a Mac as before.
-- Effects are compiled to the Metal Shading Language: `Metal` in `AdamantiumShaderTargets` and `EffectTargets.Metal`,
-  beside or instead of SPIR-V. The source sees `ADAMANTIUM_METAL`; hull, domain and mesh shaders, which Metal does not
-  have here, are hidden from it by that name.
-- `EffectData.Shader.GroupSize`, how many threads a group of a compute shader is.

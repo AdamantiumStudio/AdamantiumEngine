@@ -14,6 +14,7 @@
 
 	<ItemGroup>
 		<AdamantiumVulkanReference Include="Adamantium.Metal" Version="$(AdamantiumMetalVersion)" />
+		<AdamantiumVulkanReference Include="Adamantium.Vulkan.Spirv" Version="$(AdamantiumSpirvVersion)" />
 		<ProjectReference Include="..\Adamantium.Graphics\Adamantium.Graphics.csproj" />
 		<ProjectReference Include="..\Adamantium.Graphics.Core\Adamantium.Graphics.Core.csproj" />
 		<ProjectReference Include="..\Adamantium.MacOS\Adamantium.MacOS.csproj" />
