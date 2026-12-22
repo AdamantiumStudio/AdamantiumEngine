@@ -64,7 +64,8 @@ struct MESH_VERTEX
 
 struct LIT_PIXEL
 {
-    float4 position : SV_POSITION;
+    // Alike to the last bit in every shader that places a vertex alike: what the depth pass leaves is tested against.
+    [vk::invariant] float4 position : SV_POSITION;
     float3 viewPosition : TEXCOORD0;
     float3 viewNormal : NORMAL;
     // xyz: the mesh's tangent in view space, none where the mesh has none; w: which way its bitangent goes.
@@ -181,7 +182,7 @@ LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
 
 struct DEPTH_PIXEL
 {
-    float4 position : SV_POSITION;
+    [vk::invariant] float4 position : SV_POSITION;
 };
 
 // The vertex of Lit_VS, its place alone: for the depth.

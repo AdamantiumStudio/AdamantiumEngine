@@ -22,7 +22,7 @@
     <PropertyGroup>
         <IncludeBuildOutput>false</IncludeBuildOutput>
         <DevelopmentDependency>true</DevelopmentDependency>
-        <AdamantiumSlangVersion>1.2.0</AdamantiumSlangVersion>
+        <AdamantiumSlangVersion>1.3.0</AdamantiumSlangVersion>
         <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);PackAnalyzerAssemblies</TargetsForTfmSpecificContentInPackage>
         <!-- dotnet pack no-build: the references are resolved from what is already built instead of being built again. -->
         <BuildProjectReferences Condition="'$(NoBuild)' == 'true'">false</BuildProjectReferences>

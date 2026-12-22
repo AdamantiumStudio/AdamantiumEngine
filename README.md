@@ -84,7 +84,7 @@ to see the files, the project's folder to find those folders, and where the Slan
 ```xml
 <ItemGroup>
   <PackageReference Include="Adamantium.Engine.Generators" Version="0.1.0-alpha.5" PrivateAssets="all" />
-  <PackageReference Include="Adamantium.Vulkan.Slang" Version="1.1.0" GeneratePathProperty="true" PrivateAssets="all" />
+  <PackageReference Include="Adamantium.Vulkan.Slang" Version="1.3.0" GeneratePathProperty="true" PrivateAssets="all" />
   <AdditionalFiles Include="**\*.fx;**\*.fxh" />
   <CompilerVisibleProperty Include="ProjectDir;AdamantiumSlangPath" />
 </ItemGroup>
