@@ -45,14 +45,18 @@ public class SleepingUniverseTests
         universe.AddOutput(output);
         universe.FrameMode = FrameMode.OnDemand;
         frames = 0;
-        universe.FrameFinished += (_, _) => Interlocked.Increment(ref frames);
+        universe.FrameFinished += OnFrameFinished;
         universe.StartHostedLoop();
         Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref frames) > 0, LongWait), Is.True, "the first frame");
         FallAsleep();
     }
 
     [TearDown]
-    public void Stop() => universe.ShutDown();
+    public void Stop()
+    {
+        universe.ShutDown();
+        universe.FrameFinished -= OnFrameFinished;
+    }
 
     [Test]
     public void AStickPushed_WakesIt()
@@ -165,6 +169,8 @@ public class SleepingUniverseTests
     }
 
     private int FramesSoFar => Volatile.Read(ref frames);
+
+    private void OnFrameFinished(object sender, EventArgs e) => Interlocked.Increment(ref frames);
 
     // Once the first gamepad's greeting is over too, no frame comes.
     private void FallAsleep()
