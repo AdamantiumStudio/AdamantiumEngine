@@ -1,4 +1,5 @@
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Effects;
 
 namespace Adamantium.Graphics.Vulkan.Effects;
 
@@ -6,7 +7,7 @@ namespace Adamantium.Graphics.Vulkan.Effects;
 /// pass writes the descriptors as it is applied.</summary>
 internal sealed class SetsEffectResourceLinker(DescriptorSetManager sets) : EffectResourceLinker
 {
-    protected override void Bound(ResourceInfo<SamplerState> sampler) => sampler.Sampler = sets.SamplerOf(sampler.Resource);
+    protected override void Bound(ResourceInfo<SamplerState> sampler) => sampler.Handle = sets.SamplerOf(sampler.Resource);
 
     protected override void Bound(ResourceInfo<Texture> texture)
     {

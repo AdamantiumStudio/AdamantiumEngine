@@ -5,6 +5,7 @@ using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Graphics.Effects;
 using Adamantium.Graphics.Vulkan;
 using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Imaging;
@@ -67,7 +68,7 @@ namespace Adamantium.Engine.GraphicsTests
         public void ABufferOfItsOwn_IsTakenAgainWhileNeeded_AndDisposedOnceNot()
         {
             var device = GpuFixture.CreateRenderDevice();
-            using var pool = new EffectPass.DynamicBufferPool(device, 1024);
+            using var pool = new DynamicBufferPool(device, 1024);
 
             var twice = pool.Allocate(3000, 16).Page;
             var same = pool.Allocate(1500, 16).Page;
@@ -104,7 +105,7 @@ namespace Adamantium.Engine.GraphicsTests
         public void AnUploadLargerThanAPage_GetsABufferOfItsOwn_AndThePagesGoOn()
         {
             var device = GpuFixture.CreateRenderDevice();
-            using var pool = new EffectPass.DynamicBufferPool(device, 1024);
+            using var pool = new DynamicBufferPool(device, 1024);
             var first = pool.Allocate(64, 16);
 
             var large = pool.Allocate(4096, 16);

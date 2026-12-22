@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Vulkan.Effects;
+using Adamantium.Graphics.Effects;
 using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Vulkan;
@@ -12,12 +12,12 @@ internal partial class VulkanGraphicsDevice
     private const ulong AsideConstantsPage = 128 * 1024;
 
     private readonly List<(CommandBuffer Buffer, ulong Done)> _asideBuffers = new();
-    private readonly List<(EffectPass.DynamicBufferPool Pool, ulong Done)> _asideConstantPools = new();
+    private readonly List<(DynamicBufferPool Pool, ulong Done)> _asideConstantPools = new();
     private Semaphore _asideTimeline;
     private ulong _asideSubmitted;
     // While an aside compute records: the command buffer and the constants its effects and dispatches go to.
     private CommandBuffer _asideCommands;
-    private EffectPass.DynamicBufferPool _asideConstants;
+    private DynamicBufferPool _asideConstants;
 
     /// <summary>Records work on the graphics card that belongs to no frame - effects applied, dispatches, barriers - into
     /// a command buffer of its own and submits it at once, any time on the thread that records for this device: a
@@ -81,7 +81,7 @@ internal partial class VulkanGraphicsDevice
     }
 
     // A constants pool whose work is done, emptied, or a new one.
-    private EffectPass.DynamicBufferPool TakeAsideConstants()
+    private DynamicBufferPool TakeAsideConstants()
     {
         if (_asideTimeline != null)
         {
@@ -98,7 +98,7 @@ internal partial class VulkanGraphicsDevice
             }
         }
 
-        return new EffectPass.DynamicBufferPool(this, AsideConstantsPage);
+        return new DynamicBufferPool(this, AsideConstantsPage);
     }
 
     public Result SubmitAside(Action<CommandBuffer> record, Semaphore wait, PipelineStageFlagBits2 waitStage, ulong waitValue,

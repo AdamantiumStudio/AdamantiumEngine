@@ -10,6 +10,7 @@ using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Graphics.Effects;
 using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
@@ -238,10 +239,10 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
 
         // The per-frame constant-buffer arena stays per render device: devices render concurrently (parallel universes)
         // and cycle frames independently, so this can't be shared.
-        _dynamicBufferPools = new EffectPass.DynamicBufferPool[MaxFramesInFlight];
+        _dynamicBufferPools = new DynamicBufferPool[MaxFramesInFlight];
         for (int i = 0; i < MaxFramesInFlight; i++)
         {
-            _dynamicBufferPools[i] = new EffectPass.DynamicBufferPool(this);
+            _dynamicBufferPools[i] = new DynamicBufferPool(this);
         }
 
         Log.Logger.Debug($"Primary render device created. Id: {DeviceId}");
@@ -276,8 +277,8 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
     IDescriptorManager IGraphicsDevice.DescriptorManager => DescriptorManager;
 
     // Per render device: the transient per-frame constant-buffer arena (see CreateRenderDevice for why it's not shared).
-    private EffectPass.DynamicBufferPool[] _dynamicBufferPools;
-    public EffectPass.DynamicBufferPool CurrentBufferPool =>
+    private DynamicBufferPool[] _dynamicBufferPools;
+    public DynamicBufferPool CurrentBufferPool =>
         _asideConstants ?? _recording?.Constants ?? _dynamicBufferPools[CurrentFrame];
 
     public uint MaxFramesInFlight { get; private set; }
@@ -604,8 +605,8 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
     public IEffectPass CreateEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name)
     {
         return DescriptorManager is IDescriptorHeapManager
-            ? new HeapEffectPass(this, logger, effect, technique, pass, name)
-            : new SetsEffectPass(this, logger, effect, technique, pass, name);
+            ? new HeapEffectPass(this, effect, technique, pass, name)
+            : new SetsEffectPass(this, effect, technique, pass, name);
     }
 
     public IEffectPassShaders CreateEffectPassShaders(EffectData data, EffectData.Pass pass, string effectName,

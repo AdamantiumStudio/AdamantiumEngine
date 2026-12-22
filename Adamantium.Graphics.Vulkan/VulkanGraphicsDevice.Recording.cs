@@ -2,7 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Vulkan.Effects;
+using Adamantium.Graphics.Effects;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
@@ -170,7 +170,7 @@ internal partial class VulkanGraphicsDevice
                 CommandPool = GraphicsCommandPool, Level = CommandBufferLevel.Secondary, CommandBufferCount = 1
             };
             recording = new RecordedCommands(this, LogicalDevice.AllocateCommandBuffers(allocation)[0],
-                new EffectPass.DynamicBufferPool(this, 128 * 1024), CurrentFrame);
+                new DynamicBufferPool(this, 128 * 1024), CurrentFrame);
         }
         else
         {
@@ -318,7 +318,7 @@ internal partial class VulkanGraphicsDevice
         }
     }
 
-    private sealed class RecordedCommands(VulkanGraphicsDevice device, CommandBuffer buffer, EffectPass.DynamicBufferPool constants,
+    private sealed class RecordedCommands(VulkanGraphicsDevice device, CommandBuffer buffer, DynamicBufferPool constants,
         uint frame) : IRecordedCommands
     {
         private long epoch;
@@ -328,7 +328,7 @@ internal partial class VulkanGraphicsDevice
 
         public CommandBuffer Buffer => buffer;
 
-        public EffectPass.DynamicBufferPool Constants => constants;
+        public DynamicBufferPool Constants => constants;
 
         public uint Frame => frame;
 
