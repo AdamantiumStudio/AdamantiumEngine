@@ -47,7 +47,7 @@ internal sealed class WebGpuBlit : IDisposable
     private readonly Dictionary<GpuTextureFormat, (GpuRenderPipeline Pipeline, GpuBindGroupLayout Layout)>
         _pipelines = [];
     private GpuShaderModule _module;
-    private OwnedGpuBuffer _whole;
+    private GpuBuffer _whole;
 
     public WebGpuBlit(WebGpuMainGraphicsDevice main)
     {
@@ -142,15 +142,15 @@ internal sealed class WebGpuBlit : IDisposable
     {
         if (_whole == null)
         {
-            _whole = new OwnedGpuBuffer(_main.Device.CreateBuffer(new GpuBufferDescriptor
+            _whole = _main.Device.CreateBuffer(new GpuBufferDescriptor
             {
                 Size = PartSize, Usage = GpuBufferUsage.Uniform | GpuBufferUsage.CopyDst
-            }));
+            });
             ReadOnlySpan<float> part = [0, 0, 1, 1];
-            _main.Device.Queue.WriteBuffer(_whole.Handle, 0, MemoryMarshal.AsBytes(part));
+            _main.Device.Queue.WriteBuffer(_whole, 0, MemoryMarshal.AsBytes(part));
         }
 
-        return _whole.Handle;
+        return _whole;
     }
 
     private (GpuRenderPipeline Pipeline, GpuBindGroupLayout Layout) PipelineOf(GpuTextureFormat format)

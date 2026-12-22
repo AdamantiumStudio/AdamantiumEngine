@@ -95,10 +95,10 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice
     }
 
     /// <summary>A buffer the card copies into for the page to read.</summary>
-    public OwnedGpuBuffer CreateReadBackBuffer(ulong size) => new(Device.CreateBuffer(new GpuBufferDescriptor
+    public GpuBuffer CreateReadBackBuffer(ulong size) => Device.CreateBuffer(new GpuBufferDescriptor
     {
         Size = size, Usage = GpuBufferUsage.CopyDst | GpuBufferUsage.MapRead
-    }));
+    });
 
     protected override void Dispose(bool disposeManaged)
     {

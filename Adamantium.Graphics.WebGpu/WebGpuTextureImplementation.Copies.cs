@@ -85,11 +85,11 @@ internal sealed partial class WebGpuTextureImplementation
             {
                 Texture = Image, MipLevel = _firstLevel + level, Origin = new GpuOrigin3D(0, 0, layer)
             },
-            new GpuTexelCopyBufferInfo { Buffer = copy.Handle, BytesPerRow = stride, RowsPerImage = rows },
+            new GpuTexelCopyBufferInfo { Buffer = copy, BytesPerRow = stride, RowsPerImage = rows },
             new GpuExtent3D(copyWidth, copyHeight));
         _main.Device.Queue.Submit(encoder.Finish());
-        await copy.Handle.MapAsync(GpuMapMode.Read);
-        ReadRows(copy.Handle, destination, (int)rowBytes, rows, stride);
+        await copy.MapAsync(GpuMapMode.Read);
+        ReadRows(copy, destination, (int)rowBytes, rows, stride);
     }
 
     private static unsafe void ReadRows(GpuBuffer from, Image destination, int rowBytes, uint rows, uint stride)

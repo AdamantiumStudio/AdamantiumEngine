@@ -14,7 +14,7 @@ internal sealed class WebGpuBufferImplementation : IBufferImplementation
     private const BufferUsageFlags Addressed = BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
 
     private readonly WebGpuMainGraphicsDevice _main;
-    private OwnedGpuBuffer _own;
+    private GpuBuffer _own;
     private ulong _size;
     private ulong _length;
     private bool _isAddressed;
@@ -24,7 +24,7 @@ internal sealed class WebGpuBufferImplementation : IBufferImplementation
         _main = main;
     }
 
-    public GpuBuffer Handle => _isAddressed ? _main.DeviceMemory.Buffer : _own?.Handle;
+    public GpuBuffer Handle => _isAddressed ? _main.DeviceMemory.Buffer : _own;
 
     public ulong Offset { get; private set; }
 
@@ -53,10 +53,7 @@ internal sealed class WebGpuBufferImplementation : IBufferImplementation
         }
         else
         {
-            _own = new OwnedGpuBuffer(_main.Device.CreateBuffer(new GpuBufferDescriptor
-            {
-                Size = whole, Usage = UsageOf(usage)
-            }));
+            _own = _main.Device.CreateBuffer(new GpuBufferDescriptor { Size = whole, Usage = UsageOf(usage) });
         }
 
         _size = whole;
@@ -103,11 +100,11 @@ internal sealed class WebGpuBufferImplementation : IBufferImplementation
         var length = InWords(size);
         using var copy = _main.CreateReadBackBuffer(length);
         var encoder = _main.Device.CreateCommandEncoder();
-        encoder.CopyBufferToBuffer(Handle, Offset, copy.Handle, 0, length);
+        encoder.CopyBufferToBuffer(Handle, Offset, copy, 0, length);
         _main.Device.Queue.Submit(encoder.Finish());
-        await copy.Handle.MapAsync(GpuMapMode.Read);
+        await copy.MapAsync(GpuMapMode.Read);
         var bytes = new byte[size];
-        copy.Handle.ReadMappedRange(bytes);
+        copy.ReadMappedRange(bytes);
         return bytes;
     }
 

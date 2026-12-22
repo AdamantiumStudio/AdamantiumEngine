@@ -20,19 +20,18 @@ internal sealed class WebGpuDeviceMemory : IDisposable
 
     private readonly WebGpuMainGraphicsDevice _main;
     private readonly List<(ulong Offset, ulong Size)> _free = [];
-    private OwnedGpuBuffer _buffer;
 
     public WebGpuDeviceMemory(WebGpuMainGraphicsDevice main)
     {
         _main = main;
         Size = ulong.Min(FirstSize, main.GraphicsAdapter.MaxDeviceMemory);
-        _buffer = CreateBuffer(Size);
+        Buffer = CreateBuffer(Size);
 
         // Nothing lies at the start: the address 0 is that of nothing.
         _free.Add((Alignment, Size - Alignment));
     }
 
-    public GpuBuffer Buffer => _buffer.Handle;
+    public GpuBuffer Buffer { get; private set; }
 
     public ulong Size { get; private set; }
 
@@ -85,14 +84,14 @@ internal sealed class WebGpuDeviceMemory : IDisposable
         _free.Insert(next, (offset, size));
     }
 
-    public void Dispose() => _buffer.Dispose();
+    public void Dispose() => Buffer.Dispose();
 
     private static ulong RoundUp(ulong size) => (ulong.Max(size, 1) + Alignment - 1) / Alignment * Alignment;
 
-    private OwnedGpuBuffer CreateBuffer(ulong size) => new(_main.Device.CreateBuffer(new GpuBufferDescriptor
+    private GpuBuffer CreateBuffer(ulong size) => _main.Device.CreateBuffer(new GpuBufferDescriptor
     {
         Size = size, Usage = Usage, Label = "DeviceMemory"
-    }));
+    });
 
     private void Grow(ulong size)
     {
@@ -106,14 +105,14 @@ internal sealed class WebGpuDeviceMemory : IDisposable
         }
 
         var grown = ulong.Min(ulong.Max(Size * 2, needed), largest);
-        var before = _buffer;
+        var before = Buffer;
         _main.Device.PushErrorScope(GpuErrorFilter.OutOfMemory);
         var after = CreateBuffer(grown);
         _ = ReportRefusalAsync(_main.Device.PopErrorScopeAsync(), grown);
         var encoder = _main.Device.CreateCommandEncoder();
-        encoder.CopyBufferToBuffer(before.Handle, 0, after.Handle, 0, Size);
+        encoder.CopyBufferToBuffer(before, 0, after, 0, Size);
         _main.Device.Queue.Submit(encoder.Finish());
-        _buffer = after;
+        Buffer = after;
 
         // The frame being recorded may read the old buffer still.
         _main.RetireResource(before);

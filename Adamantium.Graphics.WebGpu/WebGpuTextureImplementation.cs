@@ -191,10 +191,9 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
     {
         DisposeViews();
         DisposeParts();
-        if (_ownsImage && Image != null)
+        if (_ownsImage)
         {
-            Image.Destroy();
-            Image.Dispose();
+            Image?.Dispose();
         }
 
         Image = null;

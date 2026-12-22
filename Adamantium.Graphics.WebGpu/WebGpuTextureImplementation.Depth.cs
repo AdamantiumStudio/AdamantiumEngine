@@ -106,7 +106,6 @@ internal sealed partial class WebGpuTextureImplementation
         public void Dispose()
         {
             View.Dispose();
-            Image.Destroy();
             Image.Dispose();
         }
     }

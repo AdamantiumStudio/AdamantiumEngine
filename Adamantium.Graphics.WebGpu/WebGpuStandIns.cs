@@ -19,17 +19,17 @@ internal sealed class WebGpuStandIns : IDisposable
     private readonly WebGpuMainGraphicsDevice _main;
     private readonly Dictionary<(GpuTextureViewDimension, GpuTextureSampleType, bool),
         (GpuTexture Texture, GpuTextureView View)> _textures = [];
-    private OwnedGpuBuffer _buffer;
+    private GpuBuffer _buffer;
 
     public WebGpuStandIns(WebGpuMainGraphicsDevice main)
     {
         _main = main;
     }
 
-    public GpuBuffer Buffer => (_buffer ??= new OwnedGpuBuffer(_main.Device.CreateBuffer(new GpuBufferDescriptor
+    public GpuBuffer Buffer => _buffer ??= _main.Device.CreateBuffer(new GpuBufferDescriptor
     {
         Size = 256, Usage = GpuBufferUsage.Storage
-    }))).Handle;
+    });
 
     /// <summary>The sampler of the kind <paramref name="declared"/> asks for.</summary>
     public GpuSampler SamplerOf(in WgslBinding declared) =>
@@ -78,7 +78,6 @@ internal sealed class WebGpuStandIns : IDisposable
         foreach (var (texture, view) in _textures.Values)
         {
             view.Dispose();
-            texture.Destroy();
             texture.Dispose();
         }
 
