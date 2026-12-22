@@ -56,6 +56,8 @@ public class InputService : EntityService
     private readonly InputAction followAlt;
     private readonly InputAction followLocked;
     private readonly InputAction lookBack;
+    private readonly InputAction returnBehind;
+    private readonly InputAction returnOnItsOwn;
     private readonly InputAction wireframe;
     private readonly InputAction screenshot;
     private bool panning;
@@ -142,6 +144,9 @@ public class InputService : EntityService
         followAlt = Button("FollowAlt", Keys.F4);
         followLocked = Button("FollowLocked", Keys.F5);
         lookBack = Button("LookBack", Keys.C);
+        returnBehind = CameraActions.Add("ReturnBehind", InputActionType.Button, InputBinding.Control(Key(Keys.V)),
+            InputBinding.Control(InputControl.Gamepad(GamepadButton.RightThumb)));
+        returnOnItsOwn = Button("ReturnOnItsOwn", Keys.B);
         wireframe = Button("Wireframe", Keys.F11);
         screenshot = Button("Screenshot", Keys.F12);
         EntityWorld.Satellites.Get<InputActions>().Add(CameraActions);
@@ -803,6 +808,17 @@ public class InputService : EntityService
             {
                 currentCamera.SetThirdPersonLookBackwards(false);
             }
+        }
+
+        // A camera locked behind its subject: back behind it now, and swinging back on its own or staying where turned.
+        if (returnBehind.IsPressed)
+        {
+            currentCamera.ReturnBehind();
+        }
+
+        if (returnOnItsOwn.IsPressed)
+        {
+            currentCamera.ReturnsOnItsOwn = !currentCamera.ReturnsOnItsOwn;
         }
 
     }

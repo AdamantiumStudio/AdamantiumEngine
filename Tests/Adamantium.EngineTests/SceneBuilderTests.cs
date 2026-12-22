@@ -777,6 +777,26 @@ public class SceneBuilderTests
         });
     }
 
+    [Test]
+    public async Task ACameraKeptFromReturningOnItsOwn_StaysSo_BothWays()
+    {
+        var scene = new SceneFile();
+        scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Car" });
+        scene.Cameras.Add(new SceneCamera
+        {
+            Uid = 2, Name = "Chase", Parent = 1, Type = CameraType.ThirdPersonLocked, ReturnsOnItsOwn = false
+        });
+
+        var entities = await Build(scene);
+        var back = SceneCapture.Capture(universe.EntityWorld.MainScene);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(entities.Single(entity => entity.Name == "Chase").GetComponent<Camera>().ReturnsOnItsOwn, Is.False);
+            Assert.That(back.Cameras.Single().ReturnsOnItsOwn, Is.False);
+        });
+    }
+
     // A camera following what it stands in, as far from it as it stood when written: not in its middle once read back.
     [Test]
     public async Task AThirdPersonCamerasDistance_IsKept_BothWays()

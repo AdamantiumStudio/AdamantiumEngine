@@ -130,7 +130,7 @@ internal sealed partial class SimulationStepper
                     });
                     break;
                 case SimulationCommandKind.SetMass:
-                    _world.SetMass(body.Handle, command.Mass, command.Density);
+                    _world.SetMass(body.Handle, command.Mass, command.Density, command.CenterOfMass);
                     Follow(command.Slot, body);
                     break;
                 case SimulationCommandKind.SetDamping:

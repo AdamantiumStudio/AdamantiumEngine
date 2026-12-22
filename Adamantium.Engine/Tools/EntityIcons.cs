@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Adamantium.Core;
 using Adamantium.ECS;
@@ -38,6 +39,7 @@ public class EntityIcons : ToolsProcessor
     private readonly Entity flatRays = new CameraFrustumTemplate().BuildEntity(null, "View", flat: true);
     private readonly Entity emptyIcon = new EmptyIconTemplate().BuildEntity(null, "Entity");
     private readonly Entity groupIcon = new GroupIconTemplate().BuildEntity(null, "Group");
+    private readonly Dictionary<string, Entity> _ownLooks = new(StringComparer.Ordinal);
     private readonly Dictionary<Entity, Entity> iconOf = new();
     // Whether an entity is seen by a mesh, worked out once a frame; the walk's lists are kept so it allocates nothing.
     private readonly Dictionary<Entity, bool> lookThisFrame = new();
@@ -56,13 +58,27 @@ public class EntityIcons : ToolsProcessor
     /// </summary>
     public EntityIconKinds Shows { get; set; } = EntityIconKinds.All;
 
+    /// <summary>Shows marked entities whose <see cref="Entity.IconKey"/> is <paramref name="iconKey"/> by
+    /// <paramref name="look"/> in place of an empty entity's axes; on the world's thread, or before the tools have it.
+    /// </summary>
+    public void SetLook(string iconKey, Entity look)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(iconKey);
+        ArgumentNullException.ThrowIfNull(look);
+        _ownLooks[iconKey] = look;
+    }
+
     public override void Update(AppTime appTime)
     {
-        // Each scene shown has icons of its own, which only the outputs showing it draw.
+        // Each scene shown has icons of its own, which only the outputs showing it draw; a played scene none, as a game
+        // shows it.
         seen.Clear();
         lookThisFrame.Clear();
         foreach (var scene in Tools.Observatory.ShownScenes)
         {
+            if (scene.IsPlayed)
+                continue;
+
             collectingInto = RootOf(scene);
             if (Shows.HasFlag(EntityIconKinds.Lights))
                 CollectOwnersOf<Light>(scene);
@@ -267,7 +283,12 @@ public class EntityIcons : ToolsProcessor
             return null;
         }
 
-        return group ? groupIcon : emptyIcon;
+        if (group)
+        {
+            return groupIcon;
+        }
+
+        return entity.IconKey is { } key && _ownLooks.TryGetValue(key, out var own) ? own : emptyIcon;
     }
 
     private static bool IsHidden(Entity entity)

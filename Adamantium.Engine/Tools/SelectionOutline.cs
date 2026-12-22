@@ -26,10 +26,11 @@ public class SelectionOutline : ToolsProcessor
     /// does not outline.</summary>
     protected virtual bool IsOutlined(Entity entity) => true;
 
-    // What is selected in the scene the output shows; what the pointer is over only in that scene.
+    // What is selected in the scene the output shows; what the pointer is over only in that scene. None while a game
+    // plays it, as the game shows it.
     public override void DrawOverlay(ToolsOverlayProcessor overlay)
     {
-        if (overlay.Scene is not { } scene)
+        if (overlay.Scene is not { IsPlayed: false } scene)
         {
             return;
         }

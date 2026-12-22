@@ -43,6 +43,10 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     private long _frameNumber;
     private long _lookNumber;
 
+    // How far over its subject or itself a camera's ground is looked for from, and how far down.
+    private const double GroundSearchLift = 0.5;
+    private const float GroundSearchDepth = 1_000f;
+
     /// <summary>The simulation of the game playing; null while none plays.</summary>
     protected PhysicsSimulation Simulation => _simulation;
 
@@ -121,7 +125,30 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     internal void EndFrame()
     {
         MoveEntities();
+        TellCamerasTheGround();
         AfterSteps();
+    }
+
+    // Each camera orbiting a subject in the game is told the ground straight under it, so it never goes into it: found
+    // down from as high as its subject stands, or as itself if higher - under a camera gone into the ground too - the
+    // subject's own body passed by.
+    internal void TellCamerasTheGround()
+    {
+        if (_scene == null || AssociatedService is not { } service)
+            return;
+
+        foreach (var camera in _scene.Components.Of<Camera>())
+        {
+            if (!camera.Type.IsThirdPerson() || camera.Subject is not { } subject)
+                continue;
+
+            var up = camera.Upward.As<double>();
+            var eye = camera.Owner.Transform.WorldPosition;
+            var below = Math.Max(Vector3<double>.Dot(subject.Transform.WorldPosition - eye, up), 0) + GroundSearchLift;
+            if (service.RayCast(eye + up * below, -camera.Upward, GroundSearchDepth, out var hit,
+                    new EntityQueryFilter { Except = subject }))
+                camera.TellGround(hit.Point);
+        }
     }
 
     /// <summary>One processor lays the game out: a second would lay each body out twice.</summary>
@@ -459,6 +486,10 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             layout.Mass = made.Mass;
             layout.Density = made.Density;
         }
+
+        if (layout.CenterOfMass is { } center
+            && !(float.IsFinite(center.X) && float.IsFinite(center.Y) && float.IsFinite(center.Z)))
+            layout.CenterOfMass = made.CenterOfMass;
     }
 
     private static bool IsAmount(float value) => float.IsFinite(value) && value >= 0;
@@ -508,7 +539,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             _simulation.SetMaterial(id, layout.Material);
             _simulation.SetLayer(id, layout.Layer);
             if (layout.Kind == BodyKind.Dynamic)
-                _simulation.SetMass(id, layout.Mass, layout.Density);
+                _simulation.SetMass(id, layout.Mass, layout.Density, layout.CenterOfMass);
 
             _simulation.SetDamping(id, layout.LinearDamping, layout.AngularDamping);
             _simulation.SetGravityScale(id, layout.GravityScale);
@@ -552,6 +583,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             Rotation = layout.Rotation,
             Mass = layout.Mass,
             Density = layout.Density,
+            CenterOfMass = layout.CenterOfMass,
             Material = layout.Material,
             Layer = layout.Layer,
             LinearDamping = layout.LinearDamping,
@@ -645,6 +677,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             Rotation = rotation,
             Mass = body.Mass,
             Density = body.Density,
+            CenterOfMass = body.HasCenterOfMass ? body.CenterOfMass * scale.As<float>() : null,
             Material = FindMaterial(body.MaterialPath, entity) ?? PhysicsMaterial.Default,
             Layer = FindLayer(body.Layer, entity) ?? _simulation.Layers.Default,
             LinearDamping = body.LinearDamping,

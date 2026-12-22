@@ -284,6 +284,9 @@ namespace Adamantium.ECS.Components
         /// out.</summary>
         public virtual double MeasureCarriedVolume(double stretch) => 0;
 
+        /// <summary>The middle, by volume, of the space the collider holds, in its entity's own space.</summary>
+        public virtual Vector3F VolumeCenter => Position;
+
         // Turned on or off, the body it belongs to weighs anew; one added or taken off its entity tells it so.
         protected override void OnEnabledChanged() => RigidBody.ReweighAbove(Owner);
 

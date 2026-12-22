@@ -22,6 +22,7 @@ public partial class ConvexHullCollider : Collider
     private Matrix4x4F placedBy;
     private Vector3F hullCenter;
     private double placedVolume;
+    private Vector3F placedCenter;
     private Vector3F[] corners = [];
 
     /// <summary>The mesh's hull, in its entity's space as the mesh stands, or null while the collider is empty. The
@@ -144,6 +145,8 @@ public partial class ConvexHullCollider : Collider
 
     public override double MeasureCarriedVolume(double stretch) => placedVolume * stretch;
 
+    public override Vector3F VolumeCenter => placedCenter;
+
     public override IConvexShape<float> GetWorldShape(WorldPosition origin)
     {
         return placedHull?.Transform(Owner.Transform.GetWorldMatrixF(origin));
@@ -188,7 +191,9 @@ public partial class ConvexHullCollider : Collider
         placedFrom = Hull;
         placedBy = carry;
         placedHull = Hull == null ? null : carry.Equals(Matrix4x4F.Identity) ? Hull : Hull.Transform(carry);
-        placedVolume = placedHull?.MeasureVolume() ?? 0;
+        var center = Vector3<double>.Zero;
+        placedVolume = placedHull?.MeasureVolume(out center) ?? 0;
+        placedCenter = center.As<float>();
         MarkOutlineStale();
         corners = [];
         if (placedHull == null)

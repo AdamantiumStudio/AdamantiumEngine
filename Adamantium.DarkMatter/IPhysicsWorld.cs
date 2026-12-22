@@ -98,9 +98,10 @@ internal interface IPhysicsWorld
     void SetShape(BodyHandle body, CollisionShape shape, PartTraits[] partTraits = null);
 
     /// <summary>Weighs <paramref name="body"/> by <paramref name="mass"/> in kilograms, or by
-    /// <paramref name="density"/> when the mass is zero, as <see cref="BodyDescription"/> does; kept, and not looked
-    /// at, for a body that is not dynamic until it is. A dynamic body and what touches it wake.</summary>
-    void SetMass(BodyHandle body, float mass, float density);
+    /// <paramref name="density"/> when the mass is zero, its center of mass at <paramref name="centerOfMass"/> or its
+    /// shape's middle for none, as <see cref="BodyDescription"/> does; kept, and not looked at, for a body that is not
+    /// dynamic until it is. A dynamic body and what touches it wake.</summary>
+    void SetMass(BodyHandle body, float mass, float density, Vector3F? centerOfMass = null);
 
     /// <summary>Sets how <paramref name="body"/> rubs and bounces, and its parts with no material of their own, its
     /// contacts at once; a change wakes it and what touches it.</summary>

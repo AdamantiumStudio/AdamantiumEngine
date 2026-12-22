@@ -33,6 +33,7 @@ internal struct SimulationCommand
     public bool Collides;
     public float Mass;
     public float Density;
+    public Vector3F? CenterOfMass;
     public float LinearDamping;
     public float AngularDamping;
     public float GravityScale;

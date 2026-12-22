@@ -343,15 +343,18 @@ public sealed partial class PhysicsSimulation
 
     /// <summary>Weighs <paramref name="body"/> by <paramref name="mass"/> in kilograms, or by
     /// <paramref name="density"/> in kilograms per cubic meter when the mass is zero; kept for a body not dynamic until
-    /// it is.</summary>
-    public void SetMass(BodyId body, float mass, float density)
+    /// it is; its center of mass at <paramref name="centerOfMass"/>, in its own axes, or its parts' middle for none.
+    /// </summary>
+    public void SetMass(BodyId body, float mass, float density, Vector3F? centerOfMass = null)
     {
         RequireAmount(mass, nameof(mass));
         RequireAmount(density, nameof(density));
+        BodyDescription.RequireCenter(centerOfMass, nameof(centerOfMass));
         FindToActOn(body);
         _commands.Add(new SimulationCommand
         {
-            Kind = SimulationCommandKind.SetMass, Slot = body.Index, Mass = mass, Density = density
+            Kind = SimulationCommandKind.SetMass, Slot = body.Index, Mass = mass, Density = density,
+            CenterOfMass = centerOfMass
         });
     }
 
@@ -608,6 +611,7 @@ public sealed partial class PhysicsSimulation
         RequireTurn(settings.Rotation, nameof(settings));
         RequireFinite(settings.LinearVelocity, nameof(settings));
         RequireFinite(settings.AngularVelocity, nameof(settings));
+        BodyDescription.RequireCenter(settings.CenterOfMass, nameof(settings));
         PhysicsMaterial.RequireUsable(settings.Material, nameof(settings));
         Layers.RequireDefined(settings.Layer, nameof(settings));
         var shape = settings.Shape;
@@ -626,6 +630,7 @@ public sealed partial class PhysicsSimulation
             AngularVelocity = settings.AngularVelocity,
             Mass = settings.Mass,
             Density = settings.Density,
+            CenterOfMass = settings.CenterOfMass,
             Material = settings.Material,
             Layer = settings.Layer,
             PartTraits = partTraits,
