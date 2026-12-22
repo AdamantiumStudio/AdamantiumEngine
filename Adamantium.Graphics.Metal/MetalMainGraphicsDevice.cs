@@ -94,10 +94,11 @@ internal sealed class MetalMainGraphicsDevice : MainGraphicsDevice
     /// <summary>A library of the shaders in <paramref name="source"/>, in Metal's language.</summary>
     public Library CompileLibrary(string name, string source)
     {
-        // As a shader on Vulkan may: numbers that are no numbers stay so.
+        // As a shader on Vulkan may: numbers that are no numbers stay so. A position marked invariant is one only when
+        // asked for here too.
         using var options = new CompileOptions
         {
-            MathMode = MathMode.Relaxed, LanguageVersion = LanguageVersion._4_0
+            MathMode = MathMode.Relaxed, LanguageVersion = LanguageVersion._4_0, PreserveInvariance = true
         };
         var library = Device.NewLibrary(source, options);
         library.Label = name;

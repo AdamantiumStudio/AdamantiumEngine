@@ -29,6 +29,12 @@ float4 Band_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 {
     float2 uv = input.position.xy * Reach.xy;
     float own = MaskAt(uv);
+    // Inside what is outlined, most of the frame when it is near, nothing round is looked at.
+    if (own >= 1.0f)
+    {
+        discard;
+    }
+
     float near = 0.0f;
     for (uint i = 0; i < Directions; i++)
     {

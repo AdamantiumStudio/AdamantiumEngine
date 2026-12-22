@@ -16,16 +16,6 @@
         <PackageTags>adamantium;engine;shader;effects</PackageTags>
     </PropertyGroup>
 
-    <!-- The Slang runtime rides in this package, so the shader compiler does not need the Vulkan SDK installed. Named
-         here only to learn where NuGet put it; the generator is handed the path. -->
-    <ItemGroup>
-        <PackageReference Include="Adamantium.Vulkan.Slang" Version="1.2.0" GeneratePathProperty="true" PrivateAssets="all" />
-    </ItemGroup>
-
-    <PropertyGroup>
-        <AdamantiumSlangPath>$(PKGAdamantium_Vulkan_Slang)</AdamantiumSlangPath>
-    </PropertyGroup>
-
     <!-- The rules the engine's generators package hands every project that uses it: its effects and headers, and what
          the generator is told of the project. -->
     <Import Project="..\Adamantium.Engine.Generators\build\Adamantium.Engine.Generators.props" />

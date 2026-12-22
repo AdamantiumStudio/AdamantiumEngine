@@ -87,6 +87,14 @@ public class RenderingService : EntityService
     private void DeviceChangeBegin(object sender, EventArgs e)
     {
         OnDeviceChangeBegin();
+        // What the processors made goes while its device is alive, as the output's own does.
+        for (int i = 0; i < Processors.Count; i++)
+        {
+            if (Processors[i] is RenderingProcessor processor)
+            {
+                processor.OnOutputDeviceChanging();
+            }
+        }
     }
 
     private void DeviceChangeEnd(object sender, EventArgs e)
