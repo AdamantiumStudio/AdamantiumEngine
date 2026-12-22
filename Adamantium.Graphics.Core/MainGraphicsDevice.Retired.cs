@@ -32,8 +32,8 @@ public abstract partial class MainGraphicsDevice
     }
 
     /// <summary>Disposes what was retired and no frame can read any more. Called as frames begin, and between them by
-    /// whoever draws while nothing does.</summary>
-    public void ReleaseRetired()
+    /// whoever draws while nothing does. A back end whose card gives memory back later overrides it.</summary>
+    public virtual void ReleaseRetired()
     {
         List<IDisposable> due = null;
 
