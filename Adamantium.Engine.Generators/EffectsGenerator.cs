@@ -19,11 +19,17 @@ public class EffectsGenerator : IIncrementalGenerator
         var effectFiles = context.AdditionalTextsProvider.Where(file => file.Path.EndsWith(".fx"));
         var includeFiles = context.AdditionalTextsProvider.Where(file => file.Path.EndsWith(".fxh"));
 
-        var fxNamesAndContents = effectFiles.Select((text, cancellationToken) => (
-            name: Path.GetFileName(text.Path),
-            path: text.Path,
-            content: text.GetText(cancellationToken).ToString(),
-            fxName: Path.GetFileNameWithoutExtension(text.Path)));
+        var fxNamesAndContents = effectFiles.Combine(context.AnalyzerConfigOptionsProvider).Select((pair, cancellationToken) =>
+        {
+            var text = pair.Left;
+            pair.Right.GetOptions(text).TryGetValue("build_metadata.additionalfiles.adamantiumshadertargets", out var targets);
+            return (
+                name: Path.GetFileName(text.Path),
+                path: text.Path,
+                content: text.GetText(cancellationToken).ToString(),
+                fxName: Path.GetFileNameWithoutExtension(text.Path),
+                targets: targets ?? string.Empty);
+        });
 
         var includesAndContents = includeFiles.Select((text, cancellationToken) => new ShaderFileInfo()
         {
@@ -72,11 +78,12 @@ public class EffectsGenerator : IIncrementalGenerator
                 return;
             }
 
-            // The class generated here is a Vulkan effect, which cannot be created without its SPIR-V.
-            if (!TryParseTargets(place.Targets, out var targets) || !targets.HasFlag(EffectTargets.Spirv))
+            // The effect's own come before the project's.
+            var asked = file.targets.Length > 0 ? file.targets : place.Targets;
+            if (!TryParseTargets(asked, out var targets))
             {
                 CreateDiagnostic(ref spc, file.name,
-                    $"AdamantiumShaderTargets is '{place.Targets}': name Spirv, or Spirv and Wgsl split by ';' or ','.",
+                    $"AdamantiumShaderTargets is '{asked}': name Spirv, Wgsl, or both split by ';' or ','.",
                     DiagnosticSeverity.Error);
                 return;
             }

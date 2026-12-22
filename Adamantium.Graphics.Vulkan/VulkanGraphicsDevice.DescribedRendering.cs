@@ -26,55 +26,10 @@ internal partial class VulkanGraphicsDevice
     public void BeginRendering(in RenderingDescription description)
     {
         RefuseWhileIssuingAside(nameof(BeginRendering));
+        description.Check();
         var texture = description.Texture;
         var colors = description.Colors;
-        if (texture == null && colors.IsEmpty)
-        {
-            throw new ArgumentException("A rendering draws into color targets or into a level of a texture.",
-                nameof(description));
-        }
-
-        if (texture != null && (!colors.IsEmpty || description.Depth != null))
-        {
-            throw new ArgumentException("A rendering into a level of a texture takes no color targets and no depth.",
-                nameof(description));
-        }
-
-        if (texture == null && description.Level != 0)
-        {
-            throw new ArgumentException("A level is drawn into only with the texture it is a level of.", nameof(description));
-        }
-
-        foreach (var color in colors)
-        {
-            if (color == null)
-            {
-                throw new ArgumentException("A rendering's color targets are none of them null.", nameof(description));
-            }
-
-            if (color.Width < colors[0].Width || color.Height < colors[0].Height || color.MSAALevel != colors[0].MSAALevel)
-            {
-                throw new ArgumentException(
-                    "A rendering's color targets have the first one's count of samples and are no smaller than it.",
-                    nameof(description));
-            }
-        }
-
-        if (description.Depth is { } depth && !colors.IsEmpty
-            && (depth.Width < colors[0].Width || depth.Height < colors[0].Height))
-        {
-            throw new ArgumentException("A rendering's depth buffer is no smaller than its first color target.",
-                nameof(description));
-        }
-
-        ImageView levelView = null;
-        if (texture != null)
-        {
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(description.Level,
-                Math.Max(1u, texture.Info.SubresourceRange.LevelCount));
-            levelView = texture.GetLevelView(description.Level);
-        }
-
+        var levelView = texture?.GetLevelView(description.Level);
         var setAside = SetAside();
         try
         {

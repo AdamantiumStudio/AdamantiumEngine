@@ -286,7 +286,13 @@ internal abstract class EffectPassShaders : IEffectPassShaders
 
         foreach (var link in Pass.Stages)
         {
-            var reason = FindMissingFeature(link.Stage) ?? FindUnboundResource(effectData.Shaders[link.Index]);
+            var shader = effectData.Shaders[link.Index];
+            if (shader.Bytecode == null)
+            {
+                return $"{passName} was compiled without SPIR-V: add Spirv to AdamantiumShaderTargets.";
+            }
+
+            var reason = FindMissingFeature(link.Stage) ?? FindUnboundResource(shader);
             if (reason != null)
             {
                 return reason;

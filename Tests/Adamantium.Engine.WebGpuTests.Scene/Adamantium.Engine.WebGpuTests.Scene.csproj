@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- The pictures drawn alike on WebGPU, by the page, and on Vulkan, by the tests, which compare them. Its effect is
+         compiled for both. -->
+    <PropertyGroup>
+        <TargetFramework>net11.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <LangVersion>latest</LangVersion>
+        <IsPackable>false</IsPackable>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+        <AdamantiumShaderTargets>Spirv;Wgsl</AdamantiumShaderTargets>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Adamantium.Vulkan.Slang" Version="1.2.0" GeneratePathProperty="true" PrivateAssets="all" />
+    </ItemGroup>
+
+    <PropertyGroup>
+        <AdamantiumSlangPath>$(PKGAdamantium_Vulkan_Slang)</AdamantiumSlangPath>
+    </PropertyGroup>
+
+    <Import Project="..\..\Adamantium.Engine.Generators\build\Adamantium.Engine.Generators.props" />
+
+    <ItemGroup>
+        <ProjectReference Include="..\..\Adamantium.Multiverse\Adamantium.Multiverse.csproj" />
+        <ProjectReference Include="..\..\Adamantium.EffectsCompiler\Adamantium.EffectsCompiler.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="true" />
+        <ProjectReference Include="..\..\Adamantium.Engine.Generators\Adamantium.Engine.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+        <ProjectReference Include="..\..\Adamantium.Core.Shared\Adamantium.Core.Shared.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
+    <Import Project="..\..\Adamantium.Engine.Generators\build\Adamantium.Engine.Generators.targets" />
+
+</Project>

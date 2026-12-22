@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Adamantium.Imaging;
 
 namespace Adamantium.Graphics.Core;
@@ -30,6 +31,13 @@ public interface ITextureImplementation : IDisposable
 
     /// <summary>Copies one layer and mip level of the image into <paramref name="destination"/>.</summary>
     void CopyTo(Image destination, uint layer, uint level);
+
+    /// <summary>As <see cref="CopyTo"/>, without holding the thread where the platform copies no other way.</summary>
+    Task CopyToAsync(Image destination, uint layer, uint level)
+    {
+        CopyTo(destination, layer, level);
+        return Task.CompletedTask;
+    }
 
     /// <summary>Frees the memory <see cref="CopyTo"/> keeps for the next copy.</summary>
     void ReleaseReadBackBuffer();

@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading.Tasks;
 using Adamantium.Core;
 using Adamantium.Imaging;
 
@@ -48,6 +49,9 @@ public interface ITexture : INamedObject
     /// disposes it. For off-screen bakes that need CPU pixels (the drag ghost, thumbnails) rather than a file.
     /// <paramref name="layer"/> picks a layer of an array texture, <paramref name="level"/> a mip level.</summary>
     Adamantium.Imaging.Image ToImage(uint layer = 0, uint level = 0);
+
+    /// <summary>As <see cref="ToImage"/>, without holding the thread: the only way in a browser.</summary>
+    Task<Image> ToImageAsync(uint layer = 0, uint level = 0);
 
     /// <summary>Copies the texture into <paramref name="destination"/>, a host-memory image of its size and format the
     /// caller keeps - for a copy every frame, which a fresh image each time would only make slower.</summary>

@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Adamantium.Core;
 
 namespace Adamantium.Graphics.Core;
@@ -18,6 +19,9 @@ public interface IBufferImplementation : IDisposable
 
     /// <summary>Copies <paramref name="size"/> bytes of <paramref name="source"/> in ahead of the frame being recorded.</summary>
     void CopyFromAside(IBuffer source, ulong size);
+
+    /// <summary>The first <paramref name="size"/> bytes, once the card has done what was submitted.</summary>
+    Task<byte[]> ReadAsync(ulong size);
 
     /// <summary>The buffer's address on the device.</summary>
     ulong GetDeviceAddress();

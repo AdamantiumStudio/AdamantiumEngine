@@ -426,6 +426,12 @@ public unsafe class VulkanInstance : DisposableBase
 
     protected override void Dispose(bool disposeManaged)
     {
+        // Never from the finalizer, which gets one whose constructor threw too: nothing it holds is sure to be there.
+        if (!disposeManaged)
+        {
+            return;
+        }
+
         foreach (var surface in availableSurfaces)
         {
             VkInstance?.DestroySurfaceKHR(surface.Value);

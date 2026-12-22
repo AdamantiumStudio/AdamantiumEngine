@@ -77,7 +77,17 @@
     <AdamantiumVulkanDir>$(MSBuildThisFileDirectory)..\AdamantiumVulkan\</AdamantiumVulkanDir>
     <UseVulkanSource Condition="'$(UseVulkanSource)' == ''">$([System.IO.Directory]::Exists('$(AdamantiumVulkanDir)'))</UseVulkanSource>
     <AdamantiumVulkanVersion>1.4.1</AdamantiumVulkanVersion>
+    <AdamantiumWebGpuVersion>0.1.0</AdamantiumWebGpuVersion>
+    <AdamantiumSpirvVersion>2.2.0</AdamantiumSpirvVersion>
   </PropertyGroup>
+
+  <!-- The bindings of WebGPU and SPIRV-Cross live in AdamantiumVulkan too, under versions of their own, named where they
+       are referenced. -->
+  <ItemDefinitionGroup>
+    <AdamantiumVulkanReference>
+      <Version>$(AdamantiumVulkanVersion)</Version>
+    </AdamantiumVulkanReference>
+  </ItemDefinitionGroup>
 
   <!-- QuantumBinding - the generator and the Utils the bindings call - the same way: its source when beside, else
        these packages. -p:UseQuantumBindingSource=false takes the packages even with the source beside. -->

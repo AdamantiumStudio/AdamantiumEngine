@@ -21,6 +21,9 @@
         <Link>CompilerEffects\UIEffect.fx</Link>
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
+      <!-- The engine's own, as they are shipped. -->
+      <Content Include="..\..\Adamantium.FX\FontEffect.fx;..\..\Adamantium.FX\Includes\TargetModel.fxh"
+               LinkBase="CompilerEffects\Engine" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 
     <ItemGroup>

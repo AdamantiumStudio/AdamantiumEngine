@@ -1,12 +1,14 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net11.0</TargetFramework>
+        <!-- For a page in a browser the same classes, with WGSL in those it draws with (below): an application of
+             net11.0-browser gets them, whatever its references were built with. -->
+        <TargetFrameworks>net11.0;net11.0-browser</TargetFrameworks>
         <ImplicitUsings>enable</ImplicitUsings>
         <Platforms>AnyCPU</Platforms>
         <Nullable>disable</Nullable>
         <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
-        <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)Generated</CompilerGeneratedFilesOutputPath>
+        <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)Generated\$(TargetFramework)</CompilerGeneratedFilesOutputPath>
         <LangVersion>latest</LangVersion>
         <OutputType>Library</OutputType>
         <IsPackable>true</IsPackable>
@@ -27,6 +29,12 @@
     <!-- The rules the engine's generators package hands every project that uses it: its effects and headers, and what
          the generator is told of the project. -->
     <Import Project="..\Adamantium.Engine.Generators\build\Adamantium.Engine.Generators.props" />
+
+    <!-- The text's and the back end's own, so far. The others are written for Vulkan alone, and say so when a page
+         draws with them. -->
+    <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-browser'">
+        <AdditionalFiles Update="FontEffect.fx;BlitEffect.fx;DepthClearEffect.fx" AdamantiumShaderTargets="Wgsl" />
+    </ItemGroup>
 
     <ItemGroup>
         <ProjectReference Include="..\Adamantium.Core\Adamantium.Core.csproj" />
