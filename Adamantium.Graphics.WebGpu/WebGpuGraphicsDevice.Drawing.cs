@@ -195,6 +195,25 @@ internal sealed partial class WebGpuGraphicsDevice
         }
     }
 
+    public void Dispatch(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1)
+    {
+        if (CurrentEffectPass == null || _shaders == null)
+        {
+            throw new InvalidOperationException("Effect pass should be applied before executing dispatch");
+        }
+
+        LeaveRenderingForTransfers();
+        var pass = FrameEncoder().BeginComputePass();
+        pass.SetPipeline(_shaders.TakeComputePipeline());
+        for (var i = 0; i < _groups.Length; i++)
+        {
+            pass.SetBindGroup((uint)i, _groups[i], _offsets[i]);
+        }
+
+        pass.DispatchWorkgroups(groupCountX, groupCountY, groupCountZ);
+        pass.End();
+    }
+
     /// <summary>Nothing to do: WebGPU orders the reads and writes of a buffer itself.</summary>
     public void BufferBarrier(IBuffer buffer, PipelineStages srcStage, MemoryAccess srcAccess, PipelineStages dstStage,
         MemoryAccess dstAccess)

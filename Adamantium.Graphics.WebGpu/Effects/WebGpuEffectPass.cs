@@ -202,7 +202,8 @@ internal sealed class WebGpuEffectPass : DisposableObject, IEffectPass
 
     private (GpuBuffer Page, ulong Offset) Upload(EffectConstantBuffer constants, out ulong size)
     {
-        var (page, offset) = _device.FramePages.UploadRange(constants, ConstantsAlignment);
+        // Outside the device memory: a compute shader writes that, and WebGPU lets a buffer written be read no other way.
+        var (page, offset) = _device.ConstantPages.UploadRange(constants, ConstantsAlignment);
         var memory = page.WebGpu;
         size = constants.BackingBuffer.Size;
         return (memory.Handle, memory.Offset + offset);

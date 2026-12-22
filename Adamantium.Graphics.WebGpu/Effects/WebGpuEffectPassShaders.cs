@@ -19,6 +19,8 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
     private readonly List<GpuShaderModule> _modules = [];
     private readonly List<(WebGpuPipelineState State, GpuRenderPipeline Pipeline)> _pipelines = [];
     private GpuShaderModule _vertex;
+    private GpuShaderModule _compute;
+    private GpuComputePipeline _computePipeline;
     private GpuPipelineLayout _layout;
     private int _outputs;
 
@@ -54,7 +56,12 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
         foreach (var link in Pass.Stages)
         {
             var shader = _data.Shaders[link.Index];
-            var stage = link.Stage == EffectStage.Vertex ? GpuShaderStage.Vertex : GpuShaderStage.Fragment;
+            var stage = link.Stage switch
+            {
+                EffectStage.Vertex => GpuShaderStage.Vertex,
+                EffectStage.Compute => GpuShaderStage.Compute,
+                _ => GpuShaderStage.Fragment
+            };
             foreach (var resource in shader.WgslResources)
             {
                 stages.TryGetValue((resource.Group, resource.Binding), out var known);
@@ -66,14 +73,18 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
                 Label = $"{_name} {shader.EntryPoint}", Code = shader.Wgsl
             });
             _modules.Add(module);
-            if (link.Stage == EffectStage.Vertex)
+            switch (link.Stage)
             {
-                _vertex = module;
-            }
-            else
-            {
-                PixelModule = module;
-                _outputs = (int)shader.WgslColorCount;
+                case EffectStage.Vertex:
+                    _vertex = module;
+                    break;
+                case EffectStage.Compute:
+                    _compute = module;
+                    break;
+                default:
+                    PixelModule = module;
+                    _outputs = (int)shader.WgslColorCount;
+                    break;
             }
         }
 
@@ -98,8 +109,24 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
         return pipeline;
     }
 
+    /// <summary>The pipeline running its compute shader, made the first time.</summary>
+    public GpuComputePipeline TakeComputePipeline()
+    {
+        if (_compute == null)
+        {
+            throw new InvalidOperationException($"{_name} has no compute shader to dispatch.");
+        }
+
+        return _computePipeline ??= _main.Device.CreateComputePipeline(new GpuComputePipelineDescriptor
+        {
+            Label = _name, Layout = _layout, Compute = new GpuProgrammableStage { Module = _compute }
+        });
+    }
+
     public void Dispose()
     {
+        _computePipeline?.Dispose();
+        _computePipeline = null;
         foreach (var (_, pipeline) in _pipelines)
         {
             pipeline.Dispose();
@@ -145,9 +172,9 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
     {
         foreach (var link in Pass.Stages)
         {
-            if (link.Stage is not (EffectStage.Vertex or EffectStage.Pixel))
+            if (link.Stage is not (EffectStage.Vertex or EffectStage.Pixel or EffectStage.Compute))
             {
-                return $"{_name}: the WebGPU back end runs vertex and pixel shaders, not {link.Stage}.";
+                return $"{_name}: the WebGPU back end runs vertex, pixel and compute shaders, not {link.Stage}.";
             }
 
             if (_data.Shaders[link.Index].Wgsl == null)

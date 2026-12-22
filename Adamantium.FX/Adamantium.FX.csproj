@@ -30,10 +30,11 @@
          the generator is told of the project. -->
     <Import Project="..\Adamantium.Engine.Generators\build\Adamantium.Engine.Generators.props" />
 
-    <!-- The text's and the back end's own, so far. The others are written for Vulkan alone, and say so when a page
-         draws with them. -->
+    <!-- The text's, the particles' and the back end's own, so far. The others are written for Vulkan alone, and say so
+         when a page draws with them. -->
     <ItemGroup Condition="'$(TargetFramework)' == 'net11.0-browser'">
-        <AdditionalFiles Update="FontEffect.fx;BlitEffect.fx;DepthClearEffect.fx" AdamantiumShaderTargets="Wgsl" />
+        <AdditionalFiles Update="FontEffect.fx;ParticlesEffect.fx;BlitEffect.fx;DepthClearEffect.fx"
+                         AdamantiumShaderTargets="Wgsl" />
     </ItemGroup>
 
     <ItemGroup>

@@ -120,6 +120,8 @@ internal sealed partial class WebGpuGraphicsDevice : DisposableObject, IGraphics
         LeaveBrokenOffFrame();
         _framePages?.Dispose();
         _framePages = null;
+        _constantPages?.Dispose();
+        _constantPages = null;
 
         // A copy: a resource takes itself off the list as it is disposed.
         List<GraphicsResource> resources = [.. _resources];

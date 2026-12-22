@@ -10,11 +10,11 @@ namespace Adamantium.Graphics.Effects;
 /// <summary>Pages of memory for what one frame uploads - constants, data, pixels; a later frame takes them again.</summary>
 public sealed class DynamicBufferPool : IDisposable
 {
-    private const BufferUsageFlags PageUsage = BufferUsageFlags.UniformBuffer | BufferUsageFlags.ShaderDeviceAddress
-                                               | BufferUsageFlags.TransferSrc;
+    private const BufferUsageFlags PageUsage = BufferUsageFlags.UniformBuffer | BufferUsageFlags.TransferSrc;
 
     private readonly IGraphicsDevice graphicsDevice;
     private readonly ulong pageSize;
+    private readonly bool hasAddresses;
     private readonly List<Buffer> pages = new();
     private readonly List<Buffer> takenOversized = [];
     private readonly List<Buffer> spareOversized = [];
@@ -24,10 +24,13 @@ public sealed class DynamicBufferPool : IDisposable
     private ulong currentOffset;
     private long generation;
 
-    public DynamicBufferPool(IGraphicsDevice device, ulong pageSize = 2 * 1024 * 1024)
+    /// <summary>Pages of <paramref name="pageSize"/>; without addresses they are taken by <see cref="UploadRange"/> and
+    /// <see cref="Allocate"/> alone.</summary>
+    public DynamicBufferPool(IGraphicsDevice device, ulong pageSize = 2 * 1024 * 1024, bool hasAddresses = true)
     {
         graphicsDevice = device;
         this.pageSize = pageSize;
+        this.hasAddresses = hasAddresses;
         pages.Add(NewPage());
     }
 
@@ -128,11 +131,14 @@ public sealed class DynamicBufferPool : IDisposable
         last.Generation = generation;
         last.Page = page;
         last.Offset = offset;
-        last.Address = page.GetDeviceAddress() + offset;
+        last.Address = hasAddresses ? page.GetDeviceAddress() + offset : 0;
         return last;
     }
 
-    private Buffer NewPage() => Buffer.New(graphicsDevice, pageSize, PageUsage, BufferMemoryUsage.UploadFromCpuToGpu);
+    private Buffer NewPage() => NewPage(pageSize, BufferMemoryUsage.UploadFromCpuToGpu);
+
+    private Buffer NewPage(ulong size, BufferMemoryUsage memory) => Buffer.New(graphicsDevice, size,
+        hasAddresses ? PageUsage | BufferUsageFlags.ShaderDeviceAddress : PageUsage, memory);
 
     private Buffer TakeOversized(ulong size)
     {
@@ -156,7 +162,7 @@ public sealed class DynamicBufferPool : IDisposable
         }
         else
         {
-            page = Buffer.New(graphicsDevice, rounded, PageUsage, BufferMemoryUsage.StreamFromCpuToGpu);
+            page = NewPage(rounded, BufferMemoryUsage.StreamFromCpuToGpu);
         }
 
         takenOversized.Add(page);
