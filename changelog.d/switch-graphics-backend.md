@@ -13,3 +13,10 @@
 ### Removed
 
 - `RenderingProcessor.SpriteBatch`, `OnDeviceChangeBegin` and `OnDeviceChangeEnd`: nothing called or used them.
+
+### Fixed
+
+- Textures of a model that joined the world after the graphics device was made again were lost until the next such
+  change: they are loaded again as the model comes in.
+- A universe that draws on demand did not hear a gamepad while it slept: a stick or a button wakes it now, a gamepad
+  connected is taken in at once, and its greeting stops buzzing on time.
