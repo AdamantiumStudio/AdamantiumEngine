@@ -15,8 +15,6 @@
   left. A device handed to a shared surface or a surface producer is looked up among the card's own devices, and one
   of another card is refused with an `ArgumentException`.
 - `TimelineSemaphore` names no Vulkan type: its semaphore is the Vulkan implementation's.
-- `HostSlotBuffer`, `HostFrameRings` and `ImportedFrameRing` moved to the Vulkan back end, as
-  `ImportedHostMemoryBuffer`, `ImportedFrameRings` and `ImportedFrameRing`.
 - `GraphicsPresenter.GraphicsDevice` is abstract: each presenter gives its own device, typed in its back end. A
   presenter makes its render target and depth buffer in its own constructor, once it holds its device.
 - `DeviceMemoryAllocator`, `DescriptorSetManager` and `DescriptorHeapManager` are internal to the Vulkan back end.

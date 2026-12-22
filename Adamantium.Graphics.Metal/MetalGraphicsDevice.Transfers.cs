@@ -120,6 +120,35 @@ internal sealed partial class MetalGraphicsDevice
         target.Layout = TextureLayout.ShaderRead;
     }
 
+    public void CopyIntoBuffer(ITexture source, IBuffer target, uint width, uint height)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(target);
+        if (source.MSAALevel != MSAALevel.None)
+        {
+            throw new ArgumentException("A texture of many samples is resolved before it is copied.", nameof(source));
+        }
+
+        if ((target.Usage & BufferUsageFlags.TransferDst) == 0)
+        {
+            throw new ArgumentException("The buffer is not made to be copied into (TransferDst)", nameof(target));
+        }
+
+        var needed = (ulong)source.SurfaceFormat.SizeInBytesOf(width, height);
+        if (target.TotalSize < needed)
+        {
+            throw new ArgumentException($"The buffer holds {target.TotalSize} bytes; the picture takes {needed}",
+                nameof(target));
+        }
+
+        var size = new MetalSize
+        {
+            Width = Math.Min(source.Width, width), Height = Math.Min(source.Height, height), Depth = 1
+        };
+        OpenTransfers().CopyFromTexture(source.Metal.Image, 0, 0, default, size, target.Metal.Memory.Handle, 0,
+            (ulong)source.SurfaceFormat.SizeInBytesOf(width, 1), needed);
+    }
+
     public void ResolveDepthInto(IDepthStencilBuffer into)
     {
         if (_depth == null)

@@ -63,7 +63,10 @@ internal partial class VulkanGraphicsDevice
         if (result != Result.Success)
         {
             _asideConstantPools.Add((constants, 0));
-            throw new InvalidOperationException($"The aside compute could not be submitted: {result}");
+            var message = $"The aside compute could not be submitted: {result}";
+            throw result == Result.ErrorOutOfDeviceMemory
+                ? new OutOfDeviceMemoryException(message)
+                : new InvalidOperationException(message);
         }
 
         _asideConstantPools.Add((constants, _asideSubmitted));

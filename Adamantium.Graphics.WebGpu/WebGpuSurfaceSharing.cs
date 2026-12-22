@@ -7,6 +7,8 @@ namespace Adamantium.Graphics.WebGpu;
 /// <summary>A browser shares no surfaces between processes or with other APIs.</summary>
 internal sealed class WebGpuSurfaceSharing : ISurfaceSharing
 {
+    public ulong HostMemoryAlignment => 0;
+
     public bool CanExport(SharedHandleType? handleType = null) => false;
 
     public bool CanImport(SharedHandleType? handleType = null) => false;
@@ -20,9 +22,6 @@ internal sealed class WebGpuSurfaceSharing : ISurfaceSharing
     public ISharedSurfaceImplementation CreateExportable(SharedHandleType? handleType) => throw NotShared();
 
     public ISharedSurfaceImplementation Import(SharedSurfaceDescriptor descriptor) => throw NotShared();
-
-    public ISharedSurfaceProducer CreateHostMemoryProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format,
-        uint largestWidth = 0, uint largestHeight = 0, uint slotCount = 3) => throw NotShared();
 
     private static NotSupportedException NotShared() => new("Surfaces are not shared in a browser.");
 }

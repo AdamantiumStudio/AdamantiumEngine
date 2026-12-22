@@ -329,6 +329,12 @@ public interface IGraphicsDevice: IDrawableDevice, IDynamicStateDevice, IDisposa
     /// </exception>
     void CopyIntoTexture(IBuffer source, ITexture target);
 
+    /// <summary>Copies <paramref name="source"/>, of one sample, drawn into and left as an attachment, into the rows of a
+    /// <paramref name="width"/> by <paramref name="height"/> picture, for the processor to read. Outside rendering.</summary>
+    /// <exception cref="ArgumentException">The texture is of many samples, the buffer is not made to be copied into, or the
+    /// picture does not fit in it.</exception>
+    void CopyIntoBuffer(ITexture source, IBuffer target, uint width, uint height);
+
     /// <summary>Makes every level of <paramref name="texture"/> below the first, in every layer, from the one above, read by shaders before and after; drawing goes on.</summary>
     void FillMipmaps(ITexture texture);
 

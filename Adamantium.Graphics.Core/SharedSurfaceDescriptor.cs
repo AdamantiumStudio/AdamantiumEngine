@@ -12,22 +12,20 @@ public enum SharedHandleType
     /// <summary>Opaque NT handle, Windows (VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_WIN32_BIT). Also the handoff
     /// type for an OpenGL consumer/producer on Windows (GL_EXT_memory_object_win32).</summary>
     OpaqueWin32,
-    /// <summary>Opaque POSIX file descriptor, Linux/macOS-via-MoltenVK (VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT).
-    /// Also the handoff type for an OpenGL consumer/producer on those platforms (GL_EXT_memory_object_fd).</summary>
+    /// <summary>Opaque POSIX file descriptor, Linux (VK_EXTERNAL_MEMORY_HANDLE_TYPE_OPAQUE_FD_BIT).
+    /// Also the handoff type for an OpenGL consumer/producer there (GL_EXT_memory_object_fd).</summary>
     OpaqueFd,
     /// <summary>A D3D11 texture's shared NT handle, Windows (VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D11_TEXTURE_BIT).</summary>
     D3D11Texture,
     /// <summary>A D3D12 resource's shared NT handle, Windows (VK_EXTERNAL_MEMORY_HANDLE_TYPE_D3D12_RESOURCE_BIT).</summary>
     D3D12Resource,
     /// <summary>No handle: the frames are copied into memory shared through a file (<see cref="SharedSurfaceDescriptor.MemoryPath"/>),
-    /// where the producer's GPU writes them (VK_EXT_external_memory_host) and the consumer reads them - for processes on
-    /// different GPUs, or on a driver that shares no GPU memory between processes.</summary>
+    /// where the producer's GPU writes them and the consumer's reads them - for processes on different GPUs, graphics APIs,
+    /// or on a driver that shares no GPU memory between processes.</summary>
     HostMemory,
     /// <summary>A buffer of the Linux kernel's DMA-BUF, by its file descriptor - a texture of another API, laid out as
     /// its DRM format modifier says (VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT).</summary>
     DmaBuf
-    // Native Metal (MTLTexture) interop would need VK_EXT_metal_objects, which the binding does not currently
-    // generate; on macOS use OpaqueFd (MoltenVK) until that extension is added to the generator.
 }
 
 /// <summary>Describes an externally produced surface - exported memory and semaphores - so a consumer such as

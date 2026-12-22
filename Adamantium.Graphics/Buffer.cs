@@ -63,6 +63,17 @@ namespace Adamantium.Graphics
             Build(() => Implementation.Create(size, BufferUsageFlags.TransferDst | Usage, MemoryFlags));
         }
 
+        private Buffer(IGraphicsDevice device, nuint address, ulong size, BufferUsageFlags usage) : base(device)
+        {
+            Usage = usage;
+            MemoryFlags = MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;
+            ElementSize = (uint)size;
+            ElementCount = 1;
+            Implementation = GraphicsDevice.CreateBufferImplementation(this);
+
+            Build(() => Implementation.ImportHostMemory(address, size, Usage));
+        }
+
         private bool IsHostVisible => MemoryFlags.HasFlag(MemoryPropertyFlags.HostVisible);
 
         private void Build(Action build)
@@ -305,6 +316,21 @@ namespace Adamantium.Graphics
         public UInt64 GetDeviceAddress()
         {
             return Implementation.GetDeviceAddress();
+        }
+
+        /// <summary>A buffer that is <paramref name="size"/> bytes of the process's memory at <paramref name="address"/>, not
+        /// a copy, in multiples of <see cref="ISurfaceSharing.HostMemoryAlignment"/>. The memory outlives it.</summary>
+        /// <exception cref="NotSupportedException">The device does not take that memory.</exception>
+        public static Buffer ImportHostMemory(IGraphicsDevice device, nuint address, ulong size, BufferUsageFlags usage)
+        {
+            var alignment = device.SurfaceSharing.HostMemoryAlignment;
+            if (alignment == 0 || size == 0 || address % alignment != 0 || size % alignment != 0)
+            {
+                throw new NotSupportedException(
+                    $"The device takes no {size} bytes at 0x{address:X}: it takes multiples of {alignment} (0: none).");
+            }
+
+            return new Buffer(device, address, size, usage);
         }
 
         /// <summary>

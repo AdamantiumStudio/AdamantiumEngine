@@ -130,7 +130,11 @@ internal sealed partial class MetalGraphicsDevice
         _recorded.Commands.Commit();
         foreach (var (timeline, value) in _signals)
         {
-            MainDevice.Queue.Signal(timeline.Metal.Event, value);
+            // Gone already, if its frame was broken off and it was let go of since.
+            if (!timeline.IsDisposed)
+            {
+                MainDevice.Queue.Signal(timeline.Metal.Event, value);
+            }
         }
 
         _signals.Clear();
@@ -221,7 +225,7 @@ internal sealed partial class MetalGraphicsDevice
             _recorded = null;
         }
 
-        _signals.Clear();
+        // Its signals stay for the next Submit: whoever asks for their value would wait for good.
         _resumePending = false;
         LetGoOfSetAside();
     }

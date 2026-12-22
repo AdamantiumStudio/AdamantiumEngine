@@ -14,6 +14,10 @@ public interface IBufferImplementation : IDisposable
     /// <summary>Makes the buffer of <paramref name="size"/> bytes for <paramref name="usage"/> in <paramref name="memory"/>.</summary>
     void Create(ulong size, BufferUsageFlags usage, MemoryPropertyFlags memory);
 
+    /// <summary>Makes the buffer over the process's memory at <paramref name="address"/>, which may be freed once this is
+    /// disposed; throws <see cref="NotSupportedException"/> when the device does not take it.</summary>
+    void ImportHostMemory(nuint address, ulong size, BufferUsageFlags usage);
+
     /// <summary>Copies <paramref name="data"/> into the buffer at <paramref name="offset"/> and waits for it.</summary>
     void Write(DataPointer data, ulong offset);
 
