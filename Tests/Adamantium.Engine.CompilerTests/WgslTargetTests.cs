@@ -88,8 +88,7 @@ public class WgslTargetTests
     [Test]
     public void AVertexShadersPosition_IsTurnedOver_WhereverItReturns()
     {
-        var source = Source.Replace("    return position;\n}\n\n[shader(\"fragment\")]",
-            "    if (position.x > 2) return float4(0, 0, 0, 1);\n    return position;\n}\n\n[shader(\"fragment\")]");
+        var source = Source.Replace("return position;", "if (position.x > 2) return float4(0, 0, 0, 1); return position;");
         Assert.That(source, Is.Not.EqualTo(Source));
 
         var data = Compile(source, EffectTargets.Wgsl);
