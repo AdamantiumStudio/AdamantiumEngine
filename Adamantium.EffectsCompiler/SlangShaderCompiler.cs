@@ -10,8 +10,11 @@ internal sealed class SlangShaderCompiler : IDisposable
 {
     private const int SlangWgsl = 28;
 
+    private static readonly Dictionary<string, string> WgslDefines = new() { ["ADAMANTIUM_WGSL"] = "1" };
+
     private SlangCompiler spirvCompiler;
     private SlangCompiler wgslCompiler;
+    private SlangCompiler wgslAsSpirvCompiler;
 
     /// <summary>Compiles an entry point to SPIR-V.</summary>
     /// <param name="source">The shader's Slang source.</param>
@@ -21,17 +24,7 @@ internal sealed class SlangShaderCompiler : IDisposable
     public ShaderCompilationResult Compile(string source, string entryPoint, SlangcStage stage,
         Func<string, string> resolveInclude)
     {
-        spirvCompiler ??= new SlangCompiler(
-            EffectCompiler.SpirvProfile,
-            options:
-            [
-                new SlangcCompilerOption
-                {
-                    Name = (int)SlangcCompilerOptionName.VulkanUseEntryPointName,
-                    ValueKind = 0,
-                    IntValue0 = 1
-                }
-            ]);
+        spirvCompiler ??= CreateSpirvCompiler(null);
         return Compile(spirvCompiler, source, entryPoint, stage, resolveInclude);
     }
 
@@ -51,8 +44,17 @@ internal sealed class SlangShaderCompiler : IDisposable
                     IntValue0 = SlangWgsl
                 }
             ],
-            defines: new Dictionary<string, string> { ["ADAMANTIUM_WGSL"] = "1" });
+            defines: WgslDefines);
         return Compile(wgslCompiler, source, entryPoint, stage, resolveInclude);
+    }
+
+    /// <summary>Compiles what <see cref="CompileWgsl"/> does, to SPIR-V: its reflection tells what the WGSL binds.
+    /// </summary>
+    public ShaderCompilationResult CompileWgslAsSpirv(string source, string entryPoint, SlangcStage stage,
+        Func<string, string> resolveInclude)
+    {
+        wgslAsSpirvCompiler ??= CreateSpirvCompiler(WgslDefines);
+        return Compile(wgslAsSpirvCompiler, source, entryPoint, stage, resolveInclude);
     }
 
     public void Dispose()
@@ -61,7 +63,22 @@ internal sealed class SlangShaderCompiler : IDisposable
         spirvCompiler = null;
         wgslCompiler?.Dispose();
         wgslCompiler = null;
+        wgslAsSpirvCompiler?.Dispose();
+        wgslAsSpirvCompiler = null;
     }
+
+    private static SlangCompiler CreateSpirvCompiler(Dictionary<string, string> defines) => new(
+        EffectCompiler.SpirvProfile,
+        options:
+        [
+            new SlangcCompilerOption
+            {
+                Name = (int)SlangcCompilerOptionName.VulkanUseEntryPointName,
+                ValueKind = 0,
+                IntValue0 = 1
+            }
+        ],
+        defines: defines);
 
     private static ShaderCompilationResult Compile(SlangCompiler compiler, string source, string entryPoint,
         SlangcStage stage, Func<string, string> resolveInclude)

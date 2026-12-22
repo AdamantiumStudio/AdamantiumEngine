@@ -1,7 +1,9 @@
+using System;
 using System.Collections.Generic;
 using System.Runtime.Versioning;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
+using Adamantium.Graphics.WebGpu.Effects;
 using Adamantium.WebGpu;
 using Serilog;
 
@@ -24,7 +26,7 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice
         Samplers = new WebGpuSamplers(device);
         StandIns = new WebGpuStandIns(this);
         Blit = new WebGpuBlit(this);
-        DepthClear = new WebGpuDepthClear(device);
+        DepthClear = new WebGpuDepthClear(this);
         ResourceLoaderDevice = new WebGpuGraphicsDevice(this);
         EffectPassShaders = new EffectPassShaderCache(ResourceLoaderDevice);
     }
@@ -69,6 +71,23 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice
         return device;
     }
 
+    /// <summary>The shaders of the first pass of <paramref name="effect"/>; given back to the cache by the caller.
+    /// </summary>
+    public WebGpuEffectPassShaders ShadersOf(Effect effect)
+    {
+        var technique = effect.Data.Description.Techniques[0];
+        var pass = technique.Passes[0];
+        var shaders = (WebGpuEffectPassShaders)EffectPassShaders.Acquire(effect.Data, pass, effect.Name, technique.Name,
+            pass.Name);
+        if (shaders.UnsupportedReason == null)
+        {
+            return shaders;
+        }
+
+        EffectPassShaders.Release(shaders);
+        throw new NotSupportedException(shaders.UnsupportedReason);
+    }
+
     /// <summary>Counts a frame any of its render devices begins, and frees what no frame reads any more.</summary>
     public void BeginFrame()
     {
@@ -109,11 +128,11 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice
 
         ShaderHotReload.Dispose();
         DisposeRenderDevices();
+        DepthClear.Dispose();
+        Blit.Dispose();
         EffectPassShaders.Dispose();
         ResourceLoaderDevice.Dispose();
         FlushRetiredAfterIdle();
-        DepthClear.Dispose();
-        Blit.Dispose();
         StandIns.Dispose();
         Samplers.Dispose();
         DeviceMemory.Dispose();

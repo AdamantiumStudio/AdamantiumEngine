@@ -28,6 +28,25 @@ internal readonly record struct WebGpuPipelineState(
     float DepthBiasSlope,
     float DepthBiasClamp)
 {
+    /// <summary>The state in which triangles are drawn over <paramref name="targets"/> as they are, tested by nothing.
+    /// </summary>
+    public static WebGpuPipelineState Plain(WebGpuTargetLayout targets) => new(targets, null,
+        PrimitiveType.TriangleList, CullMode.None, WindingOrder.Clockwise, false, default, null,
+        ColorWriteMask.All, false, CompareFunction.Always, CompareFunction.Always, StencilOperation.Unchanged,
+        0, uint.MaxValue, false, 0, 0, 0);
+
+    /// <summary>Whether it draws as <paramref name="other"/>; a record's own Equals leaves garbage at each draw in a
+    /// browser.</summary>
+    public bool Matches(in WebGpuPipelineState other) =>
+        ReferenceEquals(Targets, other.Targets) && ReferenceEquals(Vertices, other.Vertices) &&
+        ReferenceEquals(TargetBlends, other.TargetBlends) && Topology == other.Topology && CullMode == other.CullMode &&
+        FrontFace == other.FrontFace && BlendEnabled == other.BlendEnabled && Blend.Equals(other.Blend) &&
+        WriteMask == other.WriteMask && DepthWrite == other.DepthWrite && DepthCompare == other.DepthCompare &&
+        StencilCompare == other.StencilCompare && StencilPass == other.StencilPass &&
+        StencilWriteMask == other.StencilWriteMask && SampleMask == other.SampleMask &&
+        AlphaToCoverage == other.AlphaToCoverage && DepthBias == other.DepthBias &&
+        DepthBiasSlope.Equals(other.DepthBiasSlope) && DepthBiasClamp.Equals(other.DepthBiasClamp);
+
     /// <summary>The pipeline of this state with these shaders.</summary>
     public GpuRenderPipelineDescriptor ToDescriptor(string name, GpuPipelineLayout layout, GpuShaderModule vertex,
         GpuShaderModule pixel, int outputs) => new()

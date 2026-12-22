@@ -16,7 +16,7 @@ internal sealed class WebGpuPassGroup : IDisposable
     private readonly GpuBindGroupEntry[] _entries;
     private readonly Dictionary<object[], (GpuBindGroup Group, ulong Frame)> _made = new(new SameObjects());
 
-    public WebGpuPassGroup(GpuDevice device, WgslBinding[] bindings, int[] resources, GpuShaderStage[] stages)
+    public WebGpuPassGroup(GpuDevice device, WebGpuBinding[] bindings, int[] resources, GpuShaderStage[] stages)
     {
         _device = device;
         _entries = new GpuBindGroupEntry[bindings.Length];
@@ -31,7 +31,7 @@ internal sealed class WebGpuPassGroup : IDisposable
         Layout = device.CreateBindGroupLayout(new GpuBindGroupLayoutDescriptor { Entries = entries });
     }
 
-    public WgslBinding[] Bindings { get; }
+    public WebGpuBinding[] Bindings { get; }
 
     public int[] Resources { get; }
 
@@ -71,7 +71,8 @@ internal sealed class WebGpuPassGroup : IDisposable
         Layout.Dispose();
     }
 
-    private GpuBindGroup Create(object[] bound, ulong[] sizes)
+    /// <summary>A group of <paramref name="bound"/> used once, which the caller disposes.</summary>
+    public GpuBindGroup Create(object[] bound, ulong[] sizes)
     {
         for (var i = 0; i < _entries.Length; i++)
         {
