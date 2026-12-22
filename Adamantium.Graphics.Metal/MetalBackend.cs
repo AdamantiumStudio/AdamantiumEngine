@@ -11,9 +11,10 @@ public sealed class MetalBackend : IGraphicsBackend
 
     public string Name => "Metal";
 
-    public bool RunsOnThisPlatform => OperatingSystem.IsMacOSVersionAtLeast(FirstVersion);
+    public bool RunsOnThisPlatform => OperatingSystem.IsMacOSVersionAtLeast(FirstVersion) && MetalDeviceFactory.HasCard();
 
     public IGraphicsDeviceFactory CreateDeviceFactory() => RunsOnThisPlatform
         ? new MetalDeviceFactory()
-        : throw new PlatformNotSupportedException($"The Metal back end needs macOS {FirstVersion} or later.");
+        : throw new PlatformNotSupportedException(
+            $"The Metal back end needs macOS {FirstVersion} or later and a graphics card with Metal 4.");
 }

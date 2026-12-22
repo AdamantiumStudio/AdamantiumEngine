@@ -1,8 +1,11 @@
 ﻿using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Channels;
+using System.Threading.Tasks;
 using Adamantium.Core;
 using Adamantium.Core.Shared;
 using Adamantium.Core.DependencyInjection;
@@ -29,6 +32,8 @@ namespace Adamantium.Multiverse;
 public class Universe : IUniverse
 {
     private readonly Dictionary<UniverseOutput, EntityService> drawSystems = [];
+    private static readonly ImmutableArray<MaterialTexture> TextureSlots = [.. Enum.GetValues<MaterialTexture>()];
+    private readonly ConcurrentQueue<Entity> entitiesAdded = new();
     private volatile bool deviceResourcesLost;
     private bool isStopped;
 
@@ -56,6 +61,8 @@ public class Universe : IUniverse
     private readonly Dictionary<Object, OutputContext> contextsMapping;
 
     private static readonly TimeSpan LongestWaitForShown = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan PlayedGamepadPeriod = TimeSpan.FromMilliseconds(8);
+    private static readonly TimeSpan IdleGamepadPeriod = TimeSpan.FromMilliseconds(250);
     private const int IdleHostedFrameMs = 16;
     private const int FailedFrameBackoffMs = 100;
 
@@ -69,6 +76,7 @@ public class Universe : IUniverse
     private volatile bool isPaused;
     private readonly Channel<UniverseMessage> messages = Channel.CreateUnbounded<UniverseMessage>(
         new UnboundedChannelOptions { SingleReader = true, AllowSynchronousContinuations = true });
+    private Task<bool> messageAwaited;
     private readonly HashSet<UniverseOutput> outputsAsked = [];
     private bool everyOutputAsked = true;
     private readonly UniverseWatcher watcher;
@@ -128,6 +136,7 @@ public class Universe : IUniverse
             
         platform = new UniversePlatform(this);
         EntityWorld = new EntityWorld(Container, Satellites);
+        EntityWorld.EntityManager.EntityAdded += OnEntityAdded;
         watcher = new UniverseWatcher(Invalidate, Invalidate);
         watcher.Watch(EntityWorld);
 
@@ -480,7 +489,7 @@ public class Universe : IUniverse
 
                 if (frameMode == FrameMode.OnDemand && !FramesAsked())
                 {
-                    WaitForMessage();
+                    WaitForMessageOrGamepad();
                     continue;
                 }
 
@@ -576,14 +585,35 @@ public class Universe : IUniverse
     private bool FramesAsked() =>
         everyOutputAsked || outputsAsked.Count > 0 || messages.Reader.TryPeek(out _) || watcher.Owes;
 
-    private void WaitForMessage()
+    private void WaitForMessage() => WaitForMessage(Timeout.InfiniteTimeSpan);
+
+    // Whether one came in that long. One wait on the channel serves every call until a message ends it.
+    private bool WaitForMessage(TimeSpan longest)
     {
+        messageAwaited ??= messages.Reader.WaitToReadAsync(cancellationTokenSource.Token).AsTask();
         try
         {
-            messages.Reader.WaitToReadAsync(cancellationTokenSource.Token).AsTask().Wait();
+            if (!messageAwaited.Wait(longest))
+            {
+                return false;
+            }
         }
         catch (AggregateException) when (cancellationTokenSource.IsCancellationRequested)
         {
+        }
+
+        messageAwaited = null;
+        return true;
+    }
+
+    // Not every system tells of a gamepad's input - XInput is only ever asked -, so the sleeping loop looks for itself:
+    // often while one is played with.
+    private void WaitForMessageOrGamepad()
+    {
+        var areRead = platform.ReadsGamepads;
+        if (!WaitForMessage(areRead ? PlayedGamepadPeriod : IdleGamepadPeriod) && platform.Gamepads.HasNews(areRead))
+        {
+            watcher.Watch();
         }
     }
 
@@ -1039,34 +1069,46 @@ public class Universe : IUniverse
         deviceResourcesLost = true;
     }
 
-    // Textures died with the old device and are loaded again in every scene, shown or not - its materials'; the scenes
-    // themselves stay. A skybox's is loaded again by what draws it.
-    private void ReloadSceneTextures()
+    // It may have been made on a device gone since. Raised under the world's lock: looked at as the next frame starts.
+    private void OnEntityAdded(object sender, EntityEventArgs added) => entitiesAdded.Enqueue(added.Entity);
+
+    // The materials' textures that died with the old device are loaded again in every scene, shown or not, and on what
+    // joined the world since. A skybox's is loaded again by what draws it.
+    private void ReloadLostTextures()
     {
-        var slots = Enum.GetValues<MaterialTexture>();
-
-        foreach (var scene in EntityWorld.Scenes)
+        if (deviceResourcesLost)
         {
-            var roots = scene.RootEntities;
-            for (int i = 0; i < roots.Count; i++)
+            deviceResourcesLost = false;
+            foreach (var scene in EntityWorld.Scenes)
             {
-                roots[i].TraverseByLayer(entity =>
+                var roots = scene.RootEntities;
+                for (int i = 0; i < roots.Count; i++)
                 {
-                    if (entity.GetComponent<Material>() is not { } material)
-                    {
-                        return;
-                    }
+                    roots[i].TraverseByLayer(ReloadLostTextures);
+                }
+            }
+        }
 
-                    // A texture the old device took with it is loaded again from where it came from, as it was.
-                    foreach (var slot in slots)
-                    {
-                        if (material.GetTexture(slot) is { IsDisposed: true }
-                            && material.GetTexturePath(slot) is { Length: > 0 } path)
-                        {
-                            material.SetTexture(slot, ReloadTexture(path, slot.LoadOptions()));
-                        }
-                    }
-                });
+        while (entitiesAdded.TryDequeue(out var added))
+        {
+            added.TraverseByLayer(ReloadLostTextures);
+        }
+    }
+
+    // A texture the old device took with it is loaded again from where it came from, as it was.
+    private void ReloadLostTextures(Entity entity)
+    {
+        if (entity.GetComponent<Material>() is not { } material)
+        {
+            return;
+        }
+
+        foreach (var slot in TextureSlots)
+        {
+            if (material.GetTexture(slot) is { IsDisposed: true }
+                && material.GetTexturePath(slot) is { Length: > 0 } path)
+            {
+                material.SetTexture(slot, ReloadTexture(path, slot.LoadOptions()));
             }
         }
     }
@@ -1233,11 +1275,7 @@ public class Universe : IUniverse
     protected virtual void MakePreparations()
     {
         platform.MakePreparationsForNextFrame();
-        if (deviceResourcesLost)
-        {
-            deviceResourcesLost = false;
-            ReloadSceneTextures();
-        }
+        ReloadLostTextures();
         OutputsSettled?.Invoke(this, EventArgs.Empty);
     }
 

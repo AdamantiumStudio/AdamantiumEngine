@@ -42,6 +42,9 @@ public class GamepadHub
         this.clock = clock ?? TimeProvider.System;
     }
 
+    /// <summary>Whether any slot is taken.</summary>
+    internal bool HasGamepads => Array.Exists(slots, gamepad => gamepad != null);
+
     /// <summary>The gamepad in <paramref name="slot"/>, or null when the slot is free.</summary>
     public Gamepad GetGamepad(int slot)
     {
@@ -88,6 +91,32 @@ public class GamepadHub
         }
     }
 
+    /// <summary>Whether <see cref="Update"/> would find anything worth a frame: a gamepad came, left or has buzzed its
+    /// greeting out or, where <paramref name="areRead"/>, something on one is moved, held or let go of.</summary>
+    internal bool HasNews(bool areRead)
+    {
+        backend.Update();
+        var connected = backend.Gamepads;
+        var seated = 0;
+        for (var slot = 0; slot < SlotCount; slot++)
+        {
+            var gamepad = slots[slot];
+            if (gamepad == null)
+            {
+                continue;
+            }
+
+            seated++;
+            if (!Contains(connected, gamepad) || IsGreetingOver(slot) ||
+                (areRead && (!states[slot].IsAtRest || !ReadState(gamepad).IsAtRest)))
+            {
+                return true;
+            }
+        }
+
+        return connected.Count > seated && seated < SlotCount;
+    }
+
     // A gamepad taken in buzzes briefly, so whoever holds it knows the engine has it.
     private void Greet(int slot)
     {
@@ -96,9 +125,12 @@ public class GamepadHub
         greetedAt[slot] = clock.GetTimestamp();
     }
 
+    private bool IsGreetingOver(int slot) =>
+        greetedAt[slot] != 0 && clock.GetElapsedTime(greetedAt[slot]) >= GreetingLength;
+
     private void EndGreeting(int slot)
     {
-        if (greetedAt[slot] == 0 || clock.GetElapsedTime(greetedAt[slot]) < GreetingLength)
+        if (!IsGreetingOver(slot))
         {
             return;
         }
@@ -153,16 +185,21 @@ public class GamepadHub
     private void Read(int slot)
     {
         var previous = states[slot].Buttons;
-        var state = slots[slot].GetState();
+        var state = ReadState(slots[slot]);
+        pressed[slot] = state.Buttons & ~previous;
+        released[slot] |= previous & ~state.Buttons;
+        states[slot] = state;
+    }
+
+    private static GamepadState ReadState(Gamepad gamepad)
+    {
+        var state = gamepad.GetState();
         state.IsConnected = true;
         state.LeftThumb = new Vector2F(DeadZone(state.LeftThumb.X), DeadZone(state.LeftThumb.Y));
         state.RightThumb = new Vector2F(DeadZone(state.RightThumb.X), DeadZone(state.RightThumb.Y));
         state.LeftTrigger = Math.Clamp(state.LeftTrigger, 0f, 1f);
         state.RightTrigger = Math.Clamp(state.RightTrigger, 0f, 1f);
-
-        pressed[slot] = state.Buttons & ~previous;
-        released[slot] |= previous & ~state.Buttons;
-        states[slot] = state;
+        return state;
     }
 
     private static float DeadZone(float value)
