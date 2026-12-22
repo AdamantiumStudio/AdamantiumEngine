@@ -90,6 +90,10 @@ internal sealed partial class WebGpuGraphicsDevice : RenderDevice, IGraphicsDevi
             effect.Dispose();
         }
 
+        LeaveBrokenOffFrame();
+        _framePages?.Dispose();
+        _framePages = null;
+
         DisposeResources();
     }
 }

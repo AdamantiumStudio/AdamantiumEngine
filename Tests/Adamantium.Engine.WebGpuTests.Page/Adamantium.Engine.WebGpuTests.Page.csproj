@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Adamantium.Multiverse\Adamantium.Multiverse.csproj" />
+    <ProjectReference Include="..\Adamantium.Engine.WebGpuTests.Scene\Adamantium.Engine.WebGpuTests.Scene.csproj" />
   </ItemGroup>
 
 </Project>

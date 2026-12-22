@@ -7,7 +7,7 @@ using Adamantium.Graphics.Core.EffectsFramework;
 
 namespace Adamantium.Graphics.Effects;
 
-/// <summary>Pages of memory for what one frame uploads: the constants of its draws, data, pixels; taken again by a later frame.</summary>
+/// <summary>Pages of memory for what one frame uploads - constants, data, pixels; a later frame takes them again.</summary>
 public sealed class DynamicBufferPool : IDisposable
 {
     private const BufferUsageFlags PageUsage = BufferUsageFlags.UniformBuffer | BufferUsageFlags.ShaderDeviceAddress
@@ -40,7 +40,7 @@ public sealed class DynamicBufferPool : IDisposable
         ReleaseUnusedOversized();
     }
 
-    /// <summary>The device address of a copy of <paramref name="buffer"/>'s data, one made this frame if it is the same.</summary>
+    /// <summary>The device address of a copy of the buffer's data, one made this frame if it is the same.</summary>
     public ulong Upload(EffectConstantBuffer buffer, ulong alignment) => UploadCopy(buffer, alignment).Address;
 
     /// <summary>As <see cref="Upload"/>, but where the copy is as a page and an offset in it.</summary>
@@ -50,7 +50,16 @@ public sealed class DynamicBufferPool : IDisposable
         return (copy.Page, copy.Offset);
     }
 
-    /// <summary>Room for <paramref name="size"/> bytes in this frame's pages; more than a page holds gets one of its own.</summary>
+    /// <summary>The device address of a copy of <paramref name="data"/> in this frame's pages.</summary>
+    public ulong Upload<T>(ReadOnlySpan<T> data) where T : unmanaged
+    {
+        var bytes = (ulong)(data.Length * Unsafe.SizeOf<T>());
+        var (page, offset) = Allocate(Math.Max(bytes, 16), 16);
+        page.SetData(data, (uint)offset);
+        return page.GetDeviceAddress() + offset;
+    }
+
+    /// <summary>Room in this frame's pages; more than a page holds gets one of its own.</summary>
     public (Buffer Page, ulong Offset) Allocate(ulong size, ulong alignment)
     {
         if (size > pageSize)

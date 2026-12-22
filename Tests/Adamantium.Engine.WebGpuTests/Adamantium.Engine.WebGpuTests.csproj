@@ -17,6 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Adamantium.Engine.WebGpuTests.Scene\Adamantium.Engine.WebGpuTests.Scene.csproj" />
     <ProjectReference Include="..\Adamantium.Engine.WebGpuTests.Page\Adamantium.Engine.WebGpuTests.Page.csproj"
                       ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" />
   </ItemGroup>

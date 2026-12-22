@@ -1,7 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core.Models;
+using Adamantium.Graphics.Effects;
 using Adamantium.Imaging;
+using Adamantium.Mathematics;
 using Adamantium.WebGpu;
 
 namespace Adamantium.Graphics.WebGpu;
@@ -10,7 +15,15 @@ namespace Adamantium.Graphics.WebGpu;
 [SupportedOSPlatform("browser")]
 internal sealed class WebGpuBlit : IDisposable
 {
+    private const ulong PartSize = 16;
+    private const ulong PartAlignment = 256;
+
     private const string Code = """
+        struct Part {
+            corner: vec2f,
+            size: vec2f
+        }
+
         struct Corner {
             @builtin(position) position: vec4f,
             @location(0) place: vec2f
@@ -18,21 +31,23 @@ internal sealed class WebGpuBlit : IDisposable
 
         @group(0) @binding(0) var picture: texture_2d<f32>;
         @group(0) @binding(1) var filtering: sampler;
+        @group(0) @binding(2) var<uniform> part: Part;
 
         @vertex fn vertex(@builtin(vertex_index) index: u32) -> Corner {
             let place = vec2f(f32((index << 1u) & 2u), f32(index & 2u));
-            return Corner(vec4f(place.x * 2 - 1, 1 - place.y * 2, 0, 1), place);
+            return Corner(vec4f(place.x * 2 - 1, 1 - place.y * 2, 0, 1), part.corner + place * part.size);
         }
 
         @fragment fn fragment(corner: Corner) -> @location(0) vec4f {
-            return textureSample(picture, filtering, corner.place);
+            return textureSampleLevel(picture, filtering, corner.place, 0);
         }
         """;
 
     private readonly WebGpuMainGraphicsDevice _main;
-    private readonly Dictionary<GpuTextureFormat, GpuRenderPipeline> _pipelines = [];
+    private readonly Dictionary<GpuTextureFormat, (GpuRenderPipeline Pipeline, GpuBindGroupLayout Layout)>
+        _pipelines = [];
     private GpuShaderModule _module;
-    private GpuSampler _linear;
+    private OwnedGpuBuffer _whole;
 
     public WebGpuBlit(WebGpuMainGraphicsDevice main)
     {
@@ -40,54 +55,42 @@ internal sealed class WebGpuBlit : IDisposable
     }
 
     /// <summary>Makes <paramref name="level"/> of one layer from the level above it, half its size.</summary>
-    public void Halve(GpuTexture image, SurfaceFormat format, uint layer, uint level)
+    public void Halve(GpuCommandEncoder encoder, GpuTexture image, SurfaceFormat format, uint layer, uint level)
     {
         using var source = ViewOf(image, layer, level - 1);
         using var target = ViewOf(image, layer, level);
-        var pipeline = PipelineOf(format.WebGpuFormat(_main.Adapter));
-        _linear ??= _main.Device.CreateSampler(new GpuSamplerDescriptor
-        {
-            MagFilter = GpuFilterMode.Linear, MinFilter = GpuFilterMode.Linear
-        });
-        using var layout = pipeline.GetBindGroupLayout(0);
-        using var group = _main.Device.CreateBindGroup(new GpuBindGroupDescriptor
-        {
-            Layout = layout,
-            Entries =
-            [
-                new GpuBindGroupEntry { Binding = 0, Resource = source },
-                new GpuBindGroupEntry { Binding = 1, Resource = _linear }
-            ]
-        });
+        var part = new GpuBufferBinding { Buffer = WholePart(), Size = PartSize };
+        Draw(encoder, source, part, TextureFilter.Linear, target, format, GpuLoadOp.Clear, null);
+    }
 
-        var encoder = _main.Device.CreateCommandEncoder();
-        var pass = encoder.BeginRenderPass(new GpuRenderPassDescriptor
-        {
-            ColorAttachments =
-            [
-                new GpuRenderPassColorAttachment
-                {
-                    View = target, LoadOp = GpuLoadOp.Clear, StoreOp = GpuStoreOp.Store
-                }
-            ]
-        });
-        pass.SetPipeline(pipeline);
-        pass.SetBindGroup(0, group);
-        pass.Draw(3);
-        pass.End();
-        _main.Device.Queue.Submit(encoder.Finish());
+    /// <summary>Draws a part of one texture over a part of another's first level.</summary>
+    public void Draw(GpuCommandEncoder encoder, DynamicBufferPool pages, ITexture source, Rectangle<int> from,
+        ITexture target, Rectangle<int> into, TextureFilter filter)
+    {
+        ReadOnlySpan<float> part =
+        [
+            from.X / (float)source.Width, from.Y / (float)source.Height, from.Width / (float)source.Width,
+            from.Height / (float)source.Height
+        ];
+        var (page, offset) = pages.Allocate(PartSize, PartAlignment);
+        page.SetData(part, (uint)offset);
+        var memory = page.WebGpu;
+        Draw(encoder, source.WebGpu.LevelOf(0),
+            new GpuBufferBinding { Buffer = memory.Handle, Offset = memory.Offset + offset, Size = PartSize }, filter,
+            target.WebGpu.LevelOf(0), target.SurfaceFormat, GpuLoadOp.Load, into);
     }
 
     public void Dispose()
     {
-        foreach (var pipeline in _pipelines.Values)
+        foreach (var (pipeline, layout) in _pipelines.Values)
         {
+            layout.Dispose();
             pipeline.Dispose();
         }
 
         _pipelines.Clear();
         _module?.Dispose();
-        _linear?.Dispose();
+        _whole?.Dispose();
     }
 
     private static GpuTextureView ViewOf(GpuTexture image, uint layer, uint level) =>
@@ -97,7 +100,60 @@ internal sealed class WebGpuBlit : IDisposable
             BaseMipLevel = level, MipLevelCount = 1
         });
 
-    private GpuRenderPipeline PipelineOf(GpuTextureFormat format)
+    private void Draw(GpuCommandEncoder encoder, GpuTextureView source, GpuBufferBinding part, TextureFilter filter,
+        GpuTextureView target, SurfaceFormat format, GpuLoadOp load, Rectangle<int>? into)
+    {
+        var (pipeline, layout) = PipelineOf(format.WebGpuFormat(_main.Adapter));
+        var sampler = _main.Samplers.SamplerOf(new SamplerDescription
+        {
+            MagFilter = filter, MinFilter = filter, AddressModeU = TextureAddressMode.ClampToEdge,
+            AddressModeV = TextureAddressMode.ClampToEdge
+        });
+        using var group = _main.Device.CreateBindGroup(new GpuBindGroupDescriptor
+        {
+            Layout = layout,
+            Entries =
+            [
+                new GpuBindGroupEntry { Binding = 0, Resource = source },
+                new GpuBindGroupEntry { Binding = 1, Resource = sampler },
+                new GpuBindGroupEntry { Binding = 2, Resource = part }
+            ]
+        });
+        var pass = encoder.BeginRenderPass(new GpuRenderPassDescriptor
+        {
+            ColorAttachments =
+            [
+                new GpuRenderPassColorAttachment { View = target, LoadOp = load, StoreOp = GpuStoreOp.Store }
+            ]
+        });
+        if (into is { } area)
+        {
+            pass.SetViewport(area.X, area.Y, area.Width, area.Height, 0, 1);
+            pass.SetScissorRect((uint)area.X, (uint)area.Y, (uint)area.Width, (uint)area.Height);
+        }
+
+        pass.SetPipeline(pipeline);
+        pass.SetBindGroup(0, group);
+        pass.Draw(3);
+        pass.End();
+    }
+
+    private GpuBuffer WholePart()
+    {
+        if (_whole == null)
+        {
+            _whole = new OwnedGpuBuffer(_main.Device.CreateBuffer(new GpuBufferDescriptor
+            {
+                Size = PartSize, Usage = GpuBufferUsage.Uniform | GpuBufferUsage.CopyDst
+            }));
+            ReadOnlySpan<float> part = [0, 0, 1, 1];
+            _main.Device.Queue.WriteBuffer(_whole.Handle, 0, MemoryMarshal.AsBytes(part));
+        }
+
+        return _whole.Handle;
+    }
+
+    private (GpuRenderPipeline Pipeline, GpuBindGroupLayout Layout) PipelineOf(GpuTextureFormat format)
     {
         if (_pipelines.TryGetValue(format, out var made))
         {
@@ -105,7 +161,7 @@ internal sealed class WebGpuBlit : IDisposable
         }
 
         _module ??= _main.Device.CreateShaderModule(new GpuShaderModuleDescriptor { Code = Code });
-        made = _main.Device.CreateRenderPipeline(new GpuRenderPipelineDescriptor
+        var pipeline = _main.Device.CreateRenderPipeline(new GpuRenderPipelineDescriptor
         {
             Layout = GpuAutoLayoutMode.Auto,
             Vertex = new GpuVertexState { Module = _module },
@@ -114,6 +170,7 @@ internal sealed class WebGpuBlit : IDisposable
                 Module = _module, Targets = [new GpuColorTargetState { Format = format }]
             }
         });
+        made = (pipeline, pipeline.GetBindGroupLayout(0));
         _pipelines.Add(format, made);
         return made;
     }

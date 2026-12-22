@@ -11,11 +11,12 @@ namespace Adamantium.Graphics.WebGpu;
 [SupportedOSPlatform("browser")]
 internal sealed class WebGpuDeviceMemory : IDisposable
 {
-    private const ulong Alignment = 16;
+    private const ulong Alignment = 256;
     private const ulong FirstSize = 4UL << 20;
 
-    private const GpuBufferUsage Usage = GpuBufferUsage.Storage | GpuBufferUsage.Vertex | GpuBufferUsage.Index |
-                                         GpuBufferUsage.Indirect | GpuBufferUsage.CopySrc | GpuBufferUsage.CopyDst;
+    private const GpuBufferUsage Usage = GpuBufferUsage.Storage | GpuBufferUsage.Uniform | GpuBufferUsage.Vertex |
+                                         GpuBufferUsage.Index | GpuBufferUsage.Indirect | GpuBufferUsage.CopySrc |
+                                         GpuBufferUsage.CopyDst;
 
     private readonly WebGpuMainGraphicsDevice _main;
     private readonly List<(ulong Offset, ulong Size)> _free = [];

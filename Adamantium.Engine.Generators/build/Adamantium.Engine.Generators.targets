@@ -6,6 +6,8 @@
   <PropertyGroup>
     <AdamantiumSlangPath Condition="'$(AdamantiumSlangPath)' == '' And '$(NuGetPackageRoot)' != '' And '$(AdamantiumSlangVersion)' != ''">$([MSBuild]::NormalizeDirectory('$(NuGetPackageRoot)', 'adamantium.vulkan.slang', '$(AdamantiumSlangVersion)'))</AdamantiumSlangPath>
     <AdamantiumShaderHotReload Condition="'$(AdamantiumShaderHotReload)' == '' And '$(Configuration)' == 'Debug'">true</AdamantiumShaderHotReload>
+    <!-- The generator reads it from an .editorconfig, where all after a ';' is a comment. -->
+    <AdamantiumShaderTargets>$(AdamantiumShaderTargets.Replace(';', ','))</AdamantiumShaderTargets>
   </PropertyGroup>
 
   <!-- The generator places each effect's class by the project's root and the folder its .fx sits in. -->

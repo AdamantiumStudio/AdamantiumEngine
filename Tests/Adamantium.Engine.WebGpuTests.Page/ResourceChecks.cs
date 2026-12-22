@@ -196,7 +196,7 @@ internal sealed class ResourceChecks(IMainGraphicsDevice main)
             {
                 Dimension = TextureDimension.Texture3D, Depth = 4, MipLevels = 2
             });
-            _device.FillMipmaps(volume);
+            volume.Implementation.FillMipmaps();
         }, "levels of a volume");
 
         using var buffer = Buffer.New(_device, new uint[] { 1 }, BufferUsageFlags.StorageBuffer,

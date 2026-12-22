@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Runtime.InteropServices.JavaScript;
+using Adamantium.Engine.WebGpuTests.Scene;
 using Adamantium.Graphics.Core;
 using Adamantium.Multiverse;
 using Serilog;
@@ -46,6 +47,25 @@ internal static class Program
                                                                 BindingFlags.DeclaredOnly))
         {
             await report(check.Name, await RunAsync(factory, check));
+        }
+
+        // A picture goes to the tests as it is, for them to compare; one that failed, as what went wrong.
+        using var main = factory.CreateMainDevice(GraphicsSettings.CreateDefault(), "Pictures", false);
+        foreach (var name in Pictures.Names)
+        {
+            string text;
+            try
+            {
+                var pixels = await Pictures.DrawAsync(main.CreateRenderDevice(), name);
+                var errors = Errors.Take();
+                text = errors.Length > 0 ? errors : "data:" + Convert.ToBase64String(pixels);
+            }
+            catch (Exception error)
+            {
+                text = error + Errors.Take();
+            }
+
+            await report(name, text);
         }
     }
 

@@ -16,7 +16,10 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphi
         Device = device;
         Adapter = new WebGpuGraphicsAdapter(device);
         DeviceMemory = new WebGpuDeviceMemory(this);
+        Samplers = new WebGpuSamplers(device);
+        StandIns = new WebGpuStandIns(this);
         Blit = new WebGpuBlit(this);
+        DepthClear = new WebGpuDepthClear(device);
         ResourceLoaderDevice = new WebGpuGraphicsDevice(this);
         EffectPassShaders = new EffectPassShaderCache(ResourceLoaderDevice);
     }
@@ -27,7 +30,17 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphi
 
     public WebGpuDeviceMemory DeviceMemory { get; }
 
+    public WebGpuKnownStates KnownStates { get; } = new();
+
+    public ulong Frames { get; private set; }
+
+    public WebGpuSamplers Samplers { get; }
+
+    public WebGpuStandIns StandIns { get; }
+
     public WebGpuBlit Blit { get; }
+
+    public WebGpuDepthClear DepthClear { get; }
 
     public WebGpuGraphicsDevice ResourceLoaderDevice { get; }
 
@@ -67,6 +80,13 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphi
 
     IGraphicsDevice IMainGraphicsDevice.CreateRenderDevice() => CreateRenderDevice();
 
+    /// <summary>Counts a frame any of its render devices begins, and frees what no frame reads any more.</summary>
+    public void BeginFrame()
+    {
+        Frames++;
+        OnFrameStarted();
+    }
+
     /// <summary>Has the page make the calls written so far; it never waits for the card itself.</summary>
     public void WaitIdle() => Device.Queue.Submit();
 
@@ -97,7 +117,10 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphi
         EffectPassShaders.Dispose();
         ResourceLoaderDevice.Dispose();
         FlushRetiredAfterIdle();
+        DepthClear.Dispose();
         Blit.Dispose();
+        StandIns.Dispose();
+        Samplers.Dispose();
         DeviceMemory.Dispose();
     }
 

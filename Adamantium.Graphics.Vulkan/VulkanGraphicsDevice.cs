@@ -525,13 +525,7 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
         MainDevice.RetireResource(obj);
     }
 
-    public ulong UploadFrameData<T>(ReadOnlySpan<T> data) where T : unmanaged
-    {
-        var bytes = (ulong)(data.Length * Unsafe.SizeOf<T>());
-        var (page, offset) = CurrentBufferPool.Allocate(Math.Max(bytes, 16), 16);
-        page.SetData(data, (uint)offset);
-        return page.GetDeviceAddress() + offset;
-    }
+    public ulong UploadFrameData<T>(ReadOnlySpan<T> data) where T : unmanaged => CurrentBufferPool.Upload(data);
 
     public void UploadFrameTexture(ITexture texture, IReadOnlyList<TextureRegionUpdate> regions)
     {

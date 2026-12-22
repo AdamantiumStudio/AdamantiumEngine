@@ -35,6 +35,22 @@ internal static class SurfaceFormatInWebGpu
             _ => false
         };
 
+    /// <summary>Whether a shader reads <paramref name="format"/> as a color, blended between texels.</summary>
+    public static bool IsFiltered(this SurfaceFormat format, WebGpuGraphicsAdapter adapter) => format.Value switch
+    {
+        PixelFormat.R16_UNORM or PixelFormat.R16_SNORM or PixelFormat.R16G16_UNORM or PixelFormat.R16G16_SNORM
+            or PixelFormat.R16G16B16A16_UNORM or PixelFormat.R16G16B16A16_SNORM or PixelFormat.S8_UINT => false,
+        PixelFormat.R32_SFLOAT or PixelFormat.R32G32_SFLOAT or PixelFormat.R32G32B32A32_SFLOAT =>
+            adapter.Has(GpuFeatureName.Float32Filterable),
+        _ => !format.HasDepthFormat() && !IsInteger(format)
+    };
+
+    private static bool IsInteger(SurfaceFormat format)
+    {
+        var name = format.Value.ToString();
+        return name.Contains("_UINT") || name.Contains("_SINT");
+    }
+
     private static GpuFeatureName? FeatureOf(SurfaceFormat format)
     {
         var name = format.Value.ToString();

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.Versioning;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
@@ -13,7 +15,10 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
     private readonly WebGpuMainGraphicsDevice _main;
     private readonly ITexture _texture;
     private readonly bool _ownsImage;
+    private readonly bool _isFiltered;
     private uint _firstLevel;
+    private Dictionary<GpuTextureViewDimension, GpuTextureView> _otherViews;
+    private Dictionary<uint, GpuTextureView> _levels;
 
     public WebGpuTextureImplementation(WebGpuMainGraphicsDevice main, ITexture texture) : this(main, texture, null)
     {
@@ -24,6 +29,7 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
         _main = main;
         _texture = texture;
         _ownsImage = image == null;
+        _isFiltered = texture.SurfaceFormat.IsFiltered(main.Adapter);
         Image = image;
     }
 
@@ -83,6 +89,14 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
 
     public void FillMipmaps()
     {
+        var encoder = _main.Device.CreateCommandEncoder();
+        FillMipmaps(encoder);
+        _main.Device.Queue.Submit(encoder.Finish());
+    }
+
+    /// <summary>Makes each level below the first from the one above, as <paramref name="encoder"/> records.</summary>
+    public void FillMipmaps(GpuCommandEncoder encoder)
+    {
         if (IsVolume || !CanFillMipmaps(Description.Format))
         {
             throw new NotSupportedException(
@@ -93,9 +107,53 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
         {
             for (var level = 1u; level < Levels; level++)
             {
-                _main.Blit.Halve(Image, Description.Format, layer, level);
+                _main.Blit.Halve(encoder, Image, Description.Format, layer, level);
             }
         }
+    }
+
+    /// <summary>The view a shader that declares <paramref name="dimension"/> reads the texture through.</summary>
+    public GpuTextureView ViewOf(GpuTextureViewDimension dimension, GpuTextureSampleType type)
+    {
+        // Told here: WebGPU would say so later, and throw the whole frame away.
+        if (type == GpuTextureSampleType.Float && !_isFiltered)
+        {
+            throw new NotSupportedException(
+                $"WebGPU does not filter {Description.Format}, which {_texture.Name} is read as a color in.");
+        }
+
+        if (dimension == DimensionOf(_texture.Description.Dimension))
+        {
+            return View;
+        }
+
+        if (_otherViews == null || !_otherViews.TryGetValue(dimension, out var view))
+        {
+            view = Image.CreateView(new GpuTextureViewDescriptor
+            {
+                Dimension = dimension, BaseMipLevel = _firstLevel, MipLevelCount = Levels,
+                ArrayLayerCount = dimension == GpuTextureViewDimension.Dimension2D ? 1 : null
+            });
+            (_otherViews ??= []).Add(dimension, view);
+        }
+
+        return view;
+    }
+
+    /// <summary>The view of one level alone, which is drawn into or copied from.</summary>
+    public GpuTextureView LevelOf(uint level)
+    {
+        if (_levels == null || !_levels.TryGetValue(level, out var view))
+        {
+            view = Image.CreateView(new GpuTextureViewDescriptor
+            {
+                Dimension = GpuTextureViewDimension.Dimension2D, BaseMipLevel = _firstLevel + level, MipLevelCount = 1,
+                ArrayLayerCount = 1
+            });
+            (_levels ??= []).Add(level, view);
+        }
+
+        return view;
     }
 
     public void TransitionLayout(TextureLayout layout) => _texture.Layout = layout;
@@ -122,6 +180,19 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
     {
         View?.Dispose();
         View = null;
+        foreach (var view in _otherViews?.Values.ToArray() ?? [])
+        {
+            view.Dispose();
+        }
+
+        foreach (var view in _levels?.Values.ToArray() ?? [])
+        {
+            view.Dispose();
+        }
+
+        _otherViews = null;
+        _levels = null;
+        DisposeParts();
         if (_ownsImage && Image != null)
         {
             Image.Destroy();
@@ -159,20 +230,22 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
         var isDepthAlone = Description.ImageAspect == TextureAspects.Depth && Description.Format.HasStencilFormat();
         return Image.CreateView(new GpuTextureViewDescriptor
         {
-            Dimension = dimension switch
-            {
-                TextureDimension.Texture1D => GpuTextureViewDimension.Dimension1D,
-                TextureDimension.Texture3D => GpuTextureViewDimension.Dimension3D,
-                TextureDimension.TextureCube when Layers > 6 => GpuTextureViewDimension.CubeArray,
-                TextureDimension.TextureCube => GpuTextureViewDimension.Cube,
-                _ when Layers > 1 => GpuTextureViewDimension.Dimension2DArray,
-                _ => GpuTextureViewDimension.Dimension2D
-            },
+            Dimension = DimensionOf(dimension),
             Aspect = isDepthAlone ? GpuTextureAspect.DepthOnly : GpuTextureAspect.All,
             BaseMipLevel = level,
             MipLevelCount = levels
         });
     }
+
+    private GpuTextureViewDimension DimensionOf(TextureDimension dimension) => dimension switch
+    {
+        TextureDimension.Texture1D => GpuTextureViewDimension.Dimension1D,
+        TextureDimension.Texture3D => GpuTextureViewDimension.Dimension3D,
+        TextureDimension.TextureCube when Layers > 6 => GpuTextureViewDimension.CubeArray,
+        TextureDimension.TextureCube => GpuTextureViewDimension.Cube,
+        _ when Layers > 1 => GpuTextureViewDimension.Dimension2DArray,
+        _ => GpuTextureViewDimension.Dimension2D
+    };
 
     private GpuTextureUsage UsageOf(TextureDescription description)
     {
@@ -191,8 +264,11 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
             usage |= GpuTextureUsage.RenderAttachment;
         }
 
-        // Its smaller levels are made by drawing: WebGPU has no scaling copy.
-        if (description.MipLevels > 1 && !IsVolume && CanFillMipmaps(description.Format))
+        // Its smaller levels, and copies that scale, are made by drawing: WebGPU has no scaling copy.
+        var isDrawn = description.MipLevels > 1 ||
+                      (asked & (TextureUsage.CopySource | TextureUsage.CopyDestination)) != 0;
+        if (isDrawn && description.Dimension is TextureDimension.Texture2D or TextureDimension.TextureCube &&
+            CanFillMipmaps(description.Format))
         {
             usage |= GpuTextureUsage.RenderAttachment | GpuTextureUsage.TextureBinding;
         }
