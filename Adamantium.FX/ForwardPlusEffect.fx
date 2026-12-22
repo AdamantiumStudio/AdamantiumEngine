@@ -58,6 +58,12 @@ void AssignLightsCS(uint3 tid : SV_DispatchThreadID)
     ClusterCounts[cluster] = count;
 }
 
+// The depth alone: no color.
+[shader("fragment")]
+void Depth_PS()
+{
+}
+
 [shader("fragment")]
 float4 LitColored_PS(LIT_PIXEL input) : SV_TARGET
 {
@@ -141,6 +147,18 @@ technique ForwardPlus
     pass AssignLights
     {
         ComputeShader = AssignLightsCS;
+    }
+
+    pass Depth
+    {
+        VertexShader = Depth_VS;
+        PixelShader = Depth_PS;
+    }
+
+    pass SkinnedDepth
+    {
+        VertexShader = DepthSkinned_VS;
+        PixelShader = Depth_PS;
     }
 
     pass Colored

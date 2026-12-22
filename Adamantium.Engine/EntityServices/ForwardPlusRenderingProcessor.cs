@@ -350,10 +350,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             var paletteAddress = GraphicsDevice.UploadFrameData<Matrix4x4F>(palettes.AsSpan(0, paletteMatrices));
             var drawCalls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count
                             + captureFrames.Count;
-            // The opaque nearest first: the depth test then turns away every pixel they hide before it is shaded - a far
-            // hill behind a near one costs nothing. The see-through layers are weighted, in any order.
+            // The opaque leave their depth first, so only what is seen of them is shaded - not their backs, nor what they
+            // hide of themselves. Nearest first, for those that leave none: the depth test turns away what the nearer
+            // hide. The see-through layers are weighted, in any order.
             SortNearestFirst(groupsDrawn);
             UploadInstances(paletteAddress);
+            drawCalls += DrawDepth(groupsDrawn);
             DrawGroups(groupsDrawn);
             // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
             // see-through surface's own wire goes over it.
@@ -1000,6 +1002,42 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
     /// <summary>The <paramref name="opaque"/> groups nearest first; as near, in the order they were met.</summary>
     internal static void SortNearestFirst(List<MeshDrawGroup> opaque) => opaque.Sort(NearerFirst);
+
+    // The depth of the opaque surfaces that write it whole, which their shading is then tested against. Gives the calls
+    // made.
+    private int DrawDepth(List<MeshDrawGroup> drawn)
+    {
+        var calls = 0;
+        foreach (var group in drawn)
+        {
+            var key = group.Key;
+            if (!key.DepthTest || !key.DepthWrite || DepthPassOf(key.Pass) is not { } pass)
+            {
+                continue;
+            }
+
+            effect.InstanceBase.SetValue(group.First);
+            pass.Apply();
+            key.Geometry.Draw(GraphicsDevice, key.State, (uint)group.Instances.Count);
+            calls++;
+        }
+
+        return calls;
+    }
+
+    // The pass that leaves the depth of what the opaque pass draws; none for a masked one, whose texture cuts holes in it.
+    private IEffectPass DepthPassOf(IEffectPass pass)
+    {
+        if (pass == effect.PBROpaquePass || pass == effect.ForwardPlusColoredPass || pass == effect.ForwardPlusTexturedPass)
+        {
+            return effect.ForwardPlusDepthPass;
+        }
+
+        return pass == effect.PBRSkinnedOpaquePass || pass == effect.ForwardPlusSkinnedColoredPass
+               || pass == effect.ForwardPlusSkinnedTexturedPass
+            ? effect.ForwardPlusSkinnedDepthPass
+            : null;
+    }
 
     private void DrawGroups(List<MeshDrawGroup> drawn)
     {

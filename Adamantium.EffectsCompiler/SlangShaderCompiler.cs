@@ -16,7 +16,7 @@ internal sealed class SlangShaderCompiler : IDisposable
     private SlangCompiler wgslCompiler;
     private SlangCompiler wgslAsSpirvCompiler;
 
-    /// <summary>Compiles an entry point to SPIR-V.</summary>
+    /// <summary>Compiles an entry point to SPIR-V, a vertex shader's position invariant.</summary>
     /// <param name="source">The shader's Slang source.</param>
     /// <param name="entryPoint">The function compiled.</param>
     /// <param name="stage">The stage it is compiled for.</param>
@@ -25,7 +25,13 @@ internal sealed class SlangShaderCompiler : IDisposable
         Func<string, string> resolveInclude)
     {
         spirvCompiler ??= CreateSpirvCompiler(null);
-        return Compile(spirvCompiler, source, entryPoint, stage, resolveInclude);
+        var result = Compile(spirvCompiler, source, entryPoint, stage, resolveInclude);
+        if (stage == SlangcStage.Vertex && result.Bytecode != null)
+        {
+            result.Bytecode = SpirvPosition.MarkInvariant(result.Bytecode);
+        }
+
+        return result;
     }
 
     /// <summary>Compiles an entry point to WGSL, as UTF-8 text, with <c>ADAMANTIUM_WGSL</c> defined.</summary>

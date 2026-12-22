@@ -135,12 +135,19 @@ MeshInstance InstanceOf(uint instanceId)
     return Instances[InstanceBase + instanceId];
 }
 
+// Where a vertex of a copy goes on the screen: worked out alike by every pass, so the depth one leaves is the depth another
+// tests against.
+float4 OnScreen(float4 placed)
+{
+    return mul(placed, viewProjection);
+}
+
 // A vertex of a copy, at a position and with a normal and a tangent already in the mesh's own space.
 LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float4 tangent, float2 uv)
 {
     LIT_PIXEL output;
     float4 placed = instance.Placed(position);
-    output.position = mul(placed, viewProjection);
+    output.position = OnScreen(placed);
     output.viewPosition = mul(placed, view).xyz;
     output.viewNormal = mul(instance.Turned(normal), (float3x3)view);
     // A mirrored copy turns its normal's cross with its tangent the other way, but not its bitangent.
@@ -170,6 +177,31 @@ LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
         input.jointWeights);
     return LitOf(instance, InstanceBase + instanceId, mul(float4(input.position.xyz, 1.0f), skin),
         mul(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0);
+}
+
+struct DEPTH_PIXEL
+{
+    float4 position : SV_POSITION;
+};
+
+// The vertex of Lit_VS, its place alone: for the depth.
+[shader("vertex")]
+DEPTH_PIXEL Depth_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
+{
+    DEPTH_PIXEL output;
+    output.position = OnScreen(InstanceOf(instanceId).Placed(float4(input.position.xyz, 1.0f)));
+    return output;
+}
+
+// The vertex of LitSkinned_VS, its place alone: for the depth.
+[shader("vertex")]
+DEPTH_PIXEL DepthSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
+{
+    MeshInstance instance = InstanceOf(instanceId);
+    float4x4 skin = SkinOf(Palettes + instance.slots.x, instance.slots.y, input.jointIndices, input.jointWeights);
+    DEPTH_PIXEL output;
+    output.position = OnScreen(instance.Placed(mul(float4(input.position.xyz, 1.0f), skin)));
+    return output;
 }
 
 // A see-through pixel, in any order with the others over it (weighted blended order-independent transparency, McGuire
