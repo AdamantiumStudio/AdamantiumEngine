@@ -72,6 +72,7 @@ public class Universe : IUniverse
     private readonly HashSet<UniverseOutput> outputsAsked = [];
     private bool everyOutputAsked = true;
     private readonly UniverseWatcher watcher;
+    private readonly FrameTimeSmoother frameTimes = new();
     private string lastFailedFrame;
     private int hostedFramesDrawn;
     private long hostedFpsSince;
@@ -557,7 +558,7 @@ public class Universe : IUniverse
     {
         StartFrame(false);
         WaitUntilShown();
-        UpdateAppTime(MeasureFrameTime());
+        UpdateAppTime(frameTimes.Next(MeasureFrameTime()));
         lock (drawing)
             MakePreparations();
 
@@ -661,7 +662,11 @@ public class Universe : IUniverse
     }
 
     // A gap the universe spent outside its frames - paused or held - counts no time.
-    private void RestartFrameClock() => frameMeasuredAt = 0;
+    private void RestartFrameClock()
+    {
+        frameMeasuredAt = 0;
+        frameTimes.Restart();
+    }
 
     private const double LongestFrame = 0.25;
 
