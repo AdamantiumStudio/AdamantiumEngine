@@ -3,6 +3,8 @@
 // their start, Simulate ages and moves the living and frees the dead, Finish counts the living into the draw's
 // arguments. Draw puts a quad facing the camera at each living particle.
 
+#include "Includes/TargetModel.fxh"
+
 struct Particle
 {
     float4 PositionAge;     // xyz where it is, w its age in seconds
@@ -10,12 +12,12 @@ struct Particle
     float4 SizeTurnSpin;    // x its size's factor, y its turn, z its spin, w its seed (as bits)
 };
 
-Particle* Particles;
-uint* Free;                 // the free particles' indices, Counters[0] of them
-uint* Living;               // the living read this step, Counters[LivingCount] of them
-uint* Survivors;            // the living written this step, Counters[SurvivorCount] of them
-uint* Counters;             // [0] free, [1] taken this step, [2] first of them in Free, [3] and [4] living, by list
-uint* Arguments;            // the draw's: vertices, instances, first vertex, first instance
+POINTER_PARAMETER(Particle, Particles);
+POINTER_PARAMETER(uint, Free);      // the free particles' indices, Counters[0] of them
+POINTER_PARAMETER(uint, Living);    // the living read this step, Counters[LivingCount] of them
+POINTER_PARAMETER(uint, Survivors); // the living written this step, Counters[SurvivorCount] of them
+POINTER_PARAMETER(uint, Counters);  // [0] free, [1] taken this step, [2] first of them in Free, [3], [4] living, by list
+POINTER_PARAMETER(uint, Arguments); // the draw's: vertices, instances, first vertex, first instance
 
 uint Capacity;
 uint Asked;                 // how many Begin is asked to take
@@ -202,7 +204,7 @@ void EmitCS(uint3 tid : SV_DispatchThreadID)
     Particles[index] = particle;
 
     uint slot;
-    InterlockedAdd(Counters[LivingCount], 1u, slot);
+    ATOMIC_ADD(Counters, LivingCount, 1u, slot);
     Living[slot] = index;
 }
 
@@ -221,7 +223,7 @@ void SimulateCS(uint3 tid : SV_DispatchThreadID)
     uint slot;
     if (age >= particle.VelocityLife.w)
     {
-        InterlockedAdd(Counters[0], 1u, slot);
+        ATOMIC_ADD(Counters, 0, 1u, slot);
         Free[slot] = index;
         return;
     }
@@ -242,7 +244,7 @@ void SimulateCS(uint3 tid : SV_DispatchThreadID)
     particle.SizeTurnSpin.y += particle.SizeTurnSpin.z * DeltaTime;
     Particles[index] = particle;
 
-    InterlockedAdd(Counters[SurvivorCount], 1u, slot);
+    ATOMIC_ADD(Counters, SurvivorCount, 1u, slot);
     Survivors[slot] = index;
 }
 

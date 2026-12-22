@@ -9,9 +9,12 @@ namespace Adamantium.Graphics.WebGpu;
 
 internal sealed partial class WebGpuGraphicsDevice
 {
+    private const ulong ConstantPageSize = 512 * 1024;
+
     private readonly List<(TimelineSemaphore Timeline, ulong Value)> _signals = [];
     private GpuCommandEncoder _encoder;
     private DynamicBufferPool _framePages;
+    private DynamicBufferPool _constantPages;
     private bool _withheld;
 
     public string LastFrameError { get; private set; }
@@ -38,6 +41,9 @@ internal sealed partial class WebGpuGraphicsDevice
 
     public DynamicBufferPool FramePages => _framePages ??= new DynamicBufferPool(this);
 
+    public DynamicBufferPool ConstantPages =>
+        _constantPages ??= new DynamicBufferPool(this, ConstantPageSize, hasAddresses: false);
+
     public bool BeginDraw(float depth = 0f, uint stencil = 0, Action beforeRenderPass = null)
     {
         LeaveBrokenOffFrame();
@@ -60,6 +66,7 @@ internal sealed partial class WebGpuGraphicsDevice
         }
 
         FramePages.Reset();
+        ConstantPages.Reset();
         _encoder = MainDevice.Device.CreateCommandEncoder();
         TargetOrigin = default;
         beforeRenderPass?.Invoke();
