@@ -32,7 +32,8 @@ public class InTheBrowserTests
         "ResourcesLeft_GoWithTheirDevice",
         "ACanvas_ShowsEachFrame_AlsoOnceItHasAnotherSize",
         "ACanvasSeenThrough_HasTheAlphaDrawn",
-        "ACanvasThePageLacks_IsRefused"
+        "ACanvasThePageLacks_IsRefused",
+        "AFrame_LeavesLittleGarbage"
     ];
 
     private const string Drawn = "data:";

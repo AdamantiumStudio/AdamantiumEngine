@@ -9,6 +9,7 @@ namespace Adamantium.Engine.WebGpuTests.Page;
 internal sealed partial class CanvasChecks(IMainGraphicsDevice main)
 {
     private const int Handle = 7;
+    private const long MostGarbage = 600;
 
     private readonly IGraphicsDevice _device = main.CreateRenderDevice();
 
@@ -52,7 +53,35 @@ internal sealed partial class CanvasChecks(IMainGraphicsDevice main)
         throw new InvalidOperationException("Not refused.");
     }
 
+    public Task AFrame_LeavesLittleGarbage()
+    {
+        const int frames = 200;
+        SizeCanvas(64, 64);
+        using var presenter = _device.CreatePresenter(
+            PresentationParameters.SwapchainParameters(64, 64, Handle, MSAALevel.X4), "canvas");
+        for (var i = 0; i < 10; i++) Draw(presenter, default);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var i = 0; i < frames; i++) Draw(presenter, default);
+        var left = (GC.GetAllocatedBytesForCurrentThread() - before) / frames;
+
+        // What is left are the objects of WebGPU a frame needs: encoders, passes, views.
+        return left <= MostGarbage
+            ? Task.CompletedTask
+            : throw new InvalidOperationException($"{left} bytes a frame, {MostGarbage} at most.");
+    }
+
     private void ExpectShown(GraphicsPresenter presenter, Color color, string what)
+    {
+        Draw(presenter, color);
+        var seen = ReadLastPixel();
+        if (!seen.SequenceEqual([color.R, color.G, color.B, color.A]))
+        {
+            throw new InvalidOperationException($"{what}: {string.Join(", ", seen)} instead of {color}");
+        }
+    }
+
+    private void Draw(GraphicsPresenter presenter, Color color)
     {
         _device.Presenter = presenter;
         _device.ClearColor = color;
@@ -69,12 +98,6 @@ internal sealed partial class CanvasChecks(IMainGraphicsDevice main)
         _device.Submit();
         _device.FrameEnded();
         presenter.Present();
-
-        var seen = ReadLastPixel();
-        if (!seen.SequenceEqual([color.R, color.G, color.B, color.A]))
-        {
-            throw new InvalidOperationException($"{what}: {string.Join(", ", seen)} instead of {color}");
-        }
     }
 
     [JSImport("globalThis.sizeCanvas")]

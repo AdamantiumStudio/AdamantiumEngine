@@ -10,6 +10,9 @@ namespace Adamantium.Graphics.WebGpu;
 internal sealed partial class WebGpuGraphicsDevice
 {
     private readonly List<SetAsideRendering> _setAside = [];
+    private readonly GpuRenderPassDescriptor _opened = new() { ColorAttachments = default };
+    private readonly GpuRenderPassDepthStencilAttachment _openedDepth = new() { View = default };
+    private GpuRenderPassColorAttachment?[] _openedColors = new GpuRenderPassColorAttachment?[1];
     private IRenderTarget[] _targets = [];
     private IDepthStencilBuffer _depth;
     private ITexture _levelTexture;
@@ -164,9 +167,13 @@ internal sealed partial class WebGpuGraphicsDevice
             throw new InvalidOperationException("A rendering needs a color target.");
         }
 
-        var colors = new GpuRenderPassColorAttachment[_targets.Length];
-        Span<GpuTextureFormat> formats = stackalloc GpuTextureFormat[colors.Length];
-        for (var i = 0; i < colors.Length; i++)
+        if (_openedColors.Length < _targets.Length)
+        {
+            _openedColors = new GpuRenderPassColorAttachment?[_targets.Length];
+        }
+
+        Span<GpuTextureFormat> formats = stackalloc GpuTextureFormat[_targets.Length];
+        for (var i = 0; i < _targets.Length; i++)
         {
             var target = _targets[i];
             if (target.Width != _targets[0].Width || target.Height != _targets[0].Height)
@@ -175,7 +182,7 @@ internal sealed partial class WebGpuGraphicsDevice
             }
 
             formats[i] = target.SurfaceFormat.WebGpuFormat(MainDevice.GraphicsAdapter);
-            colors[i] = new GpuRenderPassColorAttachment
+            _openedColors[i] = new GpuRenderPassColorAttachment
             {
                 View = target.WebGpu.View, LoadOp = LoadOf(colorLoad), StoreOp = GpuStoreOp.Store,
                 ClearValue = ColorOf(clearColor),
@@ -183,7 +190,7 @@ internal sealed partial class WebGpuGraphicsDevice
             };
         }
 
-        Open(colors, formats, DepthOf(depthLoad, clearDepth, clearStencil), (uint)_targets[0].MSAALevel,
+        Open(formats, DepthOf(depthLoad, clearDepth, clearStencil), (uint)_targets[0].MSAALevel,
             new Size<uint>(_targets[0].Width, _targets[0].Height));
     }
 
@@ -191,15 +198,12 @@ internal sealed partial class WebGpuGraphicsDevice
     {
         EndPass();
         Span<GpuTextureFormat> formats = [_levelTexture.SurfaceFormat.WebGpuFormat(MainDevice.GraphicsAdapter)];
-        GpuRenderPassColorAttachment[] colors =
-        [
-            new()
-            {
-                View = _levelTexture.WebGpu.LevelOf(_level), LoadOp = LoadOf(load), StoreOp = GpuStoreOp.Store,
-                ClearValue = ColorOf(clearColor)
-            }
-        ];
-        Open(colors, formats, null, 1, new Size<uint>(Math.Max(1u, _levelTexture.Width >> (int)_level),
+        _openedColors[0] = new GpuRenderPassColorAttachment
+        {
+            View = _levelTexture.WebGpu.LevelOf(_level), LoadOp = LoadOf(load), StoreOp = GpuStoreOp.Store,
+            ClearValue = ColorOf(clearColor)
+        };
+        Open(formats, null, 1, new Size<uint>(Math.Max(1u, _levelTexture.Width >> (int)_level),
             Math.Max(1u, _levelTexture.Height >> (int)_level)));
     }
 
@@ -210,30 +214,24 @@ internal sealed partial class WebGpuGraphicsDevice
             return null;
         }
 
-        var attachment = new GpuRenderPassDepthStencilAttachment
-        {
-            View = _depth.WebGpu.DepthFor(_targets[0].Width, _targets[0].Height, load == LoadAction.Load,
-                MainDevice.Frames),
-            DepthLoadOp = LoadOf(load), DepthStoreOp = GpuStoreOp.Store,
-            DepthClearValue = clearDepth
-        };
-        if (_depth.SurfaceFormat.HasStencilFormat())
-        {
-            attachment.StencilLoadOp = LoadOf(load);
-            attachment.StencilStoreOp = GpuStoreOp.Store;
-            attachment.StencilClearValue = clearStencil;
-        }
-
-        return attachment;
+        var hasStencil = _depth.SurfaceFormat.HasStencilFormat();
+        _openedDepth.View = _depth.WebGpu.DepthFor(_targets[0].Width, _targets[0].Height, load == LoadAction.Load,
+            MainDevice.Frames);
+        _openedDepth.DepthLoadOp = LoadOf(load);
+        _openedDepth.DepthStoreOp = GpuStoreOp.Store;
+        _openedDepth.DepthClearValue = clearDepth;
+        _openedDepth.StencilLoadOp = hasStencil ? LoadOf(load) : null;
+        _openedDepth.StencilStoreOp = hasStencil ? GpuStoreOp.Store : null;
+        _openedDepth.StencilClearValue = hasStencil ? clearStencil : 0;
+        return _openedDepth;
     }
 
-    private void Open(GpuRenderPassColorAttachment[] colors, ReadOnlySpan<GpuTextureFormat> formats,
-        GpuRenderPassDepthStencilAttachment depth, uint samples, Size<uint> size)
+    private void Open(ReadOnlySpan<GpuTextureFormat> formats, GpuRenderPassDepthStencilAttachment depth, uint samples,
+        Size<uint> size)
     {
-        _pass = FrameEncoder().BeginRenderPass(new GpuRenderPassDescriptor
-        {
-            ColorAttachments = colors, DepthStencilAttachment = depth
-        });
+        _opened.ColorAttachments = _openedColors.AsMemory(0, formats.Length);
+        _opened.DepthStencilAttachment = depth;
+        _pass = FrameEncoder().BeginRenderPass(_opened);
         _targetLayout = MainDevice.KnownStates.TargetsOf(formats,
             depth == null ? null : _depth.SurfaceFormat.WebGpuFormat(MainDevice.GraphicsAdapter), samples);
         _passSize = size;
