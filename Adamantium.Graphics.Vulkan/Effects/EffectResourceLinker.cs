@@ -4,13 +4,83 @@ using Adamantium.Core;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
+using Adamantium.Vulkan.Core;
 
-namespace Adamantium.Graphics.Effects;
+namespace Adamantium.Graphics.Vulkan.Effects;
+
+// Non-generic view of a bound resource's heap slot, so the per-type resource arrays (textures / buffers / samplers) can
+// be handled uniformly when only the heap offset matters (the ApplyHeap push-offset write).
+internal interface IHeapResource
+{
+    uint GlobalHeapOffset { get; }
+
+    // A slot to read from: set, and its resource not disposed since - a disposed one's slot is retired or reused.
+    bool HasLiveSlot { get; }
+
+    // Left empty on purpose (GraphicsResource.UnboundResource): the stand-in is read without a word.
+    bool IsLeftUnbound { get; }
+}
+
+internal class ResourceInfo<T> : IHeapResource where T : class
+{
+    private T resource;
+
+    public ResourceInfo()
+    {
+    }
+
+    public ResourceInfo(T resource)
+    {
+        Resource = resource;
+    }
+
+    public T Resource
+    {
+        get => resource;
+        set
+        {
+            if (resource != value)
+            {
+                IsDirty = true;
+            }
+
+            resource = value;
+            IsLeftUnbound = false;
+        }
+    }
+
+    public bool IsLeftUnbound { get; private set; }
+
+    public int SlotIndex { get; set; }
+
+    public int DescriptorSet { get; set; }
+
+    public bool IsDirty { get; internal set; }
+
+    public uint GlobalHeapOffset { get; internal set; } = uint.MaxValue;
+
+    public bool HasLiveSlot =>
+        GlobalHeapOffset != uint.MaxValue
+        && resource is not (GraphicsResource { IsRetired: true } or DisposableObject { IsDisposed: true });
+
+    /// <summary>The sampler a bound <see cref="SamplerState"/> stands for, on descriptor sets.</summary>
+    public Sampler Sampler { get; internal set; }
+
+    /// <summary>Bound to nothing: what SetResource(null) means - and, <paramref name="leftUnbound"/>, what
+    /// SetResource(GraphicsResource.UnboundResource) means: nothing, on purpose.</summary>
+    internal void Clear(bool leftUnbound = false)
+    {
+        Resource = null;
+        GlobalHeapOffset = uint.MaxValue;
+        Sampler = null;
+        IsLeftUnbound = leftUnbound;
+    }
+}
 
 /// <summary>What an effect's parameters are bound to, by the kind of descriptor each is: uniform buffers, samplers,
-/// sampled images and storage buffers - read only or read and written alike. A back end prepares a bound resource for the
-/// draws that read it in its own way.</summary>
-public abstract class EffectResourceLinker : IEffectResourceLinker
+/// sampled images and storage buffers - read only or read and written alike, as Vulkan binds them. The heap and
+/// descriptor sets each prepare a bound resource for the draws that read it in their own way.</summary>
+internal abstract class EffectResourceLinker : IEffectResourceLinker
 {
     private static readonly ResourceInfo<SamplerState>[] NoSamplers = [];
     private static readonly ResourceInfo<Texture>[] NoSampledImages = [];
@@ -130,7 +200,7 @@ public abstract class EffectResourceLinker : IEffectResourceLinker
             case EffectParameterType.SampledImageCube:
                 if (value is Texture { YCbCrConversion: not null } converted)
                 {
-                    // A card reads a Y'CbCr texture only through a sampler of its conversion.
+                    // Vulkan reads a Y'CbCr texture only through a sampler of its conversion.
                     throw new NotSupportedException(
                         $"'{parameter.Name}' is a {parameter.Type}, and texture {converted.Name} of {converted.YCbCrConversion.Format} " +
                         "is read through a sampler of its own; declare the parameter as a Sampler2D.");
@@ -179,7 +249,7 @@ public abstract class EffectResourceLinker : IEffectResourceLinker
             return;
         }
 
-        infos[index].Set(value);
+        infos[index].Resource = value;
         prepare(infos[index]);
     }
 }

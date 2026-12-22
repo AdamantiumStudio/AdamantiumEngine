@@ -1,18 +1,24 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.Versioning;
+using Adamantium.Core;
 using Adamantium.Graphics.Core;
+using Adamantium.Imaging;
 
 namespace Adamantium.Graphics.WebGpu;
 
 /// <summary>A render device on WebGPU: its resources, and what it draws for one canvas or offscreen view.</summary>
 [SupportedOSPlatform("browser")]
-internal sealed partial class WebGpuGraphicsDevice : RenderDevice, IGraphicsDevice
+internal sealed partial class WebGpuGraphicsDevice : DisposableObject, IGraphicsDevice
 {
+    private readonly HashSet<GraphicsResource> _resources = [];
+
     public WebGpuGraphicsDevice(WebGpuMainGraphicsDevice mainDevice)
     {
         MainDevice = mainDevice;
     }
+
+    public Guid DeviceId { get; } = Guid.NewGuid();
 
     public WebGpuMainGraphicsDevice MainDevice { get; }
 
@@ -26,7 +32,7 @@ internal sealed partial class WebGpuGraphicsDevice : RenderDevice, IGraphicsDevi
 
     public int ShaderCompileResultsVersion => 0;
 
-    protected override IGraphicsDevice Self => this;
+    public int RegisteredResourceCount => _resources.Count;
 
     IMainGraphicsDevice IGraphicsDevice.MainDevice => MainDevice;
 
@@ -35,7 +41,28 @@ internal sealed partial class WebGpuGraphicsDevice : RenderDevice, IGraphicsDevi
     {
     }
 
+    public void AddResource(GraphicsResource resource) => _resources.Add(resource);
+
+    public void RemoveResource(GraphicsResource resource) => _resources.Remove(resource);
+
+    public void CollectResources(List<GraphicsResource> into) => into.AddRange(_resources);
+
     public void AddToDeferDisposeQueue(IDisposable obj) => MainDevice.RetireResource(obj);
+
+    public IDepthStencilBuffer CreateDepthBuffer(uint width, uint height, DepthFormat format, MSAALevel msaa,
+        TextureAspects imageAspect = TextureAspects.Depth, string name = "") =>
+        DepthStencilBuffer.New(this, width, height, format, msaa, imageAspect, name);
+
+    public IRenderTarget CreateRenderTarget(uint width, uint height, MSAALevel msaa, SurfaceFormat format,
+        TextureUsage usage = TextureUsage.CopySource, TextureLayout desiredLayout = TextureLayout.ColorTarget,
+        string name = "") =>
+        RenderTarget.New(this, width, height, msaa, format, usage, desiredLayout, name);
+
+    public ITexture CreateTexture(TextureDescription description, byte[] pixelData) =>
+        Texture.CreateFrom(this, description, pixelData);
+
+    public ITexture CreateTextureArray(TextureDescription description, IReadOnlyList<byte[]> layers) =>
+        Texture.CreateArrayFrom(this, description, layers);
 
     public ITextureImplementation CreateTextureImplementation(ITexture texture) =>
         new WebGpuTextureImplementation(MainDevice, texture);
@@ -85,6 +112,7 @@ internal sealed partial class WebGpuGraphicsDevice : RenderDevice, IGraphicsDevi
     protected override void Dispose(bool disposeManagedResources)
     {
         base.Dispose(disposeManagedResources);
+        MainDevice.LetGoOf(this);
         foreach (var effect in MainDevice.ShaderHotReload.GetEffects(this))
         {
             effect.Dispose();
@@ -94,6 +122,13 @@ internal sealed partial class WebGpuGraphicsDevice : RenderDevice, IGraphicsDevi
         _framePages?.Dispose();
         _framePages = null;
 
-        DisposeResources();
+        // A copy: a resource takes itself off the list as it is disposed.
+        List<GraphicsResource> resources = [.. _resources];
+        foreach (var resource in resources)
+        {
+            resource.Dispose();
+        }
+
+        _resources.Clear();
     }
 }

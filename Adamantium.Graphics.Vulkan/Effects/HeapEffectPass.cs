@@ -1,8 +1,9 @@
 using System;
+using Adamantium.Core;
+using Adamantium.Core.Shared;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
-using Adamantium.Graphics.Effects;
 using Adamantium.Vulkan.Core;
 using EffectTechnique = Adamantium.Graphics.Core.EffectsFramework.EffectTechnique;
 
@@ -16,22 +17,22 @@ internal sealed class HeapEffectPass : EffectPass
     private readonly HostAddressRangeConstEXT _pushRange = new();
     private readonly PushDataInfoEXT _pushDataInfo = new();
 
-    internal HeapEffectPass(VulkanGraphicsDevice device, Effect effect, EffectTechnique technique,
+    internal HeapEffectPass(VulkanGraphicsDevice device, Logger logger, Effect effect, EffectTechnique technique,
         EffectData.Pass pass, string name)
-        : base(device, effect, technique, pass, name)
+        : base(device, logger, effect, technique, pass, name)
     {
     }
 
-    protected override unsafe void ApplyResources()
+    private protected override unsafe void ApplyResources()
     {
         var resourceLinker = (EffectResourceLinker)Effect.ResourceLinker;
-        var size = Pass.PushDataSize;
+        var size = pass.PushDataSize;
         byte* push = stackalloc byte[(int)size];
         var heap = (IDescriptorHeapManager)graphicsDevice.DescriptorManager;
         var hashing = graphicsDevice.IsHashing;
         var swallowing = graphicsDevice.IsSwallowing;
 
-        foreach (var bound in Resources)
+        foreach (var bound in resources)
         {
             var resource = bound.Resource;
             var offset = resource.PushOffset;
@@ -83,7 +84,7 @@ internal sealed class HeapEffectPass : EffectPass
             graphicsDevice.PushData(_pushDataInfo);
         }
 
-        void WriteHeapSlots(EffectParameter parameter, IBoundResource[] bound, EffectData.PassResource placed)
+        void WriteHeapSlots(EffectParameter parameter, IHeapResource[] bound, EffectData.PassResource placed)
         {
             var elements = Math.Max(placed.Count, 1);
             for (var element = 0; element < elements; element++)
@@ -92,7 +93,7 @@ internal sealed class HeapEffectPass : EffectPass
                 uint slot;
                 if (resource is { HasLiveSlot: true })
                 {
-                    slot = resource.Slot;
+                    slot = resource.GlobalHeapOffset;
                 }
                 else
                 {

@@ -1,9 +1,9 @@
 using System;
 using Adamantium.Core;
+using Adamantium.Core.Shared;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
-using Adamantium.Graphics.Effects;
 using Adamantium.Vulkan.Core;
 using Adamantium.Vulkan.Core.Interop;
 using EffectTechnique = Adamantium.Graphics.Core.EffectsFramework.EffectTechnique;
@@ -16,24 +16,24 @@ internal sealed class SetsEffectPass : EffectPass
 {
     private const ulong WholeSize = ulong.MaxValue;
 
-    internal SetsEffectPass(VulkanGraphicsDevice device, Effect effect, EffectTechnique technique,
+    internal SetsEffectPass(VulkanGraphicsDevice device, Logger logger, Effect effect, EffectTechnique technique,
         EffectData.Pass pass, string name)
-        : base(device, effect, technique, pass, name)
+        : base(device, logger, effect, technique, pass, name)
     {
     }
 
-    protected override unsafe void ApplyResources()
+    private protected override unsafe void ApplyResources()
     {
         var hashing = graphicsDevice.IsHashing;
         var swallowing = graphicsDevice.IsSwallowing;
         var linker = (EffectResourceLinker)Effect.ResourceLinker;
         var manager = (DescriptorSetManager)graphicsDevice.DescriptorManager;
-        var setsShaders = (SetsEffectPassShaders)Shaders;
+        var setsShaders = (SetsEffectPassShaders)shaders;
         var infoSize = SetsEffectPassShaders.InfoSize;
-        var descriptorCount = (int)Pass.DescriptorCount;
+        var descriptorCount = (int)pass.DescriptorCount;
         byte* infos = stackalloc byte[descriptorCount * infoSize];
 
-        foreach (var bound in Resources)
+        foreach (var bound in resources)
         {
             var resource = bound.Resource;
             if (resource.Descriptor < 0)
@@ -72,7 +72,7 @@ internal sealed class SetsEffectPass : EffectPass
                     var samplers = linker.GetSamplers(bound.Parameter.ParameterDescription);
                     for (int element = 0; element < count; element++)
                     {
-                        var sampler = element < samplers.Length ? (Sampler)samplers[element]?.Handle : null;
+                        var sampler = element < samplers.Length ? samplers[element]?.Sampler : null;
                         if (sampler == null)
                         {
                             ReportUnbound(bound.Parameter, element < samplers.Length ? samplers[element] : null);

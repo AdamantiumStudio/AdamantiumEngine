@@ -1,5 +1,4 @@
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Effects;
 using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Vulkan.Effects;
@@ -8,11 +7,11 @@ namespace Adamantium.Graphics.Vulkan.Effects;
 internal sealed class HeapEffectResourceLinker(IDescriptorHeapManager heap) : EffectResourceLinker
 {
     protected override void Bound(ResourceInfo<SamplerState> sampler) =>
-        sampler.Slot = heap.GetOrAllocateSamplerOffset(sampler.Resource);
+        sampler.GlobalHeapOffset = heap.GetOrAllocateSamplerOffset(sampler.Resource);
 
     protected override void Bound(ResourceInfo<Texture> texture) =>
-        texture.Slot = heap.GetOrAllocateTextureOffset(texture.Resource, DescriptorType.SampledImage);
+        texture.GlobalHeapOffset = heap.GetOrAllocateTextureOffset(texture.Resource, DescriptorType.SampledImage);
 
     protected override void Bound(ResourceInfo<Buffer> buffer) =>
-        buffer.Slot = heap.GetOrAllocateBufferOffset(buffer.Resource, DescriptorType.StorageBuffer);
+        buffer.GlobalHeapOffset = heap.GetOrAllocateBufferOffset(buffer.Resource, DescriptorType.StorageBuffer);
 }

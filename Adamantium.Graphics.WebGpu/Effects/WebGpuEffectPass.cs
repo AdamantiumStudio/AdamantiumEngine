@@ -1,63 +1,167 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.Versioning;
 using Adamantium.Core;
+using Adamantium.Core.Shared;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
-using Adamantium.Graphics.Effects;
 using Adamantium.WebGpu;
+using Serilog;
 using EffectTechnique = Adamantium.Graphics.Core.EffectsFramework.EffectTechnique;
 
 namespace Adamantium.Graphics.WebGpu.Effects;
 
 /// <summary>A pass on WebGPU: a bind group for each its shaders declare, constants at offsets of their own.</summary>
 [SupportedOSPlatform("browser")]
-internal sealed class WebGpuEffectPass : EffectPassBase<WebGpuEffectPassShaders>
+internal sealed class WebGpuEffectPass : DisposableObject, IEffectPass
 {
     private const ulong ConstantsAlignment = 256;
 
     private readonly WebGpuGraphicsDevice _device;
+    private readonly Effect _effect;
+    private readonly HashSet<EffectParameter> _reportedUnbound = [];
+    private EffectTechnique _technique;
+    private EffectData.Pass _pass;
+    private WebGpuEffectPassShaders _shaders;
+    private WebGpuEffectPassShaders _previousShaders;
+    private WebGpuPassResource[] _resources = [];
     private object[][] _bound = [];
     private ulong[][] _sizes = [];
     private uint[][] _offsets = [];
 
     public WebGpuEffectPass(WebGpuGraphicsDevice device, Effect effect, EffectTechnique technique, EffectData.Pass pass,
-        string name) : base(device, effect, technique, pass, name)
+        string name) : base(name)
     {
         _device = device;
+        _effect = effect;
+        _technique = technique;
+        _pass = pass;
     }
 
-    protected override void ApplyResources()
+    public bool ResourcesBound { get; private set; } = true;
+
+    /// <summary>Declares the constant buffers and parameters of its stages, even of a pass WebGPU cannot run.</summary>
+    public void Initialize(Logger logger)
     {
-        var groups = Shaders.Groups;
+        foreach (var link in _pass.Stages)
+        {
+            var shader = _effect.Data.Shaders[link.Index];
+            foreach (var buffer in shader.ConstantBuffers)
+            {
+                if (buffer.Size > 0)
+                {
+                    _effect.DeclareConstantBuffer(buffer, logger);
+                }
+            }
+
+            foreach (var declared in shader.ResourceParameters)
+            {
+                if (declared.Type != EffectParameterType.UniformBuffer
+                    || _pass.Resources.Exists(resource => resource.Name == declared.Name))
+                {
+                    DeclareResource(declared, logger);
+                }
+            }
+        }
+    }
+
+    /// <summary>Takes a recompiled declaration; the shaders it has are held until the new ones are taken.</summary>
+    public void Reset(EffectTechnique technique, EffectData.Pass pass, Logger logger)
+    {
+        if (_shaders != null)
+        {
+            ReleasePrevious();
+            _previousShaders = _shaders;
+            _shaders = null;
+        }
+
+        _resources = [];
+        _technique = technique;
+        _pass = pass;
+    }
+
+    /// <summary>Takes the shaders, and finds each resource the parameter of the effect that holds it.</summary>
+    public void PrepareData()
+    {
+        _shaders = (WebGpuEffectPassShaders)_device.MainDevice.EffectPassShaders.Acquire(_effect.Data, _pass,
+            _effect.Name, _technique?.Name, Name, null);
+        ReleasePrevious();
+        _resources = new WebGpuPassResource[_pass.Resources.Count];
+        for (var i = 0; i < _resources.Length; i++)
+        {
+            var declared = _pass.Resources[i];
+            _resources[i] = new WebGpuPassResource(declared, _effect.Parameters[declared.Name],
+                declared.Type == EffectParameterType.UniformBuffer ? _effect.ConstantBuffers[declared.Name] : null);
+        }
+    }
+
+    public void Apply()
+    {
+        if (_shaders == null)
+        {
+            throw new InvalidOperationException($"{_effect.Name}.{Name} has no shaders: its effect could not be made.");
+        }
+
+        if (_shaders.UnsupportedReason != null)
+        {
+            throw new NotSupportedException(_shaders.UnsupportedReason);
+        }
+
+        _effect.CurrentTechnique = _technique;
+        _device.CurrentEffectPass = this;
+        ResourcesBound = true;
+
+        var groups = _shaders.Groups;
         if (_bound.Length != groups.Length)
         {
             MakeRoom(groups);
         }
 
-        _device.BeginPass(Shaders);
+        _device.BeginPass(_shaders);
         for (var i = 0; i < groups.Length; i++)
         {
-            var constants = 0;
-            for (var binding = 0; binding < groups[i].Bindings.Length; binding++)
-            {
-                var declared = groups[i].Bindings[binding];
-                var resource = groups[i].Resources[binding];
-                if (declared.IsUniform)
-                {
-                    var (page, offset) = Upload(Resources[resource].ConstantBuffer, out _sizes[i][binding]);
-                    _bound[i][binding] = page;
-                    _offsets[i][constants++] = (uint)offset;
-                }
-                else
-                {
-                    _bound[i][binding] = declared.IsDeviceMemory
-                        ? _device.MainDevice.DeviceMemory.Buffer
-                        : Find(declared, resource);
-                }
-            }
-
+            FillGroup(i, groups[i]);
             _device.UseGroup(i, groups[i].Take(_bound[i], _sizes[i], _device.MainDevice.Frames), _offsets[i]);
+        }
+    }
+
+    protected override void Dispose(bool disposeManagedResources)
+    {
+        ReleasePrevious();
+        if (_shaders != null)
+        {
+            _device.MainDevice.EffectPassShaders.Release(_shaders);
+            _shaders = null;
+        }
+
+        _resources = [];
+        base.Dispose(disposeManagedResources);
+    }
+
+    private void DeclareResource(EffectData.ResourceParameter declared, Logger logger)
+    {
+        var parameter = _effect.Parameters[declared.Name];
+        if (parameter == null)
+        {
+            _effect.DeclareResourceParameter(declared);
+            return;
+        }
+
+        var known = (EffectData.ResourceParameter)parameter.ParameterDescription;
+        if (known.Class != declared.Class || known.Type != declared.Type || known.Count != declared.Count
+            || known.Access != declared.Access)
+        {
+            logger.Error("{0}.{1}: {2} is declared differently by another stage.", _effect.Name, Name, declared.Name);
+        }
+    }
+
+    private void ReleasePrevious()
+    {
+        if (_previousShaders != null)
+        {
+            _device.MainDevice.EffectPassShaders.Release(_previousShaders);
+            _previousShaders = null;
         }
     }
 
@@ -74,6 +178,28 @@ internal sealed class WebGpuEffectPass : EffectPassBase<WebGpuEffectPassShaders>
         }
     }
 
+    private void FillGroup(int index, WebGpuPassGroup group)
+    {
+        var constants = 0;
+        for (var binding = 0; binding < group.Bindings.Length; binding++)
+        {
+            var declared = group.Bindings[binding];
+            var resource = group.Resources[binding];
+            if (declared.IsUniform)
+            {
+                var (page, offset) = Upload(_resources[resource].Constants, out _sizes[index][binding]);
+                _bound[index][binding] = page;
+                _offsets[index][constants++] = (uint)offset;
+            }
+            else
+            {
+                _bound[index][binding] = declared.IsDeviceMemory
+                    ? _device.MainDevice.DeviceMemory.Buffer
+                    : Find(declared, _resources[resource]);
+            }
+        }
+    }
+
     private (GpuBuffer Page, ulong Offset) Upload(EffectConstantBuffer constants, out ulong size)
     {
         var (page, offset) = _device.FramePages.UploadRange(constants, ConstantsAlignment);
@@ -82,52 +208,58 @@ internal sealed class WebGpuEffectPass : EffectPassBase<WebGpuEffectPassShaders>
         return (memory.Handle, memory.Offset + offset);
     }
 
-    private object Find(in WgslBinding declared, int index)
+    private object Find(in WgslBinding declared, in WebGpuPassResource resource)
     {
-        var parameter = Resources[index].Parameter;
-        var linker = (EffectResourceLinker)Effect.ResourceLinker;
+        var parameter = resource.Parameter;
         var standIns = _device.MainDevice.StandIns;
-        switch (Resources[index].Resource.Type)
+        if (resource.Declared.Type == EffectParameterType.TextureWithSampler && declared.IsSampler)
+        {
+            return standIns.SamplerOf(declared);
+        }
+
+        var bound = ((WebGpuResourceLinker)_effect.ResourceLinker).FirstOf(parameter.ParameterDescription);
+        switch (resource.Declared.Type)
         {
             case EffectParameterType.Sampler:
-            {
-                var sampler = First(linker.GetSamplers(parameter.ParameterDescription));
-                if (sampler?.Handle is GpuSampler made) return made;
+                if (bound.Sampler != null) return bound.Sampler;
 
-                ReportUnbound(parameter, sampler);
-                return standIns.SamplerOf(declared);
-            }
-            case EffectParameterType.TextureWithSampler when declared.IsSampler:
+                ReportUnbound(parameter, bound);
                 return standIns.SamplerOf(declared);
             case EffectParameterType.StorageBuffer:
-            {
-                var buffer = First(linker.GetStorageBuffers(parameter.ParameterDescription));
-                if (IsLive(buffer?.Resource))
+                if (IsLive(bound.Resource))
                 {
                     throw new NotSupportedException(
-                        $"{Effect.Name}.{parameter.Name}: on WebGPU a buffer is read by its address, not bound.");
+                        $"{_effect.Name}.{parameter.Name}: on WebGPU a buffer is read by its address, not bound.");
                 }
 
-                ReportUnbound(parameter, buffer);
+                ReportUnbound(parameter, bound);
                 return standIns.Buffer;
-            }
             default:
-            {
-                var texture = First(linker.GetSampledImages(parameter.ParameterDescription));
-                if (IsLive(texture?.Resource))
+                if (bound.Resource is Texture texture && IsLive(texture))
                 {
-                    return texture.Resource.WebGpu.ViewOf(declared.Dimension, declared.SampleType);
+                    return texture.WebGpu.ViewOf(declared.Dimension, declared.SampleType);
                 }
 
-                ReportUnbound(parameter, texture);
+                ReportUnbound(parameter, bound);
                 return standIns.TextureOf(declared);
-            }
         }
     }
 
-    private static ResourceInfo<T> First<T>(ResourceInfo<T>[] bound) where T : class =>
-        bound.Length > 0 ? bound[0] : null;
+    private static bool IsLive(object resource) =>
+        resource is GraphicsResource { IsRetired: false } and not DisposableObject { IsDisposed: true };
 
-    private static bool IsLive(GraphicsResource resource) =>
-        resource is { IsRetired: false } and not DisposableObject { IsDisposed: true };
+    private void ReportUnbound(EffectParameter parameter, in WebGpuBoundResource bound)
+    {
+        if (bound.IsLeftUnbound)
+        {
+            return;
+        }
+
+        ResourcesBound = false;
+        if (_reportedUnbound.Add(parameter))
+        {
+            Log.Logger.Warning("{Effect}.{Parameter} is not bound to a live resource: the pass reads a stand-in.",
+                _effect.Name, parameter.Name);
+        }
+    }
 }

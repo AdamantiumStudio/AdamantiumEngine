@@ -89,7 +89,6 @@ internal sealed partial class WebGpuGraphicsDevice
 
         _vertexLayout = vertexTypes.IsEmpty ? null : MainDevice.KnownStates.VerticesOf(vertexTypes);
         _areBuffersDrawn = false;
-        RaisePropertyChanged(nameof(VertexType));
     }
 
     public void SetVertexBuffer(IBuffer vertexBuffer) => SetVertexBuffers(vertexBuffer);

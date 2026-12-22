@@ -1,18 +1,27 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.Versioning;
+using Adamantium.Core;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.WebGpu;
+using Serilog;
 
 namespace Adamantium.Graphics.WebGpu;
 
 /// <summary>The WebGPU device of the page's graphics card and what its render devices share.</summary>
 [SupportedOSPlatform("browser")]
-internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphicsDevice>, IMainGraphicsDevice
+internal sealed class WebGpuMainGraphicsDevice : DisposableBase, IMainGraphicsDevice
 {
-    public WebGpuMainGraphicsDevice(Gpu gpu, GpuDevice device, GraphicsSettings settings) : base(settings)
+    private readonly List<WebGpuGraphicsDevice> _devices = [];
+    private readonly RetiredResources _retired;
+    private int _allocationsToAllow;
+    private int _allocationsToRefuse;
+
+    public WebGpuMainGraphicsDevice(Gpu gpu, GpuDevice device, GraphicsSettings settings)
     {
+        _retired = new RetiredResources(this);
+        Settings = settings;
         Gpu = gpu;
         Device = device;
         Adapter = new WebGpuGraphicsAdapter(device);
@@ -24,6 +33,16 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphi
         ResourceLoaderDevice = new WebGpuGraphicsDevice(this);
         EffectPassShaders = new EffectPassShaderCache(ResourceLoaderDevice);
     }
+
+    public event Action Lost;
+
+    public event Action FrameFinished;
+
+    public GraphicsSettings Settings { get; }
+
+    public bool IsLost { get; private set; }
+
+    public IReadOnlyList<IGraphicsDevice> GraphicsDevices => _devices.ToArray();
 
     public Gpu Gpu { get; }
 
@@ -81,13 +100,69 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphi
 
     public bool IsTaskShaderEnabled => false;
 
-    IGraphicsDevice IMainGraphicsDevice.CreateRenderDevice() => CreateRenderDevice();
+    public void CollectDevices(List<IGraphicsDevice> into) => into.AddRange(_devices);
+
+    public IGraphicsDevice CreateRenderDevice()
+    {
+        var device = new WebGpuGraphicsDevice(this);
+        _devices.Add(device);
+        return device;
+    }
+
+    public void RemoveDevice(IGraphicsDevice device) => FindDevice(device)?.Dispose();
+
+    public IGraphicsDevice UpdateDevice(Guid deviceId)
+    {
+        if (_devices.Find(own => own.DeviceId == deviceId) is not { } device)
+        {
+            return null;
+        }
+
+        device.Dispose();
+        return CreateRenderDevice();
+    }
+
+    /// <summary>Takes a render device, which is being disposed, off the list.</summary>
+    public void LetGoOf(WebGpuGraphicsDevice device) => _devices.Remove(device);
+
+    public void RetireResource(IDisposable resource) => _retired.Add(resource);
+
+    public void ReleaseRetired() => _retired.Release();
+
+    public void FlushRetiredAfterIdle() => _retired.ReleaseAll();
+
+    public void OnFrameFinished() => FrameFinished?.Invoke();
+
+    /// <summary>For tests: after <paramref name="after"/> allocations, the next ones are refused; 0 ends it.</summary>
+    public void RefuseMemory(int allocations, int after = 0)
+    {
+        _allocationsToAllow = Math.Max(0, after);
+        _allocationsToRefuse = Math.Max(0, allocations);
+    }
+
+    /// <summary>Whether this allocation is one <see cref="RefuseMemory"/> refuses; counted as one.</summary>
+    public bool TakeRefusal()
+    {
+        if (_allocationsToRefuse == 0)
+        {
+            return false;
+        }
+
+        if (_allocationsToAllow > 0)
+        {
+            _allocationsToAllow--;
+            return false;
+        }
+
+        _allocationsToRefuse--;
+        return true;
+    }
 
     /// <summary>Counts a frame any of its render devices begins, and frees what no frame reads any more.</summary>
     public void BeginFrame()
     {
         Frames++;
-        OnFrameStarted();
+        ReleaseRetired();
     }
 
     /// <summary>Has the page make the calls written so far; it never waits for the card itself.</summary>
@@ -96,15 +171,23 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphi
     public void ReportLost() => ReportLost(" It was reported lost.");
 
     /// <summary>Takes the device as lost for <paramref name="reason"/>.</summary>
-    public void ReportLost(string reason) => Lose(() => reason);
+    public void ReportLost(string reason)
+    {
+        if (IsLost)
+        {
+            return;
+        }
+
+        IsLost = true;
+        Log.Logger.Error($"The GPU lost the device; a new one has to be made.{reason}");
+        Lost?.Invoke();
+    }
 
     /// <summary>A buffer the card copies into for the page to read.</summary>
     public OwnedGpuBuffer CreateReadBackBuffer(ulong size) => new(Device.CreateBuffer(new GpuBufferDescriptor
     {
         Size = size, Usage = GpuBufferUsage.CopyDst | GpuBufferUsage.MapRead
     }));
-
-    protected override WebGpuGraphicsDevice MakeRenderDevice() => new(this);
 
     protected override void Dispose(bool disposeManaged)
     {
@@ -116,7 +199,12 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphi
         ShaderHotReload.Dispose();
         ShaderHotReload.DisposeEffects();
         FlushRetiredAfterIdle();
-        DisposeRenderDevices();
+        foreach (var device in _devices.ToArray())
+        {
+            device.Dispose();
+        }
+
+        FlushRetiredAfterIdle();
         EffectPassShaders.Dispose();
         ResourceLoaderDevice.Dispose();
         FlushRetiredAfterIdle();
@@ -127,11 +215,14 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphi
         DeviceMemory.Dispose();
     }
 
+    private WebGpuGraphicsDevice FindDevice(IGraphicsDevice device) =>
+        _devices.Find(own => ReferenceEquals(own, device));
+
     private long CountImageBytes()
     {
         List<GraphicsResource> resources = [];
         ResourceLoaderDevice.CollectResources(resources);
-        foreach (var device in GraphicsDevices)
+        foreach (var device in _devices)
         {
             device.CollectResources(resources);
         }

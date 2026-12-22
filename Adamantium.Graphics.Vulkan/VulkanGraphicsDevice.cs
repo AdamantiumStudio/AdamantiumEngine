@@ -14,6 +14,7 @@ using Adamantium.Graphics.Effects;
 using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
+using Adamantium.MVVM;
 using Adamantium.Vulkan.Core;
 using Adamantium.Vulkan.Core.Interop;
 using QuantumBinding.Utils;
@@ -26,18 +27,23 @@ using VkPrimitiveTopology = Adamantium.Vulkan.Core.PrimitiveTopology;
 
 namespace Adamantium.Graphics.Vulkan;
 
-internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
+[ViewModel]
+internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 {
     private object _locker = new object();
     private bool _withheld;
     private volatile bool _recordingFrame;
     private VulkanSurfaceSharing _surfaceSharing;
+    public Guid DeviceId { get; private set; }
 
     private CommandBuffer[] commandBuffers;
     private uint _graphicsQueueIndex;
     private bool _holdsGraphicsQueue;
 
     private uint frame;
+        
+    [Bindable] private PrimitiveType primitiveTopology;
+    [Bindable] private IEffectPass currentEffectPass;
 
     // -- Drawing States
         
@@ -152,7 +158,7 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
 
     public int ShaderCompileResultsVersion => ShaderCompileStats.Generation;
 
-    protected override IGraphicsDevice Self => this;
+    public GraphicsPresenter Presenter { get; set; }
 
     public Queue GraphicsQueue { get; private set; }
     public object GraphicsQueueLock { get; private set; }
@@ -203,6 +209,9 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
 
     public void SignalTimeline(TimelineSemaphore timeline, ulong value) =>
         AddSignalSemaphore(timeline.GetSemaphore(), value);
+        
+    private readonly HashSet<GraphicsResource> _graphicsResources = new HashSet<GraphicsResource>();
+    private readonly object _graphicsResourcesLock = new();
 
     private VulkanGraphicsDevice(VulkanMainGraphicsDevice mainDevice, GraphicsDeviceType deviceType)
     {
@@ -220,6 +229,7 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
     {
         MainDevice = mainDevice;
         DeviceType = GraphicsDeviceType.ResourceLoader;
+        DeviceId = Guid.NewGuid();
         MaxFramesInFlight = 1;
         InitializeResourceLoadingDevice();
         Log.Logger.Debug($"Resource loader device created. Id: {DeviceId}");
@@ -229,6 +239,7 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
     {
         MainDevice = mainDevice;
         DeviceType = GraphicsDeviceType.Rendering;
+        DeviceId = Guid.NewGuid();
 
         EnableDynamicRendering = mainDevice.EnableDynamicRendering;
 
@@ -294,6 +305,38 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
     public Fence GetCurrentFence()
     {
         return InFlightFences[CurrentFrame];
+    }
+
+    public IDepthStencilBuffer CreateDepthBuffer(
+        uint width, 
+        uint height, 
+        DepthFormat format, 
+        MSAALevel msaa,
+        TextureAspects imageAspect = TextureAspects.Depth,
+        string name = "")
+    {
+        return DepthStencilBuffer.New(this, width, height, format, msaa, imageAspect, name);
+    }
+
+    public IRenderTarget CreateRenderTarget(
+        uint width,
+        uint height,
+        MSAALevel msaa, SurfaceFormat format,
+        TextureUsage usage = TextureUsage.CopySource,
+        TextureLayout desiredLayout = TextureLayout.ColorTarget,
+        string name = "")
+    {
+        return RenderTarget.New(this, width, height, msaa, format, usage, desiredLayout, name);
+    }
+
+    public ITexture CreateTexture(TextureDescription description, byte[] pixelData)
+    {
+        return Texture.CreateFrom(this, description, pixelData);
+    }
+
+    public ITexture CreateTextureArray(TextureDescription description, IReadOnlyList<byte[]> layers)
+    {
+        return Texture.CreateArrayFrom(this, description, layers);
     }
 
     public void UpdateTextureRegions(ITexture texture, IReadOnlyList<TextureRegionUpdate> regions)
@@ -430,8 +473,71 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
         VulkanInstance.SurfaceComposesWithAlpha(parameters, MainDevice);
 
     public bool CanPresent { get; private set; }
-
+        
+    public Color ClearColor { get; set; }
+        
     public SamplerState Sampler { get; set; }
+
+    public bool RasterizerDiscardEnabled { get; set; }
+
+    public BlendEquation ColorBlendEquation { get; set; } = new(BlendingFactor.Zero, BlendingFactor.Zero,
+        BlendingOperation.Add, BlendingFactor.Zero, BlendingFactor.Zero, BlendingOperation.Add);
+
+    public BlendEquation[] TargetBlendEquations { get; set; }
+
+    public bool PrimitiveRestartEnable { get; set; }
+
+    public MSAALevel MSAALevel { get; set; } = MSAALevel.None;
+        
+    public bool AlphaToCoverageEnable { get; set; }
+        
+    public FillMode PolygonMode { get; set; }
+
+    public CullMode CullMode { get; set; } = CullMode.None;
+
+    public bool IsWireFrame { get; set; }
+
+    public uint[] SampleMask { get; set; }
+
+    public Single LineWidth { get; set; } = 1.0f;
+
+    public WindingOrder FrontFace { get; set; } = WindingOrder.Clockwise;
+
+    public uint PatchControlPoints { get; set; }
+
+    public TessellationOrigin TessellationDomainOrigin { get; set; } = TessellationOrigin.UpperLeft;
+
+    public bool DepthTestEnabled { get; set; } = true;
+
+    public bool DepthWriteEnable { get; set; } = true;
+
+    /// <summary>How a fragment's depth is tested against the buffer's: by default the nearer passes - depth is reversed,
+    /// the near plane at 1 and the far at 0, so nearer is greater.</summary>
+    public CompareFunction DepthCompareFunction { get; set; } = CompareFunction.GreaterOrEqual;
+
+    public bool DepthBoundsTestEnabled { get; set; } = false;
+        
+    public bool DepthBiasEnabled { get; set; } = false;
+
+    public float DepthBiasConstantFactor { get; set; }
+
+    public float DepthBiasSlopeFactor { get; set; }
+
+    public float DepthBiasClamp { get; set; }
+
+    public bool DepthClampEnable { get; set; } = false;
+        
+    public bool StencilTestEnabled { get; set; } = false;
+
+    /// <summary>Stencil comparison, reference, and what a passing fragment writes back - for marking COVERAGE: one pass
+    /// stamps where it drew, a later pass tests against it.</summary>
+    public CompareFunction StencilCompareOp { get; set; } = CompareFunction.Always;
+
+    public StencilOperation StencilPassOp { get; set; } = StencilOperation.Unchanged;
+
+    public uint StencilReference { get; set; }
+
+    public uint StencilWriteMask { get; set; } = 0xFF;
 
     /// <summary>Is there a depth attachment to borrow at all? Without one the caller draws the plain single-pass way.</summary>
     public bool HasDepthAttachment => depthBuffer != null;
@@ -493,6 +599,14 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
         return true;
     }
 
+    public bool LogicOperationsEnabled { get; set; } = false;
+        
+    public LogicOperation LogicOperation { get; set; }
+        
+    public bool ColorBlendEnabled { get; set; } = true;
+
+    public ColorWriteMask ColorComponentFlags { get; set; } = ColorWriteMask.All;
+
     // A COPY, from the array the setter fills. The tracking collections these came from were written on every
     // SetViewports/SetScissors and read by nobody.
     public Viewport<float>[] Viewports => viewportsArray.ToArray();
@@ -519,7 +633,46 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
         CreateCommandBuffers();
     }
 
-    /// <summary>Hands a GPU resource over for disposal once no render device's frame can read it.</summary>
+    public void AddResource(GraphicsResource resource)
+    {
+        lock (_graphicsResourcesLock)
+        {
+            _graphicsResources.Add(resource);
+        }
+    }
+
+    public void RemoveResource(GraphicsResource resource)
+    {
+        lock (_graphicsResourcesLock)
+        {
+            _graphicsResources.Remove(resource);
+        }
+    }
+
+    public void CollectResources(List<GraphicsResource> into)
+    {
+        lock (_graphicsResourcesLock)
+        {
+            into.AddRange(_graphicsResources);
+        }
+    }
+
+    /// <summary>Number of live (registered) graphics resources. Used by leak regression tests.</summary>
+    public int RegisteredResourceCount
+    {
+        get
+        {
+            lock (_graphicsResourcesLock)
+            {
+                return _graphicsResources.Count;
+            }
+        }
+    }
+
+    /// <summary>Hand a GPU resource over for disposal. Held by the LOGICAL device (see
+    /// <see cref="VulkanMainGraphicsDevice.RetireResource"/>) until every drawing wrapper has retired the frames it had
+    /// in flight - the wrappers share one VkDevice and share resources, so this device's own fences prove too
+    /// little.</summary>
     public void AddToDeferDisposeQueue(IDisposable obj)
     {
         MainDevice.RetireResource(obj);
@@ -599,8 +752,8 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
     public IEffectPass CreateEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name)
     {
         return DescriptorManager is IDescriptorHeapManager
-            ? new HeapEffectPass(this, effect, technique, pass, name)
-            : new SetsEffectPass(this, effect, technique, pass, name);
+            ? new HeapEffectPass(this, logger, effect, technique, pass, name)
+            : new SetsEffectPass(this, logger, effect, technique, pass, name);
     }
 
     public IEffectPassShaders CreateEffectPassShaders(EffectData data, EffectData.Pass pass, string effectName,
@@ -2702,7 +2855,26 @@ internal partial class VulkanGraphicsDevice : RenderDevice, IGraphicsDevice
             LogicalDevice?.DestroyCommandPool(TransferCommandPool);
         }
 
-        DisposeResources();
+        // Snapshot: each Dispose() now calls RemoveResource, which mutates the set.
+        GraphicsResource[] resources;
+        lock (_graphicsResourcesLock)
+        {
+            resources = _graphicsResources.ToArray();
+        }
+
+        foreach (var disposableObject in resources)
+        {
+            if (disposableObject.IsDisposed) continue;
+
+            disposableObject?.Dispose();
+        }
+
+        // The device-memory allocator is SHARED and owned by the main device (disposed with it) - a render/resource
+        // device must not dispose it here.
+        lock (_graphicsResourcesLock)
+        {
+            _graphicsResources.Clear();
+        }
     }
 
     internal static VulkanGraphicsDevice Create(VulkanMainGraphicsDevice device, GraphicsDeviceType deviceType)
