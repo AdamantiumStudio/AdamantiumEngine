@@ -80,9 +80,12 @@
     <AdamantiumWebGpuVersion>0.1.0</AdamantiumWebGpuVersion>
     <AdamantiumMetalVersion>0.1.0</AdamantiumMetalVersion>
     <AdamantiumSpirvVersion>2.3.0</AdamantiumSpirvVersion>
+    <AdamantiumSlangVersion>1.3.0</AdamantiumSlangVersion>
+    <!-- The Slang runtime the effects compile with; from the package, the generators' own rules find it. -->
+    <AdamantiumSlangPath Condition="'$(AdamantiumSlangPath)' == '' And '$(UseVulkanSource)' == 'true'">$([MSBuild]::NormalizeDirectory('$(AdamantiumVulkanDir)', 'Adamantium.Vulkan.Slang'))</AdamantiumSlangPath>
   </PropertyGroup>
 
-  <!-- The bindings of WebGPU, Metal and SPIRV-Cross live in AdamantiumVulkan too, under versions of their own, named
+  <!-- The bindings of WebGPU, Metal, SPIRV-Cross and Slang live in AdamantiumVulkan too, under versions of their own, named
        where they are referenced. -->
   <ItemDefinitionGroup>
     <AdamantiumVulkanReference>

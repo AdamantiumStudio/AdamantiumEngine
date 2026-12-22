@@ -11,14 +11,6 @@
         <AdamantiumShaderTargets>Spirv;Wgsl</AdamantiumShaderTargets>
     </PropertyGroup>
 
-    <ItemGroup>
-        <PackageReference Include="Adamantium.Vulkan.Slang" Version="1.3.0" GeneratePathProperty="true" PrivateAssets="all" />
-    </ItemGroup>
-
-    <PropertyGroup>
-        <AdamantiumSlangPath>$(PKGAdamantium_Vulkan_Slang)</AdamantiumSlangPath>
-    </PropertyGroup>
-
     <Import Project="..\..\Adamantium.Engine.Generators\build\Adamantium.Engine.Generators.props" />
 
     <ItemGroup>

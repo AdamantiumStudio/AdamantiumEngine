@@ -245,6 +245,8 @@ public class NativeLibraryLoader
         if (!string.IsNullOrEmpty(slangPackagePath))
         {
             yield return Path.Combine(slangPackagePath, "runtimes", RuntimeIdentifier, "native");
+            // An application built from the bindings' source, or for one runtime, has the libraries beside itself.
+            yield return slangPackagePath;
             // Adamantium.Vulkan.Slang before 1.1 carried the Windows libraries flat in contentFiles.
             yield return Path.Combine(slangPackagePath, "contentFiles", "any", "netstandard2.0");
             yield return Path.Combine(slangPackagePath, "content");
