@@ -1247,7 +1247,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         return new Vector4F(color, alpha);
     }
 
-    protected internal override void ReleaseDeviceResources()
+    protected override void ReleaseDeviceResources()
     {
         ReleaseWeightedLayers();
         ReleaseSceneLight();

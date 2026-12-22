@@ -72,8 +72,13 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
 
     /// <summary>Lets go of what <see cref="CreateDeviceResources"/> made, while the device it was made on is still alive;
     /// nothing is drawn until it is made again.</summary>
-    protected internal virtual void ReleaseDeviceResources()
+    protected virtual void ReleaseDeviceResources()
     {
+    }
+
+    internal void OnOutputDeviceChanging()
+    {
+        ReleaseDeviceResources();
     }
 
     internal void OnOutputDeviceChanged()

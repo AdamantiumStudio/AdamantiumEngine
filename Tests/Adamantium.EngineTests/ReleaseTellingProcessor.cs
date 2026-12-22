@@ -15,7 +15,7 @@ internal sealed class ReleaseTellingProcessor : RenderingProcessor
         base.CreateDeviceResources();
     }
 
-    protected internal override void ReleaseDeviceResources()
+    protected override void ReleaseDeviceResources()
     {
         Released++;
         base.ReleaseDeviceResources();

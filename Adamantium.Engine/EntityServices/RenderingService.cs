@@ -92,7 +92,7 @@ public class RenderingService : EntityService
         {
             if (Processors[i] is RenderingProcessor processor)
             {
-                processor.ReleaseDeviceResources();
+                processor.OnOutputDeviceChanging();
             }
         }
     }

@@ -287,7 +287,7 @@ public sealed class ScreenshotRenderingProcessor : RenderingProcessor
         });
     }
 
-    protected internal override void ReleaseDeviceResources()
+    protected override void ReleaseDeviceResources()
     {
         _geometry?.Dispose();
         _effect?.Dispose();

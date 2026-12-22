@@ -317,7 +317,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
 
     // The effect and the white cube - by the device that made it, which may no longer be the processor's; the environment
     // map stays with its scene.
-    protected internal override void ReleaseDeviceResources()
+    protected override void ReleaseDeviceResources()
     {
         effect?.Dispose();
         if (white is { IsDisposed: false })

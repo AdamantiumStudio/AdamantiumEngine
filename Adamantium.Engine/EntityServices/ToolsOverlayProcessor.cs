@@ -77,7 +77,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
         base.CreateDeviceResources();
     }
 
-    protected internal override void ReleaseDeviceResources()
+    protected override void ReleaseDeviceResources()
     {
         ReleaseOutlineMask();
         geometry?.Dispose();
