@@ -2,6 +2,8 @@ using System.Runtime.InteropServices;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
+using Adamantium.MacOS.Foundation;
+using Adamantium.MacOS.ObjectiveC;
 using Adamantium.Mathematics;
 using Adamantium.Metal;
 using NUnit.Framework;
@@ -172,6 +174,36 @@ public class LayerPresenterTests
         Assert.That(shown, Is.EqualTo(pixels));
     }
 
+    // The layer itself is never opaque, so what a window that is leaves see-through would show what is below it.
+    [TestCase(false, 255)]
+    [TestCase(true, 128)]
+    public void AFrame_KeepsItsAlphaOnlyWhereTheWindowComposesWithIt(bool composes, int alpha)
+    {
+        var parameters = Describe(64, 64);
+        parameters.TransparentComposition = composes;
+        using var presenter = _device.CreatePresenter(parameters, "layer");
+
+        var shown = ShowFrame(presenter, new Color((byte)64, (byte)32, (byte)16, (byte)128));
+
+        Assert.That(shown, Is.EqualTo(new Color((byte)64, (byte)32, (byte)16, (byte)alpha)));
+        Assert.That(IsLayerOpaque(), Is.False);
+    }
+
+    [Test]
+    public void AWindowThatStartsToComposeWithAlpha_KeepsItsFramesAlpha()
+    {
+        using var presenter = _device.CreatePresenter(Describe(64, 64), "layer");
+        var color = new Color((byte)64, (byte)32, (byte)16, (byte)128);
+        Assert.That(ShowFrame(presenter, color).A, Is.EqualTo(255));
+
+        var parameters = presenter.Description.Clone();
+        parameters.TransparentComposition = true;
+        Assert.That(presenter.Resize(parameters), Is.True);
+
+        Assert.That(ShowFrame(presenter, color), Is.EqualTo(color));
+        Assert.That(IsLayerOpaque(), Is.False);
+    }
+
     // As windows have it: their images are drawn into alone, so frames are drawn there rather than copied.
     [Test]
     public void ALayerWhoseImagesAreNotCopiedInto_IsDrawnInto()
@@ -197,6 +229,9 @@ public class LayerPresenterTests
 
         Assert.That(() => _device.CreatePresenter(parameters), Throws.InstanceOf<NotSupportedException>());
     }
+
+    private bool IsLayerOpaque() =>
+        NSObject.SendForBoolean((IntPtr)_layer.NativePointer, ObjCRuntime.RegisterSelector("isOpaque"));
 
     private PresentationParameters Describe(uint width, uint height, MSAALevel samples = MSAALevel.None) =>
         PresentationParameters.SwapchainParameters(width, height, (IntPtr)_layer.NativePointer, samples);

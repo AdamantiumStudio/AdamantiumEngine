@@ -38,10 +38,15 @@ internal sealed class MetalBlit(MetalMainGraphicsDevice main) : IDisposable
             sampler filtering [[sampler(0)]]) {
             return picture.sample(filtering, corner.place, level(0));
         }
+
+        [[fragment]] float4 blitOpaqueFragment(Corner corner [[stage_in]], texture2d<float> picture [[texture(0)]],
+            sampler filtering [[sampler(0)]]) {
+            return float4(picture.sample(filtering, corner.place, level(0)).rgb, 1);
+        }
         """;
 
     private readonly Lock _sync = new();
-    private readonly Dictionary<MetalPixelFormat, RenderPipelineState> _pipelines = [];
+    private readonly Dictionary<(MetalPixelFormat Format, bool IsOpaque), RenderPipelineState> _pipelines = [];
     private readonly SamplerDescription _linear = Describe(TextureFilter.Linear);
     private readonly SamplerDescription _nearest = Describe(TextureFilter.Nearest);
     private Library _library;
@@ -69,7 +74,7 @@ internal sealed class MetalBlit(MetalMainGraphicsDevice main) : IDisposable
         {
             X = (ulong)into.X, Y = (ulong)into.Y, Width = (ulong)into.Width, Height = (ulong)into.Height
         });
-        rendering.SetRenderPipelineState(GetPipeline(target.Metal.Image.PixelFormat));
+        rendering.SetRenderPipelineState(GetPipeline(target.Metal.Image.PixelFormat, target.Metal.IsOpaque));
         rendering.SetArgumentTable(arguments.Table, RenderStages.Vertex | RenderStages.Fragment);
         rendering.DrawPrimitives(MetalPrimitiveType.Triangle, 0, 3);
         commands.CloseEncoder();
@@ -93,25 +98,28 @@ internal sealed class MetalBlit(MetalMainGraphicsDevice main) : IDisposable
         AddressModeV = TextureAddressMode.ClampToEdge
     };
 
-    private RenderPipelineState GetPipeline(MetalPixelFormat format)
+    private RenderPipelineState GetPipeline(MetalPixelFormat format, bool isOpaque)
     {
         lock (_sync)
         {
-            if (_pipelines.TryGetValue(format, out var made))
+            if (_pipelines.TryGetValue((format, isOpaque), out var made))
             {
                 return made;
             }
 
             _library ??= main.CompileLibrary("Blit", Code);
             using var vertex = new LibraryFunctionDescriptor { Name = "blitVertex", Library = _library };
-            using var fragment = new LibraryFunctionDescriptor { Name = "blitFragment", Library = _library };
+            using var fragment = new LibraryFunctionDescriptor
+            {
+                Name = isOpaque ? "blitOpaqueFragment" : "blitFragment", Library = _library
+            };
             using var descriptor = new RenderPipelineDescriptor
             {
                 VertexFunctionDescriptor = vertex, FragmentFunctionDescriptor = fragment
             };
             descriptor.ColorAttachments[0].PixelFormat = format;
             made = main.Compiler.NewRenderPipelineState(descriptor, null);
-            _pipelines.Add(format, made);
+            _pipelines.Add((format, isOpaque), made);
             return made;
         }
     }

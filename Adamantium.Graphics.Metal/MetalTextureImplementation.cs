@@ -33,10 +33,13 @@ internal sealed partial class MetalTextureImplementation : ITextureImplementatio
     }
 
     /// <summary>A texture of a window's layer, whose image is another each frame (<see cref="ReplaceImage"/>).</summary>
-    public static MetalTextureImplementation OfLayer(MetalMainGraphicsDevice main, ITexture texture) =>
-        new(main, texture, false);
+    public static MetalTextureImplementation OfLayer(MetalMainGraphicsDevice main, ITexture texture, bool isOpaque) =>
+        new(main, texture, false) { IsOpaque = isOpaque };
 
     public MetalTexture Image { get; private set; }
+
+    /// <summary>Whether a picture drawn over it leaves its own alpha out: nothing below shows through.</summary>
+    public bool IsOpaque { get; private init; }
 
     public bool SharesImageOfAnotherTexture => !_ownsImage;
 

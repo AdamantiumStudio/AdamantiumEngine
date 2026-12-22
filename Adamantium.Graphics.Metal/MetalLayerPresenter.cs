@@ -3,6 +3,7 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
 using Adamantium.MacOS.CoreGraphics;
+using Adamantium.MacOS.QuartzCore;
 using Adamantium.Mathematics;
 using Adamantium.Metal;
 using QuantumBinding.Utils;
@@ -156,6 +157,9 @@ internal sealed class MetalLayerPresenter : SwapChainGraphicsPresenter
 
         TakeSurfaceSize();
         ComposesWithAlpha = Description.TransparentComposition;
+        // Never opaque to Core Animation: the images of an opaque layer come back late from the display to a queue of
+        // Metal 4, some 40 a second. A window that hides what is below it has its frames drawn with an alpha of 1.
+        CAMetalLayer.SetOpaque((IntPtr)_layer.NativePointer, false);
         _layer.PixelFormat = SurfaceFormat.MetalFormat();
         _layer.MaximumDrawableCount = Math.Clamp(BuffersCount, FewestImages, MostImages);
         SetColorSpace();
@@ -172,8 +176,8 @@ internal sealed class MetalLayerPresenter : SwapChainGraphicsPresenter
             Format = SurfaceFormat,
             ImageAspect = TextureAspects.Color,
             Samples = MSAALevel.None
-        }, texture => MetalTextureImplementation.OfLayer(_device.MainDevice, texture), TextureUsage.ColorTarget,
-            $"{Name}+Layer");
+        }, texture => MetalTextureImplementation.OfLayer(_device.MainDevice, texture, !ComposesWithAlpha),
+            TextureUsage.ColorTarget, $"{Name}+Layer");
         CreateRenderTarget();
         CreateDepthBuffer();
         _built = Description.Clone();
