@@ -265,29 +265,27 @@ public class InputWormhole
 
     public bool IsGamepadButtonDown(int gamepadIndex, GamepadButton button)
     {
-        return ReportsGamepads() && gamepads.IsButtonDown(gamepadIndex, button);
+        return ReportsGamepads && gamepads.IsButtonDown(gamepadIndex, button);
     }
 
     public bool IsGamepadButtonPressed(int gamepadIndex, GamepadButton button)
     {
-        return ReportsGamepads() && gamepads.IsButtonPressed(gamepadIndex, button);
+        return ReportsGamepads && gamepads.IsButtonPressed(gamepadIndex, button);
     }
 
     public bool IsGamepadButtonReleased(int gamepadIndex, GamepadButton button)
     {
-        return ReportsGamepads() && gamepads.IsButtonReleased(gamepadIndex, button);
+        return ReportsGamepads && gamepads.IsButtonReleased(gamepadIndex, button);
     }
 
     /// <summary>State of a gamepad - empty unless this output receives the keyboard and takes gamepads.</summary>
     public GamepadState GetGamepadState(int gamepadIndex)
     {
-        return ReportsGamepads() ? gamepads.GetState(gamepadIndex) : default;
+        return ReportsGamepads ? gamepads.GetState(gamepadIndex) : default;
     }
 
-    private bool ReportsGamepads()
-    {
-        return IsGamepadEnabled && output.IsKeyboardFocused;
-    }
+    /// <summary>Whether the gamepads are read here: the output takes them and has the keyboard.</summary>
+    internal bool ReportsGamepads => IsGamepadEnabled && output.IsKeyboardFocused;
 
     public void Update(AppTime time)
     {

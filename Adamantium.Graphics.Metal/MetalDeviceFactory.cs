@@ -21,4 +21,11 @@ internal sealed class MetalDeviceFactory : IGraphicsDeviceFactory
 
         return new MetalMainGraphicsDevice(device, settings);
     }
+
+    /// <summary>Whether the graphics card the system prefers has Metal 4.</summary>
+    public static bool HasCard()
+    {
+        using var device = MetalNative.CreateSystemDefaultDevice();
+        return device != null && device.SupportsFamily(GPUFamily.Metal4);
+    }
 }

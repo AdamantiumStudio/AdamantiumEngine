@@ -9,11 +9,21 @@ namespace Adamantium.Multiverse;
 [ViewModel]
 public sealed partial class GraphicsDeviceService : IGraphicsDeviceService, IDisposable
 {
-    public IGraphicsDeviceFactory GraphicsDeviceFactory { get; }
-
     [Bindable] private bool isInDebugMode;
 
+    private IGraphicsDeviceFactory _deviceFactory;
     private volatile bool _deviceUpdateNeeded;
+
+    public IGraphicsDeviceFactory GraphicsDeviceFactory
+    {
+        get => _deviceFactory;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            _deviceFactory = value;
+            DeviceUpdateNeeded = true;
+        }
+    }
 
     public IMainGraphicsDevice MainGraphicsDevice { get; private set; }
 

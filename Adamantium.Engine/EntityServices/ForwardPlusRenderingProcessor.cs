@@ -1285,7 +1285,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         return new Vector4F(color, alpha);
     }
 
-    private void ReleaseDeviceResources()
+    protected override void ReleaseDeviceResources()
     {
         ReleaseWeightedLayers();
         ReleaseSceneLight();
@@ -1312,5 +1312,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect = null;
         toneMapEffect = null;
         basicEffect = null;
+        base.ReleaseDeviceResources();
     }
 }

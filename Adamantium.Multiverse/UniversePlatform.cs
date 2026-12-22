@@ -316,6 +316,29 @@ namespace Adamantium.Multiverse
             }
         }
 
+        /// <summary>Whether a gamepad is taken in and an output reads it - the one with the keyboard, taking gamepads -
+        /// while the simulation runs.</summary>
+        internal bool ReadsGamepads
+        {
+            get
+            {
+                if (!gamepads.HasGamepads || Universe.IsSimulationPaused)
+                {
+                    return false;
+                }
+
+                foreach (var output in outputs)
+                {
+                    if (output.Input.ReportsGamepads)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
         private void OnWindowCreated(UniverseOutput output)
         {
             _eventAggregator.GetEvent<UniverseOutputCreatedEvent>().Publish(output);
