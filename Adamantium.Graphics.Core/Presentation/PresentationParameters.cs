@@ -79,7 +79,7 @@ public class PresentationParameters
     public UInt32 Width { get; set; }
     public UInt32 Height { get; set; }
     /// <summary>What is drawn into: on Windows the HWND, on Wayland the wl_surface, on Apple's platforms a CAMetalLayer -
-    /// the view's layer, not the view.</summary>
+    /// the view's layer, not the view; in a browser the number its canvas has in <c>data-adamantium-canvas</c>.</summary>
     public IntPtr OutputHandle { get; set; }
     public IntPtr HInstanceHandle { get; set; }
 

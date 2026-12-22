@@ -43,8 +43,9 @@ internal static class Program
             return;
         }
 
-        foreach (var check in typeof(ResourceChecks).GetMethods(BindingFlags.Public | BindingFlags.Instance |
-                                                                BindingFlags.DeclaredOnly))
+        Type[] checks = [typeof(ResourceChecks), typeof(CanvasChecks)];
+        foreach (var check in checks.SelectMany(type => type.GetMethods(BindingFlags.Public | BindingFlags.Instance |
+                                                                        BindingFlags.DeclaredOnly)))
         {
             await report(check.Name, await RunAsync(factory, check));
         }

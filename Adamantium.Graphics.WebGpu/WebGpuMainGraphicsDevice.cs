@@ -11,8 +11,9 @@ namespace Adamantium.Graphics.WebGpu;
 [SupportedOSPlatform("browser")]
 internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphicsDevice>, IMainGraphicsDevice
 {
-    public WebGpuMainGraphicsDevice(GpuDevice device, GraphicsSettings settings) : base(settings)
+    public WebGpuMainGraphicsDevice(Gpu gpu, GpuDevice device, GraphicsSettings settings) : base(settings)
     {
+        Gpu = gpu;
         Device = device;
         Adapter = new WebGpuGraphicsAdapter(device);
         DeviceMemory = new WebGpuDeviceMemory(this);
@@ -23,6 +24,8 @@ internal sealed class WebGpuMainGraphicsDevice : MainGraphicsDevice<WebGpuGraphi
         ResourceLoaderDevice = new WebGpuGraphicsDevice(this);
         EffectPassShaders = new EffectPassShaderCache(ResourceLoaderDevice);
     }
+
+    public Gpu Gpu { get; }
 
     public GpuDevice Device { get; }
 

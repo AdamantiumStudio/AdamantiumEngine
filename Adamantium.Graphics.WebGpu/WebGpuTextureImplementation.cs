@@ -20,18 +20,21 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
     private Dictionary<GpuTextureViewDimension, GpuTextureView> _otherViews;
     private Dictionary<uint, GpuTextureView> _levels;
 
-    public WebGpuTextureImplementation(WebGpuMainGraphicsDevice main, ITexture texture) : this(main, texture, null)
+    public WebGpuTextureImplementation(WebGpuMainGraphicsDevice main, ITexture texture) : this(main, texture, true)
     {
     }
 
-    private WebGpuTextureImplementation(WebGpuMainGraphicsDevice main, ITexture texture, GpuTexture image)
+    private WebGpuTextureImplementation(WebGpuMainGraphicsDevice main, ITexture texture, bool ownsImage)
     {
         _main = main;
         _texture = texture;
-        _ownsImage = image == null;
+        _ownsImage = ownsImage;
         _isFiltered = texture.SurfaceFormat.IsFiltered(main.Adapter);
-        Image = image;
     }
+
+    /// <summary>A texture of a canvas, whose image is another each frame (<see cref="ReplaceImage"/>).</summary>
+    public static WebGpuTextureImplementation OfCanvas(WebGpuMainGraphicsDevice main, ITexture texture) =>
+        new(main, texture, false);
 
     public GpuTexture Image { get; private set; }
 
@@ -164,19 +167,40 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
 
     public ITextureImplementation CreateView(ITexture view)
     {
-        var made = new WebGpuTextureImplementation(_main, view, Image);
+        var made = new WebGpuTextureImplementation(_main, view, false) { Image = Image };
         made.View = made.CreateView(Description.Dimension, 0, Levels);
         return made;
     }
 
     public ITextureImplementation CreateLevelView(ITexture view, uint level)
     {
-        var made = new WebGpuTextureImplementation(_main, view, Image) { _firstLevel = level };
+        var made = new WebGpuTextureImplementation(_main, view, false) { Image = Image, _firstLevel = level };
         made.View = made.CreateView(view.Description.Dimension, level, 1);
         return made;
     }
 
+    /// <summary>Takes the image the canvas gave for this frame, which its presenter disposes of.</summary>
+    public void ReplaceImage(GpuTexture image)
+    {
+        DisposeViews();
+        Image = image;
+        View = CreateView(Description.Dimension, 0, Levels);
+    }
+
     public void Dispose()
+    {
+        DisposeViews();
+        DisposeParts();
+        if (_ownsImage && Image != null)
+        {
+            Image.Destroy();
+            Image.Dispose();
+        }
+
+        Image = null;
+    }
+
+    private void DisposeViews()
     {
         View?.Dispose();
         View = null;
@@ -192,14 +216,6 @@ internal sealed partial class WebGpuTextureImplementation : ITextureImplementati
 
         _otherViews = null;
         _levels = null;
-        DisposeParts();
-        if (_ownsImage && Image != null)
-        {
-            Image.Destroy();
-            Image.Dispose();
-        }
-
-        Image = null;
     }
 
     private void CheckSupported()

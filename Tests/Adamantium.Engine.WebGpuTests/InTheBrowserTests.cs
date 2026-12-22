@@ -29,7 +29,10 @@ public class InTheBrowserTests
         "WhatADrawingNeeds_IsMade",
         "WhatABrowserCannotDo_SaysWhatDoesInstead",
         "MemoryRefused_IsTold_AndTheNextIsGiven",
-        "ResourcesLeft_GoWithTheirDevice"
+        "ResourcesLeft_GoWithTheirDevice",
+        "ACanvas_ShowsEachFrame_AlsoOnceItHasAnotherSize",
+        "ACanvasSeenThrough_HasTheAlphaDrawn",
+        "ACanvasThePageLacks_IsRefused"
     ];
 
     private const string Drawn = "data:";

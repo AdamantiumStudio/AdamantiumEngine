@@ -118,6 +118,7 @@ internal sealed partial class WebGpuGraphicsDevice
         {
             PresenterType.RenderTarget or PresenterType.Headless =>
                 new RenderTargetGraphicsPresenter(this, parameters, name),
+            PresenterType.Swapchain => new WebGpuCanvasPresenter(this, parameters, name),
             _ => throw new NotSupportedException($"The WebGPU back end shows no {parameters.PresenterType} yet.")
         };
 

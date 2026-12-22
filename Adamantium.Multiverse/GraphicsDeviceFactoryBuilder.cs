@@ -29,11 +29,17 @@ public sealed class GraphicsDeviceFactoryBuilder
     public GraphicsDeviceFactoryBuilder WithPlatformBackends() =>
         OperatingSystem.IsBrowser() ? WithWebGpuBackend() : WithVulkanBackend();
 
-    /// <summary>The device factory of the first back end given that runs on this platform.</summary>
+    /// <summary>The device factory of the first back end given that runs on this platform. In a browser it makes devices
+    /// once its <see cref="IGraphicsDeviceFactory.OpenAsync"/> has ended.</summary>
     public IGraphicsDeviceFactory Build() => FindBackend().CreateDeviceFactory();
 
-    /// <summary>As <see cref="Build"/>, waiting for what the platform gives later: the only way in a browser.</summary>
-    public Task<IGraphicsDeviceFactory> BuildAsync() => FindBackend().CreateDeviceFactoryAsync();
+    /// <summary>As <see cref="Build"/>, opened already: it makes devices at once in a browser too.</summary>
+    public async Task<IGraphicsDeviceFactory> BuildAsync()
+    {
+        var factory = Build();
+        await factory.OpenAsync();
+        return factory;
+    }
 
     internal GraphicsDeviceFactoryBuilder With(IGraphicsBackend backend)
     {

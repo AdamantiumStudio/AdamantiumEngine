@@ -24,28 +24,29 @@ internal sealed class WebGpuDeviceFactory : IGraphicsDeviceFactory
 
     private static readonly TimeSpan LongestPause = TimeSpan.FromSeconds(30);
 
-    private readonly Gpu _gpu;
     private readonly List<WebGpuMainGraphicsDevice> _made = [];
+    private Task _opening;
+    private Gpu _gpu;
     private GpuDevice _device;
 
-    private WebGpuDeviceFactory(Gpu gpu)
+    /// <summary>Ends once the browser has given a device; fails where it has none.</summary>
+    public Task OpenAsync()
     {
-        _gpu = gpu;
-    }
+        // One that failed is tried again: a browser may refuse for a while.
+        if (_opening is null or { IsFaulted: true } or { IsCanceled: true })
+        {
+            _opening = OpenFirstDeviceAsync();
+        }
 
-    /// <summary>A factory once the browser has given a device; throws where it has none.</summary>
-    public static async Task<WebGpuDeviceFactory> OpenAsync()
-    {
-        var gpu = await Gpu.OpenAsync() ?? throw new NotSupportedException("This browser has no WebGPU.");
-        var factory = new WebGpuDeviceFactory(gpu);
-        await factory.OpenDeviceAsync();
-        return factory;
+        return _opening;
     }
 
     public IMainGraphicsDevice CreateMainDevice(GraphicsSettings settings, string name, bool enableDebug)
     {
-        var device = _device ?? throw new GraphicsEngineException("The browser gave no device since it lost one.");
-        var made = new WebGpuMainGraphicsDevice(device, settings);
+        var device = _device ?? throw new GraphicsEngineException(_gpu == null
+            ? "A browser gives its graphics card later: wait for OpenAsync() first."
+            : "The browser gave no device since it lost one.");
+        var made = new WebGpuMainGraphicsDevice(_gpu, device, settings);
         _made.Add(made);
         made.Disposed += (_, _) =>
         {
@@ -71,6 +72,12 @@ internal sealed class WebGpuDeviceFactory : IGraphicsDeviceFactory
         });
         device.UncapturedError += error => Log.Logger.Error($"WebGPU: {error.Message}");
         return device;
+    }
+
+    private async Task OpenFirstDeviceAsync()
+    {
+        _gpu ??= await Gpu.OpenAsync() ?? throw new NotSupportedException("This browser has no WebGPU.");
+        await OpenDeviceAsync();
     }
 
     private async Task OpenDeviceAsync()

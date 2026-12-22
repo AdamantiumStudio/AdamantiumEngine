@@ -1,5 +1,4 @@
 using System;
-using System.Threading.Tasks;
 using Adamantium.Graphics.Core;
 
 namespace Adamantium.Graphics.WebGpu;
@@ -11,16 +10,7 @@ public sealed class WebGpuBackend : IGraphicsBackend
 
     public bool RunsOnThisPlatform => OperatingSystem.IsBrowser();
 
-    public IGraphicsDeviceFactory CreateDeviceFactory() =>
-        throw new NotSupportedException("A browser gives its graphics card later: call BuildAsync().");
-
-    public async Task<IGraphicsDeviceFactory> CreateDeviceFactoryAsync()
-    {
-        if (!OperatingSystem.IsBrowser())
-        {
-            throw new PlatformNotSupportedException("The WebGPU back end runs in a browser alone.");
-        }
-
-        return await WebGpuDeviceFactory.OpenAsync();
-    }
+    public IGraphicsDeviceFactory CreateDeviceFactory() => OperatingSystem.IsBrowser()
+        ? new WebGpuDeviceFactory()
+        : throw new PlatformNotSupportedException("The WebGPU back end runs in a browser alone.");
 }

@@ -124,6 +124,25 @@ public class WgslTargetTests
         Assert.That(string.Join(Environment.NewLine, result.Logger.Messages), Does.Contain("WGSL: "));
     }
 
+    // Slang does not check the WGSL it writes: what WebGPU refuses is looked for in the text.
+    [Test]
+    public void TheEngineTextShader_IsWgslThatWebGpuTakes()
+    {
+        var result = EffectCompiler.CompileFromFile(
+            Path.Combine(TestContext.CurrentContext.TestDirectory, "CompilerEffects", "Engine", "FontEffect.fx"),
+            targets: EffectTargets.Spirv | EffectTargets.Wgsl);
+
+        Assert.That(result.HasErrors, Is.False, string.Join(Environment.NewLine, result.Logger.Messages));
+        foreach (var shader in result.EffectData.Shaders)
+        {
+            Assert.That(Regex.IsMatch(shader.Wgsl, @"ptr<(?!function,)"), Is.False, shader.Name + ": a T* pointer");
+            Assert.That(Regex.IsMatch(shader.Wgsl, @"@interpolate\([a-z, ]+\)\s+(?!@location)\w+\s*:"), Is.False,
+                shader.Name + ": a pixel input struct passed whole");
+            var last = Regex.Matches(shader.Wgsl, @"@location\((\d+)\)").Max(match => int.Parse(match.Groups[1].Value));
+            Assert.That(last, Is.LessThan(16), shader.Name + ": WebGPU promises 16 values between the stages");
+        }
+    }
+
     [Test]
     public void NoTarget_IsRefused()
     {
