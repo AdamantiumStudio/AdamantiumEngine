@@ -24,6 +24,9 @@ internal sealed partial class MetalGraphicsDevice
 
     public uint MaxFramesInFlight => Math.Max(1u, MainDevice.Settings.FramesInFlight);
 
+    /// <summary>False: the position is turned over as an effect is translated.</summary>
+    public bool IsClipSpaceYUp => false;
+
     public ulong FrameTicket { get; private set; }
 
     public bool HasNoFramesInFlight
@@ -125,13 +128,14 @@ internal sealed partial class MetalGraphicsDevice
 
         EndPass();
         _recorded.Commands.Commit();
-        _recorded = null;
         foreach (var (timeline, value) in _signals)
         {
-            MainDevice.Queue.Signal(GetEvent(timeline), value);
+            MainDevice.Queue.Signal(timeline.Metal.Event, value);
         }
 
         _signals.Clear();
+        // In flight until the signals are queued, or a timeline let go of meanwhile would be freed before its own.
+        _recorded = null;
         CanPresent = !FrameWithheld && HasSwapchainImage;
     }
 
@@ -178,9 +182,6 @@ internal sealed partial class MetalGraphicsDevice
         };
 
     public bool SurfaceComposesWithAlpha(PresentationParameters parameters) => true;
-
-    private static Adamantium.Metal.SharedEvent GetEvent(TimelineSemaphore timeline) =>
-        ((MetalTimelineImplementation)timeline.Implementation).Event;
 
     /// <summary>The frames in flight, made as the first draws or uploads: many devices do neither.</summary>
     private MetalFrame[] TakeFrames()

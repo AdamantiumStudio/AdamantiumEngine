@@ -30,7 +30,10 @@ internal sealed partial class MetalGraphicsDevice
     public void CopyRegion(ITexture source, Rectangle<int> from, ITexture target, Rectangle<int> into,
         TextureFilter filter)
     {
-        CheckInside(source, from);
+        // One of negative height is taken upside down: it reaches up from its Y.
+        CheckInside(source, from.Height < 0
+            ? new Rectangle<int>(from.X, from.Y + from.Height, from.Width, -from.Height)
+            : from);
         CheckInside(target, into);
 
         // A window's image is drawn into alone.

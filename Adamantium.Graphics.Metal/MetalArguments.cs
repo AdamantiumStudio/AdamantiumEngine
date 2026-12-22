@@ -14,7 +14,6 @@ internal sealed class MetalArguments : IDisposable
     public const uint SamplerCount = 16;
 
     private readonly ulong[] _buffers = new ulong[BufferCount];
-    private readonly ulong[] _textures = new ulong[TextureCount];
     private readonly ulong[] _samplers = new ulong[SamplerCount];
 
     public MetalArguments(Device device)
@@ -38,14 +37,9 @@ internal sealed class MetalArguments : IDisposable
         }
     }
 
-    public void SetTexture(uint index, ResourceID texture)
-    {
-        if (_textures[index] != texture._impl)
-        {
-            Table.SetTexture(texture, index);
-            _textures[index] = texture._impl;
-        }
-    }
+    /// <summary>Always told to the table, which keeps what the texture was: Metal gives a new one the number of one that
+    /// is gone.</summary>
+    public void SetTexture(uint index, ResourceID texture) => Table.SetTexture(texture, index);
 
     public void SetSampler(uint index, ResourceID sampler)
     {

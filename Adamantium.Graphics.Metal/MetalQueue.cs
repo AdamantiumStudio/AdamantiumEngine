@@ -44,18 +44,18 @@ internal sealed class MetalQueue : IDisposable
             _residency.Commit();
             _committed[0] = commands;
             _queue.Commit(_committed, 1, options);
-            _queue.SignalEvent(_done, _last + 1);
-            Volatile.Write(ref _last, _last + 1);
-            return _last;
+            return GiveNumber();
         }
     }
 
-    /// <summary>Has <paramref name="timeline"/> reach <paramref name="value"/> once what is committed is done.</summary>
+    /// <summary>Has <paramref name="timeline"/> reach <paramref name="value"/> once what is committed is done; numbered
+    /// itself, so that who waits for all the work finds it reached.</summary>
     public void Signal(SharedEvent timeline, ulong value)
     {
         lock (_sync)
         {
             _queue.SignalEvent(timeline, value);
+            GiveNumber();
         }
     }
 
@@ -122,5 +122,13 @@ internal sealed class MetalQueue : IDisposable
         _queue.RemoveResidencySet(_residency.Set);
         _done.Dispose();
         _queue.Dispose();
+    }
+
+    /// <summary>Gives what was queued last the next number, which the card reports once it is done.</summary>
+    private ulong GiveNumber()
+    {
+        _queue.SignalEvent(_done, _last + 1);
+        Volatile.Write(ref _last, _last + 1);
+        return _last;
     }
 }

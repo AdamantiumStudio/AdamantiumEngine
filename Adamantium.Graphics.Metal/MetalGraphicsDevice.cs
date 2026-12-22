@@ -16,6 +16,7 @@ internal sealed partial class MetalGraphicsDevice : DisposableObject, IGraphicsD
     public MetalGraphicsDevice(MetalMainGraphicsDevice mainDevice)
     {
         MainDevice = mainDevice;
+        SurfaceSharing = new MetalSurfaceSharing(mainDevice);
         _vertexArguments = new MetalArguments(mainDevice.Device);
         _pixelArguments = new MetalArguments(mainDevice.Device);
         _computeArguments = new MetalArguments(mainDevice.Device);
@@ -32,7 +33,7 @@ internal sealed partial class MetalGraphicsDevice : DisposableObject, IGraphicsD
 
     public ulong VideoMemorySize => Adapter.VideoMemorySize;
 
-    public ISurfaceSharing SurfaceSharing { get; } = new MetalSurfaceSharing();
+    public ISurfaceSharing SurfaceSharing { get; }
 
     public int ShaderCompileResultsVersion => 0;
 

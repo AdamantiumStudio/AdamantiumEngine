@@ -4,8 +4,8 @@ using Adamantium.Imaging;
 
 namespace Adamantium.Graphics.Metal;
 
-/// <summary>The Metal back end shares no surfaces with other processes or APIs yet.</summary>
-internal sealed class MetalSurfaceSharing : ISurfaceSharing
+/// <summary>The Metal back end shares surfaces within a main device, and none with other processes or APIs yet.</summary>
+internal sealed class MetalSurfaceSharing(MetalMainGraphicsDevice main) : ISurfaceSharing
 {
     public bool CanExport(SharedHandleType? handleType = null) => false;
 
@@ -15,7 +15,7 @@ internal sealed class MetalSurfaceSharing : ISurfaceSharing
 
     public bool CanCopyFrom(SurfaceFormat format, ulong modifier, int planeCount, uint width, uint height) => false;
 
-    public ISharedSurfaceImplementation CreateInDevice() => throw NotShared();
+    public ISharedSurfaceImplementation CreateInDevice() => new MetalSharedSurfaceImplementation(main);
 
     public ISharedSurfaceImplementation CreateExportable(SharedHandleType? handleType) => throw NotShared();
 
@@ -24,5 +24,6 @@ internal sealed class MetalSurfaceSharing : ISurfaceSharing
     public ISharedSurfaceProducer CreateHostMemoryProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format,
         uint largestWidth = 0, uint largestHeight = 0, uint slotCount = 3) => throw NotShared();
 
-    private static NotSupportedException NotShared() => new("The Metal back end shares no surfaces yet.");
+    private static NotSupportedException NotShared() => 
+        new("The Metal back end shares no surfaces with other processes or APIs yet.");
 }

@@ -112,6 +112,8 @@ internal sealed class MetalCommands : IDisposable
 
     public void Dispose()
     {
+        // An allocator let go of leaves its device to a pool, once for each piece of its memory.
+        using var pool = AutoreleasePool.Create();
         Abandon();
         _options.Dispose();
         _commands.Dispose();

@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using Adamantium.Metal;
+using QuantumBinding.Utils;
 
 namespace Adamantium.Graphics.Metal;
 
@@ -50,6 +51,8 @@ internal sealed class MetalResidency : IDisposable
                 return;
             }
 
+            // Memory taken off the list is freed here, and leaves its device to a pool, which threads of .NET have none of.
+            using var pool = AutoreleasePool.Create();
             Set.Commit();
             _isChanged = false;
         }

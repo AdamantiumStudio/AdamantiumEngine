@@ -106,6 +106,34 @@ public class DrawingTests
         Assert.That(ReadCorner(), Is.EqualTo(new Color(last, 0, 0, 255)));
     }
 
+    // Metal gives a new texture the number of one that is gone.
+    [Test]
+    public void ATextureMadeAfterAnotherIsGone_IsTheOneDrawn()
+    {
+        using var effect = Compile(WholeTarget + """
+            Texture2D Picture;
+            float4 VS(uint id : SV_VertexID) : SV_Position { return Corner(id); }
+            float4 PS(float4 at : SV_Position) : SV_Target { return Picture.Load(int3(0, 0, 0)); }
+            technique T { pass { VertexShader = VS; PixelShader = PS; } }
+            """);
+
+        // Of another size each, so that it is not in the place of the one before.
+        foreach (var (size, color) in new[] { (16u, Colors.Red), (256u, Colors.Lime), (64u, Colors.Blue) })
+        {
+            var pixels = Enumerable.Repeat(new[] { color.R, color.G, color.B, color.A }, (int)(size * size));
+            using (var picture = Texture.CreateFrom(_device, TextureTests.Describe(size, size),
+                       pixels.SelectMany(pixel => pixel).ToArray()))
+            {
+                effect.Parameters["Picture"].SetResource(picture);
+                Draw(() => DrawWhole(effect));
+                Assert.That(ReadCorner(), Is.EqualTo(color));
+            }
+
+            _metal.WaitIdle();
+            _metal.ReleaseRetired();
+        }
+    }
+
     [Test]
     public void OutputsDeclaredAsAnArray_AreWrittenToEachTarget()
     {
