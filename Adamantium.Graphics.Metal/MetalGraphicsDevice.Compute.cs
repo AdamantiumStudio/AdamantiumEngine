@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Effects;
+using Adamantium.Metal;
+
+namespace Adamantium.Graphics.Metal;
+
+internal sealed partial class MetalGraphicsDevice
+{
+    private const ulong AsidePageSize = 128 * 1024;
+
+    private const PipelineStages PixelWork = PipelineStages.FragmentShader | PipelineStages.AllGraphics |
+                                             PipelineStages.AllCommands;
+
+    private const PipelineStages VertexWork = PipelineStages.DrawIndirect | PipelineStages.VertexInput |
+                                              PipelineStages.VertexShader | PipelineStages.IndexInput |
+                                              PipelineStages.VertexAttributeInput |
+                                              PipelineStages.PreRasterizationShaders | PipelineStages.AllGraphics |
+                                              PipelineStages.AllCommands;
+
+    private readonly List<(DynamicBufferPool Pages, ulong Number)> _spareAsidePages = [];
+    private MetalCommands _aside;
+    private DynamicBufferPool _asidePages;
+    private ulong _lastAside;
+
+    public void Dispatch(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1)
+    {
+        if (_shaders?.Compute == null)
+        {
+            throw new InvalidOperationException("A pass with a compute shader is applied before a dispatch.");
+        }
+
+        FollowTextureTable();
+        var compute = OpenTransfers();
+        compute.SetComputePipelineState(_shaders.Compute);
+        compute.SetArgumentTable(_computeArguments.Table);
+        compute.DispatchThreadgroups(new Size { Width = groupCountX, Height = groupCountY, Depth = groupCountZ },
+            _shaders.GroupSize);
+    }
+
+    public ulong SubmitCompute(Action record)
+    {
+        ArgumentNullException.ThrowIfNull(record);
+        if (_aside != null)
+        {
+            throw new InvalidOperationException("An aside compute is already being recorded.");
+        }
+
+        var pages = TakeAsidePages();
+        var number = 0ul;
+        try
+        {
+            number = MainDevice.Asides.Run(commands =>
+            {
+                _aside = commands;
+                _asidePages = pages;
+                try
+                {
+                    record();
+                }
+                finally
+                {
+                    _aside = null;
+                    _asidePages = null;
+                }
+            });
+            _lastAside = number;
+            return number;
+        }
+        finally
+        {
+            _spareAsidePages.Add((pages, number));
+        }
+    }
+
+    public bool IsAsideDone(ulong value) => MainDevice.IsLost || MainDevice.Queue.IsDone(value);
+
+    /// <summary>Has the next rendering's vertices wait for pixels, where asked to: all else waits of itself.</summary>
+    public void BufferBarrier(IBuffer buffer, PipelineStages srcStage, MemoryAccess srcAccess, PipelineStages dstStage,
+        MemoryAccess dstAccess)
+    {
+        if ((srcStage & PixelWork) != 0 && (dstStage & VertexWork) != 0)
+        {
+            _verticesWaitNext = true;
+        }
+    }
+
+    private DynamicBufferPool TakeAsidePages()
+    {
+        for (var i = 0; i < _spareAsidePages.Count; i++)
+        {
+            var (pages, number) = _spareAsidePages[i];
+            if (IsAsideDone(number))
+            {
+                _spareAsidePages.RemoveAt(i);
+                pages.Reset();
+                return pages;
+            }
+        }
+
+        return new DynamicBufferPool(this, AsidePageSize);
+    }
+
+    /// <summary>The encoder that copies and computes, after what was recorded; the rendering open is suspended.</summary>
+    private ComputeCommandEncoder OpenTransfers()
+    {
+        if (_aside == null)
+        {
+            LeaveRenderingForTransfers();
+        }
+
+        return Commands.OpenCompute();
+    }
+}

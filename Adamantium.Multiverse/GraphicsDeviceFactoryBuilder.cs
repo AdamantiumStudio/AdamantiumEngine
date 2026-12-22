@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Metal;
 using Adamantium.Graphics.Vulkan;
 using Adamantium.Graphics.WebGpu;
 
@@ -21,6 +22,9 @@ public sealed class GraphicsDeviceFactoryBuilder
         configure?.Invoke(settings);
         return With(new VulkanBackend(settings));
     }
+
+    /// <summary>Adds Metal, for a Mac with Metal 4, after the back ends already given.</summary>
+    public GraphicsDeviceFactoryBuilder WithMetalBackend() => With(new MetalBackend());
 
     /// <summary>Adds WebGPU, for a browser, after the back ends already given; see <see cref="BuildAsync"/>.</summary>
     public GraphicsDeviceFactoryBuilder WithWebGpuBackend() => With(new WebGpuBackend());
