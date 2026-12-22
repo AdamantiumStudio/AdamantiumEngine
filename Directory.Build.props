@@ -78,9 +78,11 @@
     <UseVulkanSource Condition="'$(UseVulkanSource)' == ''">$([System.IO.Directory]::Exists('$(AdamantiumVulkanDir)'))</UseVulkanSource>
     <AdamantiumVulkanVersion>1.4.1</AdamantiumVulkanVersion>
     <AdamantiumWebGpuVersion>0.1.0</AdamantiumWebGpuVersion>
+    <AdamantiumSpirvVersion>2.2.0</AdamantiumSpirvVersion>
   </PropertyGroup>
 
-  <!-- The WebGPU bindings live in AdamantiumVulkan too, under a version of their own, named where they are referenced. -->
+  <!-- The bindings of WebGPU and SPIRV-Cross live in AdamantiumVulkan too, under versions of their own, named where they
+       are referenced. -->
   <ItemDefinitionGroup>
     <AdamantiumVulkanReference>
       <Version>$(AdamantiumVulkanVersion)</Version>
