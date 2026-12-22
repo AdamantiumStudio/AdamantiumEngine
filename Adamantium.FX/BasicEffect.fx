@@ -1,10 +1,11 @@
 ﻿#include "Includes/Skinning.fxh"
+#include "Includes/TowardEye.fxh"
 
 float4x4 wvp;
 float3 meshColor;
 float transparency;
-// How far toward the eye the plain pass draws, as a share of the distance: lines lying on a surface - a collider's on
-// its ground - drawn in front of it rather than in and out. A depth bias would not do: it moves triangles, never lines.
+// How far toward the eye the plain pass and the skinned ones draw, as a share of the distance: a collider's lines on its
+// ground, a wireframe's on its mesh.
 float towardEye;
 
 // One drawn instance of a gizmo's mesh. The gizmo's seven balls are one sphere seven times over, its three arms one
@@ -84,11 +85,7 @@ struct PS_OUTPUT_BASIC
 PS_OUTPUT_BASIC Basic_VS(MESH_VERTEX input)
 {
     PS_OUTPUT_BASIC output;
-    output.position = mul(float4(input.position.xyz, 1.0f), wvp);
-    // A depth d nearer by a share k of it: the depth being reversed, the near plane at 1, z/w goes up by about z/w k.
-    // Never pushed out past the near plane - at z = w - if it was inside.
-    float pushed = output.position.z + output.position.z * towardEye;
-    output.position.z = output.position.z <= output.position.w ? min(pushed, output.position.w) : pushed;
+    output.position = TowardEye(mul(float4(input.position.xyz, 1.0f), wvp), towardEye);
     output.uv = input.uv0;
     output.color = input.color;
     output.normal = input.normal;
@@ -306,7 +303,7 @@ PS_OUTPUT_BASIC SkinnedLitInstanced_VS(SKINNED_VERTEX input, uint instanceId : S
 {
     GizmoInstance instance = SkinnedInstanceOf(instanceId, input);
     PS_OUTPUT_BASIC output;
-    output.position = mul(instance.Placed(input.position.xyz), viewProjection);
+    output.position = TowardEye(mul(instance.Placed(input.position.xyz), viewProjection), towardEye);
     output.uv = input.uv0;
     output.color = instance.color;
     output.normal = InView(instance, input.normal);

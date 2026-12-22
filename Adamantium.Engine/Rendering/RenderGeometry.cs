@@ -1,6 +1,10 @@
 using System;
+using System.Collections.Generic;
 using Adamantium.Core;
+using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core.Models;
+using Buffer = Adamantium.Graphics.Buffer;
 
 namespace Adamantium.Engine.Rendering;
 
@@ -14,9 +18,16 @@ public sealed class RenderGeometry : DisposableObject
 {
     private readonly IBuffer _vertexBuffer;
     private readonly IBuffer _indexBuffer;
+    // What the index buffer was made of, for the edges.
+    private readonly int[] _indices;
+    // The ends of its triangles' edges, two an edge, made when first drawn as a wireframe on a card that draws no triangle
+    // as its edges.
+    private IBuffer _edgeBuffer;
 
-    internal RenderGeometry(IBuffer vertexBuffer, IBuffer indexBuffer, Type vertexType, PrimitiveType topology)
+    internal RenderGeometry(IBuffer vertexBuffer, IBuffer indexBuffer, Type vertexType, PrimitiveType topology,
+        int[] indices)
     {
+        _indices = indices;
         _vertexBuffer = vertexBuffer == null ? null : ToDispose(vertexBuffer);
         _indexBuffer = indexBuffer == null ? null : ToDispose(indexBuffer);
         VertexType = vertexType;
@@ -30,7 +41,8 @@ public sealed class RenderGeometry : DisposableObject
     public bool HasIndices => _indexBuffer != null;
 
     /// <summary>Applies the per-object render state, sets the vertex input, and issues the draw of
-    /// <paramref name="instanceCount"/> copies. The caller applies the effect pass first.</summary>
+    /// <paramref name="instanceCount"/> copies. The caller applies the effect pass first. A wireframe is drawn as lines
+    /// where the card draws no triangle as its edges: a depth bias does not move those.</summary>
     public void Draw(IGraphicsDevice device, in RenderState state, uint instanceCount = 1)
     {
         if (_vertexBuffer == null || _vertexBuffer.IsDisposed || instanceCount == 0)
@@ -38,14 +50,22 @@ public sealed class RenderGeometry : DisposableObject
             return;
         }
 
+        var topology = state.TopologyOverride ?? Topology;
+        var edges = state.WireFrame && topology == Topology && !device.MainDevice.IsFillModeNonSolidEnabled
+            ? Edges(device)
+            : null;
         device.VertexType = VertexType;
-        device.PrimitiveTopology = state.TopologyOverride ?? Topology;
-        device.PolygonMode = state.WireFrame ? FillMode.Wireframe : FillMode.Solid;
+        device.PrimitiveTopology = edges != null ? PrimitiveType.LineList : topology;
+        device.PolygonMode = state.WireFrame && edges == null ? FillMode.Wireframe : FillMode.Solid;
         device.CullMode = state.CullMode;
         device.DepthTestEnabled = state.DepthTest;
         device.DepthWriteEnable = state.DepthWrite;
 
-        if (HasIndices)
+        if (edges != null)
+        {
+            device.DrawIndexed(_vertexBuffer, edges, instanceCount);
+        }
+        else if (HasIndices)
         {
             device.DrawIndexed(_vertexBuffer, _indexBuffer, instanceCount);
         }
@@ -54,5 +74,45 @@ public sealed class RenderGeometry : DisposableObject
             device.SetVertexBuffer(_vertexBuffer);
             device.Draw(_vertexBuffer.ElementCount, instanceCount);
         }
+    }
+
+    // The edges of its triangles; none when it is made of none.
+    private IBuffer Edges(IGraphicsDevice device)
+    {
+        if (_edgeBuffer != null)
+        {
+            return _edgeBuffer;
+        }
+
+        var edges = EdgesOf(Mesh.GatherTriangles(Topology, _indices, (int)_vertexBuffer.ElementCount));
+        if (edges.Length == 0)
+        {
+            return null;
+        }
+
+        _edgeBuffer = ToDispose(MeshGeometryCache.Uploaded(
+            Buffer.Index.New<int>(device, (uint)edges.Length, BufferMemoryUsage.GpuOnly), edges));
+        return _edgeBuffer;
+    }
+
+    // Each edge once, whichever triangles share it.
+    private static int[] EdgesOf(int[] triangles)
+    {
+        var known = new HashSet<(int, int)>(triangles.Length / 2);
+        var edges = new List<int>(triangles.Length);
+        for (var corner = 0; corner < triangles.Length; corner++)
+        {
+            var from = triangles[corner];
+            var to = triangles[corner % 3 == 2 ? corner - 2 : corner + 1];
+            if (from == to || !known.Add((Math.Min(from, to), Math.Max(from, to))))
+            {
+                continue;
+            }
+
+            edges.Add(from);
+            edges.Add(to);
+        }
+
+        return [.. edges];
     }
 }

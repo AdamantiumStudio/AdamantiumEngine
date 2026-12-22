@@ -146,14 +146,14 @@ public sealed class MeshGeometryCache : DisposableObject
             ? Uploaded(Buffer.Index.New<int>(_device, (uint)indices.Length, BufferMemoryUsage.GpuOnly),
                 indices)
             : null;
-        var geometry = new RenderGeometry(vertexBuffer, indexBuffer, vertexType, mesh.MeshTopology);
+        var geometry = new RenderGeometry(vertexBuffer, indexBuffer, vertexType, mesh.MeshTopology, indices);
         _contents.Add(content, (geometry, 1));
         _contentOf.Add(geometry, content);
         return geometry;
     }
 
     // Never waiting for the card: a world that streams its pieces in makes many a frame.
-    private static Buffer Uploaded<T>(Buffer buffer, T[] data) where T : struct
+    internal static Buffer Uploaded<T>(Buffer buffer, T[] data) where T : struct
     {
         try
         {

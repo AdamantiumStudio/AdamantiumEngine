@@ -1,5 +1,6 @@
 extern alias engine;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Adamantium.Core;
 using Adamantium.Core.DependencyInjection;
@@ -84,6 +85,77 @@ public class ForwardPlusWireframeTests
             Assert.That(whereCarried, Is.GreaterThan(20), "the wire, where the joint carried the mesh");
             Assert.That(whereBound, Is.Zero, "no wire where the mesh stood unbent");
         });
+    }
+
+    // On a card that draws no triangle as its edges - every Mac's - a wireframe came out as the whole surface filled.
+    [TestCase(ViewDisplay.Wireframe, 8)]
+    [TestCase(ViewDisplay.ShadedWireframe, 8)]
+    // From just above it, where a line and the surface under it are the hardest to tell apart by their depth.
+    [TestCase(ViewDisplay.ShadedWireframe, 0.6)]
+    public void AMeshsWire_IsItsEdges(ViewDisplay display, double above)
+    {
+        const int across = 8;
+        _processor.Display = display;
+        var eye = _output.Camera;
+        eye.Owner.Transform.Position = new WorldPosition(0, -above, -9);
+        eye.SetFreeLookAt(WorldPosition.Zero);
+        var points = new Vector3<double>[(across + 1) * (across + 1)];
+        for (var at = 0; at < points.Length; at++)
+            points[at] = new Vector3<double>(at % (across + 1) - across / 2, 0, at / (across + 1) - across / 2);
+        var indices = new List<int>();
+        for (var at = 0; at < points.Length - across - 1; at++)
+        {
+            if (at % (across + 1) != across)
+                indices.AddRange([at, at + 1, at + across + 1, at + 1, at + across + 2, at + across + 1]);
+        }
+
+        var grid = new Entity(null, "Grid");
+        grid.AddComponent(new MeshData { Mesh = new Mesh().SetPoints(points).SetIndices(indices.ToArray()) });
+        grid.AddComponent(new Material());
+        _universe.EntityWorld.EntityManager.AddEntity(grid, _universe.EntityWorld.MainScene);
+        for (var frame = 0; frame < Frames; frame++)
+            RunFrame();
+
+        var pixels = Pixels(_output.ReadFrame(), $"wire-{display}-{above}.png");
+        var (onEdges, seen, inside, filled) = (0, 0, 0, 0);
+        for (var row = 0; row < across; row++)
+        for (var column = 0; column < across * 10; column++)
+        {
+            // Along each edge between two rows of squares, and through the triangles between it and the next.
+            var x = (column + 0.5) / 10 - across / 2.0;
+            onEdges++;
+            if (IsWireNear(pixels, new WorldPosition(x, 0, row - across / 2.0), 1))
+                seen++;
+            if (column % 10 != 2)
+                continue;
+
+            inside++;
+            if (IsWireNear(pixels, new WorldPosition(x, 0, row - across / 2.0 + 0.3), 0))
+                filled++;
+        }
+
+        TestContext.Out.WriteLine($"{seen} of {onEdges} places on an edge, {filled} of {inside} inside a triangle");
+        Assert.Multiple(() =>
+        {
+            Assert.That(seen, Is.GreaterThan(onEdges * 0.97), "places on its edges the wire is seen at");
+            if (above > 1)
+                Assert.That(filled, Is.LessThan(inside * 0.1), "places inside its triangles the wire fills");
+        });
+    }
+
+    // Whether the wire is drawn within so many pixels of a point.
+    private bool IsWireNear(byte[] pixels, WorldPosition point, int within)
+    {
+        var pixel = PixelOf(_output.Camera, point);
+        for (var row = Math.Max(0, pixel.Y - within); row <= Math.Min((int)Size - 1, pixel.Y + within); row++)
+        for (var column = Math.Max(0, pixel.X - within); column <= Math.Min((int)Size - 1, pixel.X + within); column++)
+        {
+            var at = (row * (int)Size + column) * 4;
+            if (pixels[at] + pixels[at + 1] + pixels[at + 2] > WireBrightness)
+                return true;
+        }
+
+        return false;
     }
 
     // A shape given no collider vanished: the pass skipped any entity without one. Colliders are for the physics only.

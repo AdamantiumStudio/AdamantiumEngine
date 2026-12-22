@@ -193,23 +193,28 @@ public class Mesh
     /// <summary>The corners of the mesh's triangles, three to each, as indices of its points and wound as the first
     /// triangle is: a list as it is, a strip unrolled with every other triangle turned back and its restarts left out;
     /// none for lines or points.</summary>
-    public int[] GatherTriangles()
+    public int[] GatherTriangles() => GatherTriangles(MeshTopology, Indices, Points.Length);
+
+    /// <summary>The corners of the triangles <paramref name="indices"/> - or <paramref name="pointCount"/> points in their
+    /// order, with none - make in <paramref name="topology"/>, as <see cref="GatherTriangles()"/> gives a mesh's.
+    /// </summary>
+    public static int[] GatherTriangles(PrimitiveType topology, int[] indices, int pointCount)
     {
-        var isList = MeshTopology == PrimitiveType.TriangleList;
-        if (!isList && MeshTopology != PrimitiveType.TriangleStrip)
+        var isList = topology == PrimitiveType.TriangleList;
+        if (!isList && topology != PrimitiveType.TriangleStrip)
         {
             return [];
         }
 
-        var indexed = Indices.Length > 0;
-        var count = indexed ? Indices.Length : Points.Length;
+        var indexed = indices.Length > 0;
+        var count = indexed ? indices.Length : pointCount;
         var gathered = new List<int>(isList ? count : 3 * count);
         var stripStart = 0;
         for (int i = 0; i + 2 < count; i += isList ? 3 : 1)
         {
-            var first = indexed ? Indices[i] : i;
-            var second = indexed ? Indices[i + 1] : i + 1;
-            var third = indexed ? Indices[i + 2] : i + 2;
+            var first = indexed ? indices[i] : i;
+            var second = indexed ? indices[i + 1] : i + 1;
+            var third = indexed ? indices[i + 2] : i + 2;
             if (first < 0 || second < 0 || third < 0)
             {
                 if (first < 0)

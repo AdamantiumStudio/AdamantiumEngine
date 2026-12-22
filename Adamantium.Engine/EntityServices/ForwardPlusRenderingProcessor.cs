@@ -34,6 +34,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private const uint MaxLightsPerCluster = 128;
     // How much nearer a collider's lines are drawn, as a share of their distance: two centimeters at ten meters.
     private const float ColliderTowardEye = 0.002f;
+    /// <summary>How much nearer lines are drawn than the surface they are the wireframe of, as a share of their distance.
+    /// </summary>
+    protected const float LinesTowardEye = 0.005f;
     // How bright a collider's hidden lines are drawn, as a share of its color.
     private const float HiddenLineShare = 0.4f;
 
@@ -156,6 +159,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
     /// <summary>The color wireframes are drawn in.</summary>
     public Vector3F WireColor { get; set; } = new(0.55f, 0.65f, 0.8f);
+
+    /// <summary>How much nearer a mesh's wireframe is drawn over its own shading, as a share of its distance: a depth bias
+    /// moves the edges of triangles, but not the lines drawn for them where the card draws no triangle as its edges.
+    /// </summary>
+    protected float WireTowardEye => GraphicsDevice.MainDevice.IsFillModeNonSolidEnabled ? 0f : LinesTowardEye;
 
     /// <summary>Whether a mesh is shaded and whether its wireframe is drawn, the view drawn as <paramref name="view"/>
     /// and the entity set to <paramref name="entity"/>: anything but <see cref="EntityDisplay.AsView"/> or
@@ -810,6 +818,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var meshData = wire.Data;
         var overShaded = wire.OverShaded;
         var skinned = meshData.RenderMode == MeshRenderMode.Skinned;
+        basicEffect.TowardEye.SetValue(overShaded ? WireTowardEye : 0f);
         if (skinned)
         {
             basicEffect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
@@ -845,6 +854,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
         finally
         {
+            basicEffect.TowardEye.SetValue(0f);
             GraphicsDevice.DepthBiasEnabled = false;
             GraphicsDevice.DepthBiasConstantFactor = 0;
             GraphicsDevice.DepthBiasSlopeFactor = 0;
