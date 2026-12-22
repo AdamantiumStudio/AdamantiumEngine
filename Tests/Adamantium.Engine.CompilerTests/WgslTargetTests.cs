@@ -18,8 +18,8 @@ public class WgslTargetTests
         #ifdef ADAMANTIUM_WGSL
         float4 Shade() { return Tint; }
         #else
-        // WGSL has no 8-bit types, so this compiles for SPIR-V only.
-        float4 Shade() { uint8_t4 bytes = uint8_t4(255, 0, 0, 255); return Tint * float4(bytes); }
+        // WGSL has no 8-bit types, so this compiles for SPIR-V only. Constants would be worked out, leaving no bytes.
+        float4 Shade() { uint8_t4 bytes = uint8_t4(Tint * 255); return Tint * float4(bytes); }
         #endif
 
         [shader("vertex")]
