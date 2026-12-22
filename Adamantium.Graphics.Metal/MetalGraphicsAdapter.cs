@@ -1,0 +1,31 @@
+using Adamantium.Graphics.Core;
+using Adamantium.Metal;
+
+namespace Adamantium.Graphics.Metal;
+
+/// <summary>The graphics card behind a Metal device.</summary>
+internal sealed class MetalGraphicsAdapter : GraphicsAdapter
+{
+    /// <summary>The most a texture of three dimensions takes a side.</summary>
+    public const uint LargestVolumeSide = 2048;
+
+    // Of every family that has Metal 4, by Apple's table of feature sets.
+    private const uint LargestSide = 16384;
+    private const uint MostLayers = 2048;
+
+    public MetalGraphicsAdapter(Device device)
+    {
+        Name = device.Name;
+        Type = GraphicsAdapterType.Integrated;
+        MaxTextureDimension2D = LargestSide;
+        MaxTextureArrayLayers = MostLayers;
+        MaxMemoryAllocationSize = device.MaxBufferLength;
+        VideoMemorySize = device.RecommendedMaxWorkingSetSize;
+        SupportsImageCubeArray = true;
+        SupportsDepthClamp = true;
+        SupportsDepthBiasClamp = true;
+        SupportsFillModeNonSolid = true;
+        SupportsMultiDrawIndirect = true;
+        Supports8BitStorage = true;
+    }
+}

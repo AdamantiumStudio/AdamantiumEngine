@@ -47,6 +47,16 @@ public sealed partial class EffectData
         [Key(8)]
         public string Wgsl;
 
+        /// <summary>The same entry point in the Metal Shading Language; null without <see cref="EffectTargets.Metal"/>, or
+        /// for a stage Metal has not.</summary>
+        [Key(9)]
+        public string Metal;
+
+        /// <summary>How many threads across, down and deep a group of the shader is, which Metal is told as it dispatches;
+        /// empty for a stage without groups.</summary>
+        [Key(10)]
+        public uint[] GroupSize = [];
+
         public override string ToString() => $"{Stage} shader '{EntryPoint}' {Level}";
     }
 }

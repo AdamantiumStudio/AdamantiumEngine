@@ -78,9 +78,10 @@
     <UseVulkanSource Condition="'$(UseVulkanSource)' == ''">$([System.IO.Directory]::Exists('$(AdamantiumVulkanDir)'))</UseVulkanSource>
     <AdamantiumVulkanVersion>1.4.1</AdamantiumVulkanVersion>
     <AdamantiumWebGpuVersion>0.1.0</AdamantiumWebGpuVersion>
+    <AdamantiumMetalVersion>0.1.0</AdamantiumMetalVersion>
   </PropertyGroup>
 
-  <!-- The WebGPU bindings live in AdamantiumVulkan too, under a version of their own, named where they are referenced. -->
+  <!-- The WebGPU and Metal bindings live in AdamantiumVulkan too, under versions of their own, named where they are referenced. -->
   <ItemDefinitionGroup>
     <AdamantiumVulkanReference>
       <Version>$(AdamantiumVulkanVersion)</Version>
@@ -92,8 +93,8 @@
   <PropertyGroup>
     <QuantumBindingDir>$(MSBuildThisFileDirectory)..\QuantumBinding\</QuantumBindingDir>
     <UseQuantumBindingSource Condition="'$(UseQuantumBindingSource)' == ''">$([System.IO.Directory]::Exists('$(QuantumBindingDir)'))</UseQuantumBindingSource>
-    <QuantumBindingVersion>3.4.0</QuantumBindingVersion>
-    <QuantumBindingUtilsVersion>3.2.0</QuantumBindingUtilsVersion>
+    <QuantumBindingVersion>3.5.0</QuantumBindingVersion>
+    <QuantumBindingUtilsVersion>3.3.0</QuantumBindingUtilsVersion>
   </PropertyGroup>
 
 </Project>

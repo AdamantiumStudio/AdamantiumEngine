@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Platforms>AnyCPU</Platforms>
+		<LangVersion>latestmajor</LangVersion>
+		<Configurations>Debug;Release</Configurations>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<OutputType>Library</OutputType>
+		<IsPackable>true</IsPackable>
+		<Description>The Metal 4 back end of the Adamantium engine, for applications on macOS: graphics device, memory, texture and buffer implementations.</Description>
+		<PackageTags>adamantium;engine;metal;macos;graphics;rendering</PackageTags>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<AdamantiumVulkanReference Include="Adamantium.Metal" Version="$(AdamantiumMetalVersion)" />
+		<ProjectReference Include="..\Adamantium.Graphics\Adamantium.Graphics.csproj" />
+		<ProjectReference Include="..\Adamantium.Graphics.Core\Adamantium.Graphics.Core.csproj" />
+		<ProjectReference Include="..\Adamantium.MacOS\Adamantium.MacOS.csproj" />
+	</ItemGroup>
+
+</Project>

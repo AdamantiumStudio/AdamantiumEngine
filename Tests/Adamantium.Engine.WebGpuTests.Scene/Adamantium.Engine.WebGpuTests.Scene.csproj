@@ -1,14 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-    <!-- The pictures drawn alike on WebGPU, by the page, and on Vulkan, by the tests, which compare them. Its effect is
-         compiled for both. -->
+    <!-- The pictures drawn alike on WebGPU, by the page, on Metal and on Vulkan, by the tests, which compare them. Its
+         effect is compiled for all three. -->
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <LangVersion>latest</LangVersion>
         <IsPackable>false</IsPackable>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-        <AdamantiumShaderTargets>Spirv;Wgsl</AdamantiumShaderTargets>
+        <AdamantiumShaderTargets>Spirv;Wgsl;Metal</AdamantiumShaderTargets>
     </PropertyGroup>
 
     <ItemGroup>

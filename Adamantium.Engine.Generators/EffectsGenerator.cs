@@ -83,7 +83,7 @@ public class EffectsGenerator : IIncrementalGenerator
             if (!TryParseTargets(asked, out var targets))
             {
                 CreateDiagnostic(ref spc, file.name,
-                    $"AdamantiumShaderTargets is '{asked}': name Spirv, Wgsl, or both split by ';' or ','.",
+                    $"AdamantiumShaderTargets is '{asked}': name Spirv, Wgsl, Metal, or several split by ';' or ','.",
                     DiagnosticSeverity.Error);
                 return;
             }

@@ -1,0 +1,127 @@
+using System;
+using System.Threading;
+using Adamantium.Metal;
+using QuantumBinding.Utils;
+
+namespace Adamantium.Graphics.Metal;
+
+/// <summary>One recording of work for the card, taken again once the card has done it.</summary>
+internal sealed class MetalCommands : IDisposable
+{
+    private const Stages Computing = Stages.Dispatch | Stages.Blit;
+    private const Stages Drawing = Stages.Vertex | Stages.Fragment;
+
+    private readonly MetalQueue _queue;
+    private readonly CommandAllocator _allocator;
+    private readonly CommandBuffer _commands;
+    private readonly CommitOptions _options = new();
+    private RenderCommandEncoder _rendering;
+    private ComputeCommandEncoder _compute;
+    private bool _isOpen;
+    private double _gpuMilliseconds;
+
+    public MetalCommands(Device device, MetalQueue queue)
+    {
+        _queue = queue;
+        _allocator = device.NewCommandAllocator();
+        _commands = device.NewCommandBuffer();
+        _options.AddFeedbackHandler(feedback =>
+        {
+            Volatile.Write(ref _gpuMilliseconds, (feedback.GPUEndTime - feedback.GPUStartTime) * 1000);
+            if (feedback.Error is { } error)
+            {
+                queue.ReportFailure(error.Description);
+            }
+        });
+    }
+
+    /// <summary>The number the queue gave its last commit, 0 before one.</summary>
+    public ulong Number { get; private set; }
+
+    public bool IsDone => _queue.IsDone(Number);
+
+    /// <summary>How long the card worked on the last commit it has done.</summary>
+    public double GpuMilliseconds => Volatile.Read(ref _gpuMilliseconds);
+
+    /// <summary>Begins a recording; the card has done the one before.</summary>
+    public void Begin()
+    {
+        _allocator.Reset();
+        _commands.BeginCommandBuffer(_allocator);
+        _isOpen = true;
+    }
+
+    /// <summary>An encoder drawing into the targets of <paramref name="pass"/>, after all recorded before.</summary>
+    public RenderCommandEncoder OpenRendering(RenderPassDescriptor pass)
+    {
+        CloseEncoder();
+        using var pool = AutoreleasePool.Create();
+        _rendering = _commands.RenderCommandEncoder(pass);
+        _rendering.Retain();
+
+        // Metal 4 orders nothing itself. Targets are read by pixel shaders alone, so corners need not wait for them.
+        _rendering.BarrierAfterQueueStages(Computing, Drawing, VisibilityOptions.Device);
+        _rendering.BarrierAfterQueueStages(Stages.Fragment, Stages.Fragment, VisibilityOptions.Device);
+        return _rendering;
+    }
+
+    /// <summary>The encoder that copies and computes; what it is given next waits for all recorded before.</summary>
+    public ComputeCommandEncoder OpenCompute()
+    {
+        if (_compute != null)
+        {
+            _compute.BarrierAfterEncoderStages(Computing, Computing, VisibilityOptions.Device);
+            return _compute;
+        }
+
+        CloseEncoder();
+        using var pool = AutoreleasePool.Create();
+        _compute = _commands.ComputeCommandEncoder();
+        _compute.Retain();
+        _compute.BarrierAfterQueueStages(Computing | Drawing, Computing, VisibilityOptions.Device);
+        return _compute;
+    }
+
+    /// <summary>Ends the encoder open, if one is.</summary>
+    public void CloseEncoder()
+    {
+        _rendering?.EndEncoding();
+        _rendering?.Dispose();
+        _rendering = null;
+        _compute?.EndEncoding();
+        _compute?.Dispose();
+        _compute = null;
+    }
+
+    /// <summary>Gives what was recorded to the card, and the number it is known by.</summary>
+    public ulong Commit()
+    {
+        End();
+        Number = _queue.Commit(_commands, _options);
+        return Number;
+    }
+
+    /// <summary>Throws away what was recorded and not committed.</summary>
+    public void Abandon()
+    {
+        if (_isOpen)
+        {
+            End();
+        }
+    }
+
+    public void Dispose()
+    {
+        Abandon();
+        _options.Dispose();
+        _commands.Dispose();
+        _allocator.Dispose();
+    }
+
+    private void End()
+    {
+        CloseEncoder();
+        _commands.EndCommandBuffer();
+        _isOpen = false;
+    }
+}

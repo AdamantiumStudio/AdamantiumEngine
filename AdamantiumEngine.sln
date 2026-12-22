@@ -87,6 +87,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Adamantium.Graphics.Vulkan"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Adamantium.Graphics.WebGpu", "Adamantium.Graphics.WebGpu\Adamantium.Graphics.WebGpu.csproj", "{8B9BB457-451E-4C72-B376-9072A30565C5}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Adamantium.Graphics.Metal", "Adamantium.Graphics.Metal\Adamantium.Graphics.Metal.csproj", "{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -565,6 +567,18 @@ Global
 		{8B9BB457-451E-4C72-B376-9072A30565C5}.Release|x64.Build.0 = Release|Any CPU
 		{8B9BB457-451E-4C72-B376-9072A30565C5}.Release|x86.ActiveCfg = Release|Any CPU
 		{8B9BB457-451E-4C72-B376-9072A30565C5}.Release|x86.Build.0 = Release|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Debug|x64.Build.0 = Debug|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Debug|x86.Build.0 = Debug|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Release|x64.ActiveCfg = Release|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Release|x64.Build.0 = Release|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Release|x86.ActiveCfg = Release|Any CPU
+		{CEB28F20-0FC2-4692-994F-6F1CAFE4F4E9}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
