@@ -86,18 +86,54 @@ public class WgslTargetTests
     }
 
     [Test]
-    public void AVertexShadersPosition_IsTurnedOver_WhereverItReturns()
+    public void WhatAShaderReads_IsToldWithItsPlaceInWgsl_AfterATextureWithASamplerOfItsOwn()
     {
-        var source = Source.Replace("return position;", "if (position.x > 2) return float4(0, 0, 0, 1); return position;");
-        Assert.That(source, Is.Not.EqualTo(Source));
+        const string source = """
+            float4 Tint;
+            Sampler2D Pair;
+            Texture2DArray<uint> Layers;
+            SamplerState One;
+            Texture2D Plain;
+
+            [shader("vertex")] float4 VS(float4 position : POSITION) : SV_POSITION { return position; }
+
+            [shader("fragment")] float4 PairPS(float4 at : SV_POSITION) : SV_Target0 { return Pair.Sample(at.xy); }
+
+            struct Two { float4 A : SV_Target0; float4 B : SV_Target1; };
+            [shader("fragment")] Two OthersPS(float4 at : SV_POSITION)
+            {
+                Two two;
+                two.A = Plain.Sample(One, at.xy) * Tint;
+                two.B = Layers.Load(int4(0, 0, 1, 0));
+                return two;
+            }
+
+            technique Only
+            {
+                pass Paired { VertexShader = VS; PixelShader = PairPS; }
+                pass Others { VertexShader = VS; PixelShader = OthersPS; }
+            }
+            """;
 
         var data = Compile(source, EffectTargets.Wgsl);
 
-        var vertex = data.Shaders.Single(shader => shader.Stage == EffectStage.Vertex).Wgsl;
-        var pixel = data.Shaders.Single(shader => shader.Stage == EffectStage.Pixel).Wgsl;
-        Assert.That(Regex.Matches(vertex, @"return adamantiumTurnPosition\("), Has.Count.EqualTo(2));
-        Assert.That(vertex, Does.Match(@"turned\.(\w+)\.y = -turned\.\1\.y;"));
-        Assert.That(pixel, Does.Not.Contain("adamantiumTurnPosition"));
+        foreach (var shader in data.Shaders)
+        {
+            var written = Regex.Matches(shader.Wgsl, @"@binding\((\d+)\) @group\((\d+)\)")
+                .Select(match => (uint.Parse(match.Groups[2].Value), uint.Parse(match.Groups[1].Value)));
+            Assert.That(shader.WgslResources.Select(resource => (resource.Group, resource.Binding)),
+                Is.EquivalentTo(written), shader.EntryPoint);
+        }
+
+        var pair = data.Shaders.Single(shader => shader.EntryPoint == "PairPS");
+        var others = data.Shaders.Single(shader => shader.EntryPoint == "OthersPS");
+        Assert.That(pair.WgslResources.Select(resource => (resource.Name, resource.Type)), Is.EqualTo(new[]
+        {
+            ("Pair", EffectParameterType.SampledImage2D), ("Pair", EffectParameterType.Sampler)
+        }));
+        var layers = others.WgslResources.Single(resource => resource.Name == "Layers");
+        Assert.That((layers.IsArrayed, layers.Texel), Is.EqualTo((true, EffectParameterType.UInt)));
+        Assert.That((pair.WgslColorCount, others.WgslColorCount), Is.EqualTo((1u, 2u)));
     }
 
     [Test]

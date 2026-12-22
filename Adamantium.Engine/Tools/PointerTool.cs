@@ -12,7 +12,8 @@ namespace Adamantium.Engine.Tools;
 /// <summary>
 /// A tool: a modifier or creator driven by the mouse, one in use at a time. A drag goes to the nearest of its handles; a
 /// click anywhere else selects what is under the pointer. A selected light brings its own handles to whichever tool is in
-/// use, so a light is moved and sized without switching tools. A drag is measured from where the eye stood when it began,
+/// use, so a light is moved and sized without switching tools; a selected body shows its center of mass in every tool,
+/// dragged where the tool has no handles of its own in the way. A drag is measured from where the eye stood when it began,
 /// so a camera riding on what is dragged does not carry the pointer, and the target after it, further every frame; it
 /// stops when the selection or the output's camera changes under it.
 /// </summary>
@@ -20,6 +21,7 @@ public abstract class PointerTool : ToolsProcessor
 {
     private readonly Handles[] own;
     private readonly Handles[] lightHandles = [new PointLightHandles(), new SpotLightHandles()];
+    private readonly CenterOfMassHandles centerHandles = new();
     private readonly List<Handles> active = [];
     private const float ClickSlop = 4;
     private Handles dragged;
@@ -53,8 +55,8 @@ public abstract class PointerTool : ToolsProcessor
     /// stand-in at the center takes the handles, and each entity follows what is done to it.</summary>
     protected virtual bool WorksGroups => false;
 
-    /// <summary>Whether a selected light brings its own handles to the tool; a tool that changes nothing by dragging
-    /// leaves them out.</summary>
+    /// <summary>Whether a selected light and a selected body's center of mass bring their own handles to the tool; a
+    /// tool that changes nothing by dragging leaves them out.</summary>
     protected virtual bool ShowsLightHandles => true;
 
     /// <summary>Whether it moves, turns or scales what it chooses: a plate under the pointer is then chosen to change, not
@@ -430,6 +432,12 @@ public abstract class PointerTool : ToolsProcessor
         if (ShowsLightHandles)
         {
             AddApplying(lightHandles, target);
+            // Under the tool's own handles, which stand at nearly the same place, it is only shown.
+            centerHandles.CanDrag = active.Count == 0;
+            if (centerHandles.AppliesTo(target))
+            {
+                active.Insert(0, centerHandles);
+            }
         }
     }
 

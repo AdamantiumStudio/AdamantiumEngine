@@ -26,9 +26,10 @@ internal sealed partial class PhysicsWorld
         // A weight that is not dynamic moves nothing and is not looked at until it is; a dynamic body is weighed anew
         // only when what it weighs changes.
         var isWeighedAnew = changesShape || changesKind || isDynamic
-            && !BodyDescription.AreWeighedAlike(state.Mass, state.Density, description.Mass, description.Density);
+            && (!BodyDescription.AreWeighedAlike(state.Mass, state.Density, description.Mass, description.Density)
+                || state.GivenCenterOfMass != description.CenterOfMass);
         var mass = isDynamic && isWeighedAnew
-            ? ComputeMass(shape, partTraits, description.Mass, description.Density)
+            ? ComputeMass(shape, partTraits, description.Mass, description.Density, description.CenterOfMass)
             : default;
         if (changesShape)
             TakeShape(index, shape, partTraits);
@@ -38,6 +39,7 @@ internal sealed partial class PhysicsWorld
 
         state.Mass = description.Mass;
         state.Density = description.Density;
+        state.GivenCenterOfMass = description.CenterOfMass;
         if (isWeighedAnew)
         {
             // A new shape or kind woke it and what it touched already.
@@ -74,7 +76,7 @@ internal sealed partial class PhysicsWorld
 
         RequireVolume(kind, state.Shape, nameof(kind));
         var mass = kind == BodyKind.Dynamic
-            ? ComputeMass(state.Shape, state.PartTraits, state.Mass, state.Density)
+            ? ComputeMass(state.Shape, state.PartTraits, state.Mass, state.Density, state.GivenCenterOfMass)
             : default;
         TakeKind(index, kind);
         Weigh(index, mass);
@@ -88,26 +90,31 @@ internal sealed partial class PhysicsWorld
         RequirePartTraits(shape, partTraits, nameof(partTraits));
         ref var state = ref _bodies[index];
         RequireVolume(state.Kind, shape, nameof(shape));
-        var mass = state.IsDynamic ? ComputeMass(shape, partTraits, state.Mass, state.Density) : default;
+        var mass = state.IsDynamic
+            ? ComputeMass(shape, partTraits, state.Mass, state.Density, state.GivenCenterOfMass)
+            : default;
         TakeShape(index, shape, partTraits);
         Weigh(index, mass);
         LayParts(index);
     }
 
     /// <inheritdoc/>
-    public void SetMass(BodyHandle body, float mass, float density)
+    public void SetMass(BodyHandle body, float mass, float density, Vector3F? centerOfMass = null)
     {
         var index = Resolve(body);
         ref var state = ref _bodies[index];
         if (state.IsDynamic)
             RequireMassAndDensity(mass, density);
 
-        var isWeighedAlike = BodyDescription.AreWeighedAlike(state.Mass, state.Density, mass, density);
+        BodyDescription.RequireCenter(centerOfMass, nameof(centerOfMass));
+        var isWeighedAlike = BodyDescription.AreWeighedAlike(state.Mass, state.Density, mass, density)
+                             && state.GivenCenterOfMass == centerOfMass;
         var properties = state.IsDynamic && !isWeighedAlike
-            ? ComputeMass(state.Shape, state.PartTraits, mass, density)
+            ? ComputeMass(state.Shape, state.PartTraits, mass, density, centerOfMass)
             : default;
         state.Mass = mass;
         state.Density = density;
+        state.GivenCenterOfMass = centerOfMass;
         if (!state.IsDynamic || isWeighedAlike)
             return;
 

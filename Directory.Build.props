@@ -82,7 +82,8 @@
     <AdamantiumSpirvVersion>2.3.0</AdamantiumSpirvVersion>
   </PropertyGroup>
 
-  <!-- The WebGPU and Metal bindings live in AdamantiumVulkan too, under versions of their own, named where they are referenced. -->
+  <!-- The bindings of WebGPU, Metal and SPIRV-Cross live in AdamantiumVulkan too, under versions of their own, named
+       where they are referenced. -->
   <ItemDefinitionGroup>
     <AdamantiumVulkanReference>
       <Version>$(AdamantiumVulkanVersion)</Version>

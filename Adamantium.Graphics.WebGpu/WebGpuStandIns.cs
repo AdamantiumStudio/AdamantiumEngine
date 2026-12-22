@@ -13,9 +13,6 @@ internal sealed class WebGpuStandIns : IDisposable
 {
     private const uint CubeFaces = 6;
 
-    private static readonly SamplerDescription Comparison =
-        SamplerStates.LinearClampToEdge.Description with { CompareEnabled = true };
-
     private readonly WebGpuMainGraphicsDevice _main;
     private readonly Dictionary<(GpuTextureViewDimension, GpuTextureSampleType, bool),
         (GpuTexture Texture, GpuTextureView View)> _textures = [];
@@ -31,12 +28,10 @@ internal sealed class WebGpuStandIns : IDisposable
         Size = 256, Usage = GpuBufferUsage.Storage
     });
 
-    /// <summary>The sampler of the kind <paramref name="declared"/> asks for.</summary>
-    public GpuSampler SamplerOf(in WgslBinding declared) =>
-        _main.Samplers.SamplerOf(declared.IsComparison ? Comparison : SamplerStates.LinearClampToEdge.Description);
+    public GpuSampler Sampler => _main.Samplers.SamplerOf(SamplerStates.LinearClampToEdge.Description);
 
     /// <summary>The view of a clear texture of the kind <paramref name="declared"/> asks for.</summary>
-    public GpuTextureView TextureOf(in WgslBinding declared)
+    public GpuTextureView TextureOf(in WebGpuBinding declared)
     {
         var kind = (declared.Dimension, declared.SampleType, declared.IsMultisampled);
         if (_textures.TryGetValue(kind, out var made))

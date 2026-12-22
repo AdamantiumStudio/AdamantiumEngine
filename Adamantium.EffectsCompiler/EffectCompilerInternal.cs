@@ -162,6 +162,7 @@ internal sealed class EffectCompilerInternal : IDisposable
         }
 
         PassResourcePlacement.Place(effectData);
+        WgslResourcePlacement.Place(effectData);
     }
 
     private string Preamble(string fileName, SourceLocation start)
@@ -265,28 +266,7 @@ internal sealed class EffectCompilerInternal : IDisposable
             var shader = CreateEffectShader(stage, result);
             if (targets.HasFlag(EffectTargets.Wgsl))
             {
-                // Its errors stand at the source lines that cause them, so another pass of the entry point adds none.
-                var wgsl = slangCompiler.CompileWgsl(slangSource, entryPoint, stage.SlangStage, ResolveSlangInclude);
-                if (wgsl.HasErrors || wgsl.Bytecode == null)
-                {
-                    ReportSlangErrors(wgsl.Errors, stage, "WGSL");
-                }
-                else if (IsSpirv(wgsl.Bytecode))
-                {
-                    // The Target option replaces the format the Slang shim sets; a Slang that stops doing so gives SPIR-V.
-                    logger.Error($"{stage.Stage} shader '{stage.EntryPoint}': WGSL: Slang gave SPIR-V instead.",
-                        stage.Location);
-                }
-                else
-                {
-                    // WGSL refuses ddx/ddy under a branch on a varying, which SPIR-V allows and every effect does; the
-                    // directive gives WebGPU the same rule. Slang has no option that writes it.
-                    var code = Encoding.UTF8.GetString(wgsl.Bytecode).TrimEnd('\0');
-
-                    // Slang's own option for it, VulkanInvertY, changes nothing in WGSL.
-                    shader.Wgsl = WgslDerivativesAnywhere +
-                                  (stage.Stage == EffectStage.Vertex ? WgslVertexPosition.TurnOver(code) : code);
-                }
+                CompileWgsl(stage, shader);
             }
 
             if (!targets.HasFlag(EffectTargets.Spirv))
@@ -311,6 +291,70 @@ internal sealed class EffectCompilerInternal : IDisposable
             failedShaders[key] = null;
             logger.Error($"{stage.Stage} shader '{entryPoint}': {ex.Message}", stage.Location);
         }
+    }
+
+    private void CompileWgsl(EffectStageSource stage, EffectData.Shader shader)
+    {
+        // Its errors stand at the source lines that cause them, so another pass of the entry point adds none.
+        var wgsl = slangCompiler.CompileWgsl(slangSource, stage.EntryPoint, stage.SlangStage, ResolveSlangInclude);
+        if (wgsl.HasErrors || wgsl.Bytecode == null)
+        {
+            ReportSlangErrors(wgsl.Errors, stage, "WGSL");
+            return;
+        }
+
+        if (IsSpirv(wgsl.Bytecode))
+        {
+            // The Target option replaces the format the Slang shim sets; a Slang that stops doing so gives SPIR-V.
+            logger.Error($"{stage.Stage} shader '{stage.EntryPoint}': WGSL: Slang gave SPIR-V instead.",
+                stage.Location);
+            return;
+        }
+
+        var spirv = slangCompiler.CompileWgslAsSpirv(slangSource, stage.EntryPoint, stage.SlangStage,
+            ResolveSlangInclude);
+        if (spirv.HasErrors || spirv.Bytecode == null)
+        {
+            ReportSlangErrors(spirv.Errors, stage, "WGSL");
+            return;
+        }
+
+        // WGSL refuses ddx/ddy under a branch on a varying, which SPIR-V allows and every effect does; the directive
+        // gives WebGPU the same rule. Slang has no option that writes it.
+        shader.Wgsl = WgslDerivativesAnywhere + Encoding.UTF8.GetString(wgsl.Bytecode).TrimEnd('\0');
+        using var reflection = new SpirvReflection(spirv.Bytecode);
+        var reflected = reflection.Disassemble();
+        shader.WgslColorCount = stage.Stage == EffectStage.Pixel ? reflected.OutputCount : 0;
+        foreach (var resource in reflected.AllResources.Select(item => item.Description)
+                     .GroupBy(item => item.Name).Select(same => same.First()))
+        {
+            AddWgslResource(stage, shader, resource);
+        }
+    }
+
+    private void AddWgslResource(EffectStageSource stage, EffectData.Shader shader, ShaderReflectionVariable resource)
+    {
+        var bound = BuildResourceParameter(resource.Name, resource);
+        if (bound.Name != EffectData.WgslResource.DeviceMemory
+            && !shader.ResourceParameters.Exists(parameter => parameter.Name == bound.Name))
+        {
+            logger.Error($"{stage.Stage} shader '{stage.EntryPoint}': WGSL: '{bound.Name}' is read in WGSL alone.",
+                stage.Location);
+            return;
+        }
+
+        shader.WgslResources.Add(new EffectData.WgslResource
+        {
+            Name = bound.Name,
+            Type = bound.Type,
+            Group = bound.Set,
+            Binding = bound.Binding,
+            Access = bound.Access,
+            Texel = ToParameterType(resource.SampledType),
+            IsArrayed = resource.IsArrayedImage,
+            IsMultisampled = resource.IsMultisampledImage,
+            IsDepth = resource.IsDepthImage
+        });
     }
 
     private void ReportSlangErrors(string errors, EffectStageSource stage, string target = null)

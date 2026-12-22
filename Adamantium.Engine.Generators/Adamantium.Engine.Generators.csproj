@@ -53,7 +53,7 @@
 	<ItemGroup>
          <!--Generator dependencies-->
 		
-		<PackageReference Include="Adamantium.Vulkan.Spirv" Version="2.1.0" GeneratePathProperty="true" PrivateAssets="all" />
+		<AdamantiumVulkanReference Include="Adamantium.Vulkan.Spirv" Version="$(AdamantiumSpirvVersion)" GeneratePathProperty="true" PrivateAssets="all" />
 		<PackageReference Include="Adamantium.Vulkan.Slang" Version="$(AdamantiumSlangVersion)" GeneratePathProperty="true" PrivateAssets="compile;runtime;native;analyzers;build;buildtransitive" />
         <PackageReference Include="MessagePack" Version="3.1.12" GeneratePathProperty="true" PrivateAssets="all" />
         <PackageReference Include="MessagePack.Annotations" Version="3.1.12" GeneratePathProperty="true" PrivateAssets="all" />
@@ -62,16 +62,23 @@
         <!--<None Include="$(OutputPath)\$(AssemblyName).dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />-->
     </ItemGroup>
     
-    <!-- The libraries NativeLibraryLoader extracts and loads, for each platform, taken from the packages rather than kept
-         here, so they are always the build those packages carry. The Slang runtime itself (slang-compiler, 25-35 MB)
+    <PropertyGroup>
+        <SpirvDir Condition="'$(UseVulkanSource)' == 'true'">$(AdamantiumVulkanDir)Adamantium.Vulkan.Spirv</SpirvDir>
+        <SpirvDir Condition="'$(UseVulkanSource)' != 'true'">$(PKGAdamantium_Vulkan_Spirv)</SpirvDir>
+        <SpirvForAnalyzer Condition="'$(UseVulkanSource)' == 'true'">$(SpirvDir)\bin\$(Configuration)\netstandard2.0\Adamantium.Vulkan.Spirv.dll</SpirvForAnalyzer>
+        <SpirvForAnalyzer Condition="'$(UseVulkanSource)' != 'true'">$(SpirvDir)\lib\netstandard2.0\Adamantium.Vulkan.Spirv.dll</SpirvForAnalyzer>
+    </PropertyGroup>
+
+    <!-- The libraries NativeLibraryLoader extracts and loads, for each platform, taken from the bindings rather than kept
+         here, so they are always the build those bindings carry. The Slang runtime itself (slang-compiler, 25-35 MB)
          is not embedded: the consuming project hands its package path to the generator. -->
     <ItemGroup>
-        <EmbeddedResource Include="$(PKGAdamantium_Vulkan_Spirv)\runtimes\win-x64\native\spirv-cross-c-shared.dll" LogicalName="$(RootNamespace).spirv-cross-c-shared.dll" Visible="false" />
+        <EmbeddedResource Include="$(SpirvDir)\runtimes\win-x64\native\spirv-cross-c-shared.dll" LogicalName="$(RootNamespace).spirv-cross-c-shared.dll" Visible="false" />
         <EmbeddedResource Include="$(PKGAdamantium_Vulkan_Slang)\runtimes\win-x64\native\slang.dll" LogicalName="$(RootNamespace).slang.dll" Visible="false" />
         <EmbeddedResource Include="$(PKGAdamantium_Vulkan_Slang)\runtimes\win-x64\native\slang-c-shared.dll" LogicalName="$(RootNamespace).slang-c-shared.dll" Visible="false" />
-        <EmbeddedResource Include="$(PKGAdamantium_Vulkan_Spirv)\runtimes\linux-x64\native\libspirv-cross-c-shared.so" LogicalName="$(RootNamespace).libspirv-cross-c-shared.so" Visible="false" />
+        <EmbeddedResource Include="$(SpirvDir)\runtimes\linux-x64\native\libspirv-cross-c-shared.so" LogicalName="$(RootNamespace).libspirv-cross-c-shared.so" Visible="false" />
         <EmbeddedResource Include="$(PKGAdamantium_Vulkan_Slang)\runtimes\linux-x64\native\libslang-c-shared.so" LogicalName="$(RootNamespace).libslang-c-shared.so" Visible="false" />
-        <EmbeddedResource Include="$(PKGAdamantium_Vulkan_Spirv)\runtimes\osx-arm64\native\libspirv-cross-c-shared.dylib" LogicalName="$(RootNamespace).libspirv-cross-c-shared.dylib" Visible="false" />
+        <EmbeddedResource Include="$(SpirvDir)\runtimes\osx-arm64\native\libspirv-cross-c-shared.dylib" LogicalName="$(RootNamespace).libspirv-cross-c-shared.dylib" Visible="false" />
         <EmbeddedResource Include="$(PKGAdamantium_Vulkan_Slang)\runtimes\osx-arm64\native\libslang-c-shared.dylib" LogicalName="$(RootNamespace).libslang-c-shared.dylib" Visible="false" />
     </ItemGroup>
 
@@ -102,7 +109,7 @@
 
     <Target Name="GetDependencyTargetPaths">
         <ItemGroup>
-            <TargetPathWithTargetPlatformMoniker Include="$(PKGAdamantium_Vulkan_Spirv)\lib\netstandard2.0\Adamantium.Vulkan.Spirv.dll" IncludeRuntimeDependency="false" />
+            <TargetPathWithTargetPlatformMoniker Include="$(SpirvForAnalyzer)" IncludeRuntimeDependency="false" />
             <TargetPathWithTargetPlatformMoniker Include="$(PKGAdamantium_Vulkan_Slang)\lib\netstandard2.0\Adamantium.Vulkan.Slang.dll" IncludeRuntimeDependency="false" />
             <TargetPathWithTargetPlatformMoniker Include="$(QuantumBindingUtilsForAnalyzer)" IncludeRuntimeDependency="false" />
             <TargetPathWithTargetPlatformMoniker Include="$(PKGMessagePack)\lib\netstandard2.0\MessagePack.dll" IncludeRuntimeDependency="false" />

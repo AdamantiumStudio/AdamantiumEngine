@@ -111,7 +111,7 @@ public sealed class Pictures : IDisposable
         var layer = Made(RenderTarget.New(_device, 32, 32, MSAALevel.None, SurfaceFormat.R8G8B8A8.UNorm));
         var small = Made(Texture.New(_device, layer.Description with
         {
-            Width = 12, Height = 8, Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
+            Width = 12, Height = 16, Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
             DesiredImageLayout = TextureLayout.ShaderRead
         }));
         Colored(new Vector4<float>(0.3f, 0.3f, 0.3f, 1), Rectangle(-1, -1, 1, 0, 0.1f));
@@ -125,6 +125,8 @@ public sealed class Pictures : IDisposable
         _device.SetScissors(new Rectangle<int>(104, 50, 200, 24));
         Colored(new Vector4<float>(1, 1, 0, 1), [new(-1, -1, 0.5f), new(1, -1, 0.5f), new(-1, 1, 0.5f)]);
         _device.CopyRegion(layer, new Rectangle<int>(0, 0, 32, 16), small, new Rectangle<int>(2, 1, 8, 6),
+            TextureFilter.Linear);
+        _device.CopyRegion(layer, new Rectangle<int>(0, 16, 32, -16), small, new Rectangle<int>(2, 9, 8, 6),
             TextureFilter.Linear);
         _device.EndRendering();
 
@@ -285,7 +287,7 @@ public sealed class Pictures : IDisposable
 
     private void SetWorld(Vector4<float> tint)
     {
-        _effect.World.SetValue(Matrix4x4<float>.Identity);
+        _effect.World.SetValue(_device.ToClipSpace(Matrix4x4<float>.Identity));
         _effect.Tint.SetValue(tint);
     }
 

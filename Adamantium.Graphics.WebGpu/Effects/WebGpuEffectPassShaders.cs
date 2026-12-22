@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
@@ -16,9 +17,8 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
     private readonly EffectData _data;
     private readonly string _name;
     private readonly List<GpuShaderModule> _modules = [];
-    private readonly Dictionary<WebGpuPipelineState, GpuRenderPipeline> _pipelines = [];
+    private readonly List<(WebGpuPipelineState State, GpuRenderPipeline Pipeline)> _pipelines = [];
     private GpuShaderModule _vertex;
-    private GpuShaderModule _pixel;
     private GpuPipelineLayout _layout;
     private int _outputs;
 
@@ -41,6 +41,8 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
 
     public WebGpuPassGroup[] Groups { get; private set; } = [];
 
+    public GpuShaderModule PixelModule { get; private set; }
+
     public void Create()
     {
         if (_layout != null || UnsupportedReason != null)
@@ -48,15 +50,15 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
             return;
         }
 
-        var stages = new SortedDictionary<(uint Group, uint Binding), (WgslBinding Binding, GpuShaderStage Stages)>();
+        var stages = new SortedDictionary<(uint Group, uint Binding), (WebGpuBinding Binding, GpuShaderStage Stages)>();
         foreach (var link in Pass.Stages)
         {
             var shader = _data.Shaders[link.Index];
             var stage = link.Stage == EffectStage.Vertex ? GpuShaderStage.Vertex : GpuShaderStage.Fragment;
-            foreach (var binding in WgslBinding.Read(shader.Wgsl))
+            foreach (var resource in shader.WgslResources)
             {
-                stages.TryGetValue((binding.Group, binding.Binding), out var known);
-                stages[(binding.Group, binding.Binding)] = (binding, known.Stages | stage);
+                stages.TryGetValue((resource.Group, resource.Binding), out var known);
+                stages[(resource.Group, resource.Binding)] = (new WebGpuBinding(resource), known.Stages | stage);
             }
 
             var module = _main.Device.CreateShaderModule(new GpuShaderModuleDescriptor
@@ -70,8 +72,8 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
             }
             else
             {
-                _pixel = module;
-                _outputs = WgslOutputs.Count(shader.Wgsl);
+                PixelModule = module;
+                _outputs = (int)shader.WgslColorCount;
             }
         }
 
@@ -81,20 +83,24 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
     /// <summary>The pipeline drawing with these shaders in <paramref name="state"/>, made the first time.</summary>
     public GpuRenderPipeline PipelineOf(in WebGpuPipelineState state)
     {
-        if (!_pipelines.TryGetValue(state, out var pipeline))
+        foreach (ref readonly var made in CollectionsMarshal.AsSpan(_pipelines))
         {
-            // A pass without a pixel shader still draws into targets, whose colors it leaves alone.
-            pipeline = _main.Device.CreateRenderPipeline(state.ToDescriptor(_name, _layout, _vertex,
-                _pixel ?? _main.DepthClear.Module, _outputs));
-            _pipelines.Add(state, pipeline);
+            if (made.State.Matches(state))
+            {
+                return made.Pipeline;
+            }
         }
 
+        // A pass without a pixel shader still draws into targets, whose colors it leaves alone.
+        var pipeline = _main.Device.CreateRenderPipeline(state.ToDescriptor(_name, _layout, _vertex,
+            PixelModule ?? _main.DepthClear.PixelModule, _outputs));
+        _pipelines.Add((state, pipeline));
         return pipeline;
     }
 
     public void Dispose()
     {
-        foreach (var pipeline in _pipelines.Values)
+        foreach (var (_, pipeline) in _pipelines)
         {
             pipeline.Dispose();
         }
@@ -116,7 +122,7 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
         _layout = null;
     }
 
-    private void CreateLayout(IEnumerable<(WgslBinding Binding, GpuShaderStage Stages)> declared)
+    private void CreateLayout(IEnumerable<(WebGpuBinding Binding, GpuShaderStage Stages)> declared)
     {
         var all = declared.ToArray();
         var groups = new WebGpuPassGroup[all.Length == 0 ? 0 : all.Max(item => item.Binding.Group) + 1];
@@ -124,7 +130,7 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
         {
             var own = all.Where(item => item.Binding.Group == i).ToArray();
             groups[i] = new WebGpuPassGroup(_main.Device, own.Select(item => item.Binding).ToArray(),
-                own.Select(item => Pass.Resources.FindIndex(item.Binding.Is)).ToArray(),
+                own.Select(item => Pass.Resources.FindIndex(resource => resource.Name == item.Binding.Name)).ToArray(),
                 own.Select(item => item.Stages).ToArray());
         }
 
@@ -144,18 +150,9 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
                 return $"{_name}: the WebGPU back end runs vertex and pixel shaders, not {link.Stage}.";
             }
 
-            var wgsl = _data.Shaders[link.Index].Wgsl;
-            if (wgsl == null)
+            if (_data.Shaders[link.Index].Wgsl == null)
             {
                 return $"{_name} was compiled without WGSL: add Wgsl to AdamantiumShaderTargets.";
-            }
-
-            foreach (var binding in WgslBinding.Read(wgsl))
-            {
-                if (!binding.IsDeviceMemory && !Pass.Resources.Exists(binding.Is))
-                {
-                    return $"{_name}: {binding.Name} of the shader in WGSL is not a parameter of the pass.";
-                }
             }
         }
 

@@ -21,10 +21,11 @@
 - `TextureRegionUpdate.CheckFits`, which refuses a region a texture has no place for, and `RenderingDescription.Check`,
   which refuses targets that cannot be drawn into together.
 
-### Changed
-
-- The position a vertex shader gives in WGSL has Y up, as WebGPU's clip space has; effects are written with Y down, as
-  for Vulkan.
+- `IGraphicsDevice.IsClipSpaceYUp` and the `ToClipSpace` methods of `ClipSpace`. Effects and what is worked out for them
+  have Y down, as on Vulkan; an application that draws in a browser turns a matrix over as it hands it to an effect,
+  which changes nothing on Vulkan. The font renderer does so itself.
+- `EffectData.Shader.WgslResources` and `WgslColorCount`: what a shader reads and writes in WGSL, and where.
+- `IGraphicsDevice.CopyRegion` turns the picture upside down for a region of negative height.
 
 ### Fixed
 

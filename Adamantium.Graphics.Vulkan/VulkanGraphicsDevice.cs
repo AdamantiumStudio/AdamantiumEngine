@@ -973,6 +973,8 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         return (GraphicsResult)MainDevice.DeviceWaitIdle();
     }
 
+    public bool IsClipSpaceYUp => false;
+
     public bool HasNoFramesInFlight
     {
         get

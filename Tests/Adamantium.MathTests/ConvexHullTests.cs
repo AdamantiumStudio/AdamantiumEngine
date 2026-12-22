@@ -10,6 +10,17 @@ namespace Adamantium.MathTests;
 public class ConvexHullTests
 {
     [Test]
+    public void ATetrahedronsCenter_IsItsCornersMean()
+    {
+        var hull = ConvexHull.FromPoints([new(1, 0, 0), new(5, 0, 0), new(1, 4, 0), new(1, 0, 8)]);
+
+        var volume = hull.MeasureVolume(out var center);
+
+        Assert.That(volume, Is.EqualTo(4 * 4 * 8 / 6.0).Within(1e-5));
+        Assert.That((center - new Vector3<double>(2, 1, 2)).Length(), Is.LessThan(1e-6));
+    }
+
+    [Test]
     public void TheVolume_IsTheSpaceTheHullHolds_AndNoneForAFlatOne()
     {
         var box = ConvexHull.FromPoints([

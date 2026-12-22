@@ -208,13 +208,13 @@ internal sealed class WebGpuEffectPass : DisposableObject, IEffectPass
         return (memory.Handle, memory.Offset + offset);
     }
 
-    private object Find(in WgslBinding declared, in WebGpuPassResource resource)
+    private object Find(in WebGpuBinding declared, in WebGpuPassResource resource)
     {
         var parameter = resource.Parameter;
         var standIns = _device.MainDevice.StandIns;
         if (resource.Declared.Type == EffectParameterType.TextureWithSampler && declared.IsSampler)
         {
-            return standIns.SamplerOf(declared);
+            return standIns.Sampler;
         }
 
         var bound = ((WebGpuResourceLinker)_effect.ResourceLinker).FirstOf(parameter.ParameterDescription);
@@ -224,7 +224,7 @@ internal sealed class WebGpuEffectPass : DisposableObject, IEffectPass
                 if (bound.Sampler != null) return bound.Sampler;
 
                 ReportUnbound(parameter, bound);
-                return standIns.SamplerOf(declared);
+                return standIns.Sampler;
             case EffectParameterType.StorageBuffer:
                 if (IsLive(bound.Resource))
                 {

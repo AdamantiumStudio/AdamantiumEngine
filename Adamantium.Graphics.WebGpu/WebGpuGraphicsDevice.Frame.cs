@@ -24,6 +24,8 @@ internal sealed partial class WebGpuGraphicsDevice
 
     public bool HasNoFramesInFlight => _encoder == null;
 
+    public bool IsClipSpaceYUp => true;
+
     public double LastGpuFrameMs => 0;
 
     public double LastFenceWaitMs => 0;

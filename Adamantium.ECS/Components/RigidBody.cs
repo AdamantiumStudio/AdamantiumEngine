@@ -32,6 +32,17 @@ public partial class RigidBody : Component
     [Bindable]
     public partial float Density { get; set; }
 
+    /// <summary>Whether <see cref="CenterOfMass"/> places the body's center of mass; if not, it is its colliders' middle
+    /// by volume - right for a solid of one stuff, high for a truck, whose cab and bed are mostly air. Turned on with none
+    /// placed yet, it starts there.</summary>
+    [Bindable]
+    public partial bool HasCenterOfMass { get; set; }
+
+    /// <summary>Where the center of mass stands, in the entity's own axes, when <see cref="HasCenterOfMass"/>; the body
+    /// still turns as its colliders' shapes have it.</summary>
+    [Bindable]
+    public partial Vector3F CenterOfMass { get; set; }
+
     /// <summary>The physics material file (<c>.aphysmat</c>) the body and its colliders with none of their own rub and
     /// bounce by; null or empty for the default material.</summary>
     [Bindable]
@@ -88,6 +99,17 @@ public partial class RigidBody : Component
 
             return mass;
         }
+    }
+
+    /// <summary>Where the physics puts the center of mass of the body once it is dynamic, in the entity's own axes:
+    /// <see cref="CenterOfMass"/> when <see cref="HasCenterOfMass"/>, else the middle by volume of the colliders
+    /// <see cref="ComputedMass"/> counts - the entity's origin for none. Measured each time it is read.</summary>
+    public Vector3F ComputedCenterOfMass => HasCenterOfMass ? CenterOfMass : MeasureCenter();
+
+    partial void OnHasCenterOfMassChanged(bool value)
+    {
+        if (value && CenterOfMass == Vector3F.Zero)
+            CenterOfMass = MeasureCenter();
     }
 
     partial void OnMassChanged(float value) => Reweigh();
@@ -167,8 +189,18 @@ public partial class RigidBody : Component
     }
 
     // Each collider is measured at the scale its entity's world matrix has along its own axes, as the physics reads it.
-    private double MeasureVolume()
+    private double MeasureVolume() => MeasureVolume(out _);
+
+    private Vector3F MeasureCenter()
     {
+        var volume = MeasureVolume(out var moment);
+        return volume > 0 ? (moment / volume).As<float>() : Vector3F.Zero;
+    }
+
+    // The moment: each collider's volume times where its middle stands in the body's own axes, summed.
+    private double MeasureVolume(out Vector3<double> moment)
+    {
+        moment = Vector3<double>.Zero;
         if (Owner is not { } body)
             return 0;
 
@@ -178,17 +210,20 @@ public partial class RigidBody : Component
             parentWorld *= LocalOf(at);
         }
 
-        return MeasurePart(body, parentWorld, true);
+        return MeasurePart(body, parentWorld, Matrix4x4F.Identity, true, ref moment);
     }
 
-    private static double MeasurePart(Entity entity, Matrix4x4F parentWorld, bool isBody)
+    private static double MeasurePart(Entity entity, Matrix4x4F parentWorld, Matrix4x4F parentInBody, bool isBody,
+        ref Vector3<double> moment)
     {
         if (entity == null || (!isBody && (!entity.IsEnabled || entity.ContainsComponent<RigidBody>())))
             return 0;
 
         // A flattened part is left out by the physics, its own colliders; a skewed one's are carried into the body by its
         // whole matrix, which stretches their space by its determinant. Those below stand on their own.
-        var world = LocalOf(entity) * parentWorld;
+        var local = LocalOf(entity);
+        var world = local * parentWorld;
+        var inBody = isBody ? parentInBody : local * parentInBody;
         // A body skewed or flattened itself the physics does not take at all.
         var stretch = (double)world.Determinant();
         var volume = 0.0;
@@ -201,17 +236,21 @@ public partial class RigidBody : Component
         {
             foreach (var component in entity.Components.AsSpan())
             {
-                if (component is Collider { IsEnabled: true, IsTrigger: false } collider)
-                    volume += isSkewed
-                        ? collider.MeasureCarriedVolume(Math.Abs(stretch))
-                        : collider.MeasureVolume(Vector3F.Abs(scale));
+                if (component is not Collider { IsEnabled: true, IsTrigger: false } collider)
+                    continue;
+
+                var held = isSkewed
+                    ? collider.MeasureCarriedVolume(Math.Abs(stretch))
+                    : collider.MeasureVolume(Vector3F.Abs(scale));
+                volume += held;
+                moment += Vector3F.TransformCoordinate(collider.VolumeCenter, inBody).As<double>() * held;
             }
         }
 
         var parts = entity.Dependencies;
         for (var index = 0; index < parts.Count; index++)
         {
-            volume += MeasurePart(parts[index], world, false);
+            volume += MeasurePart(parts[index], world, inBody, false, ref moment);
         }
 
         return volume;
