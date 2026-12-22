@@ -58,7 +58,8 @@ void AssignLightsCS(uint3 tid : SV_DispatchThreadID)
     ClusterCounts[cluster] = count;
 }
 
-// The depth alone: no color.
+// The depth alone: no color. Empty and not left out: KosmicKrisp, the Vulkan driver on macOS, crashes compiling this
+// pass with its vertex shader alone.
 [shader("fragment")]
 void Depth_PS()
 {
