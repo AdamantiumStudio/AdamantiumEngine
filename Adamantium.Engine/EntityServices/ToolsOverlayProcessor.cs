@@ -69,16 +69,26 @@ public class ToolsOverlayProcessor : RenderingProcessor
 
     protected override void CreateDeviceResources()
     {
-        ReleaseOutlineMask();
-        geometry?.Dispose();
-        outlineEffect?.Dispose();
-        gridEffect?.Dispose();
-        effect?.Dispose();
+        ReleaseDeviceResources();
         effect = new BasicEffect(GraphicsDevice);
         gridEffect = new GridEffect(GraphicsDevice);
         outlineEffect = new OutlineEffect(GraphicsDevice);
         geometry = new MeshGeometryCache(GraphicsDevice);
         base.CreateDeviceResources();
+    }
+
+    protected internal override void ReleaseDeviceResources()
+    {
+        ReleaseOutlineMask();
+        geometry?.Dispose();
+        outlineEffect?.Dispose();
+        gridEffect?.Dispose();
+        effect?.Dispose();
+        geometry = null;
+        outlineEffect = null;
+        gridEffect = null;
+        effect = null;
+        base.ReleaseDeviceResources();
     }
 
     protected override void OnAttached()
@@ -98,15 +108,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
         underlay = null;
         top = null;
         attachedTo = null;
-        ReleaseOutlineMask();
-        geometry?.Dispose();
-        outlineEffect?.Dispose();
-        gridEffect?.Dispose();
-        effect?.Dispose();
-        geometry = null;
-        outlineEffect = null;
-        gridEffect = null;
-        effect = null;
+        ReleaseDeviceResources();
         base.OnDetached();
     }
 
