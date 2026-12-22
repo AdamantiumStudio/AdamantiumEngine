@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Threading.Tasks;
 using Adamantium.Core;
 
 namespace Adamantium.Graphics.Core;
@@ -88,6 +89,9 @@ public interface IBuffer: IDisposable
     /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
     /// </remarks>
     void GetData(DataPointer toData);
+
+    /// <summary>As <see cref="GetData{TData}()"/>, without holding the thread: the only way in a browser.</summary>
+    Task<TData[]> GetDataAsync<TData>() where TData : struct;
 
     nuint MapMemory();
     void UnmapMemory();

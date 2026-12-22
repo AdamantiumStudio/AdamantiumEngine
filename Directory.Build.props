@@ -77,7 +77,15 @@
     <AdamantiumVulkanDir>$(MSBuildThisFileDirectory)..\AdamantiumVulkan\</AdamantiumVulkanDir>
     <UseVulkanSource Condition="'$(UseVulkanSource)' == ''">$([System.IO.Directory]::Exists('$(AdamantiumVulkanDir)'))</UseVulkanSource>
     <AdamantiumVulkanVersion>1.4.1</AdamantiumVulkanVersion>
+    <AdamantiumWebGpuVersion>0.1.0</AdamantiumWebGpuVersion>
   </PropertyGroup>
+
+  <!-- The WebGPU bindings live in AdamantiumVulkan too, under a version of their own, named where they are referenced. -->
+  <ItemDefinitionGroup>
+    <AdamantiumVulkanReference>
+      <Version>$(AdamantiumVulkanVersion)</Version>
+    </AdamantiumVulkanReference>
+  </ItemDefinitionGroup>
 
   <!-- QuantumBinding - the generator and the Utils the bindings call - the same way: its source when beside, else
        these packages. -p:UseQuantumBindingSource=false takes the packages even with the source beside. -->

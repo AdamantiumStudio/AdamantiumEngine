@@ -1,0 +1,95 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.Versioning;
+using Adamantium.Graphics.Core;
+
+namespace Adamantium.Graphics.WebGpu;
+
+/// <summary>A render device on WebGPU: its resources, and what it draws for one canvas or offscreen view.</summary>
+[SupportedOSPlatform("browser")]
+internal sealed partial class WebGpuGraphicsDevice : RenderDevice, IGraphicsDevice
+{
+    public WebGpuGraphicsDevice(WebGpuMainGraphicsDevice mainDevice)
+    {
+        MainDevice = mainDevice;
+    }
+
+    public WebGpuMainGraphicsDevice MainDevice { get; }
+
+    public GraphicsAdapter Adapter => MainDevice.Adapter;
+
+    public IDescriptorManager DescriptorManager => MainDevice.DescriptorManager;
+
+    public ulong VideoMemorySize => Adapter.VideoMemorySize;
+
+    public ISurfaceSharing SurfaceSharing { get; } = new WebGpuSurfaceSharing();
+
+    public int ShaderCompileResultsVersion => 0;
+
+    protected override IGraphicsDevice Self => this;
+
+    IMainGraphicsDevice IGraphicsDevice.MainDevice => MainDevice;
+
+    /// <summary>Nothing to do: the shaders of the browser come compiled to its language.</summary>
+    public void EnsureShadersCompiled()
+    {
+    }
+
+    public void AddToDeferDisposeQueue(IDisposable obj) => MainDevice.RetireResource(obj);
+
+    public ITextureImplementation CreateTextureImplementation(ITexture texture) =>
+        new WebGpuTextureImplementation(MainDevice, texture);
+
+    public IBufferImplementation CreateBufferImplementation(IBuffer buffer) =>
+        new WebGpuBufferImplementation(MainDevice);
+
+    public ITimelineImplementation CreateTimelineImplementation() => new WebGpuTimelineImplementation();
+
+    public ITexture ImportSharedSurface(SharedSurfaceDescriptor descriptor) => SharedSurface.Import(this, descriptor);
+
+    public void UpdateTextureRegions(ITexture texture, IReadOnlyList<TextureRegionUpdate> regions)
+    {
+        var target = texture.WebGpu;
+        foreach (var region in regions)
+        {
+            if (target.SharesImageOfAnotherTexture)
+            {
+                throw new ArgumentException(
+                    "A view of one level shares its image; write through the texture that owns it.", nameof(texture));
+            }
+
+            region.CheckFits(texture);
+        }
+
+        foreach (var region in regions)
+        {
+            target.Write(region);
+        }
+    }
+
+    /// <summary>As <see cref="UpdateTextureRegions"/>: on WebGPU no write waits for the card.</summary>
+    public void UploadFrameTexture(ITexture texture, IReadOnlyList<TextureRegionUpdate> regions)
+    {
+        UpdateTextureRegions(texture, regions);
+        texture.Layout = TextureLayout.ShaderRead;
+    }
+
+    public GraphicsResult DeviceWaitIdle()
+    {
+        MainDevice.WaitIdle();
+        return MainDevice.IsLost ? GraphicsResult.DeviceLost : GraphicsResult.Success;
+    }
+
+    public GraphicsResult WaitForFramesInFlight(ulong timeout) => GraphicsResult.Success;
+
+    protected override void Dispose(bool disposeManagedResources)
+    {
+        base.Dispose(disposeManagedResources);
+        foreach (var effect in MainDevice.ShaderHotReload.GetEffects(this))
+        {
+            effect.Dispose();
+        }
+
+        DisposeResources();
+    }
+}

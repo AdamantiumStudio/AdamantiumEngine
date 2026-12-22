@@ -209,7 +209,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         ulong total = 0;
         foreach (var region in regions)
         {
-            VulkanGraphicsDevice.CheckRegion(_surface, region, pixelSize, inPlanes: true);
+            VulkanGraphicsDevice.CheckRegion(_surface, region, inPlanes: true);
             total += (ulong)region.Pixels.Length;
         }
 

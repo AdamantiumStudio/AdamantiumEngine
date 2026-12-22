@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Vulkan;
+using Adamantium.Graphics.WebGpu;
 
 namespace Adamantium.Multiverse;
 
@@ -21,28 +22,36 @@ public sealed class GraphicsDeviceFactoryBuilder
         return With(new VulkanBackend(settings));
     }
 
-    /// <summary>Adds this platform's back ends as they are, in the order it prefers them: Vulkan everywhere for now.
-    /// </summary>
-    public GraphicsDeviceFactoryBuilder WithPlatformBackends() => WithVulkanBackend();
+    /// <summary>Adds WebGPU, for a browser, after the back ends already given; see <see cref="BuildAsync"/>.</summary>
+    public GraphicsDeviceFactoryBuilder WithWebGpuBackend() => With(new WebGpuBackend());
+
+    /// <summary>Adds this platform's back ends as they are: WebGPU in a browser, Vulkan everywhere else.</summary>
+    public GraphicsDeviceFactoryBuilder WithPlatformBackends() =>
+        OperatingSystem.IsBrowser() ? WithWebGpuBackend() : WithVulkanBackend();
 
     /// <summary>The device factory of the first back end given that runs on this platform.</summary>
-    public IGraphicsDeviceFactory Build()
-    {
-        foreach (var backend in _backends)
-        {
-            if (backend.RunsOnThisPlatform) return backend.CreateDeviceFactory();
-        }
+    public IGraphicsDeviceFactory Build() => FindBackend().CreateDeviceFactory();
 
-        if (_backends.Count == 0) throw new NotSupportedException("No graphics back end was given");
-
-        throw new NotSupportedException("None of the graphics back ends given runs on this platform: " +
-                                        string.Join(", ", _backends.Select(x => x.Name)));
-    }
+    /// <summary>As <see cref="Build"/>, waiting for what the platform gives later: the only way in a browser.</summary>
+    public Task<IGraphicsDeviceFactory> BuildAsync() => FindBackend().CreateDeviceFactoryAsync();
 
     internal GraphicsDeviceFactoryBuilder With(IGraphicsBackend backend)
     {
         ArgumentNullException.ThrowIfNull(backend);
         _backends.Add(backend);
         return this;
+    }
+
+    private IGraphicsBackend FindBackend()
+    {
+        foreach (var backend in _backends)
+        {
+            if (backend.RunsOnThisPlatform) return backend;
+        }
+
+        if (_backends.Count == 0) throw new NotSupportedException("No graphics back end was given");
+
+        throw new NotSupportedException("None of the graphics back ends given runs on this platform: " +
+                                        string.Join(", ", _backends.Select(x => x.Name)));
     }
 }

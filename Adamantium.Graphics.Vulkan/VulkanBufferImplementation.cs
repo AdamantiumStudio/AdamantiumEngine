@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
@@ -72,6 +73,17 @@ internal sealed unsafe class VulkanBufferImplementation : IBufferImplementation
         var submitted = Device.SubmitAside(commands => RecordCopy(commands, source.GetBuffer(), size), [], []);
         if (submitted != Result.Success)
             throw new GraphicsEngineException($"The copy into a buffer could not be submitted: {submitted}");
+    }
+
+    public Task<byte[]> ReadAsync(ulong size)
+    {
+        if (!_hostVisible)
+        {
+            throw new InvalidOperationException("Only a host-visible buffer is read; this one is device-local.");
+        }
+
+        Device.DeviceWaitIdle();
+        return Task.FromResult(new Span<byte>((void*)_allocation.MappedBase, checked((int)size)).ToArray());
     }
 
     public ulong GetDeviceAddress()

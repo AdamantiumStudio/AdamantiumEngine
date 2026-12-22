@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Adamantium.Multiverse;
 using NUnit.Framework;
 
@@ -23,6 +24,20 @@ public class GraphicsDeviceFactoryBuilderTests
             Assert.That(metal.FactoriesMade, Is.EqualTo(0));
             Assert.That(vulkan.FactoriesMade, Is.EqualTo(1));
             Assert.That(webGpu.FactoriesMade, Is.EqualTo(0));
+        });
+    }
+
+    [Test]
+    public async Task WaitedFor_TheFactoryIsTheSameBackEnds()
+    {
+        var vulkan = new TestBackend("Vulkan", true);
+
+        var factory = await GraphicsDeviceFactory.Create().WithWebGpuBackend().With(vulkan).BuildAsync();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(factory, Is.InstanceOf<DevicelessFactory>(), "WebGPU runs in a browser alone");
+            Assert.That(vulkan.FactoriesMade, Is.EqualTo(1));
         });
     }
 
