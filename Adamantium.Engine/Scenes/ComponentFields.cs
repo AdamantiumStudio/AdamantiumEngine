@@ -54,7 +54,8 @@ public static class ComponentFields
         }
     }
 
-    /// <summary>Sets <paramref name="values"/> on <paramref name="component"/>; a field the type no longer has, or a value
+    /// <summary>Sets <paramref name="values"/> on <paramref name="component"/>; a value saved under a name a property had
+    /// before (<see cref="SavedAsAttribute"/>) is that property's; a field the type no longer has, or a value
     /// it cannot take, is logged and left out; the settings it has take on the values, the same objects. A setter that
     /// throws stops it with a <see cref="TargetInvocationException"/>.</summary>
     public static void Read(IReadOnlyList<SceneValue> values, Component component, Type below)
@@ -68,26 +69,52 @@ public static class ComponentFields
         var typeName = component.GetType().FullName;
         foreach (var value in values)
         {
-            if (!properties.TryGetValue(value.Name, out var property))
+            if (properties.TryGetValue(value.Name, out var property))
             {
-                Log.Logger.Warning("Scene: {Type} has no field {Field}; its value \"{Value}\" is left out",
-                    typeName, value.Name, value.Text);
+                Read(value, component, property, typeName);
                 continue;
             }
 
-            try
+            var taken = false;
+            foreach (var renamed in properties.Values)
             {
-                if (IsSettings(property.PropertyType))
-                    ReadSettings(value.Text, component, property);
-                else
-                    property.SetValue(component, TypeParser.Parse(value.Text, property.PropertyType));
+                if (!IsSavedAs(renamed, value.Name))
+                    continue;
+
+                taken = true;
+                Read(value, component, renamed, typeName);
             }
-            catch (Exception exception) when (exception is FormatException or OverflowException or ArgumentException
-                                                  or InvalidOperationException)
-            {
-                Log.Logger.Warning("Scene: {Type}.{Field} does not take \"{Value}\": {Reason}",
-                    typeName, value.Name, value.Text, exception.Message);
-            }
+
+            if (!taken)
+                Log.Logger.Warning("Scene: {Type} has no field {Field}; its value \"{Value}\" is left out",
+                    typeName, value.Name, value.Text);
+        }
+    }
+
+    private static bool IsSavedAs(PropertyInfo property, string name)
+    {
+        foreach (var former in property.GetCustomAttributes<SavedAsAttribute>())
+        {
+            if (string.Equals(former.Name, name, StringComparison.Ordinal)) return true;
+        }
+
+        return false;
+    }
+
+    private static void Read(SceneValue value, Component component, PropertyInfo property, string typeName)
+    {
+        try
+        {
+            if (IsSettings(property.PropertyType))
+                ReadSettings(value.Text, component, property);
+            else
+                property.SetValue(component, TypeParser.Parse(value.Text, property.PropertyType));
+        }
+        catch (Exception exception) when (exception is FormatException or OverflowException or ArgumentException
+                                              or InvalidOperationException)
+        {
+            Log.Logger.Warning("Scene: {Type}.{Field} does not take \"{Value}\": {Reason}",
+                typeName, property.Name, value.Text, exception.Message);
         }
     }
 
