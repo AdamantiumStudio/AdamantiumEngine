@@ -19,7 +19,7 @@ public interface ISharedSurfaceProducer : IDisposable
     /// the frame that started them is in them, not shown yet.</summary>
     bool HandsOverWithNextFrame { get; }
 
-    /// <summary>Waits until the consumer asks for a frame, the card has done the frame before and the consumer has
+    /// <summary>Waits until the consumer asks for a frame, the card has at most one frame left to do and the consumer has
     /// given back a surface for this one, up to <paramref name="timeout"/>. Gives whether it has a surface; if not, asks
     /// for a frame again on the consumer's next ask.</summary>
     bool WaitUntilShown(TimeSpan timeout);

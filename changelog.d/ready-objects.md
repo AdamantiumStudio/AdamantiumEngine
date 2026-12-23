@@ -23,9 +23,8 @@
   editor. A scene file writes it as `INF`, and one that says nothing of it means that, not 1000 m.
 - A game's physics steps by its frames' time: where frames run a few at once and then wait, a body followed by a camera
   is drawn as evenly as the camera moves, not in jerks.
-- A frame shown in a panel of the UI starts once the card has done the one before
-  (`ISharedSurfaceProducer.WaitUntilShown`): on a busy card frames ran three at once and then waited, some never shown,
-  and what moved shook.
+- A frame shown in a panel of the UI is prepared while the card draws the one before, and waits for the one before that
+  (`ISharedSurfaceProducer.WaitUntilShown`): on a busy card more were queued ahead, waited there and came out late.
 
 ### Fixed
 
