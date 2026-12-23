@@ -35,7 +35,8 @@ public sealed class SceneSnapshot
     /// <summary>Puts the scene back as it was: an entity that joined it since is taken out - unless it, or one it stands
     /// in, is in <paramref name="keep"/>; one taken out comes back where it stood, the same object; one changed gets its
     /// state back, its game's components with it. Its <see cref="Scene.Environment"/> - the time in it - goes back too.
-    /// Recording stops.</summary>
+    /// What is generated under an entity (<see cref="Entity.IsTransient"/>) stays its maker's, as it is. Recording stops.
+    /// </summary>
     public void Restore(IReadOnlySet<Entity> keep = null)
     {
         var changes = Scene.Changes;
