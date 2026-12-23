@@ -5,7 +5,7 @@ using Adamantium.Imaging;
 
 namespace Adamantium.Graphics.Core;
 
-public interface ITexture : INamedObject
+public interface ITexture : INamedObject, IDisposable
 {
     TextureDescription Description { get; }
     ITextureImplementation Implementation { get; }
@@ -56,11 +56,6 @@ public interface ITexture : INamedObject
     /// <summary>Copies the texture into <paramref name="destination"/>, a host-memory image of its size and format the
     /// caller keeps - for a copy every frame, which a fresh image each time would only make slower.</summary>
     void CopyTo(Adamantium.Imaging.Image destination, uint layer = 0, uint level = 0);
-
-    /// <summary>
-    /// Releases unmanaged and - optionally - managed resources
-    /// </summary>
-    void Dispose();
 
     /// <summary>
     /// Occurs when Dispose is called.

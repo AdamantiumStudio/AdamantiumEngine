@@ -116,6 +116,9 @@ public interface IBuffer: IDisposable
     /// <exception cref="System.ArgumentException"></exception>
     unsafe void SetData<TData>(TData[] fromData, uint startIndex = 0, uint elementCount = 0, uint offsetInBytes = 0) where TData : struct;
 
+    /// <summary>Writes <paramref name="fromData"/> into this buffer, <paramref name="offsetInBytes"/> from its start.</summary>
+    void SetData<TData>(ReadOnlySpan<TData> fromData, uint offsetInBytes = 0) where TData : struct;
+
     /// <summary>
     /// Copies the content an array of data on CPU memory to this buffer into GPU memory.
     /// </summary>
