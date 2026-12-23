@@ -24,7 +24,7 @@ internal sealed partial class MetalGraphicsDevice
 
     public uint MaxFramesInFlight => Math.Max(1u, MainDevice.Settings.FramesInFlight);
 
-    /// <summary>False: the position is turned over as an effect is translated.</summary>
+    /// <summary>False: the viewport of each draw turns the picture over.</summary>
     public bool IsClipSpaceYUp => false;
 
     public ulong FrameTicket { get; private set; }
