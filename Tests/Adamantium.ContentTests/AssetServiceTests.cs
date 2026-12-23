@@ -34,6 +34,22 @@ public class AssetServiceTests
     }
 
     [Test]
+    public void AFile_IsNamedByItsPathInTheFolderThatHoldsIt()
+    {
+        var assets = CreateService(new CountingReader());
+        var root = Path.Combine(Path.GetTempPath(), "Named content");
+        var beside = Path.Combine(Path.GetTempPath(), "Named content 2", "Truck.aprefab");
+        assets.Resolvers.Add(new FileSystemAssetResolver(root));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(assets.NameOf(Path.Combine(root, "Trucks", "Truck.aprefab")), Is.EqualTo("Trucks/Truck.aprefab"));
+            Assert.That(assets.NameOf("Trucks/Truck.aprefab"), Is.EqualTo("Trucks/Truck.aprefab"));
+            Assert.That(assets.NameOf(beside), Is.EqualTo(beside));
+        });
+    }
+
+    [Test]
     public void WithNoOptions_EachLoadReadsAnew()
     {
         var reader = new CountingReader();

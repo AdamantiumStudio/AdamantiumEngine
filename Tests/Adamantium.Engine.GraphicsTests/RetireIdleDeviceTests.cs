@@ -59,6 +59,16 @@ public class RetireIdleDeviceTests
 
     // Read while another thread makes or lets go of a device: what was there when asked, not a list that changes under
     // whoever goes through it.
+    // Its holder may not know yet: a service closed right after the card was lost still waits for its frames.
+    [Test]
+    public void ADisposedDevice_HasNoFramesToWaitFor()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        device.Dispose();
+
+        Assert.That(device.WaitForFramesInFlight(ulong.MaxValue), Is.EqualTo(GraphicsResult.Success));
+    }
+
     [Test]
     public void TheDevicesRead_AreThoseOfTheMomentTheyWereAskedFor()
     {

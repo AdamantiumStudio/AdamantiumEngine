@@ -26,7 +26,7 @@ namespace Adamantium.Engine.Scenes;
 /// The file may come from anywhere - a mod, say: an entry with an id another entry of the file or an entity of the world
 /// already has is logged and left out, a rotation that is no rotation is taken as none.
 /// </summary>
-public sealed class SceneBuilder
+public sealed partial class SceneBuilder
 {
     private const int DefaultViewWidth = 800;
     private const int DefaultViewHeight = 600;
@@ -50,14 +50,16 @@ public sealed class SceneBuilder
     public IReadOnlyList<GameComponentProblem> Problems { get; private set; } = [];
 
     /// <summary>Loads the models of <paramref name="scene"/>, then builds it: for a world no frame is running in. A
-    /// running universe loads with <see cref="LoadModelsAsync"/> anywhere and builds on its own thread.</summary>
+    /// running universe loads with <see cref="LoadModelsAsync(SceneFile)"/> anywhere and builds on its own thread.</summary>
     public async Task<IReadOnlyList<Entity>> Build(SceneFile scene) => Build(scene, await LoadModelsAsync(scene));
 
     /// <summary>The models <paramref name="scene"/> stands, by asset name, each loaded once, all at once; null for one
-    /// that did not load. From any thread.</summary>
+    /// that did not load. The copies of prefabs in the scene are made whole first, their prefabs loaded. From any thread.
+    /// </summary>
     public async Task<IReadOnlyDictionary<string, SceneData>> LoadModelsAsync(SceneFile scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
+        await Prefab.UnfoldAsync(scene, assets).ConfigureAwait(false);
         var loads = new Dictionary<string, Task<SceneData>>(StringComparer.Ordinal);
         foreach (var model in scene.Models)
         {
@@ -94,7 +96,7 @@ public sealed class SceneBuilder
 
         (scene.Environment ?? new SceneEnvironmentEntry()).ApplyTo(target.Environment);
         target.Hud = string.IsNullOrWhiteSpace(scene.Hud) ? null : scene.Hud;
-        return Make(scene, models, []);
+        return PutInWorld(Make(scene, models, []));
     }
 
     /// <summary>Adds a copy of <paramref name="scene"/>'s entries, moved by <paramref name="offset"/>, beside what stands in the target.</summary>
@@ -122,16 +124,36 @@ public sealed class SceneBuilder
         var byId = heldTo.Count == 0
             ? []
             : StandingIn(target).Where(entity => heldTo.Contains(entity.Uid)).ToDictionary(entity => entity.Uid);
-        return Make(copy, models, byId);
+        return PutInWorld(Make(copy, models, byId));
     }
 
+    private IReadOnlyList<Entity> PutInWorld(IReadOnlyList<Entity> entities)
+    {
+        foreach (var entity in entities)
+        {
+            if (entity.Owner == null)
+                world.EntityManager.AddEntity(entity, target);
+        }
+
+        return entities;
+    }
+
+    // The entities of the scene's entries, joined to their owners but not yet to the world. One made beside the entity it
+    // is of has that one's id, and finds the parts of its models there.
     private IReadOnlyList<Entity> Make(SceneFile scene, IReadOnlyDictionary<string, SceneData> models,
-        Dictionary<UInt128, Entity> byId)
+        Dictionary<UInt128, Entity> byId, Dictionary<UInt128, Entity> beside = null)
     {
         var made = new List<Made>();
-        var inWorld = WorldIds();
+        var inWorld = beside == null ? WorldIds() : [];
         var problems = new List<GameComponentProblem>();
         Problems = problems;
+
+        var held = TakeHeldByMissing(scene, byId);
+        foreach (var copy in Admitted(scene.Prefabs.FindAll(copy => !copy.IsWhole), byId, inWorld))
+        {
+            AddMade(copy, MakeMissing(copy, held), byId, made);
+            held = null;
+        }
 
         foreach (var model in Admitted(scene.Models, byId, inWorld)) AddMade(model, MakeModel(model, models), byId, made);
         foreach (var light in Admitted(scene.Lights, byId, inWorld)) AddMade(light, MakeLight(light), byId, made);
@@ -164,11 +186,12 @@ public sealed class SceneBuilder
                 ApplyJoints(each.Entity, each.Entry, byId);
         }
 
+        var parts = PartsOf(scene, beside ?? byId);
         foreach (var entry in scene.Components)
         {
             if (byId.TryGetValue(entry.On, out var entity))
             {
-                SceneComponents.Attach(entity, entry, world.Satellites.Get<IWorldCode>(), problems);
+                SceneComponents.Attach(entity, entry.Ids?.Translate(entry, parts) ?? entry, world.Satellites.Get<IWorldCode>(), problems);
             }
             else
             {
@@ -177,16 +200,10 @@ public sealed class SceneBuilder
             }
         }
 
+        LinkToPrefabs(scene, byId);
         var entities = new List<Entity>(made.Count);
         foreach (var each in made)
-        {
-            var entity = each.Entity;
-            entities.Add(entity);
-            if (entity.Owner == null)
-            {
-                world.EntityManager.AddEntity(entity, target);
-            }
-        }
+            entities.Add(each.Entity);
 
         return entities;
     }

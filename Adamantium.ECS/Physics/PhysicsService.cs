@@ -207,7 +207,7 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
         {
             FindProcessor()?.BeginFrame();
             if (_stepsOnOwnThread)
-                _simulation.Update();
+                _simulation.Update(appTime.FrameTime);
             else
                 _simulation.Advance(appTime.FrameTime);
 
@@ -252,7 +252,7 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
     protected override void OnStarted()
     {
         if (_stepsOnOwnThread)
-            _simulation?.Start();
+            _simulation?.Start(followsFrames: true);
     }
 
     // The project's physics from the section the game was started with, when there is one; one that cannot be read is

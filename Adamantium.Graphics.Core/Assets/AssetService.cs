@@ -85,6 +85,16 @@ public class AssetService : DisposableObject, IAssetService
         return Find(PathOf(assetName, null)) is { } found ? Path.GetFullPath(found) : null;
     }
 
+    public string NameOf(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (!Path.IsPathFullyQualified(path))
+            return path;
+
+        return Resolvers.OfType<FileSystemAssetResolver>().Select(resolver => resolver.NameOf(path))
+            .FirstOrDefault(name => name != null) ?? path;
+    }
+
     public IReadOnlyList<AssetFileInfo> GetAssets(string folder)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
@@ -96,7 +106,7 @@ public class AssetService : DisposableObject, IAssetService
             .ToList();
         var paths = new HashSet<string>(files, FileNameComparer);
 
-        // A model's source is its asset file's, a scene's picture its scene's: each listed once, as the asset it is of.
+        // A model's source is its asset file's, a scene's or a prefab's picture its own: each listed once, as the asset it is of.
         return files
             .Where(file => !paths.Contains(file + AssetFile.FileExtension) && !IsSceneThumbnail(file, paths))
             .Select(file => new AssetFileInfo(file))
@@ -106,6 +116,11 @@ public class AssetService : DisposableObject, IAssetService
 
     private static bool IsSceneThumbnail(string file, HashSet<string> paths)
     {
+        var prefab = Path.ChangeExtension(file, null);
+        if (prefab.EndsWith(AssetFileInfo.PrefabExtension, StringComparison.OrdinalIgnoreCase) && paths.Contains(prefab)
+            && FileNameComparer.Equals(AssetFileInfo.PrefabThumbnailOf(prefab), file))
+            return true;
+
         var scene = Path.ChangeExtension(file, AssetFileInfo.SceneExtension);
         return paths.Contains(scene) && FileNameComparer.Equals(AssetFileInfo.SceneThumbnailOf(scene), file);
     }

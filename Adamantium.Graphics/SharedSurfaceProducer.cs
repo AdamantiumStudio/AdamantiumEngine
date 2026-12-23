@@ -89,9 +89,15 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
 
         var start = Stopwatch.GetTimestamp();
         _demandSeen = _surface.Descriptor.Demand.WaitBeyond(_demandSeen, timeout);
-        var left = timeout - Stopwatch.GetElapsedTime(start);
+        // The frame before is done first: frames queued ahead on a busy card come out in bunches, some never shown.
+        if (_unannouncedDescriptor == null)
+        {
+            var newest = _surface.SurfaceAt(Array.IndexOf(_written, _lastProduced));
+            newest.WaitProduced(_lastProduced, Left(timeout, start));
+        }
+
         var oldest = OldestSurface();
-        var shown = _surface.SurfaceAt(oldest).WaitConsumed(_written[oldest], left > TimeSpan.Zero ? left : TimeSpan.Zero);
+        var shown = _surface.SurfaceAt(oldest).WaitConsumed(_written[oldest], Left(timeout, start));
         if (!shown)
         {
             _surface.Descriptor.Demand.WhenBeyond(_demandSeen, _askFrame ??= _consumer.AskFrame);
@@ -123,6 +129,12 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
     }
 
     public void Dispose() => Release(retire: true);
+
+    private static TimeSpan Left(TimeSpan timeout, long start)
+    {
+        var left = timeout - Stopwatch.GetElapsedTime(start);
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    }
 
     private int FreeSurface()
     {

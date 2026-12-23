@@ -42,6 +42,10 @@ public sealed class SharedSurface : Texture
     /// <summary>For the producer: waits until the consumer is done with <paramref name="value"/>; false on timeout.</summary>
     public bool WaitConsumed(ulong value, TimeSpan timeout) => Sharing.WaitConsumed(value, timeout);
 
+    /// <summary>For a producer: waits until the card has done frame <paramref name="value"/>, sent into this surface;
+    /// false on timeout.</summary>
+    public bool WaitProduced(ulong value, TimeSpan timeout) => Sharing.WaitProduced(value, timeout);
+
     /// <summary>For the consumer: copies the newest frame into <see cref="FrameCopy"/>, gives the ring back.</summary>
     public void CopyNewestFrame(IGraphicsDevice device)
     {

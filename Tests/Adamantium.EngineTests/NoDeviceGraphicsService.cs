@@ -4,7 +4,8 @@ using Adamantium.Graphics.Core;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>A graphics service with no device at all: an output added to a platform gets none and draws nothing.</summary>
+/// <summary>A graphics service with no device unless a test gives it one: an output added to a platform gets none and
+/// draws nothing.</summary>
 public class NoDeviceGraphicsService : IGraphicsDeviceService
 {
     public bool IsInDebugMode { get; set; }
@@ -15,7 +16,7 @@ public class NoDeviceGraphicsService : IGraphicsDeviceService
 
     public bool DeviceUpdateNeeded { get; set; }
 
-    public IMainGraphicsDevice MainGraphicsDevice => null;
+    public IMainGraphicsDevice MainGraphicsDevice { get; init; }
 
     public IGraphicsDevice ResourceLoaderDevice => null;
 

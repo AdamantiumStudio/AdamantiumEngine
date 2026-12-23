@@ -19,8 +19,9 @@ public interface ISharedSurfaceProducer : IDisposable
     /// the frame that started them is in them, not shown yet.</summary>
     bool HandsOverWithNextFrame { get; }
 
-    /// <summary>Waits until the consumer asks for a frame and has given back a surface for it, up to
-    /// <paramref name="timeout"/>. Gives whether it did; if not, asks for a frame again on the consumer's next ask.</summary>
+    /// <summary>Waits until the consumer asks for a frame, the card has done the frame before and the consumer has
+    /// given back a surface for this one, up to <paramref name="timeout"/>. Gives whether it has a surface; if not, asks
+    /// for a frame again on the consumer's next ask.</summary>
     bool WaitUntilShown(TimeSpan timeout);
 
     /// <summary>Lets the consumer go of the surfaces and frees them: <paramref name="retire"/> once the device's frames

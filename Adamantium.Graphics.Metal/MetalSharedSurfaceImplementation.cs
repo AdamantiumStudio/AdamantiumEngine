@@ -67,6 +67,10 @@ internal sealed class MetalSharedSurfaceImplementation : ISharedSurfaceImplement
         value <= ConsumeValue ||
         _consumed.Metal.Event.WaitUntilSignaledValue(value, (ulong)Math.Ceiling(timeout.TotalMilliseconds));
 
+    public bool WaitProduced(ulong value, TimeSpan timeout) =>
+        value <= ProduceValue ||
+        _produced.Metal.Event.WaitUntilSignaledValue(value, (ulong)Math.Ceiling(timeout.TotalMilliseconds));
+
     public ulong CopyNewestHostFrame(IGraphicsDevice device) => 0;
 
     public void CopyFrameAndRelease(IGraphicsDevice device, ulong frame, ITexture copy,

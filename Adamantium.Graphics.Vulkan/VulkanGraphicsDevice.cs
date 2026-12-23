@@ -2854,6 +2854,9 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             if (InFlightFences != null)
                 foreach (var fence in InFlightFences) LogicalDevice?.DestroyFence(fence);
 
+            // Disposed, it has no frames to wait for: who drew on it before the card was lost may still ask.
+            InFlightFences = null;
+
             LogicalDevice?.FreeCommandBuffers(GraphicsCommandPool, (uint)commandBuffers.Length, commandBuffers);
             FreeRetiredRecordings();
             FreeAsideBuffers();
