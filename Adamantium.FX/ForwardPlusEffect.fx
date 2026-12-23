@@ -4,6 +4,7 @@
 // composite serves both.
 
 #include "Includes/MeshPixel.fxh"
+#include "Includes/Meshlets.fxh"
 #include "Includes/ClusteredLights.fxh"
 #include "Includes/SimpleLighting.fxh"
 #include "Includes/PBRLighting.fxh"
@@ -222,6 +223,49 @@ technique ForwardPlus
         PixelShader = LitWeightedTextured_PS;
     }
 
+    // As the passes without Meshlet in their names, drawn by meshlets.
+    pass MeshletDepth
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Depth_MS;
+        PixelShader = Depth_PS;
+    }
+
+    pass MeshletColored
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = LitColored_PS;
+    }
+
+    pass MeshletTextured
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = LitTextured_PS;
+    }
+
+    pass MeshletMaskedTextured
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = LitMaskedTextured_PS;
+    }
+
+    pass MeshletWeightedColored
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = LitWeightedColored_PS;
+    }
+
+    pass MeshletWeightedTextured
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = LitWeightedTextured_PS;
+    }
+
     pass WeightedComposite
     {
         VertexShader = Fullscreen_VS;
@@ -265,6 +309,27 @@ technique PBR
     pass SkinnedWeighted
     {
         VertexShader = LitSkinned_VS;
+        PixelShader = PBRWeighted_PS;
+    }
+
+    pass MeshletOpaque
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = PBROpaque_PS;
+    }
+
+    pass MeshletMasked
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = PBRMasked_PS;
+    }
+
+    pass MeshletWeighted
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
         PixelShader = PBRWeighted_PS;
     }
 }

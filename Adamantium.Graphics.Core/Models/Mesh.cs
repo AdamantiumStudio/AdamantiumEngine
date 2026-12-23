@@ -19,6 +19,9 @@ public class Mesh
     private Vector3<double>[] triangleTreePoints;
     private int[] triangleTreeIndices;
     private PrimitiveType triangleTreeTopology;
+    private MeshletSet meshlets;
+    private int meshletsVersion;
+    private PrimitiveType meshletsTopology;
     private ConvexHull convexHull;
     private int convexHullVersion;
     private Vector3<double>[] convexHullPoints;
@@ -179,7 +182,23 @@ public class Mesh
     }
 
     /// <summary>A new tree of the mesh's triangles as they are now, kept by the caller: a skin refits its own.</summary>
-    public TriangleTree BuildTriangleTree()
+    public TriangleTree BuildTriangleTree() => new(NarrowPoints(), GatherTriangles());
+
+    /// <summary>The mesh's triangles split into meshlets for mesh shaders, none for lines or points: split on first use
+    /// and again after the geometry changes.</summary>
+    public MeshletSet GetMeshlets()
+    {
+        if (meshlets == null || meshletsVersion != version || meshletsTopology != MeshTopology)
+        {
+            meshlets = MeshletSet.Split(NarrowPoints(), GatherTriangles());
+            meshletsVersion = version;
+            meshletsTopology = MeshTopology;
+        }
+
+        return meshlets;
+    }
+
+    private Vector3F[] NarrowPoints()
     {
         var points = new Vector3F[Points.Length];
         for (int i = 0; i < points.Length; i++)
@@ -187,7 +206,7 @@ public class Mesh
             points[i] = Points[i].As<float>();
         }
 
-        return new TriangleTree(points, GatherTriangles());
+        return points;
     }
 
     /// <summary>The corners of the mesh's triangles, three to each, as indices of its points and wound as the first
@@ -1130,6 +1149,7 @@ public class Mesh
 
         Points = optimizedPositions.ToArray();
         Indices = indices.ToArray();
+        IsModified = true;
 
         if (Semantic.HasFlag(VertexSemantic.Normal))
         {
@@ -1706,6 +1726,7 @@ public class Mesh
             Indices[i] = i;
         }
 
+        IsModified = true;
         return this;
     }
 
@@ -1731,6 +1752,7 @@ public class Mesh
             Indices = reversed.ToArray();
         }
 
+        IsModified = true;
         return this;
     }
 

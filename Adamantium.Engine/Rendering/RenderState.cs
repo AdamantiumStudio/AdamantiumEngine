@@ -27,5 +27,14 @@ public readonly struct RenderState
     public bool DepthWrite { get; }
     public PrimitiveType? TopologyOverride { get; }
 
+    /// <summary>Sets the device to draw by it, the triangles filled as <paramref name="fill"/> says.</summary>
+    public void Apply(IGraphicsDevice device, FillMode fill)
+    {
+        device.PolygonMode = fill;
+        device.CullMode = CullMode;
+        device.DepthTestEnabled = DepthTest;
+        device.DepthWriteEnable = DepthWrite;
+    }
+
     public static readonly RenderState Default = new(false, CullMode.None, true, true, null);
 }

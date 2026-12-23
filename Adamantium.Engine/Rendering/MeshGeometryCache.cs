@@ -138,9 +138,15 @@ public sealed class MeshGeometryCache : DisposableObject
             return shared.Geometry;
         }
 
+        // Mesh shaders read the vertices by their address.
+        var usage = BufferUsageFlags.VertexBuffer | BufferUsageFlags.TransferDst;
+        if (_device.MainDevice.IsMeshShaderEnabled)
+        {
+            usage |= BufferUsageFlags.StorageBuffer;
+        }
+
         var vertexBuffer = vertices.Length > 0
-            ? Uploaded(Buffer.Vertex.New<T>(_device, (uint)vertices.Length, BufferMemoryUsage.GpuOnly),
-                vertices)
+            ? Uploaded(Buffer.New<T>(_device, (ulong)vertices.Length, usage, BufferMemoryUsage.GpuOnly), vertices)
             : null;
         var indexBuffer = indices.Length > 0
             ? Uploaded(Buffer.Index.New<int>(_device, (uint)indices.Length, BufferMemoryUsage.GpuOnly),

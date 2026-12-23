@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\Adamantium.EffectsCompiler\Adamantium.EffectsCompiler.csproj" />
+    <ProjectReference Include="..\..\Adamantium.Engine\Adamantium.Engine.csproj" />
     <ProjectReference Include="..\Adamantium.Engine.WebGpuTests.Scene\Adamantium.Engine.WebGpuTests.Scene.csproj" />
   </ItemGroup>
 

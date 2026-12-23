@@ -153,6 +153,15 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// among them.</summary>
     public bool ShowsSelectedColliders { get; set; }
 
+    /// <summary>Whether meshes are drawn by mesh shaders where the device has them, only the parts of each that can be
+    /// seen; off, or on a device without them, by their vertices. Skinned meshes and wireframes always are.</summary>
+    public bool UsesMeshShaders { get; set; }
+
+    /// <summary>Whether <see cref="UsesMeshShaders"/> has an effect on <paramref name="device"/>: it needs task shaders
+    /// too, which leave out the parts that cannot be seen.</summary>
+    public static bool CanUseMeshShaders(IMainGraphicsDevice device) =>
+        device is { IsMeshShaderEnabled: true, IsTaskShaderEnabled: true };
+
     /// <summary>The color colliders are drawn in.</summary>
     public Vector3F ColliderColor { get; set; } = new(0.57f, 0.96f, 0.55f);
 
@@ -892,7 +901,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps);
 
         var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
-            !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);
+            !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride,
+            CanDrawMeshlets(meshData) && geometry.PrepareMeshlets(GraphicsDevice, meshData.Mesh));
         if (!groups.TryGetValue(key, out var group))
         {
             group = spareGroups.Count > 0 ? spareGroups.Pop() : new MeshDrawGroup();
@@ -908,6 +918,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         group.NearestSquared = Math.Min(group.NearestSquared,
             world.M41 * world.M41 + world.M42 * world.M42 + world.M43 * world.M43);
     }
+
+    private bool CanDrawMeshlets(MeshData data) =>
+        UsesMeshShaders && CanUseMeshShaders(GraphicsDevice.MainDevice)
+        && data is { RenderMode: not MeshRenderMode.Skinned, IsWireFrame: false, TopologyOverride: null };
 
     private uint IndexOf(ITexture texture) =>
         texture == null ? MeshInstance.NoMap : GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(texture);
@@ -1025,9 +1039,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
                 continue;
             }
 
-            effect.InstanceBase.SetValue(group.First);
-            pass.Apply();
-            key.Geometry.Draw(GraphicsDevice, key.State, (uint)group.Instances.Count);
+            DrawGroup(group, pass);
             calls++;
         }
 
@@ -1052,11 +1064,74 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         foreach (var group in drawn)
         {
-            var key = group.Key;
-            effect.InstanceBase.SetValue(group.First);
-            key.Pass.Apply();
-            key.Geometry.Draw(GraphicsDevice, key.State, (uint)group.Instances.Count);
+            DrawGroup(group, group.Key.Pass);
         }
+    }
+
+    // All its copies by the pass, or by the meshlets' one that draws the same.
+    private void DrawGroup(MeshDrawGroup group, IEffectPass pass)
+    {
+        if (group.Key.ByMeshlets)
+        {
+            DrawMeshlets(group, MeshletPassOf(pass));
+            return;
+        }
+
+        effect.InstanceBase.SetValue(group.First);
+        pass.Apply();
+        group.Key.Geometry.Draw(GraphicsDevice, group.Key.State, (uint)group.Instances.Count);
+    }
+
+    private void DrawMeshlets(MeshDrawGroup group, IEffectPass pass)
+    {
+        var geometry = group.Key.Geometry;
+        var meshlets = geometry.Meshlets;
+        effect.Meshlets.SetValue(meshlets.MeshletsAddress);
+        effect.MeshletVertices.SetValue(meshlets.VerticesAddress);
+        effect.MeshletTriangles.SetValue(meshlets.TrianglesAddress);
+        effect.VertexData.SetValue(geometry.VertexBuffer.GetDeviceAddress());
+        effect.MeshletCount.SetValue(meshlets.Count);
+        effect.CulledTurn.SetValue(CulledTurnOf(group.Key.CullMode));
+        var copies = (uint)group.Instances.Count;
+        for (var drawn = 0u; drawn < copies; drawn += meshlets.MostCopies)
+        {
+            effect.InstanceBase.SetValue(group.First + drawn);
+            pass.Apply();
+            group.Key.State.Apply(GraphicsDevice, FillMode.Solid);
+            GraphicsDevice.DrawMeshTasks(meshlets.Tasks, Math.Min(copies - drawn, meshlets.MostCopies));
+        }
+    }
+
+    // Which way the triangles a mesh shader's pass leaves out turn on the screen: 1 clockwise, -1 the other, 0 none do.
+    private float CulledTurnOf(CullMode culled)
+    {
+        var front = GraphicsDevice.FrontFace == WindingOrder.Clockwise ? 1f : -1f;
+        return culled switch
+        {
+            CullMode.Front => front,
+            CullMode.Back => -front,
+            _ => 0f
+        };
+    }
+
+    // The pass that draws by meshlets what the given one draws by vertices.
+    private IEffectPass MeshletPassOf(IEffectPass pass)
+    {
+        if (pass == effect.ForwardPlusDepthPass)
+            return effect.ForwardPlusMeshletDepthPass;
+        if (pass == effect.ForwardPlusColoredPass)
+            return effect.ForwardPlusMeshletColoredPass;
+        if (pass == effect.ForwardPlusTexturedPass)
+            return effect.ForwardPlusMeshletTexturedPass;
+        if (pass == effect.ForwardPlusMaskedTexturedPass)
+            return effect.ForwardPlusMeshletMaskedTexturedPass;
+        if (pass == effect.ForwardPlusWeightedColoredPass)
+            return effect.ForwardPlusMeshletWeightedColoredPass;
+        if (pass == effect.ForwardPlusWeightedTexturedPass)
+            return effect.ForwardPlusMeshletWeightedTexturedPass;
+        if (pass == effect.PBROpaquePass)
+            return effect.PBRMeshletOpaquePass;
+        return pass == effect.PBRMaskedPass ? effect.PBRMeshletMaskedPass : effect.PBRMeshletWeightedPass;
     }
 
     // The see-through surfaces, in any order, into the weighted layers - beside the frame, tested against its depth -

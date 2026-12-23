@@ -56,10 +56,7 @@ public sealed class RenderGeometry : DisposableObject
             : null;
         device.VertexType = VertexType;
         device.PrimitiveTopology = edges != null ? PrimitiveType.LineList : topology;
-        device.PolygonMode = state.WireFrame && edges == null ? FillMode.Wireframe : FillMode.Solid;
-        device.CullMode = state.CullMode;
-        device.DepthTestEnabled = state.DepthTest;
-        device.DepthWriteEnable = state.DepthWrite;
+        state.Apply(device, state.WireFrame && edges == null ? FillMode.Wireframe : FillMode.Solid);
 
         if (edges != null)
         {
@@ -74,6 +71,18 @@ public sealed class RenderGeometry : DisposableObject
             device.SetVertexBuffer(_vertexBuffer);
             device.Draw(_vertexBuffer.ElementCount, instanceCount);
         }
+    }
+
+    /// <summary>Its triangles in meshlets, for mesh shaders: there once <see cref="PrepareMeshlets"/> is called.
+    /// </summary>
+    public MeshletGeometry Meshlets { get; private set; }
+
+    /// <summary>Uploads its <see cref="Meshlets"/> unless they are there already; <paramref name="mesh"/> is one of the
+    /// meshes it draws. Gives whether it can be drawn by them.</summary>
+    public bool PrepareMeshlets(IGraphicsDevice device, Mesh mesh)
+    {
+        Meshlets ??= ToDispose(new MeshletGeometry(device, mesh.GetMeshlets()));
+        return Meshlets.MostCopies > 0;
     }
 
     // The edges of its triangles; none when it is made of none.
