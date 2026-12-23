@@ -127,15 +127,20 @@ void CutOut(LIT_PIXEL input, float surfaceAlpha)
     clip(surfaceAlpha * input.albedo.a - input.alphaCutoff);
 }
 
+// A normal, unit length, on the side of the triangle the eye sees; across is square to the triangle, either way.
+float3 SeenNormal(float3 normal, float3 toEye, float3 across)
+{
+    float3 n = dot(normal, normal) > 1e-8f ? normalize(normal) : toEye;
+    float3 seen = dot(across, toEye) < 0.0f ? -across : across;
+    return dot(n, seen) < 0.0f ? -n : n;
+}
+
 // The surface's normal, unit length; turned over when the eye sees the back of the triangle - a two-sided surface's back
 // lit as its front. Which side is seen comes from how the position changes across the pixel, not from the normal: a
 // smooth normal leans away from the eye on a slope still seen from the front, and turning it there lit it from below.
 float3 FacingNormal(float3 normal, float3 toEye, float3 position)
 {
-    float3 n = dot(normal, normal) > 1e-8f ? normalize(normal) : toEye;
-    float3 across = cross(ddx(position), ddy(position));
-    float3 seen = dot(across, toEye) < 0.0f ? -across : across;
-    return dot(n, seen) < 0.0f ? -n : n;
+    return SeenNormal(normal, toEye, cross(ddx(position), ddy(position)));
 }
 
 MeshInstance InstanceOf(uint instanceId)

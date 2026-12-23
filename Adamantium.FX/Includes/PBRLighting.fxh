@@ -169,11 +169,10 @@ float2 EnvironmentShare(float rough, float nv)
     return float2(-1.04f, 1.04f) * a004 + r.zw;
 }
 
-// The environment's light on a surface: what it gathers round its normal, and what it mirrors along its reflection -
-// one bounce, and what the rough surface's further bounces give back of what it misses (Fdez-Aguera, "A
-// Multiple-Scattering Microfacet Model for Real-Time Image-based Lighting", 2019), so a white surface sends back all it
-// gets; the rest of the light is left to the diffuse part. The surface's place is in view space.
-float3 EnvironmentLight(CookTorrance surface, float3 position, float occlusion)
+// How much of the light that comes from all round a surface mirrors to the eye: one bounce, and what the rough
+// surface's further bounces give back of what it misses (Fdez-Aguera, "A Multiple-Scattering Microfacet Model for
+// Real-Time Image-based Lighting", 2019), so a white surface sends back all it gets.
+float3 MirroredShare(CookTorrance surface)
 {
     float nv = max(dot(surface.n, surface.toEye), 1e-4f);
     float3 f0 = lerp(0.04f, surface.base, surface.metal);
@@ -181,10 +180,56 @@ float3 EnvironmentLight(CookTorrance surface, float3 position, float occlusion)
     float3 once = f0 * share.x + share.y;
     float missed = 1.0f - (share.x + share.y);
     float3 average = f0 + (1.0f - f0) / 21.0f;
-    float3 mirrored = once + once * average / (1.0f - missed * average) * missed;
-    float3 diffuse = surface.base * (1.0f - surface.metal) * (1.0f - mirrored) * EnvironmentDiffuse(surface.n, position);
+    return once + once * average / (1.0f - missed * average) * missed;
+}
+
+// How much of it the surface scatters, of what it does not mirror.
+float3 DiffuseShare(CookTorrance surface, float3 mirrored)
+{
+    return surface.base * (1.0f - surface.metal) * (1.0f - mirrored);
+}
+
+// The environment's light on a surface: what it gathers round its normal, and what it mirrors along its reflection. The
+// surface's place is in view space.
+float3 EnvironmentLight(CookTorrance surface, float3 position, float occlusion)
+{
+    float3 mirrored = MirroredShare(surface);
+    float3 diffuse = DiffuseShare(surface, mirrored) * EnvironmentDiffuse(surface.n, position);
     float3 specular = EnvironmentSpecular(reflect(-surface.toEye, surface.n), position, surface.rough) * mirrored;
     return (diffuse + specular) * occlusion;
+}
+
+// The normal seen, n, bent as its map says in the frame of the mesh's normal and tangent; false where there is no
+// tangent across it.
+bool BendByTangent(float3 n, float3 meshNormal, float4 meshTangent, float3 bent, out float3 bentNormal)
+{
+    bentNormal = n;
+    float3 tangent = meshTangent.xyz - n * dot(n, meshTangent.xyz);
+    if (dot(tangent, tangent) <= 1e-8f)
+    {
+        return false;
+    }
+
+    // The bitangent from the side the mesh faces, not the one seen: the back of a two-sided surface keeps its frame.
+    tangent = normalize(tangent);
+    float3 front = dot(meshNormal, n) < 0.0f ? -n : n;
+    float3 bitangent = cross(front, tangent) * (meshTangent.w < 0.0f ? -1.0f : 1.0f);
+    bentNormal = normalize(tangent * bent.x - bitangent * bent.y + n * bent.z);
+    return true;
+}
+
+// The normal bent by a normal map in the frame the texture itself runs by, for a mesh without tangents: two ways along
+// the surface, the second counterclockwise from the first round the normal, and how the texture's place changes by
+// each.
+float3 BendByTexture(float3 n, float3 first, float3 second, float2 byFirst, float2 bySecond, float3 bent)
+{
+    float3 overFirst = cross(second, n);
+    float3 overSecond = cross(n, first);
+    float3 t = overFirst * byFirst.x + overSecond * bySecond.x;
+    float3 b = overFirst * byFirst.y + overSecond * bySecond.y;
+    float scale = rsqrt(max(max(dot(t, t), dot(b, b)), 1e-20f));
+    // The map's green points up the picture, against v.
+    return normalize(t * scale * bent.x - b * scale * bent.y + n * bent.z);
 }
 
 // The normal facing the eye, bent by the normal map when there is one, in the frame of the mesh's tangent - MikkTSpace's,
@@ -193,7 +238,7 @@ float3 EnvironmentLight(CookTorrance surface, float3 position, float occlusion)
 // without tangents has its frame found from how the position and the texture coordinates change across the pixel.
 float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
 {
-    float3 toEye = normalize(-input.viewPosition);
+    float3 toEye = ToEyeFrom(input.viewPosition);
     if (copy.maps.y != NoMap && copy.emission.a > 0.5f)
     {
         // A map of the mesh's own normals turned as the copy is, then as the view, and blended with the mesh's by how much
@@ -212,28 +257,14 @@ float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
 
     float3 bent = MapOf(copy.maps.y, input, float4(0.5f, 0.5f, 1.0f, 1.0f)).xyz * 2.0f - 1.0f;
     bent.xy *= copy.surface.z;
-    float3 tangent = input.viewTangent.xyz - n * dot(n, input.viewTangent.xyz);
-    if (dot(tangent, tangent) > 1e-8f)
+    float3 byTangent;
+    if (BendByTangent(n, input.viewNormal, input.viewTangent, bent, byTangent))
     {
-        // The bitangent from the side the mesh faces, not the one seen: the back of a two-sided surface keeps its frame.
-        tangent = normalize(tangent);
-        float3 front = dot(input.viewNormal, n) < 0.0f ? -n : n;
-        float3 bitangent = cross(front, tangent) * (input.viewTangent.w < 0.0f ? -1.0f : 1.0f);
-        return normalize(tangent * bent.x - bitangent * bent.y + n * bent.z);
+        return byTangent;
     }
 
-    float3 dp1 = ddx(input.viewPosition);
-    float3 dp2 = ddy(input.viewPosition);
-    float2 duv1 = ddx(input.uv);
-    float2 duv2 = ddy(input.uv);
-    float3 dp2perp = cross(dp2, n);
-    float3 dp1perp = cross(n, dp1);
-    float3 t = dp2perp * duv1.x + dp1perp * duv2.x;
-    float3 b = dp2perp * duv1.y + dp1perp * duv2.y;
-    float scale = rsqrt(max(max(dot(t, t), dot(b, b)), 1e-20f));
-    // The screen's y runs down, the other way to the one the frame's sums assume, which turns t and b both over: t
-    // runs against u and b against v, so up the picture.
-    return normalize(-t * scale * bent.x + b * scale * bent.y + n * bent.z);
+    // Down the screen first: what faces the eye turns that way as the normal has it.
+    return BendByTexture(n, ddy(input.viewPosition), ddx(input.viewPosition), ddy(input.uv), ddx(input.uv), bent);
 }
 
 // A PBR pixel lit, in linear light, its alpha with it.
@@ -247,7 +278,7 @@ float4 LitPBR(LIT_PIXEL input, float4 base)
     surface.metal = saturate(copy.surface.x * metalRough.b);
     surface.rough = saturate(copy.surface.y * metalRough.g);
     surface.n = NormalAt(input, copy);
-    surface.toEye = normalize(-input.viewPosition);
+    surface.toEye = ToEyeFrom(input.viewPosition);
     float3 lit = EnvironmentLight(surface, input.viewPosition, occlusion)
                  + DirectLight(surface, input.viewPosition, input.position.xy);
     return float4(lit + EmissionOf(input), base.a);

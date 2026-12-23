@@ -145,8 +145,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     public MeshletCounts MeshletCounts =>
         CountsMeshlets && UsesMeshShaders && meshletCounter is { } counter ? counter.Read() : default;
 
-    /// <summary>How the whole view draws meshes: shaded, as wireframes, both, or by the colors of their meshlets.
-    /// </summary>
+    /// <summary>How the whole view draws meshes: shaded, as wireframes, both, by the colors of their meshlets, or by
+    /// rays.</summary>
     public ViewDisplay Display { get; set; }
 
     /// <summary>Whether an entity's <see cref="EditorDisplay"/> - set for its subtree - changes how it is drawn, as in an
@@ -294,6 +294,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             countsFrame = false;
         }
 
+        EndRays();
         base.EndDraw();
     }
 
@@ -390,6 +391,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         trianglesInScene = 0;
         sceneIndex = Scene?.Index;
         cameraPosition = ActiveCamera.WorldPosition;
+        ChooseRays();
         try
         {
             foreach (var entity in Entities)
@@ -400,6 +402,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             var paletteAddress = GraphicsDevice.UploadFrameData<Matrix4x4F>(palettes.AsSpan(0, paletteMatrices));
             var drawCalls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count
                             + captureFrames.Count;
+            if (tracesRays)
+            {
+                drawCalls += DrawByRays();
+            }
+
             // The opaque leave their depth first, so only what is seen of them is shaded - not their backs, nor what they
             // hide of themselves. Nearest first, for those that leave none: the depth test turns away what the nearer
             // hide. The see-through layers are weighted, in any order.
@@ -742,7 +749,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         var triangles = TriangleCount(meshData);
         trianglesInScene += triangles;
-        if (!inView)
+        // The rays meet what is out of the view too.
+        if (!inView && !tracesRays)
         {
             return true;
         }
@@ -766,7 +774,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         var (shaded, wired) = Drawn(Display, shown);
         shaded &= !IsMaskedOut(material);
-        if (!shaded && !wired)
+        var traced = tracesRays && shaded && transformation.Computed && CanBeTraced(meshData)
+                     && AddForRays(meshData, material, transformation.WorldMatrixF);
+        if (!inView || !shaded && !wired)
         {
             return true;
         }
@@ -774,7 +784,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         // A blended surface's wire is drawn after it, not faded with it.
         var blended = shaded && material?.AlphaMode == AlphaMode.Blend;
         trianglesCounted += triangles;
-        if (shaded)
+        if (shaded && !traced)
         {
             Enqueue(entity, meshData, material, transformation.WorldMatrixF, showsMeshlets:
                 Display == ViewDisplay.Meshlets && shown is EntityDisplay.AsView or EntityDisplay.Inherited);
@@ -842,6 +852,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         return material is { IsMasked: true } && LiveTexture(material.Texture) == null
                && material.DiffuseColor.W < material.AlphaCutoff;
     }
+
+    // Below this alpha none of it is drawn: only a masked material has one.
+    private static float AlphaCutoffOf(Material material) =>
+        material is { AlphaMode: AlphaMode.Mask } ? material.AlphaCutoff : 0f;
 
     private static long TriangleCount(MeshData meshData)
     {
@@ -912,7 +926,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var skinned = meshData.RenderMode == MeshRenderMode.Skinned;
         var alphaMode = material?.AlphaMode ?? AlphaMode.Opaque;
         var albedo = AlbedoOf(material, alphaMode);
-        var alphaCutoff = alphaMode == AlphaMode.Mask ? material.AlphaCutoff : 0f;
+        var alphaCutoff = AlphaCutoffOf(material);
         // A see-through surface goes into the weighted layers, in any order, tested against the depth but not writing
         // it.
         var seeThrough = alphaMode == AlphaMode.Blend;
@@ -923,26 +937,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             material = null;
         }
 
-        var texture = LiveTexture(material?.Texture);
-        var textured = texture != null;
-        var physical = material?.Lighting == LightingModel.PBR;
-        var pass = physical
+        var textured = LiveTexture(material?.Texture) != null;
+        var pass = material?.Lighting == LightingModel.PBR
             ? PBRPassOf(skinned, masked: alphaMode == AlphaMode.Mask, seeThrough)
             : PassOf(skinned, textured, masked: alphaMode == AlphaMode.Mask, seeThrough);
         var (first, count) = skinned ? PaletteOf(entity.GetComponent<Skin>(), world) : default;
-        var textureIndex = IndexOf(texture);
-        var emissive = IndexOf(LiveTexture(material?.EmissiveTexture));
-        var maps = physical
-            ? new MaterialMapIndices(IndexOf(LiveTexture(material.MetallicRoughnessTexture)),
-                IndexOf(LiveTexture(material.NormalTexture)), IndexOf(LiveTexture(material.OcclusionTexture)), emissive)
-            : MaterialMapIndices.None with { Emissive = emissive };
-        var surface = material == null
-            ? default
-            : new Vector4F(material.MetallicFactor, material.RoughnessFactor, material.NormalScale, material.OcclusionStrength);
-        var emission = material == null
-            ? default
-            : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
-        var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps);
+        var instance = CopyOf(material, world, albedo, alphaCutoff, first, count);
 
         var key = new MeshDrawKey(geometry, pass, cull, meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride, byMeshlets,
@@ -961,6 +961,27 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         // The world is the eye's own: its translation is how far the copy's origin is.
         group.NearestSquared = Math.Min(group.NearestSquared,
             world.M41 * world.M41 + world.M42 * world.M42 + world.M43 * world.M43);
+    }
+
+    // A copy as the shaders read it, with its joints' place in the palettes when it has any.
+    private MeshInstance CopyOf(Material material, in Matrix4x4F world, Vector4F albedo, float alphaCutoff,
+        uint firstJoint, uint jointCount)
+    {
+        var physical = material?.Lighting == LightingModel.PBR;
+        var emissive = IndexOf(LiveTexture(material?.EmissiveTexture));
+        var maps = physical
+            ? new MaterialMapIndices(IndexOf(LiveTexture(material.MetallicRoughnessTexture)),
+                IndexOf(LiveTexture(material.NormalTexture)), IndexOf(LiveTexture(material.OcclusionTexture)), emissive)
+            : MaterialMapIndices.None with { Emissive = emissive };
+        var surface = material == null
+            ? default
+            : new Vector4F(material.MetallicFactor, material.RoughnessFactor, material.NormalScale,
+                material.OcclusionStrength);
+        var emission = material == null
+            ? default
+            : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
+        return new MeshInstance(world, albedo, firstJoint, jointCount, IndexOf(LiveTexture(material?.Texture)),
+            alphaCutoff, emission, surface, maps);
     }
 
     private bool CanDrawMeshlets(MeshData data) =>
@@ -1298,6 +1319,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         wiresOverBlended.Clear();
         colliders.Clear();
         captureFrames.Clear();
+        rayTracedView?.ForgetCopies();
     }
 
     private void Recycle(List<MeshDrawGroup> recycled)
@@ -1439,6 +1461,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect?.Dispose();
         basicEffect?.Dispose();
         meshletCounter?.Dispose();
+        rayTracedView?.Dispose();
         foreach (var buffer in clusterCounts)
         {
             buffer.Dispose();
@@ -1456,7 +1479,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         toneMapEffect = null;
         basicEffect = null;
         meshletCounter = null;
+        rayTracedView = null;
         countsFrame = false;
+        tracesRays = false;
         base.ReleaseDeviceResources();
     }
 }

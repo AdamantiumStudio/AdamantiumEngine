@@ -85,6 +85,42 @@ public sealed class RenderGeometry : DisposableObject
         return Meshlets.MostCopies > 0;
     }
 
+    /// <summary>Its triangles as rays find them: there once <see cref="PrepareRays"/> gives that they are.</summary>
+    internal RayTracingGeometry Rays { get; private set; }
+
+    /// <summary>The corners of the triangles in <see cref="Rays"/>, three to each.</summary>
+    internal IBuffer RayCorners { get; private set; }
+
+    /// <summary>Makes its <see cref="Rays"/> unless they are there already. Gives whether rays can meet it: a mesh of
+    /// lines or points they cannot.</summary>
+    internal bool PrepareRays(IGraphicsDevice device)
+    {
+        if (Rays != null)
+        {
+            return true;
+        }
+
+        if (_vertexBuffer == null)
+        {
+            return false;
+        }
+
+        if (RayCorners == null)
+        {
+            var corners = Mesh.GatherTriangles(Topology, _indices, (int)_vertexBuffer.ElementCount);
+            if (corners.Length == 0)
+            {
+                return false;
+            }
+
+            RayCorners = ToDispose(MeshGeometryCache.Uploaded(Buffer.New<int>(device, (ulong)corners.Length,
+                BufferUsageFlags.StorageBuffer | BufferUsageFlags.TransferDst, BufferMemoryUsage.GpuOnly), corners));
+        }
+
+        Rays = ToDispose(RayTracingGeometry.New(device, _vertexBuffer, RayCorners));
+        return true;
+    }
+
     // The edges of its triangles; none when it is made of none.
     private IBuffer Edges(IGraphicsDevice device)
     {

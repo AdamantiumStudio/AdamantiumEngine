@@ -8,8 +8,15 @@
   tells whether anything is in its way. A clear texel of a copy that is not `IsOpaque` lets the ray through.
 - `GraphicsAdapter.SupportsRayTracing` and `IMainGraphicsDevice.IsRayTracingEnabled` tell whether the graphics card
   traces rays. Vulkan and WebGPU refuse with the reason.
+- `ViewDisplay.RayTraced` draws a view's scene by rays: reflections, shadows and light thrown from one surface to
+  another, by the lighting models and materials of the usual frame. Each frame adds a path a pixel to the picture, which
+  clears while nothing in it changes; `ForwardPlusRenderingProcessor.RayTracedFrames` tells how many it is made of.
+  Models moved by a skeleton, terrain, water and particles are drawn over it as before: they are not reflected, nor seen
+  through glass that stands before them. Where the graphics card traces no rays the view is drawn as usual.
 
 ### Fixed
 
+- An orthographic view no longer shows a false bright rim round lit surfaces, nor their highlights out of place: light
+  is reflected toward the direction the view looks from, and not toward a point.
 - Normals of a model scaled more along one axis than another, by its place or by a joint, are perpendicular to its
   surface. They used to tilt with the stretch, which skewed the light on it.

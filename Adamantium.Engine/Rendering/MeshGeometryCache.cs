@@ -138,9 +138,9 @@ public sealed class MeshGeometryCache : DisposableObject
             return shared.Geometry;
         }
 
-        // Mesh shaders read the vertices by their address.
+        // Mesh shaders and rays read the vertices by their address.
         var usage = BufferUsageFlags.VertexBuffer | BufferUsageFlags.TransferDst;
-        if (_device.MainDevice.IsMeshShaderEnabled)
+        if (_device.MainDevice.IsMeshShaderEnabled || _device.MainDevice.IsRayTracingEnabled)
         {
             usage |= BufferUsageFlags.StorageBuffer;
         }
