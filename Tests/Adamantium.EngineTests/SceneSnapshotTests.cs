@@ -557,6 +557,51 @@ public class SceneSnapshotTests
         });
     }
 
+    // What is generated is its maker's - a terrain's pieces - which goes on making, showing and taking them out by
+    // itself: put back, or kept and put before and after, a scene touches none of it.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void WhatIsGenerated_StaysAsItsMakerLeftIt(bool keepsChanges)
+    {
+        var shownLater = new Entity(_group, "Shown later") { IsTransient = true, Visible = false };
+        var takenOut = new Entity(_group, "Taken out") { IsTransient = true };
+        var under = new Entity(takenOut, "Under it");
+        _world.ForceUpdate();
+        var snapshot = SceneSnapshot.Take(_scene);
+        shownLater.Visible = true;
+        _world.EntityManager.RemoveEntity(takenOut);
+        var made = new Entity(_group, "Made") { IsTransient = true };
+        var heldByMade = new Entity(made, "Held by it");
+        _group.Transform.Position = new WorldPosition(9, 9, 9);
+        _world.ForceUpdate();
+
+        if (keepsChanges)
+        {
+            var kept = snapshot.KeepChanges();
+            kept.PutBefore();
+            _world.ForceUpdate();
+            kept.PutAfter();
+            _world.ForceUpdate();
+            kept.PutBefore();
+        }
+        else
+        {
+            snapshot.Restore();
+        }
+
+        _world.ForceUpdate();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_group.Transform.Position, Is.EqualTo(new WorldPosition(1, 0, 0)), "the scene's own goes back");
+            Assert.That(shownLater.Visible, Is.True);
+            Assert.That(InScene(made), Is.True, "made since, still there");
+            Assert.That(InScene(heldByMade), Is.True);
+            Assert.That(InScene(takenOut), Is.False, "taken out since, still gone");
+            Assert.That(InScene(under), Is.False);
+        });
+    }
+
     private Entity Named(string name)
     {
         var stack = new Stack<Entity>(_scene.RootEntities);

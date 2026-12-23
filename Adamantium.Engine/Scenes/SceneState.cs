@@ -5,6 +5,7 @@ using Adamantium.Multiverse;
 
 namespace Adamantium.Engine.Scenes;
 
+// What is generated under an entity - a terrain's pieces - is not in it: its maker shows it, makes more, takes it out.
 internal sealed class SceneState
 {
     private readonly SceneFile _file;
@@ -50,15 +51,19 @@ internal sealed class SceneState
             if (parts.Count == 0)
                 continue;
 
-            var ownChildren = new Entity[parts.Count];
+            var ownChildren = new List<Entity>();
             for (var i = 0; i < parts.Count; i++)
             {
-                ownChildren[i] = parts[i];
+                if (parts[i].IsTransient)
+                    continue;
+
+                ownChildren.Add(parts[i]);
                 states[parts[i]] = EntityState.Of(parts[i], owner, i);
                 stack.Push(parts[i]);
             }
 
-            children[owner] = ownChildren;
+            if (ownChildren.Count > 0)
+                children[owner] = [.. ownChildren];
         }
 
         return new SceneState(scene, file, states, roots, children);
@@ -121,7 +126,8 @@ internal sealed class SceneState
         var leaving = new HashSet<Entity>();
         foreach (var entity in going)
         {
-            if (!_states.ContainsKey(entity) && !IsUnderAny(entity, keep) && !viewCameras.Contains(entity))
+            if (!_states.ContainsKey(entity) && !IsGenerated(entity) && !IsUnderAny(entity, keep)
+                && !viewCameras.Contains(entity))
                 leaving.Add(entity);
         }
 
@@ -130,6 +136,17 @@ internal sealed class SceneState
             if (!GoesWithOwner(entity, leaving))
                 manager.RemoveEntity(entity);
         }
+    }
+
+    private static bool IsGenerated(Entity entity)
+    {
+        for (var current = entity; current.Owner != null; current = current.Owner)
+        {
+            if (current.IsTransient)
+                return true;
+        }
+
+        return false;
     }
 
     private static bool GoesWithOwner(Entity entity, HashSet<Entity> leaving)
