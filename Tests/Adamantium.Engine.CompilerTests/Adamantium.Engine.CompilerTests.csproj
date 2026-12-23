@@ -22,7 +22,7 @@
         <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       </Content>
       <!-- The engine's own, as they are shipped. -->
-      <Content Include="..\..\Adamantium.FX\FontEffect.fx;..\..\Adamantium.FX\Includes\TargetModel.fxh"
+      <Content Include="..\..\Adamantium.FX\FontEffect.fx;..\..\Adamantium.FX\Includes\TargetModel.fxh;..\..\Adamantium.FX\Includes\InkCoverage.fxh"
                LinkBase="CompilerEffects\Engine" CopyToOutputDirectory="PreserveNewest" />
     </ItemGroup>
 

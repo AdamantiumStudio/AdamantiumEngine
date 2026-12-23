@@ -271,7 +271,8 @@ internal sealed class TextNavigator
             var strikeoutSize = font.StrikeoutSize > 0 ? font.StrikeoutSize * scale : thickness;
             var ascender = (font.Ascender > 0 ? font.Ascender : em * 0.8) * scale;
 
-            var lineColor = attributes.DecorationColor ?? attributes.Foreground;
+            var linePaint = attributes.DecorationColor == null ? attributes.Paint : null;
+            var lineColor = attributes.DecorationColor ?? (linePaint == null ? attributes.Foreground : null);
             var vertical = WritingMode == WritingMode.VerticalRightToLeft;
             var size = attributes.FontSize ?? fontSize;
             var runShift = Raise(_laid.Font, WritingMode, attributes, font, size, fontSize);
@@ -345,7 +346,7 @@ internal sealed class TextNavigator
                 {
                     adornments.Add(new TextAdornment(TextAdornmentKind.Squiggle,
                         Placed(new RectangleF(left, (float)(vertical ? beside - 3 * thickness : underlineTop), width,
-                            (float)(thickness * 3))), lineColor));
+                            (float)(thickness * 3))), lineColor) { Paint = linePaint });
                 }
 
                 void AddLine(TextDecorationLocation location, double lineThickness, double offset, Color? color,
@@ -374,7 +375,10 @@ internal sealed class TextNavigator
                         _ => TextAdornmentKind.Baseline,
                     };
                     adornments.Add(new TextAdornment(kind,
-                        Placed(new RectangleF(left, (float)(y + offset), width, (float)lineThickness)), color, dashes));
+                        Placed(new RectangleF(left, (float)(y + offset), width, (float)lineThickness)), color, dashes)
+                    {
+                        Paint = color == null ? linePaint : null,
+                    });
                 }
             }
         }
