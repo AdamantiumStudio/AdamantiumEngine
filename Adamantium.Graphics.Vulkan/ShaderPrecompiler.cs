@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -106,6 +107,7 @@ internal static class ShaderPrecompiler
     /// <summary>The child: create every effect there is, so every shader object it holds is compiled and persisted.
     /// Exit code 0 means this process REACHED THE END of the list - which is the whole question, since the fault we are
     /// working around kills the process outright rather than throwing.</summary>
+    [UnconditionalSuppressMessage("Trimming", "IL2072", Justification = "An effect nothing creates needs no shaders.")]
     private static void RunCompilePass(VulkanGraphicsDevice device)
     {
         var created = 0;
@@ -265,6 +267,7 @@ internal static class ShaderPrecompiler
 
     // Every generated effect, from every Adamantium assembly the application pulls in. Enumerated rather than listed:
     // effects are code-generated per .fx file, so a written-down list would go stale the moment one is added.
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "An effect trimmed away is drawn by nothing.")]
     private static IEnumerable<Type> EffectTypes()
     {
         LoadAdamantiumAssemblies();
@@ -294,6 +297,7 @@ internal static class ShaderPrecompiler
     }
 
     // An assembly is only loaded once something touches it, and the point of precompiling is that nothing has yet.
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "An effect trimmed away is drawn by nothing.")]
     private static void LoadAdamantiumAssemblies()
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);

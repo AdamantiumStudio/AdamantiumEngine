@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
 namespace Adamantium.Multiverse.Input;
 
@@ -11,13 +10,6 @@ namespace Adamantium.Multiverse.Input;
 /// </summary>
 public sealed class InputActions
 {
-    private static readonly JsonSerializerOptions Json = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-        WriteIndented = true
-    };
-
     private readonly List<InputActionMap> maps = [];
     private readonly HashSet<InputControl> consumed = [];
     private readonly List<InputControl> used = [];
@@ -117,14 +109,14 @@ public sealed class InputActions
             }
         }
 
-        return JsonSerializer.Serialize(data, Json);
+        return JsonSerializer.Serialize(data, InputBindingsJson.Default.Saved);
     }
 
     /// <summary>Rebinds the actions the JSON names - the added ones now, the ones of maps added later on adding.</summary>
     /// <exception cref="FormatException">A binding names no control.</exception>
     public void LoadOverrides(string json)
     {
-        var data = JsonSerializer.Deserialize<Dictionary<string, InputBindingData[]>>(json, Json) ?? new();
+        var data = JsonSerializer.Deserialize(json, InputBindingsJson.Default.Loaded) ?? new();
         foreach (var (fullName, bindings) in data)
         {
             overrides[fullName] = bindings.Select(binding => binding.ToBinding()).ToArray();

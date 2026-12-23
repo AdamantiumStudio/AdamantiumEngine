@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace Adamantium.Core.DependencyInjection;
@@ -37,19 +38,27 @@ internal sealed class ConstructionResolver : IDependencyContainer
 
     public bool IsRegistered(Type type) => _registry.IsRegistered(type);
 
-    public IContainerRegistry Register<TService, TImplementation>() => _registry.Register<TService, TImplementation>();
+    public IContainerRegistry Register<TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>() =>
+        _registry.Register<TService, TImplementation>();
 
-    public IContainerRegistry Register(Type from, Type to) => _registry.Register(from, to);
+    public IContainerRegistry Register(Type from,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type to) =>
+        _registry.Register(from, to);
 
-    public IContainerRegistry RegisterSingleton<T>() => _registry.RegisterSingleton<T>();
+    public IContainerRegistry RegisterSingleton<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] T>() =>
+        _registry.RegisterSingleton<T>();
 
-    public IContainerRegistry RegisterSingleton<TService, TImplementation>() =>
+    public IContainerRegistry RegisterSingleton<TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>() =>
         _registry.RegisterSingleton<TService, TImplementation>();
 
     public IContainerRegistry RegisterSingleton<TService>(object implementation) =>
         _registry.RegisterSingleton<TService>(implementation);
 
-    public IContainerRegistry RegisterSingleton(Type service, Type implementation) =>
+    public IContainerRegistry RegisterSingleton(Type service,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementation) =>
         _registry.RegisterSingleton(service, implementation);
 
     public IContainerRegistry RegisterInstance<TService>(object instance, string name = "") =>

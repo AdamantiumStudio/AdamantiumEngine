@@ -7,6 +7,7 @@
 		<Configurations>Debug;Release</Configurations>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
 		<OutputType>Library</OutputType>
+		<IsTrimmable>true</IsTrimmable>
 		<IsPackable>true</IsPackable>
 		<Description>The Vulkan back end of the Adamantium engine: graphics device, memory allocation, descriptors, pass shaders, texture and buffer implementations, shared surfaces.</Description>
 		<PackageTags>adamantium;engine;vulkan;graphics;rendering</PackageTags>

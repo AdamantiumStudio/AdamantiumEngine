@@ -6,6 +6,7 @@
     <Configurations>Debug;Release</Configurations>
     <LangVersion>latest</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
+    <IsTrimmable>true</IsTrimmable>
     <IsPackable>true</IsPackable>
     <Description>A D-Bus client for the Adamantium engine: the session bus over its unix socket, method calls and signals, with the wire format marshaled by hand.</Description>
     <PackageTags>adamantium;dbus;linux;interop</PackageTags>

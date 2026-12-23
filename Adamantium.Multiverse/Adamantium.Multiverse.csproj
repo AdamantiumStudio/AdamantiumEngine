@@ -7,6 +7,7 @@
 		<LangVersion>latest</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<IsTrimmable>true</IsTrimmable>
 		<IsPackable>true</IsPackable>
 		<Description>Hosting layer of the Adamantium engine: universes, the outputs they render to, windowing platforms and input.</Description>
 		<PackageTags>adamantium;engine;windowing;input</PackageTags>
