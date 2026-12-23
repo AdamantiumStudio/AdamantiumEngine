@@ -27,11 +27,11 @@ public sealed class GrowingTextureArray : DisposableObject
         _description.ArrayLayers = Math.Max(1, description.ArrayLayers);
         var deviceLimit = device.Adapter.MaxTextureArrayLayers;
         MaxCapacity = Math.Max(_description.ArrayLayers, Math.Min(maxCapacity, deviceLimit));
-        Texture = Texture.New(device, _description, name);
+        Texture = Graphics.Texture.New(device, _description, name);
     }
 
     /// <summary>The texture as it stands; a new one after each growth.</summary>
-    public Texture Texture { get; private set; }
+    public ITexture Texture { get; private set; }
 
     /// <summary>The layers taken.</summary>
     public uint Count { get; private set; }
@@ -81,7 +81,7 @@ public sealed class GrowingTextureArray : DisposableObject
         var capacity = (uint)Math.Min(MaxCapacity, Math.Max(layers, (ulong)Capacity * 2));
         var description = _description;
         description.ArrayLayers = capacity;
-        var grown = Texture.New(_device, description, _name);
+        var grown = Graphics.Texture.New(_device, description, _name);
         if (Count > 0)
         {
             Texture.Implementation.CopyLayersTo(grown, Count, _description.DesiredImageLayout);

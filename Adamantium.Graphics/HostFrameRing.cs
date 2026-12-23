@@ -12,7 +12,7 @@ internal sealed unsafe class HostFrameRing : IDisposable
     private readonly uint _slotCount;
 
     // The slots themselves, or buffers of the device's own, copied from into the slots, where it does not take them.
-    private readonly Buffer[] _buffers = [];
+    private readonly IBuffer[] _buffers = [];
 
     /// <summary>With <paramref name="importSlots"/> false the frames go through buffers of the device's own even where it
     /// takes the slots.</summary>
@@ -36,7 +36,7 @@ internal sealed unsafe class HostFrameRing : IDisposable
 
             if (!ImportsSlots)
             {
-                _buffers = new Buffer[slotCount];
+                _buffers = new IBuffer[slotCount];
                 for (var slot = 0; slot < _buffers.Length; slot++)
                 {
                     _buffers[slot] = Buffer.New(device, Memory.SlotSize, BufferUsageFlags.TransferDst,

@@ -27,7 +27,7 @@ internal class DescriptorSetManager : VulkanDescriptorManager
     private uint _capacity;
     private DescriptorSetLayout _emptyLayout;
     private ITexture _fallbackTexture;
-    private Buffer _fallbackBuffer;
+    private IBuffer _fallbackBuffer;
     private readonly ConditionalWeakTable<object, StrongBox<ulong>> _identities = new();
     private long _lastIdentity;
 
@@ -331,7 +331,7 @@ internal class DescriptorSetManager : VulkanDescriptorManager
     internal Sampler FallbackSampler => SamplerOf(SamplerStates.LinearClampToEdge);
 
     /// <summary>What a shader reads for a buffer parameter nobody bound: zeros, never a buffer in use.</summary>
-    internal Buffer FallbackBuffer
+    internal IBuffer FallbackBuffer
     {
         get
         {
@@ -379,7 +379,7 @@ internal class DescriptorSetManager : VulkanDescriptorManager
             _emptyLayout = null;
         }
 
-        (_fallbackTexture as IDisposable)?.Dispose();
+        _fallbackTexture?.Dispose();
         _fallbackTexture = null;
         _fallbackBuffer?.Dispose();
         _fallbackBuffer = null;

@@ -21,7 +21,7 @@ internal sealed class MetalLayerPresenter : SwapChainGraphicsPresenter
     private readonly MetalGraphicsDevice _device;
     private readonly MetalLayer _layer;
     private readonly ResidencySet _images;
-    private Texture _shown;
+    private ITexture _shown;
     private MetalDrawable _drawable;
     private PresentationParameters _built;
 

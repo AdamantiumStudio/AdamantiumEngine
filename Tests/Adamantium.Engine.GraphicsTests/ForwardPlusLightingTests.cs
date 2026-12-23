@@ -8,6 +8,7 @@ using Adamantium.Core.DependencyInjection;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Graphics;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Assets;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Imaging;
@@ -41,7 +42,7 @@ public partial class ForwardPlusLightingTests
     private OffscreenOutput _output;
     private RenderingService _rendering;
     private ForwardPlusRenderingProcessor _processor;
-    private Texture _texture;
+    private ITexture _texture;
 
     [SetUp]
     public void MakeUniverse()
@@ -314,7 +315,7 @@ public partial class ForwardPlusLightingTests
     }
 
     // A skybox put in the main scene on an entity of its own, showing the cube given.
-    private Skybox AddSkybox(Texture texture)
+    private Skybox AddSkybox(ITexture texture)
     {
         var entity = new Entity(null, "Skybox");
         var skybox = new Skybox { Texture = texture };
@@ -369,7 +370,7 @@ public partial class ForwardPlusLightingTests
         cube.AddComponent(new Material { Lighting = LightingModel.PBR, DiffuseColor = Vector4F.One });
         _universe.EntityWorld.EntityManager.AddEntity(cube, scene);
         var shown = AddSkybox(null);
-        int FaceUnder(Texture skybox, string savedAs)
+        int FaceUnder(ITexture skybox, string savedAs)
         {
             shown.Texture = skybox;
             for (var frame = 0; frame < Frames; frame++)
@@ -556,7 +557,7 @@ public partial class ForwardPlusLightingTests
         using var leaning = turned ? SolidPng(4, 218, 128, 218) : SolidPng(4, 128, 218, 218);
         using var map = Adamantium.Graphics.Texture.Load(device, leaning, LinearPicture);
 
-        int QuadBrightness(Texture normals, string savedAs)
+        int QuadBrightness(ITexture normals, string savedAs)
         {
             var quad = new Entity(null, "Quad");
             quad.AddComponent(new MeshData { Mesh = QuadFacingTheCamera(withTangents, turned) });
@@ -719,7 +720,7 @@ public partial class ForwardPlusLightingTests
         tools.AttachProcessor(new GroundGrid());
         _rendering.AttachProcessor(new ToolsOverlayProcessor(tools));
         var shown = AddSkybox(null);
-        byte[] Frame(Texture skybox, string kind)
+        byte[] Frame(ITexture skybox, string kind)
         {
             shown.Texture = skybox;
             for (var frame = 0; frame < Frames; frame++)
@@ -943,7 +944,7 @@ public partial class ForwardPlusLightingTests
     }
 
     // A studio's skybox, kept as the test's texture, loaded as an asset is.
-    private Texture StudioSkybox()
+    private ITexture StudioSkybox()
     {
         using var file = new MemoryStream(StudioSkyboxFile());
         _texture = Texture.Load(_rendering.GraphicsDevice, file, LinearPicture);

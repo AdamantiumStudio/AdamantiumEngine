@@ -236,7 +236,7 @@ internal sealed class WebGpuEffectPass : DisposableObject, IEffectPass
                 ReportUnbound(parameter, bound);
                 return standIns.Buffer;
             default:
-                if (bound.Resource is Texture texture && IsLive(texture))
+                if (bound.Resource is ITexture texture && IsLive(texture))
                 {
                     return texture.WebGpu.ViewOf(declared.Dimension, declared.SampleType);
                 }

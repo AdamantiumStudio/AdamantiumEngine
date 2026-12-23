@@ -87,9 +87,9 @@ internal sealed class WebGpuResourceLinker(WebGpuSamplers samplers) : IEffectRes
             case EffectParameterType.SampledImage1D or EffectParameterType.SampledImage2D
                 or EffectParameterType.SampledImage3D or EffectParameterType.SampledImageCube
                 or EffectParameterType.TextureWithSampler:
-                return new WebGpuBoundResource(value as Texture, null, false);
+                return new WebGpuBoundResource(value as ITexture, null, false);
             case EffectParameterType.StorageBuffer:
-                return new WebGpuBoundResource(value as Buffer, null, false);
+                return new WebGpuBoundResource(value as IBuffer, null, false);
             default:
                 throw new NotSupportedException($"'{parameter.Name}' is a {parameter.Type}; effects bind uniform " +
                                                 "buffers, samplers, sampled images and storage buffers.");

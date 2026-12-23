@@ -79,9 +79,9 @@ namespace Adamantium.Graphics.Fonts
 
         protected FontAtlasData AtlasData { get; }
 
-        internal Texture Atlas => _layers.Texture;
+        internal ITexture Atlas => _layers.Texture;
 
-        internal Texture ColorAtlas => _bitmaps.Texture ?? Atlas;
+        internal ITexture ColorAtlas => _bitmaps.Texture ?? Atlas;
 
         internal ColorBitmapAtlas ColorImages => _bitmaps;
 

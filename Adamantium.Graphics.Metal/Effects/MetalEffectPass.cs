@@ -151,13 +151,10 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
         base.Dispose(disposeManagedResources);
     }
 
-    private static bool IsLive(GraphicsResource resource) =>
-        resource is { IsRetired: false } and not DisposableObject { IsDisposed: true };
-
     /// <summary>The conversion of the texture bound to <paramref name="parameter"/>; null where it has none, or is
     /// gone.</summary>
     private static YCbCrConversion FindConversion(MetalResourceLinker linker, EffectParameter parameter) =>
-        linker.GetBound(parameter.ParameterDescription).Resource is Texture texture && IsLive(texture)
+        linker.GetBound(parameter.ParameterDescription).Resource is ITexture { IsRetired: false } texture
             ? texture.YCbCrConversion
             : null;
 
@@ -243,7 +240,7 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
         }
 
         var bound = linker.GetBound(resource.Parameter.ParameterDescription);
-        if (bound.Resource is Buffer buffer && IsLive(buffer))
+        if (bound.Resource is IBuffer { IsRetired: false } buffer)
         {
             return buffer.Metal.Memory.Address;
         }
@@ -258,7 +255,7 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
         for (var i = 0u; i < declared.Count; i++)
         {
             var bound = linker.GetBound(parameter.ParameterDescription, i);
-            if (bound.Resource is Texture texture && IsLive(texture))
+            if (bound.Resource is ITexture { IsRetired: false } texture)
             {
                 arguments.SetTexture(declared.Index + i, declared.IsChroma
                     ? texture.Metal.ChromaId

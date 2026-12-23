@@ -246,7 +246,7 @@ public class TessellationAndMeshDrawTests
 
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
         using var presenter = device.CreatePresenter(parameters, "tessellation_and_mesh");
-        var target = (Texture)presenter.RenderTarget.ResolveTexture;
+        var target = presenter.RenderTarget.ResolveTexture;
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);

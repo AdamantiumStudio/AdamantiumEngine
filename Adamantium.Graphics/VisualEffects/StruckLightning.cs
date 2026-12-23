@@ -24,7 +24,7 @@ internal sealed class StruckLightning : DisposableObject, ILightning
     private LightningChannel channel;
     private uint seededWith;
     private Vector3F struckAt;
-    private Buffer segments;
+    private IBuffer segments;
     private int segmentCount;
     private float sinceStrike;
     private float untilStrike;

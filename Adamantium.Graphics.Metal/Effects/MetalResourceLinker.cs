@@ -84,16 +84,16 @@ internal sealed class MetalResourceLinker(MetalSamplers samplers) : IEffectResou
                     : default;
             case EffectParameterType.SampledImage1D or EffectParameterType.SampledImage2D
                 or EffectParameterType.SampledImage3D or EffectParameterType.SampledImageCube
-                when value is Texture { YCbCrConversion: not null } converted:
+                when value is ITexture { YCbCrConversion: not null } converted:
                 throw new NotSupportedException($"'{parameter.Name}' is a {parameter.Type}, and {converted.Name} of " +
                                                 $"{converted.SurfaceFormat} is sampled through its conversion; declare " +
                                                 "the parameter as a Sampler2D.");
             case EffectParameterType.SampledImage1D or EffectParameterType.SampledImage2D
                 or EffectParameterType.SampledImage3D or EffectParameterType.SampledImageCube
                 or EffectParameterType.TextureWithSampler:
-                return new MetalBoundResource(value as Texture, default, false);
+                return new MetalBoundResource(value as ITexture, default, false);
             case EffectParameterType.StorageBuffer:
-                return new MetalBoundResource(value as Buffer, default, false);
+                return new MetalBoundResource(value as IBuffer, default, false);
             default:
                 throw new NotSupportedException($"'{parameter.Name}' is a {parameter.Type}; effects bind uniform " +
                                                 "buffers, samplers, sampled images and storage buffers.");

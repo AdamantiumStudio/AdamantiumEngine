@@ -440,9 +440,9 @@ public class ToolsOverlayProcessor : RenderingProcessor
     // By the device that made it, which may no longer be the processor's, once the frames in flight are done with it.
     private void ReleaseOutlineMask()
     {
-        if (outlineMask[0] is IDisposable disposable && !outlineMask[0].IsDisposed)
+        if (outlineMask[0] is { IsDisposed: false } mask)
         {
-            outlineMask[0].GraphicsDevice.AddToDeferDisposeQueue(disposable);
+            mask.GraphicsDevice.AddToDeferDisposeQueue(mask);
         }
 
         outlineMask[0] = null;

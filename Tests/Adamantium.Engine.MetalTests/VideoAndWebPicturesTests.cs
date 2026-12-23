@@ -256,7 +256,7 @@ public class VideoAndWebPicturesTests
     private bool Copy(SharedSurface surface, SystemPicture picture, ulong frame, params Rectangle<int>[] regions) =>
         surface.CopyFrom(_producer, picture.Surface, SharedHandleType.IOSurface, Side, Side, regions, frame);
 
-    private Texture CreatePicture(SurfaceFormat format, YCbCrConversion conversion, byte[] pixels)
+    private ITexture CreatePicture(SurfaceFormat format, YCbCrConversion conversion, byte[] pixels)
     {
         var description = TextureTests.Describe(Side, Side);
         description.Format = format;
@@ -283,7 +283,7 @@ public class VideoAndWebPicturesTests
 
     private byte[] Draw(SharedSurface taken) => Draw(taken, () => taken.FrameCopy);
 
-    private byte[] Draw(Texture picture) => Draw(null, () => picture);
+    private byte[] Draw(ITexture picture) => Draw(null, () => picture);
 
     private byte[] Draw(SharedSurface taken, Func<ITexture> choosePicture)
     {

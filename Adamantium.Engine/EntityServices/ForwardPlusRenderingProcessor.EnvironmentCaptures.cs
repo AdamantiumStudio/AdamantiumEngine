@@ -399,14 +399,14 @@ public partial class ForwardPlusRenderingProcessor
 
     private void ReleaseCaptureFace()
     {
-        if (captureFace is IDisposable face && !captureFace.IsDisposed)
+        if (captureFace is { IsDisposed: false })
         {
-            captureFace.GraphicsDevice.AddToDeferDisposeQueue(face);
+            captureFace.GraphicsDevice.AddToDeferDisposeQueue(captureFace);
         }
 
-        if (captureDepth is IDisposable depth && !captureDepth.IsDisposed)
+        if (captureDepth is { IsDisposed: false })
         {
-            captureDepth.GraphicsDevice.AddToDeferDisposeQueue(depth);
+            captureDepth.GraphicsDevice.AddToDeferDisposeQueue(captureDepth);
         }
 
         captureFace = null;

@@ -1,4 +1,5 @@
 using Adamantium.Graphics;
+using Adamantium.Graphics.Core;
 using Adamantium.MVVM;
 
 namespace Adamantium.ECS.Components;
@@ -20,7 +21,7 @@ public sealed partial class Skybox : ActivatableComponent
     /// in code. Its faces are laid out as cube files are: +Y up, +X right, +Z ahead. Not kept in the scene's file.
     /// </summary>
     [Bindable]
-    public partial Texture Texture { get; set; }
+    public partial ITexture Texture { get; set; }
 
     /// <summary>The asset of the cube, by its name with its extension; none for a cube made in code. Naming another
     /// lets go of the cube loaded from the last one.</summary>

@@ -41,6 +41,12 @@ public interface IBuffer: IDisposable
     /// </value>
     bool IsDisposed { get; }
 
+    /// <summary>Whether it is disposed, or handed to its device to be freed once the frames in flight are done.</summary>
+    bool IsRetired { get; }
+
+    /// <summary>The device memory it holds: its own allocation, or its share of a pooled block.</summary>
+    ulong DeviceMemoryBytes { get; }
+
     /// <summary>
     /// <see cref="GraphicsDevice"/>
     /// </summary>
@@ -118,6 +124,9 @@ public interface IBuffer: IDisposable
 
     /// <summary>Writes <paramref name="fromData"/> into this buffer, <paramref name="offsetInBytes"/> from its start.</summary>
     void SetData<TData>(ReadOnlySpan<TData> fromData, uint offsetInBytes = 0) where TData : struct;
+
+    /// <summary>Fills this buffer without waiting for the card: what the device draws from then on reads the data.</summary>
+    void SetDataAside<TData>(TData[] fromData) where TData : struct;
 
     /// <summary>
     /// Copies the content an array of data on CPU memory to this buffer into GPU memory.

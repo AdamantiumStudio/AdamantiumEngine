@@ -24,7 +24,7 @@ internal sealed class WebGpuBlit(WebGpuMainGraphicsDevice main) : IDisposable
     private WebGpuEffectPassShaders _shaders;
     private object[] _bound;
     private ulong[] _sizes;
-    private Buffer _whole;
+    private IBuffer _whole;
     private GpuSampler _linear;
     private GpuSampler _nearest;
 
@@ -100,7 +100,7 @@ internal sealed class WebGpuBlit(WebGpuMainGraphicsDevice main) : IDisposable
         _effect.Place.SetValue(new Vector4<float>(-1, 1, 2, -2));
     }
 
-    private void Bind(GpuTextureView source, Buffer constants, TextureFilter filter)
+    private void Bind(GpuTextureView source, IBuffer constants, TextureFilter filter)
     {
         var sampler = filter == TextureFilter.Linear
             ? _linear ??= SamplerOf(TextureFilter.Linear)

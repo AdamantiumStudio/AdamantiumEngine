@@ -278,7 +278,7 @@ public class ComputeTests
     }
 
     // Values of four bytes each.
-    private Buffer MakeStorage(int count) =>
+    private IBuffer MakeStorage(int count) =>
         Buffer.New(_device, (ulong)(count * sizeof(uint)), BufferUsageFlags.StorageBuffer,
             BufferMemoryUsage.ReadFromGpu);
 

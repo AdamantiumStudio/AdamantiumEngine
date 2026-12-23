@@ -91,7 +91,7 @@ public class SharedSurfaceTests
         while (shown.Count == 0 || !game.IsCompleted)
         {
             Draw(_panel, _shown, () => taken.CopyNewestFrame(_panel), () => { });
-            using var image = ((Texture)taken.FrameCopy).ToImage();
+            using var image = taken.FrameCopy.ToImage();
             var texels = MemoryMarshal.Cast<byte, uint>(Copy(image, side));
             Assert.That(texels.IndexOfAnyExcept(texels[0]), Is.EqualTo(-1), $"frame {texels[0]:x} is whole");
             shown.Add((int)(texels[0] & 0xff));
@@ -170,7 +170,7 @@ public class SharedSurfaceTests
 
     private static Color ReadCopy(SharedSurface taken)
     {
-        using var image = ((Texture)taken.FrameCopy).ToImage();
+        using var image = taken.FrameCopy.ToImage();
         return TextureTests.ReadPixel(image);
     }
 

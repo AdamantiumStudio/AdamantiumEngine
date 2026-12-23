@@ -402,7 +402,7 @@ public class EntityImportTemplate : IEntityTemplate
         }
     }
 
-    private Texture LoadMap(string imageKey, string path, MaterialTexture slot) =>
+    private ITexture LoadMap(string imageKey, string path, MaterialTexture slot) =>
         !string.IsNullOrEmpty(imageKey) && sceneData.Images.TryGetValue(imageKey, out var image)
             ? LoadTexture(image, path, slot)
             : null;
@@ -421,7 +421,7 @@ public class EntityImportTemplate : IEntityTemplate
     // An image carried inside the model is embedded under its path, so the asset service owns its texture as it owns
     // one read from a file, and loads it again for a new device. A picture that cannot be read leaves the part untextured.
     // Loaded as its slot's textures are.
-    private Texture LoadTexture(SceneData.Image image, string path, MaterialTexture slot)
+    private ITexture LoadTexture(SceneData.Image image, string path, MaterialTexture slot)
     {
         if (assets == null)
         {

@@ -8,11 +8,11 @@ internal sealed class SetsEffectResourceLinker(DescriptorSetManager sets) : Effe
 {
     protected override void Bound(ResourceInfo<SamplerState> sampler) => sampler.Sampler = sets.SamplerOf(sampler.Resource);
 
-    protected override void Bound(ResourceInfo<Texture> texture)
+    protected override void Bound(ResourceInfo<ITexture> texture)
     {
     }
 
-    protected override void Bound(ResourceInfo<Buffer> buffer)
+    protected override void Bound(ResourceInfo<IBuffer> buffer)
     {
     }
 }

@@ -15,9 +15,9 @@ public sealed class DynamicBufferPool : IDisposable
     private readonly IGraphicsDevice graphicsDevice;
     private readonly ulong pageSize;
     private readonly bool hasAddresses;
-    private readonly List<Buffer> pages = new();
-    private readonly List<Buffer> takenOversized = [];
-    private readonly List<Buffer> spareOversized = [];
+    private readonly List<IBuffer> pages = new();
+    private readonly List<IBuffer> takenOversized = [];
+    private readonly List<IBuffer> spareOversized = [];
     private readonly ConditionalWeakTable<EffectConstantBuffer, UploadedConstants> uploads = new();
 
     private int currentPageIndex;
@@ -47,7 +47,7 @@ public sealed class DynamicBufferPool : IDisposable
     public ulong Upload(EffectConstantBuffer buffer, ulong alignment) => UploadCopy(buffer, alignment).Address;
 
     /// <summary>As <see cref="Upload"/>, but where the copy is as a page and an offset in it.</summary>
-    public (Buffer Page, ulong Offset) UploadRange(EffectConstantBuffer buffer, ulong alignment)
+    public (IBuffer Page, ulong Offset) UploadRange(EffectConstantBuffer buffer, ulong alignment)
     {
         var copy = UploadCopy(buffer, alignment);
         return (copy.Page, copy.Offset);
@@ -63,7 +63,7 @@ public sealed class DynamicBufferPool : IDisposable
     }
 
     /// <summary>Room in this frame's pages; more than a page holds gets one of its own.</summary>
-    public (Buffer Page, ulong Offset) Allocate(ulong size, ulong alignment)
+    public (IBuffer Page, ulong Offset) Allocate(ulong size, ulong alignment)
     {
         if (size > pageSize)
         {
@@ -82,7 +82,7 @@ public sealed class DynamicBufferPool : IDisposable
             alignedOffset = 0;
         }
 
-        Buffer page = pages[currentPageIndex];
+        IBuffer page = pages[currentPageIndex];
         currentOffset = alignedOffset + size;
         return (page, alignedOffset);
     }
@@ -135,12 +135,12 @@ public sealed class DynamicBufferPool : IDisposable
         return last;
     }
 
-    private Buffer NewPage() => NewPage(pageSize, BufferMemoryUsage.UploadFromCpuToGpu);
+    private IBuffer NewPage() => NewPage(pageSize, BufferMemoryUsage.UploadFromCpuToGpu);
 
-    private Buffer NewPage(ulong size, BufferMemoryUsage memory) => Buffer.New(graphicsDevice, size,
+    private IBuffer NewPage(ulong size, BufferMemoryUsage memory) => Buffer.New(graphicsDevice, size,
         hasAddresses ? PageUsage | BufferUsageFlags.ShaderDeviceAddress : PageUsage, memory);
 
-    private Buffer TakeOversized(ulong size)
+    private IBuffer TakeOversized(ulong size)
     {
         // One the last use of this pool took, of that size or twice it, is taken again.
         var rounded = BitOperations.RoundUpToPowerOf2(size);
@@ -154,7 +154,7 @@ public sealed class DynamicBufferPool : IDisposable
             }
         }
 
-        Buffer page;
+        IBuffer page;
         if (spare >= 0)
         {
             page = spareOversized[spare];
@@ -184,7 +184,7 @@ public sealed class DynamicBufferPool : IDisposable
     private sealed class UploadedConstants
     {
         public long Generation = -1;
-        public Buffer Page;
+        public IBuffer Page;
         public ulong Offset;
         public ulong Address;
         public byte[] Data = [];

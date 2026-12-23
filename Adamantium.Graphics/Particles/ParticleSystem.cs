@@ -15,12 +15,12 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
     private readonly IGraphicsDevice device;
     private readonly ParticlesEffect effect;
 
-    private Buffer particles;
-    private Buffer free;
-    private Buffer firstLiving;
-    private Buffer secondLiving;
-    private Buffer counters;
-    private Buffer arguments;
+    private IBuffer particles;
+    private IBuffer free;
+    private IBuffer firstLiving;
+    private IBuffer secondLiving;
+    private IBuffer counters;
+    private IBuffer arguments;
     private int capacity;
     private bool resetting = true;
     private bool stepped;
@@ -42,7 +42,7 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
     public IParticleSettings Settings { get; set; }
 
     // The list the last step wrote, which is drawn.
-    private Buffer Survivors => readsFirst ? firstLiving : secondLiving;
+    private IBuffer Survivors => readsFirst ? firstLiving : secondLiving;
 
     public void Step(float deltaTime, Matrix4x4F emitter)
     {
@@ -248,7 +248,7 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
         stepped = false;
     }
 
-    private Buffer New(ulong bytes, BufferUsageFlags usage) =>
+    private IBuffer New(ulong bytes, BufferUsageFlags usage) =>
         Buffer.New(device, bytes, usage | BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress);
 
     // Frames still in flight may read them: the device lets them go once those are done.
@@ -265,7 +265,7 @@ internal sealed class ParticleSystem : DisposableObject, IParticleSystem
         particles = free = firstLiving = secondLiving = counters = arguments = null;
     }
 
-    private void Settle(Buffer buffer) => device.BufferBarrier(buffer,
+    private void Settle(IBuffer buffer) => device.BufferBarrier(buffer,
         PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
         PipelineStages.ComputeShader, MemoryAccess.ShaderRead | MemoryAccess.ShaderWrite);
 

@@ -20,13 +20,13 @@ public class SpriteBatch : DisposableObject
 
     private readonly IGraphicsDevice graphicsDevice;
     private readonly IDescriptorManager descriptors;
-    private readonly Buffer<SpriteBatchItem>[] frameBuffers;
+    private readonly IBuffer[] frameBuffers;
     private readonly Type vertexType = typeof(SpriteBatchItem);
     private readonly SpriteEffect spriteEffect;
 
     private SpriteBatchItem[] spriteItems;
     private (float Depth, int Order)[] sortKeys;
-    private Texture[] textures;
+    private ITexture[] textures;
     private ulong frameTicket = ulong.MaxValue;
     private uint usedThisFrame;
     private UInt32 spriteItemsCount;
@@ -48,8 +48,8 @@ public class SpriteBatch : DisposableObject
         var capacity = (int)Math.Max(initialBatchSize, MinBatchSize);
         spriteItems = new SpriteBatchItem[capacity];
         sortKeys = new (float, int)[capacity];
-        textures = new Texture[capacity];
-        frameBuffers = new Buffer<SpriteBatchItem>[Math.Max(1, graphicsDevice.MaxFramesInFlight)];
+        textures = new ITexture[capacity];
+        frameBuffers = new IBuffer[Math.Max(1, graphicsDevice.MaxFramesInFlight)];
 
         spriteEffect = ToDispose(new SpriteEffect(graphicsDevice));
     }
@@ -106,7 +106,7 @@ public class SpriteBatch : DisposableObject
 
     /// <summary>Adds <paramref name="texture"/> at its own size, its top left corner at <paramref name="position"/> in
     /// pixels of the target, its texels multiplied by <paramref name="color"/>.</summary>
-    public void Draw(Texture texture, Vector2F position, Color color)
+    public void Draw(ITexture texture, Vector2F position, Color color)
     {
         var destination = new Vector4F(position.X, position.Y, 1f, 1f);
         DrawSprite(texture, ref destination, true, ref nullRect, color, 0, ref vector2Zero);
@@ -114,7 +114,7 @@ public class SpriteBatch : DisposableObject
 
     /// <summary>Adds <paramref name="texture"/> stretched over <paramref name="destination"/>, in pixels of the target,
     /// its texels multiplied by <paramref name="color"/>.</summary>
-    public void Draw(Texture texture, RectangleF destination, Color color)
+    public void Draw(ITexture texture, RectangleF destination, Color color)
     {
         Vector4F dst = RectangleToVector4(destination);
         DrawSprite(texture, ref dst, false, ref nullRect, color, 0f, ref vector2Zero);
@@ -122,7 +122,7 @@ public class SpriteBatch : DisposableObject
 
     /// <summary>Adds the part of <paramref name="texture"/> in <paramref name="sourceRectangle"/> - in texels, the whole
     /// texture for null - at its own size, its top left corner at <paramref name="position"/>.</summary>
-    public void Draw(Texture texture, Vector2F position, RectangleF? sourceRectangle, Color color)
+    public void Draw(ITexture texture, Vector2F position, RectangleF? sourceRectangle, Color color)
     {
         var destination = new Vector4F(position.X, position.Y, 1f, 1f);
         var source = RectangleToVector4(sourceRectangle);
@@ -131,7 +131,7 @@ public class SpriteBatch : DisposableObject
 
     /// <summary>Adds <paramref name="texture"/> at <paramref name="position"/>, its size multiplied by
     /// <paramref name="scale"/> along each axis.</summary>
-    public void Draw(Texture texture, Vector2F position, Color color, Vector2F scale)
+    public void Draw(ITexture texture, Vector2F position, Color color, Vector2F scale)
     {
         var destination = new Vector4F(position.X, position.Y, scale.X, scale.Y);
         DrawSprite(texture, ref destination, true, ref nullRect, color, 0f, ref vector2Zero);
@@ -139,7 +139,7 @@ public class SpriteBatch : DisposableObject
 
     /// <summary>Adds the part of <paramref name="texture"/> in <paramref name="sourceRectangle"/> - in texels, the whole
     /// texture for null - stretched over <paramref name="destination"/>.</summary>
-    public void Draw(Texture texture, RectangleF destination, RectangleF? sourceRectangle, Color color)
+    public void Draw(ITexture texture, RectangleF destination, RectangleF? sourceRectangle, Color color)
     {
         Vector4F dst = RectangleToVector4(destination);
         var source = RectangleToVector4(sourceRectangle);
@@ -151,7 +151,7 @@ public class SpriteBatch : DisposableObject
     /// a point measured from the sprite's top left corner, in pixels of the target - mirrored as
     /// <paramref name="effects"/> says, at <paramref name="layerDepth"/>: 0 nearest, 1 deepest.</summary>
     public void Draw(
-        Texture texture,
+        ITexture texture,
         RectangleF destination,
         RectangleF? sourceRectangle,
         Color color,
@@ -167,9 +167,9 @@ public class SpriteBatch : DisposableObject
 
     /// <summary>Adds the part of <paramref name="texture"/> in <paramref name="sourceRectangle"/> at
     /// <paramref name="position"/>, its size multiplied by <paramref name="scale"/>, turned, mirrored and at a depth as
-    /// <see cref="Draw(Texture, RectangleF, RectangleF?, Color, float, Vector2F, SpriteEffects, float)"/> does.</summary>
+    /// <see cref="Draw(ITexture, RectangleF, RectangleF?, Color, float, Vector2F, SpriteEffects, float)"/> does.</summary>
     public void Draw(
-        Texture texture,
+        ITexture texture,
         Vector2F position,
         RectangleF? sourceRectangle,
         Color color,
@@ -185,7 +185,7 @@ public class SpriteBatch : DisposableObject
     }
 
     /// <summary>Adds <paramref name="destination"/> filled with <paramref name="color"/>, no texture, turned and at a
-    /// depth as <see cref="Draw(Texture, RectangleF, RectangleF?, Color, float, Vector2F, SpriteEffects, float)"/>
+    /// depth as <see cref="Draw(ITexture, RectangleF, RectangleF?, Color, float, Vector2F, SpriteEffects, float)"/>
     /// does.</summary>
     public void Draw(
         RectangleF destination,
@@ -200,10 +200,10 @@ public class SpriteBatch : DisposableObject
         DrawSprite(null, ref dst, false, ref src, color, rotation, ref origin, effects, layerDepth);
     }
 
-    /// <summary>As <see cref="Draw(Texture, Vector2F, RectangleF?, Color, float, Vector2F, float, SpriteEffects, float)"/>,
+    /// <summary>As <see cref="Draw(ITexture, Vector2F, RectangleF?, Color, float, Vector2F, float, SpriteEffects, float)"/>,
     /// its size multiplied by <paramref name="scale"/> along each axis.</summary>
     public void Draw(
-        Texture texture,
+        ITexture texture,
         Vector2F position,
         RectangleF? sourceRectangle,
         Color color,
@@ -219,7 +219,7 @@ public class SpriteBatch : DisposableObject
     }
 
     internal unsafe void DrawSprite(
-        Texture texture,
+        ITexture texture,
         ref Vector4F destination,
         bool scaleDestination,
         ref Vector4F? sourceRectangle,
@@ -352,7 +352,7 @@ public class SpriteBatch : DisposableObject
         }
     }
 
-    private (Buffer<SpriteBatchItem> Buffer, uint First) RoomThisFrame(uint count)
+    private (IBuffer Buffer, uint First) RoomThisFrame(uint count)
     {
         var ticket = graphicsDevice.FrameTicket;
         if (ticket != frameTicket)

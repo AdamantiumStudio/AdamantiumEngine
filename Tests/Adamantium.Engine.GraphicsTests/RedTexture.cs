@@ -11,7 +11,7 @@ internal static class RedTexture
 {
     private const uint Side = 4;
 
-    public static Texture Create(IGraphicsDevice device, byte alpha)
+    public static ITexture Create(IGraphicsDevice device, byte alpha)
     {
         var texels = new byte[Side * Side * 4];
         for (var start = 0; start < texels.Length; start += 4)

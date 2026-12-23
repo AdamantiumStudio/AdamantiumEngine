@@ -15,7 +15,7 @@ public sealed class SharedSurface : Texture
     private bool _freeWhenLetGo;
     private SharedSurface _producer;
     private ulong _takenFrame;
-    private Texture _copy;
+    private ITexture _copy;
     private SharedSurface[] _others = [];
     private ISharedSurfaceImplementation[] _ring;
 

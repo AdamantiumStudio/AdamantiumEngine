@@ -74,7 +74,7 @@ public class RecordedCommandsTests
         using var indices = Adamantium.Graphics.Buffer.Index.New(device, new uint[] { 0, 1, 2, 3, 4, 5 });
         var presentation = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
         using var presenter = device.CreatePresenter(presentation, "recorded_commands");
-        var target = (Texture)presenter.RenderTarget.ResolveTexture;
+        var target = presenter.RenderTarget.ResolveTexture;
         var drawn = new Quads(device, effect, vertices, indexed ? indices : default);
 
         var slots = (int)Math.Max(1, device.MaxFramesInFlight);
@@ -195,7 +195,7 @@ public class RecordedCommandsTests
             DrawFrame(device, presenter, () => device.ExecuteRecorded(recorded[device.CurrentFrame]));
         }
 
-        using var image = ((Texture)presenter.RenderTarget.ResolveTexture).ToImage();
+        using var image = presenter.RenderTarget.ResolveTexture.ToImage();
         var pixels = new byte[Size * Size * 4];
         Marshal.Copy(image.DataPointer, pixels, 0, pixels.Length);
         Assert.Multiple(() =>

@@ -37,7 +37,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
     private IntPtr _produceHandle;
     private IntPtr _consumeHandle;
     private ulong _consumeSignaled;
-    private Buffer _writeStaging;
+    private IBuffer _writeStaging;
     private ulong _lastWritten;
 
     private static bool IsWindows => RuntimeInformation.IsOSPlatform(OSPlatform.Windows);
@@ -758,7 +758,7 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         });
     }
 
-    private void RecordWrite(VulkanGraphicsDevice device, CommandBuffer commandBuffer, Buffer staging,
+    private void RecordWrite(VulkanGraphicsDevice device, CommandBuffer commandBuffer, IBuffer staging,
         BufferImageCopy[] copies)
     {
         device.InsertImageMemoryBarrier(commandBuffer, _surface,

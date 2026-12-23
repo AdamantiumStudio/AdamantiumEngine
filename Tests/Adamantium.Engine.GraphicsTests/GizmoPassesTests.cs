@@ -123,7 +123,7 @@ public class GizmoPassesTests
         using var vertices = Adamantium.Graphics.Buffer.Vertex.New(device, quad);
         var presentation = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
         using var presenter = device.CreatePresenter(presentation, "gizmo_passes");
-        var target = (Texture)presenter.RenderTarget.ResolveTexture;
+        var target = presenter.RenderTarget.ResolveTexture;
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);

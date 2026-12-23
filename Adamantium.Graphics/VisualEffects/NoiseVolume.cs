@@ -14,7 +14,7 @@ internal static class NoiseVolume
     /// <summary>The noise's cells along each side: four texels a cell, so sampling between texels stays smooth.</summary>
     public const int Cells = 16;
 
-    public static Texture Make(IGraphicsDevice device)
+    public static ITexture Make(IGraphicsDevice device)
     {
         var random = new Random(1);
         var corners = new float[Cells * Cells * Cells];

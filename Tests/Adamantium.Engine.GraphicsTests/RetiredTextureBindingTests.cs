@@ -24,12 +24,12 @@ public class RetiredTextureBindingTests
             var texture = main.ResourceLoaderDevice.CreateTexture(Description(), new byte[4]);
             var own = manager.TextureIndex(texture);
 
-            main.RetireResource((IDisposable)texture);
+            main.RetireResource(texture);
 
             Assert.Multiple(() =>
             {
                 Assert.That(own, Is.Not.EqualTo(manager.FallbackTextureIndex));
-                Assert.That(((GraphicsResource)texture).IsRetired, Is.True);
+                Assert.That(texture.IsRetired, Is.True);
                 Assert.That(manager.TextureIndex(texture), Is.EqualTo(manager.FallbackTextureIndex));
             });
         });
@@ -41,7 +41,7 @@ public class RetiredTextureBindingTests
             var manager = main.DescriptorManager;
             var texture = main.ResourceLoaderDevice.CreateTexture(Description(), new byte[4]);
 
-            ((IDisposable)texture).Dispose();
+            texture.Dispose();
 
             Assert.That(manager.TextureIndex(texture), Is.EqualTo(manager.FallbackTextureIndex));
         });
@@ -56,13 +56,13 @@ public class RetiredTextureBindingTests
             {
                 Assert.Multiple(() =>
                 {
-                    Assert.That(((GraphicsResource)texture).IsRetired, Is.False);
+                    Assert.That(texture.IsRetired, Is.False);
                     Assert.That(manager.TextureIndex(texture), Is.Not.EqualTo(manager.FallbackTextureIndex));
                 });
             }
             finally
             {
-                ((IDisposable)texture).Dispose();
+                texture.Dispose();
             }
         });
 
