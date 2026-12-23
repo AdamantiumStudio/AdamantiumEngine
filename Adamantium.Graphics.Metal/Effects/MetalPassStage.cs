@@ -24,6 +24,8 @@ internal sealed class MetalPassStage : IDisposable
         {
             // Reflection gives a shader with nothing bound no list at all.
             var declared = _library.ReflectionForFunction(shader.EntryPoint)?.Bindings ?? [];
+            // What a task shader hands to its mesh shaders is Metal's to bind.
+            declared = Array.FindAll(declared, binding => binding.Type != BindingType.ObjectPayload);
             Bindings = Array.ConvertAll(declared, binding => new MetalBinding(binding, pass, layout));
         }
         catch
@@ -38,6 +40,9 @@ internal sealed class MetalPassStage : IDisposable
     public FunctionDescriptor Function { get; }
 
     public MetalBinding[] Bindings { get; }
+
+    public bool ReadsTextures => Array.Exists(Bindings,
+        binding => binding.Kind == BindingType.Texture || binding.IsTextureTable);
 
     public void Dispose()
     {

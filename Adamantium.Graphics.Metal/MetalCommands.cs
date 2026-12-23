@@ -8,8 +8,13 @@ namespace Adamantium.Graphics.Metal;
 /// <summary>One recording of work for the card, taken again once the card has done it.</summary>
 internal sealed class MetalCommands : IDisposable
 {
+    /// <summary>The stages before pixels.</summary>
+    public const Stages Geometry = Stages.Vertex | Stages.Object | Stages.Mesh;
+
+    /// <summary>The stages of a rendering.</summary>
+    public const Stages Drawing = Geometry | Stages.Fragment;
+
     private const Stages Computing = Stages.Dispatch | Stages.Blit;
-    private const Stages Drawing = Stages.Vertex | Stages.Fragment;
 
     private readonly MetalQueue _queue;
     private readonly CommandAllocator _allocator;

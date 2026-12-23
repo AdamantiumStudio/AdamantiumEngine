@@ -52,7 +52,7 @@ internal sealed class MetalShader
             {
                 OutputCount = CountOutputs(compiler);
             }
-            else if (stage == ExecutionModel.GLCompute)
+            else if (stage != ExecutionModel.Vertex)
             {
                 GroupSize = new Size
                 {
@@ -60,6 +60,7 @@ internal sealed class MetalShader
                     Height = compiler.GetExecutionModeArgumentByIndex(ExecutionMode.LocalSize, 1),
                     Depth = compiler.GetExecutionModeArgumentByIndex(ExecutionMode.LocalSize, 2)
                 };
+                MakesTriangles = compiler.HasActiveBuiltin(BuiltIn.PrimitiveTriangleIndicesEXT, StorageClass.Output);
             }
         }
         catch (SpirvResultException failure)
@@ -77,8 +78,11 @@ internal sealed class MetalShader
     /// <summary>The name of its function, which Metal may not have let be the effect's.</summary>
     public string EntryPoint { get; }
 
-    /// <summary>How many threads a group of a compute shader is.</summary>
+    /// <summary>How many threads a group of a compute, task or mesh shader is.</summary>
     public Size GroupSize { get; }
+
+    /// <summary>Whether it is a mesh shader of triangles, not of lines or points.</summary>
+    public bool MakesTriangles { get; }
 
     /// <summary>How many color targets a pixel shader writes, those it leaves out between them counted.</summary>
     public int OutputCount { get; }
@@ -110,8 +114,6 @@ internal sealed class MetalShader
         SetOption(options, CompilerOption.MslVersion, LanguageVersion);
         SetOption(options, CompilerOption.MslArgumentBuffers, true);
         SetOption(options, CompilerOption.MslArgumentBuffersTier, ArgumentBuffersTier2);
-        // Vulkan's clip space has Y down, Metal's up.
-        SetOption(options, CompilerOption.FlipVertexY, true);
         // Written into one expression, two pointers read one through the other are indexed in the wrong place.
         SetOption(options, CompilerOption.ForceTemporary, true);
         SpirvResultHelper.CheckResult(compiler.InstallCompilerOptions(options), nameof(compiler.InstallCompilerOptions));
