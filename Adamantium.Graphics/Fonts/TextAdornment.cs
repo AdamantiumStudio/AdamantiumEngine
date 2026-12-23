@@ -29,6 +29,8 @@ public readonly struct TextAdornment
     /// <summary>Null draws a line in the color of the text it runs under.</summary>
     public Color? Color { get; }
 
+    public object Paint { get; init; }
+
     /// <summary>The lengths of a line's dashes and gaps, in turn, along its length; null for a solid line.</summary>
     public IReadOnlyList<double> Dashes { get; }
 }

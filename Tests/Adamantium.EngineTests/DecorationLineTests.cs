@@ -129,6 +129,42 @@ public class DecorationLineTests
     }
 
     [Test]
+    public void ALine_CarriesThePaintOfItsText_UnlessItHasAColor()
+    {
+        var paint = new object();
+        var red = new Color(255, 0, 0, 255);
+        var painted = Lay(new TextAttributes { Paint = paint, Decorations = TextDecorations.Underline });
+        var colored = Lay(new TextAttributes
+        {
+            Paint = paint, Decorations = TextDecorations.Underline, DecorationColor = red,
+        });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(painted.GetAdornments().Single().Paint, Is.SameAs(paint));
+            Assert.That(painted.GetAdornments().Single().Color, Is.Null);
+            Assert.That(colored.GetAdornments().Single().Paint, Is.Null);
+            Assert.That(colored.GetAdornments().Single().Color, Is.EqualTo(red));
+        });
+    }
+
+    [Test]
+    public void AColorOverAPaint_AndAPaintOverAColor_ReplaceEachOther()
+    {
+        var paint = new object();
+        var red = new Color(255, 0, 0, 255);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(new TextAttributes { Paint = paint }.With(new TextAttributes { Foreground = red }).Paint, Is.Null);
+            Assert.That(new TextAttributes { Foreground = red }.With(new TextAttributes { Paint = paint }).Paint,
+                Is.SameAs(paint));
+            Assert.That(new TextAttributes { Paint = paint }.With(new TextAttributes { FontSize = 9 }).Paint,
+                Is.SameAs(paint));
+        });
+    }
+
+    [Test]
     public void InVerticalText_TheOverlineRunsOnTheOtherSide()
     {
         var layout = Lay(new TextAttributes { Decorations = TextDecorations.Overline | TextDecorations.Underline },

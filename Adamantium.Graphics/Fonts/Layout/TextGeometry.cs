@@ -169,6 +169,11 @@ internal static class TextGeometry
 
     public static Vector4F GlyphColor(GlyphWordData word)
     {
+        if (word.Attributes?.Paint != null)
+        {
+            return Vector4F.Zero;
+        }
+
         return word.Attributes?.Foreground is { } color ? color.ToVector4() : FontItem.InheritedColor;
     }
 
