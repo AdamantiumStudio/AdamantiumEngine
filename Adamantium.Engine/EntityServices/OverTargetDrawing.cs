@@ -7,11 +7,14 @@ namespace Adamantium.Engine.EntityServices;
 /// drawing alike.</summary>
 public static class OverTargetDrawing
 {
-    /// <summary>One triangle over the whole target drawn into by <paramref name="pass"/>, blended so, neither tested
-    /// against depth nor writing it; <paramref name="instances"/> of it for a pass that sends each into a layer of its
-    /// own. The device's drawing state is as it was after.</summary>
+    /// <summary>Draws one triangle over the whole target; the device's drawing state is as it was after.</summary>
+    /// <param name="device">The device drawing into the target.</param>
+    /// <param name="pass">What draws it.</param>
+    /// <param name="blendEquation">How it is blended over what is there.</param>
+    /// <param name="instances">How many of it, for a pass that sends each into a layer of its own.</param>
+    /// <param name="givesDepth">Whether the pass gives a depth, tested and written as a mesh's is.</param>
     public static void DrawOverTarget(this IGraphicsDevice device, IEffectPass pass, BlendEquation blendEquation,
-        uint instances = 1)
+        uint instances = 1, bool givesDepth = false)
     {
         var blend = device.ColorBlendEquation;
         var vertexTypes = device.VertexTypes;
@@ -25,8 +28,8 @@ public static class OverTargetDrawing
         device.PrimitiveTopology = PrimitiveType.TriangleList;
         device.PolygonMode = FillMode.Solid;
         device.CullMode = CullMode.None;
-        device.DepthTestEnabled = false;
-        device.DepthWriteEnable = false;
+        device.DepthTestEnabled = givesDepth;
+        device.DepthWriteEnable = givesDepth;
         try
         {
             pass.Apply();

@@ -124,7 +124,7 @@ internal sealed class MetalPassLayout
         {
             if (IsBoundAs(_resources[i], kind) && kind switch
                 {
-                    BindingType.Buffer => number == _numbers[i].Msl_buffer,
+                    BindingType.Buffer or BindingType.InstanceAccelerationStructure => number == _numbers[i].Msl_buffer,
                     BindingType.Texture => number >= _numbers[i].Msl_texture &&
                                            number < _numbers[i].Msl_texture + CountPlanes(i),
                     _ => number == _numbers[i].Msl_sampler
@@ -148,8 +148,10 @@ internal sealed class MetalPassLayout
 
     private static bool IsBoundAs(EffectData.PassResource resource, BindingType kind) => kind switch
     {
-        BindingType.Buffer => IsTextureTable(resource) ||
-                              resource.Type is EffectParameterType.UniformBuffer or EffectParameterType.StorageBuffer,
+        // What rays are traced through is numbered among the buffers.
+        BindingType.Buffer or BindingType.InstanceAccelerationStructure => IsTextureTable(resource) ||
+            resource.Type is EffectParameterType.UniformBuffer or EffectParameterType.StorageBuffer
+                or EffectParameterType.AccelerationStructure,
         BindingType.Texture => !IsTextureTable(resource) &&
                                (IsImage(resource.Type) || resource.Type == EffectParameterType.TextureWithSampler),
         BindingType.Sampler => resource.Type is EffectParameterType.Sampler or EffectParameterType.TextureWithSampler,

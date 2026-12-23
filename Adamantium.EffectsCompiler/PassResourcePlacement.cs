@@ -79,6 +79,7 @@ internal static class PassResourcePlacement
                 ref offset);
             PlaceIndices(pass, declarations, type => type == EffectParameterType.Sampler, ref offset);
             PlaceIndices(pass, declarations, type => type == EffectParameterType.StorageBuffer, ref offset);
+            PlaceIndices(pass, declarations, type => type == EffectParameterType.AccelerationStructure, ref offset);
         }
 
         pass.PushDataSize = offset;

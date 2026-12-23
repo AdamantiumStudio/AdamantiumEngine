@@ -21,7 +21,7 @@ struct BlinnPhong : ILightResponse
 // screen shows.
 float3 Shade(float3 surface, float3 position, float3 normal, float2 pixel)
 {
-    float3 toEye = normalize(-position);
+    float3 toEye = ToEyeFrom(position);
     BlinnPhong response;
     response.surface = ToTargetColorSpace(surface);
     response.toEye = toEye;

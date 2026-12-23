@@ -94,9 +94,12 @@ internal sealed class MetalResourceLinker(MetalSamplers samplers) : IEffectResou
                 return new MetalBoundResource(value as ITexture, default, false);
             case EffectParameterType.StorageBuffer:
                 return new MetalBoundResource(value as IBuffer, default, false);
+            case EffectParameterType.AccelerationStructure:
+                return new MetalBoundResource(value as RayTracingScene, default, false);
             default:
                 throw new NotSupportedException($"'{parameter.Name}' is a {parameter.Type}; effects bind uniform " +
-                                                "buffers, samplers, sampled images and storage buffers.");
+                                                "buffers, samplers, sampled images, storage buffers and scenes for " +
+                                                "rays.");
         }
     }
 }

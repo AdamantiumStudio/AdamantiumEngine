@@ -58,5 +58,8 @@ internal sealed class MetalResidency : IDisposable
         }
     }
 
+    /// <summary>Keeps other threads from changing the list until disposed: Metal reads it as it takes work.</summary>
+    public Lock.Scope Hold() => _sync.EnterScope();
+
     public void Dispose() => Set.Dispose();
 }

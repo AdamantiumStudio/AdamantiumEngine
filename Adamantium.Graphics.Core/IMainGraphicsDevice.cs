@@ -45,6 +45,9 @@ public interface IMainGraphicsDevice : IDisposable
 
     bool IsTaskShaderEnabled { get; }
 
+    /// <summary>Whether shaders may trace rays through a <see cref="RayTracingScene"/>.</summary>
+    bool IsRayTracingEnabled { get; }
+
     bool IsLost { get; }
 
     /// <summary>Raised once, on whichever thread first finds the device lost.</summary>

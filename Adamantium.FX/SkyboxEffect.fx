@@ -2,11 +2,9 @@
 // every face of a level in one draw.
 
 #include "Includes/Numbers.fxh"
+#include "Includes/CubeSampling.fxh"
 #include "Includes/ColorSpaces.fxh"
 #include "Includes/FullscreenTriangle.fxh"
-
-// The directions each light of the environment map is gathered from.
-static const uint Samples = 256;
 
 // The scene's skybox, in linear light, and how bright it is taken as a background.
 TextureCube<float4> Skybox;
@@ -82,26 +80,10 @@ float2 Hammersley(uint i, uint count)
     return float2(i / (float)count, reversebits(i) * 2.3283064365386963e-10f);
 }
 
-// A direction given round +Z, turned to stand round the normal.
-float3 AroundNormal(float3 local, float3 normal)
-{
-    float3 up = abs(normal.y) < 0.999f ? float3(0.0f, 1.0f, 0.0f) : float3(1.0f, 0.0f, 0.0f);
-    float3 tangent = normalize(cross(up, normal));
-    float3 bitangent = cross(normal, tangent);
-    return tangent * local.x + bitangent * local.y + normal * local.z;
-}
-
-// The skybox along a direction a sample of the density given stands for: read at the level whose texels are as wide as
-// the share of the sphere the sample covers, so a few samples of a sharp skybox add up without speckles (Colbert and
-// Krivanek, "GPU-Based Importance Sampling", GPU Gems 3, 2007).
+// The skybox along a direction a sample of the density given stands for.
 float3 SkyboxAlong(float3 direction, float density)
 {
-    float width, height, levels;
-    Skybox.GetDimensions(0, width, height, levels);
-    float sampleShare = 1.0f / (Samples * max(density, 1e-6f));
-    float texelShare = 4.0f * Pi / (6.0f * width * width);
-    float level = clamp(0.5f * log2(sampleShare / texelShare) + 1.0f, 0.0f, levels - 1.0f);
-    return Skybox.SampleLevel(skyboxSampler, direction, level).rgb;
+    return Skybox.SampleLevel(skyboxSampler, direction, CubeLevelOf(Skybox, density)).rgb;
 }
 
 // The skybox's light round a normal, weighted by how square it falls: what a matt white surface sends back.

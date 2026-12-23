@@ -20,6 +20,10 @@ internal sealed partial class WebGpuGraphicsDevice
     public void DrawMeshTasks(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1) =>
         throw new NotSupportedException("WebGPU has no mesh shaders.");
 
+    public IRayTracingGeometryImplementation CreateRayTracingGeometryImplementation() => throw NoRays();
+
+    public IRayTracingSceneImplementation CreateRayTracingSceneImplementation() => throw NoRays();
+
     public ulong SubmitCompute(Action record) => throw NoWorkAside();
 
     public bool IsAsideDone(ulong value) => true;
@@ -31,6 +35,8 @@ internal sealed partial class WebGpuGraphicsDevice
 
     private static NotSupportedException NoRecordings() =>
         new("The WebGPU back end records no draws; SupportsRecordedCommands says so.");
+
+    private static NotSupportedException NoRays() => new("WebGPU traces no rays; IsRayTracingEnabled says so.");
 
     private static NotSupportedException NoWorkAside() =>
         new("The WebGPU back end dispatches within a frame alone, and copies no buffer into a texture yet.");

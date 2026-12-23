@@ -26,6 +26,12 @@ float4 ViewportRect;
 // The light that comes from every side alike where nothing else gives it.
 float3 Ambient;
 
+// From a place in view space to the eye that sees it: a point, or, for a view that is flat, one direction everywhere.
+float3 ToEyeFrom(float3 viewPosition)
+{
+    return normalize(float3(0.0f, 0.0f, -ClusterW.y) - viewPosition * ClusterW.x);
+}
+
 enum class LightKind : uint
 {
     Point,

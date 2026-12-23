@@ -1,68 +1,22 @@
-using Adamantium.Core;
-using Adamantium.Core.DependencyInjection;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.EntityServices;
-using Adamantium.Engine.Managers;
 using Adamantium.Engine.Rendering;
-using Adamantium.Engine.Templates;
-using Adamantium.Engine.Templates.Lights;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
-using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Multiverse;
 using NUnit.Framework;
 using CameraProjectionType = Adamantium.ECS.Components.CameraProjectionType;
-using TextureDimension = Adamantium.Imaging.TextureDimension;
 
 namespace Adamantium.Engine.MetalTests;
 
 /// <summary>A scene drawn by mesh shaders is the scene drawn by its vertices: nothing seen is left out.</summary>
 [TestFixture]
-public class MeshletSceneTests
+public class MeshletSceneTests : DrawnSceneTests
 {
-    private const uint Size = 384;
-    private const int Frames = 4;
     // In 8-bit levels: the see-through layers are summed in floats, in any order.
     private const int AlikeWithin = 1;
-
-    private Universe _universe;
-    private OffscreenOutput _output;
-    private PassNotingProcessor _processor;
-    private GraphicsDeviceService _deviceService;
-
-    [SetUp]
-    public void MakeUniverse()
-    {
-        // Ignored here where there is no Metal 4.
-        Cards.OpenMetal().Dispose();
-        _deviceService = new GraphicsDeviceService(GraphicsDeviceFactory.Create().WithMetalBackend().Build(), false,
-            GraphicsSettings.CreateDefault());
-        ((IGraphicsDeviceService)_deviceService).CreateMainDevice("Meshlets");
-        var container = new AdamantiumDependencyContainer();
-        var registry = (IContainerRegistry)container;
-        var host = new HeadlessPlatform();
-        registry.RegisterInstance<IOutputFactory>(host);
-        registry.RegisterInstance<IWindowingPlatform>(host);
-        _universe = new Universe(UniverseMode.Slave, false, container, _deviceService);
-        _universe.InitializeUniverse();
-        _universe.FrameMode = FrameMode.Continuous;
-        _universe.EntityWorld.CreateService<TransformService>(_universe.EntityWorld);
-        _output = new OffscreenOutput(Size, Size);
-        _universe.AddOutput(_output);
-        RunFrame();
-        _processor = new PassNotingProcessor();
-        _universe.CreateRenderService<RenderingService>(_output).AttachProcessor(_processor);
-    }
-
-    [TearDown]
-    public void ShutDown()
-    {
-        _universe?.ShutDown();
-        _deviceService?.Dispose();
-    }
 
     [Test]
     public void AreOff_UnlessAskedFor()
@@ -324,49 +278,6 @@ public class MeshletSceneTests
         Assert.That(_processor.MeshletCounts, Is.EqualTo(last));
     }
 
-    private Texture MakeTexture(Func<int, int, Color> colorAt)
-    {
-        const int side = 8;
-        var texels = new byte[side * side * 4];
-        for (var texel = 0; texel < side * side; texel++)
-        {
-            var color = colorAt(texel % side, texel / side);
-            texels[4 * texel] = color.R;
-            texels[4 * texel + 1] = color.G;
-            texels[4 * texel + 2] = color.B;
-            texels[4 * texel + 3] = color.A;
-        }
-
-        return Texture.CreateFrom(_output.GraphicsDevice, new TextureDescription
-        {
-            Width = side, Height = side, Depth = 1, MipLevels = 1, ArrayLayers = 1, Samples = MSAALevel.None,
-            Format = PixelFormat.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
-            DesiredImageLayout = TextureLayout.ShaderRead, ImageAspect = TextureAspects.Color,
-            ImageTiling = TextureTiling.Optimal, Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
-            Dimension = TextureDimension.Texture2D
-        }, texels);
-    }
-
-    private Entity Add(ProceduralShape shape, Material material)
-    {
-        var entity = new ShapeTemplate(shape).Build(new Entity(null, shape.GetType().Name));
-        entity.AddComponent(material);
-        _universe.EntityWorld.EntityManager.AddEntity(entity, _universe.EntityWorld.MainScene);
-        return entity;
-    }
-
-    private void AddSun()
-    {
-        var scene = _universe.EntityWorld.MainScene;
-        var lights = new LightManager(_universe, scene);
-        scene.Satellites.Add(lights);
-        var sun = new LightTemplate().BuildEntity(null, "Sun", LightType.Directional);
-        var downward = float.DegreesToRadians(150);
-        sun.Transform.Rotation =
-            Quaternion.CreateFromAxisAngle<float>(new Vector3<float>(1, 0, 0), downward).As<double>();
-        lights.AddLight(sun);
-    }
-
     private void AssertLooksTheSame(WorldPosition eye, WorldPosition target, string savedAs, int mostApart = 0)
     {
         AddSun();
@@ -394,28 +305,5 @@ public class MeshletSceneTests
 
         Assert.That(covered, Is.GreaterThan(Size * Size / 20), "something is drawn");
         Assert.That(apart, Is.LessThanOrEqualTo(mostApart), "the pixels that differ");
-    }
-
-    private byte[] Draw(WorldPosition eye, WorldPosition target, string savedAs = "meshlets.png")
-    {
-        _output.Camera.Owner.Transform.Position = eye;
-        _output.Camera.SetFreeLookAt(target);
-        for (var frame = 0; frame < Frames; frame++)
-        {
-            RunFrame();
-        }
-
-        using var stream = new MemoryStream();
-        _output.ReadFrame().Save(stream, ImageFileType.Png);
-        File.WriteAllBytes(Path.Combine(TestContext.CurrentContext.WorkDirectory, savedAs), stream.ToArray());
-        stream.Position = 0;
-        return BitmapLoader.Load(stream).GetRawPixels(0);
-    }
-
-    private void RunFrame()
-    {
-        _output.Camera?.Update(default);
-        _universe.RunOnce(default(AppTime));
-        _universe.Submit();
     }
 }
