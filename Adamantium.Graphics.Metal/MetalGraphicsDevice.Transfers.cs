@@ -39,7 +39,7 @@ internal sealed partial class MetalGraphicsDevice
         // A window's image is drawn into alone.
         var isCopied = from.Width == into.Width && from.Height == into.Height &&
                        source.SurfaceFormat == target.SurfaceFormat && !ReferenceEquals(source, target) &&
-                       !target.Metal.Image.IsFramebufferOnly;
+                       !target.Metal.Image.IsFramebufferOnly && source.Metal.Chroma == null;
         if (isCopied)
         {
             OpenTransfers().CopyFromTexture(source.Metal.Image, 0, 0, GetOrigin(from),
@@ -88,6 +88,8 @@ internal sealed partial class MetalGraphicsDevice
 
     public void CopyIntoLayer(ITexture source, ITexture target, uint layer)
     {
+        CheckOnePlane(source);
+        CheckOnePlane(target);
         OpenTransfers().CopyFromTexture(source.Metal.Image, 0, 0, default,
             new MetalSize { Width = source.Width, Height = source.Height, Depth = 1 }, target.Metal.Image, layer, 0,
             default);
@@ -103,6 +105,7 @@ internal sealed partial class MetalGraphicsDevice
             throw new ArgumentException("The buffer is not made to be copied from (TransferSrc)", nameof(source));
         }
 
+        CheckOnePlane(target);
         var needed = (ulong)target.SurfaceFormat.SizeInBytesOf(target.Width, target.Height) *
                      Math.Max(1u, target.Depth);
         if (source.TotalSize < needed)
@@ -134,6 +137,7 @@ internal sealed partial class MetalGraphicsDevice
             throw new ArgumentException("The buffer is not made to be copied into (TransferDst)", nameof(target));
         }
 
+        CheckOnePlane(source);
         var needed = (ulong)source.SurfaceFormat.SizeInBytesOf(width, height);
         if (target.TotalSize < needed)
         {
@@ -217,9 +221,19 @@ internal sealed partial class MetalGraphicsDevice
         }
     }
 
+    private static void CheckOnePlane(ITexture texture)
+    {
+        if (texture.Metal.Chroma != null)
+        {
+            throw new NotSupportedException($"{texture.Name} of {texture.SurfaceFormat} is written in regions and drawn by " +
+                                            "an effect that samples it as RGB, not copied in a frame.");
+        }
+    }
+
     private void DrawScaled(ITexture source, Rectangle<int> from, ITexture target, Rectangle<int> into,
         TextureFilter filter)
     {
+        CheckOnePlane(source);
         if (!target.Metal.Image.Usage.HasFlag(MetalTextureUsage.RenderTarget))
         {
             throw new NotSupportedException($"Metal scales by drawing, and {target.Name} of {target.SurfaceFormat} " +

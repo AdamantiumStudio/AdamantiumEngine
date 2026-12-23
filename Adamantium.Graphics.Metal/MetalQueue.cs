@@ -48,14 +48,14 @@ internal sealed class MetalQueue : IDisposable
         }
     }
 
-    /// <summary>Has <paramref name="timeline"/> reach <paramref name="value"/> once what is committed is done; numbered
-    /// itself, so that who waits for all the work finds it reached.</summary>
-    public void Signal(SharedEvent timeline, ulong value)
+    /// <summary>Has <paramref name="timeline"/> reach <paramref name="value"/> once what is committed is done. It has a
+    /// number itself, given back: who waits for that one finds the value reached.</summary>
+    public ulong Signal(SharedEvent timeline, ulong value)
     {
         lock (_sync)
         {
             _queue.SignalEvent(timeline, value);
-            GiveNumber();
+            return GiveNumber();
         }
     }
 

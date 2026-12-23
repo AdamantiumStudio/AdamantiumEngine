@@ -56,6 +56,14 @@ internal static class TriangleMath
         }
     }
 
+    /// <summary>The point of the triangle nearest <paramref name="point"/>.</summary>
+    public static Vector3F FindNearestPoint(Vector3F first, Vector3F second, Vector3F third, Vector3F point)
+    {
+        FindNearestWeights(first.As<double>(), second.As<double>(), third.As<double>(), point.As<double>(),
+            out var firstWeight, out var secondWeight, out var thirdWeight);
+        return first * (float)firstWeight + second * (float)secondWeight + third * (float)thirdWeight;
+    }
+
     // How far along the edge from start to end its point nearest point lies, from zero at start to one at end.
     private static double AlongEdge(Vector3<double> start, Vector3<double> end, Vector3<double> point)
     {

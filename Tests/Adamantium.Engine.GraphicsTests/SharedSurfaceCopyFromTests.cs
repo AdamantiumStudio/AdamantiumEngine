@@ -57,6 +57,23 @@ public class SharedSurfaceCopyFromTests
         });
     }
 
+    // As when the back end is changed with a web page open, whose browser still draws into the textures of the last one.
+    [Test]
+    public void AnIOSurface_IsRefused_BeforeTheHandleIsTouched()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        using var surface = SharedSurface.CreateInDevice(device, Size, Size, SurfaceFormat.B8G8R8A8.UNorm);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(SharedSurface.CanCopyFrom(device, SharedHandleType.IOSurface, SurfaceFormat.B8G8R8A8.UNorm), Is.False);
+            Assert.Throws<NotSupportedException>(() => surface.CopyFrom(device, IntPtr.Zero, SharedHandleType.IOSurface,
+                Size, Size, [new Rectangle<int>(0, 0, 2, 2)], 1));
+            Assert.That(surface.WriteRegions(device, [new TextureRegionUpdate(0, 0, 0, 0, 1, 1, new byte[4])], 1),
+                Is.True, "frame 1 is still the next to write");
+        });
+    }
+
     [Test]
     public void RegionsOutsideTheSurface_CopyNothing_SayNothingWasWritten_AndLeaveTheHandleAlone()
     {

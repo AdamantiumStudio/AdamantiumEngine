@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading.Tasks;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
+using Adamantium.Mathematics;
 using Adamantium.Metal;
 
 namespace Adamantium.Graphics.Metal;
@@ -24,7 +25,7 @@ internal sealed partial class MetalTextureImplementation
             foreach (var region in regions)
             {
                 Copy(copies, staging.Handle, region.Offset, region.Layer, region.Level, default,
-                    new Size { Width = region.Width, Height = region.Height, Depth = region.Depth });
+                    new MetalSize { Width = region.Width, Height = region.Height, Depth = region.Depth });
             }
         });
         _texture.Layout = Description.DesiredImageLayout;
@@ -57,14 +58,33 @@ internal sealed partial class MetalTextureImplementation
     public void Write(ComputeCommandEncoder copies, in TextureRegionUpdate region, Adamantium.Metal.Buffer pixels,
         ulong offset) => Copy(copies, pixels, offset, region.Layer, region.Level,
         new Origin { X = (ulong)region.X, Y = (ulong)region.Y },
-        new Size { Width = region.Width, Height = region.Height, Depth = 1 });
+        new MetalSize { Width = region.Width, Height = region.Height, Depth = 1 });
 
     /// <summary>Copies the first level from a buffer that holds it, row after row and slice after slice.</summary>
     public void Fill(ComputeCommandEncoder copies, Adamantium.Metal.Buffer texels) => Copy(copies, texels, 0, 0, 0,
-        default, new Size
+        default, new MetalSize
         {
             Width = Description.Width, Height = Math.Max(1u, Description.Height),
             Depth = IsVolume ? Math.Max(1u, Description.Depth) : 1
+        });
+
+    /// <summary>Copies <paramref name="regions"/> of <paramref name="picture"/>, inside it and this texture, to the same
+    /// places.</summary>
+    public void CopyFrom(MetalImportedPicture picture, IReadOnlyList<Rectangle<int>> regions) =>
+        _main.Asides.Run(commands =>
+        {
+            var copies = commands.OpenCompute();
+            foreach (var region in regions)
+            {
+                var origin = new Origin { X = (ulong)region.X, Y = (ulong)region.Y };
+                var size = new MetalSize { Width = (ulong)region.Width, Height = (ulong)region.Height, Depth = 1 };
+                copies.CopyFromTexture(picture.Image, 0, 0, origin, size, Image, 0, 0, origin);
+                if (Chroma != null)
+                {
+                    copies.CopyFromTexture(picture.Chroma, 0, 0, HalfOf(origin), HalfOf(size), Chroma, 0, 0,
+                        HalfOf(origin));
+                }
+            }
         });
 
     public void CopyLayersTo(ITexture destination, uint layers, TextureLayout destinationLayout)
@@ -84,7 +104,14 @@ internal sealed partial class MetalTextureImplementation
         }
 
         _main.Asides.Run(commands =>
-            commands.OpenCompute().CopyFromTexture(Image, 0, 0, destination.Metal.Image, 0, 0, layers, Levels));
+        {
+            var copies = commands.OpenCompute();
+            copies.CopyFromTexture(Image, 0, 0, destination.Metal.Image, 0, 0, layers, Levels);
+            if (Chroma != null)
+            {
+                copies.CopyFromTexture(Chroma, 0, 0, destination.Metal.Chroma, 0, 0, 1, 1);
+            }
+        });
         destination.Layout = destinationLayout;
     }
 
@@ -107,6 +134,10 @@ internal sealed partial class MetalTextureImplementation
     {
     }
 
+    private static MetalSize HalfOf(MetalSize size) => new() { Width = size.Width / 2, Height = size.Height / 2, Depth = 1 };
+
+    private static Origin HalfOf(Origin origin) => new() { X = origin.X / 2, Y = origin.Y / 2 };
+
     private static ulong RoomOf(in TextureRegionUpdate region) =>
         ((ulong)region.Pixels.Length + TexelAlignment - 1) / TexelAlignment * TexelAlignment;
 
@@ -122,12 +153,27 @@ internal sealed partial class MetalTextureImplementation
     }
 
     private void Copy(ComputeCommandEncoder copies, Adamantium.Metal.Buffer from, ulong offset, uint layer, uint level,
-        Origin origin, Size size)
+        Origin origin, MetalSize size)
     {
+        if (Chroma != null)
+        {
+            CopyPlanes(copies, from, offset, origin, size);
+            return;
+        }
+
         var format = Description.Format;
         var row = (ulong)format.SizeInBytesOf((uint)size.Width, 1);
         var slice = (ulong)format.SizeInBytesOf((uint)size.Width, (uint)size.Height);
         copies.CopyFromBuffer(from, offset, row, slice, size, Image, layer, level, origin);
+    }
+
+    /// <summary>Copies a rectangle of NV12: its Y' rows, then its CbCr rows, which take as many bytes each.</summary>
+    private void CopyPlanes(ComputeCommandEncoder copies, Adamantium.Metal.Buffer from, ulong offset, Origin origin,
+        MetalSize size)
+    {
+        var luma = size.Width * size.Height;
+        copies.CopyFromBuffer(from, offset, size.Width, luma, size, Image, 0, 0, origin);
+        copies.CopyFromBuffer(from, offset + luma, size.Width, luma / 2, HalfOf(size), Chroma, 0, 0, HalfOf(origin));
     }
 
     /// <summary>Copies one picture into memory of its own; of a volume the first slice, as the other back ends do.</summary>
@@ -146,7 +192,7 @@ internal sealed partial class MetalTextureImplementation
 
         var copy = _main.AllocateMemory(picture);
         number = _main.Asides.Run(commands => commands.OpenCompute().CopyFromTexture(Image, layer, level, default,
-            new Size { Width = width, Height = height, Depth = 1 }, copy.Handle, 0, row, picture));
+            new MetalSize { Width = width, Height = height, Depth = 1 }, copy.Handle, 0, row, picture));
         return copy;
     }
 
@@ -163,7 +209,7 @@ internal sealed partial class MetalTextureImplementation
         }
 
         var format = Description.Format;
-        if (format.HasStencilFormat() || format.Value == PixelFormat.X8_D24_UNORM_PACK32)
+        if (format.HasStencilFormat() || format.Value == PixelFormat.X8_D24_UNORM_PACK32 || Chroma != null)
         {
             throw new NotSupportedException($"Metal keeps {format} in another layout and reads none of it back.");
         }

@@ -32,6 +32,10 @@ public abstract class SurfaceCollisionShape : CollisionShape
     /// first corner to the second, bit 1 from the second to the third, bit 2 from the third to the first.</summary>
     internal abstract int GetActiveEdges(int triangle);
 
+    /// <summary>Whether the surface is taken to go on past <paramref name="point"/> of it, in its own axes: at the outer
+    /// edge of ground made in pieces, the next piece lies there.</summary>
+    internal virtual bool GoesOnPast(Vector3F point) => false;
+
     /// <summary>The box, along the world's axes, round the box from <paramref name="minimum"/> to
     /// <paramref name="maximum"/> in the surface's own axes standing at <paramref name="pose"/>.</summary>
     private protected static BoundingBox<float> PlaceBox(Vector3F minimum, Vector3F maximum, in LocalPose pose)

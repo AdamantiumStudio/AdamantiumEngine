@@ -361,6 +361,14 @@ internal sealed partial class PhysicsWorld
             });
         }
 
+        if (!(cast.Found && cast.Nearest <= 0) && TryFindEntered(surface, placed, shape.ComputeBounds(start).Center, out var within))
+        {
+            within.Normal = surfacePose.TransformDirection(within.Normal);
+            within.Point = surfacePose.TransformPoint(within.Point);
+            TakeIfNearer(ref cast, slot, within);
+            return;
+        }
+
         // The one the foremost point runs into goes first, so the rest are mostly passed by.
         if (entered >= 0)
             _castTriangles[entered] = _castTriangles[entered] with { Reach = float.NegativeInfinity };
@@ -378,6 +386,57 @@ internal sealed partial class PhysicsWorld
                     MathF.Min(limit, cast.Nearest), _castBuffer, out var meeting))
                 TakeIfNearer(ref cast, slot, meeting);
         }
+    }
+
+    // Of the triangles the shape starts in, the one nearest its center, met by its face or, off an edge, the way from there
+    // to the center if that leads out sooner: a triangle alone tells nothing of the surface it is a piece of, and its own
+    // shortest way out may lead aside, deeper in. Where two are as near, the one the shape is least past.
+    private bool TryFindEntered(SurfaceCollisionShape surface, in PlacedShape placed, Vector3F center,
+        out ShapeMeeting meeting)
+    {
+        meeting = default;
+        var found = false;
+        var nearest = float.PositiveInfinity;
+        var leastDepth = 0f;
+        foreach (var candidate in _castTriangles)
+        {
+            if (candidate.Reach > 0 || candidate.Normal == Vector3F.Zero)
+                continue;
+
+            var point = TriangleMath.FindNearestPoint(candidate.First, candidate.Second, candidate.Third, center);
+            var away = (center - point).Length();
+            if (away > nearest + ShapeSweep.MeetTolerance)
+                continue;
+
+            var normal = Vector3F.Dot(center - point, candidate.Normal) < 0 ? -candidate.Normal : candidate.Normal;
+            var depth = Vector3F.Dot(point - placed.Support(-normal), normal);
+            if (away > ShapeSweep.MeetingGap && !surface.GoesOnPast(point))
+            {
+                var toCenter = (center - point) / away;
+                var depthToCenter = Vector3F.Dot(point - placed.Support(-toCenter), toCenter);
+                if (depthToCenter < depth)
+                {
+                    normal = toCenter;
+                    depth = depthToCenter;
+                }
+            }
+
+            // Only touched, it is left to the sweep, which lets the shape move along it or away.
+            if (depth <= ShapeSweep.MeetingGap || away > nearest - ShapeSweep.MeetTolerance && depth >= leastDepth)
+                continue;
+
+            _triangle.Set(candidate.First, candidate.Second, candidate.Third, candidate.Normal);
+            if (!Gjk.Intersects(placed, new PlacedShape(_triangle, LocalPose.Identity)))
+                continue;
+
+            found = true;
+            nearest = MathF.Min(nearest, away);
+            leastDepth = depth;
+            meeting.Normal = normal;
+            meeting.Point = point;
+        }
+
+        return found;
     }
 
     private static int CompareReaches(CastTriangle first, CastTriangle second) => first.Reach.CompareTo(second.Reach);
