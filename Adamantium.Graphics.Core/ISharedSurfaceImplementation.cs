@@ -25,6 +25,10 @@ public interface ISharedSurfaceImplementation : IDisposable
     /// <summary>Waits until the consumer has finished with frame <paramref name="value"/>; false on timeout.</summary>
     bool WaitConsumed(ulong value, TimeSpan timeout);
 
+    /// <summary>Waits until frame <paramref name="value"/> is in the surface, the card done with it; false on timeout.
+    /// </summary>
+    bool WaitProduced(ulong value, TimeSpan timeout);
+
     /// <summary>Copies the newest frame in memory of the process in; gives that frame, 0 when none is new.</summary>
     ulong CopyNewestHostFrame(IGraphicsDevice device);
 

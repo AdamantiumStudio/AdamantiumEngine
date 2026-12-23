@@ -63,6 +63,27 @@ public class SharedSurfaceProducerTests
         Assert.That(ring.SurfaceAt(0).ProduceValue, Is.EqualTo(4ul), "given back, the oldest takes the next frame");
     }
 
+    // The next frame waits for the card to be done with the one before - not for good, where the card is not.
+    [Test]
+    public void AFrame_IsWaitedFor_TillTheCardHasDoneIt()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        using var presenter = CreatePresenter(device, 8, 8);
+        var consumer = new RecordingSurfaceConsumer();
+        using var producer = new SharedSurfaceProducer(consumer, SurfaceFormat.B8G8R8A8.UNorm);
+        Frame(device, presenter, producer, 8, 8);
+        Frame(device, presenter, producer, 8, 8);
+        var second = producer.Surface.SurfaceAt(1);
+        producer.Surface.Descriptor.Demand.Raise();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(second.WaitProduced(2, TimeSpan.Zero), Is.True, "done");
+            Assert.That(second.WaitProduced(3, TimeSpan.FromMilliseconds(5)), Is.False, "never sent");
+            Assert.That(producer.WaitUntilShown(TimeSpan.FromSeconds(1)), Is.True, "a surface is free for the next");
+        });
+    }
+
     [Test]
     public void ANewSize_StartsANewRing_HandedOverWithItsFrame_AndLetsTheOldOneGo()
     {

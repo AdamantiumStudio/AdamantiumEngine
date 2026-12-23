@@ -42,6 +42,8 @@ internal sealed class HostMemorySurfaceImplementation(IGraphicsDevice device, Im
 
     public bool WaitConsumed(ulong value, TimeSpan timeout) => true;
 
+    public bool WaitProduced(ulong value, TimeSpan timeout) => true;
+
     public ISharedSurfaceImplementation Take(IGraphicsDevice taker) => throw OnlyShown();
 
     public void CopyFrameAndRelease(IGraphicsDevice copier, ulong frame, ITexture copy,

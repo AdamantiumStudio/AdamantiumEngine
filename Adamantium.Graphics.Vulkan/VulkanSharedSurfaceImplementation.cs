@@ -141,14 +141,18 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
         return new VulkanSharedSurfaceImplementation(_device.MainDevice.DeviceOf(device), this);
     }
 
-    public bool WaitConsumed(ulong value, TimeSpan timeout)
+    public bool WaitConsumed(ulong value, TimeSpan timeout) => WaitFor(_consumeSemaphore, value, timeout);
+
+    public bool WaitProduced(ulong value, TimeSpan timeout) => WaitFor(_produceSemaphore, value, timeout);
+
+    private bool WaitFor(Semaphore timeline, ulong value, TimeSpan timeout)
     {
-        if (_consumeSemaphore == null || value == 0) return true;
+        if (timeline == null || value == 0) return true;
 
         var wait = new SemaphoreWaitInfo
         {
             SemaphoreCount = 1,
-            PSemaphores = new[] { _consumeSemaphore },
+            PSemaphores = new[] { timeline },
             PValues = new[] { value }
         };
         return _device.LogicalDevice.WaitSemaphores(wait, (ulong)timeout.Ticks * 100) == Result.Success;
