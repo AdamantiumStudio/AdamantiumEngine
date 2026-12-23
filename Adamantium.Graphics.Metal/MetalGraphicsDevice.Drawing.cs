@@ -16,6 +16,8 @@ internal sealed partial class MetalGraphicsDevice
     private const uint IndirectSize = 4 * sizeof(uint);
 
     private readonly MetalArguments _vertexArguments;
+    private readonly MetalArguments _taskArguments;
+    private readonly MetalArguments _meshArguments;
     private readonly MetalArguments _pixelArguments;
     private readonly MetalArguments _computeArguments;
     private Viewport<float>[] _viewports = [];
@@ -33,7 +35,8 @@ internal sealed partial class MetalGraphicsDevice
     private Rectangle<int>? _drawnScissor;
     private uint? _drawnStencilReference;
     private bool _verticesWait;
-    private bool _verticesWaitNext;
+    private bool _verticesAwaitPixels;
+    private bool _drawingAwaitsGeometry;
     private ulong _textureTable;
 
     public ReadOnlySpan<Viewport<float>> CurrentViewports => _viewports;
@@ -112,6 +115,8 @@ internal sealed partial class MetalGraphicsDevice
     public MetalArguments GetArguments(EffectStage stage) => stage switch
     {
         EffectStage.Vertex => _vertexArguments,
+        EffectStage.Task => _taskArguments,
+        EffectStage.Mesh => _meshArguments,
         EffectStage.Pixel => _pixelArguments,
         _ => _computeArguments
     };
@@ -177,6 +182,33 @@ internal sealed partial class MetalGraphicsDevice
         }
     }
 
+    public void DrawMeshTasks(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1)
+    {
+        CheckPassApplied();
+        if (!_shaders.IsMeshPass)
+        {
+            throw new InvalidOperationException(
+                $"{CurrentEffectPass.Name} has no mesh shader to launch tasks of; it is drawn by vertices.");
+        }
+
+        var count = (UInt128)groupCountX * groupCountY * groupCountZ;
+        if (count == 0 || !SetDrawingState())
+        {
+            return;
+        }
+
+        // Metal names no limit for task shaders, only for the mesh shaders one of them, or the draw, launches.
+        if (!_shaders.HasTaskShader && count > _shaders.MostMeshGroups)
+        {
+            throw new ArgumentOutOfRangeException(nameof(groupCountX),
+                $"{groupCountX}x{groupCountY}x{groupCountZ} mesh workgroups are more than this device launches: " +
+                $"at most {_shaders.MostMeshGroups} in all.");
+        }
+
+        _pass.DrawMeshThreadgroups(new MetalSize { Width = groupCountX, Height = groupCountY, Depth = groupCountZ },
+            _shaders.TaskGroupSize, _shaders.MeshGroupSize);
+    }
+
     /// <summary>Refuses what would read past the buffer: Metal does so with no word of it.</summary>
     private static void CheckIndirect(IBuffer commands, ulong offset, uint drawCount, uint stride)
     {
@@ -228,13 +260,43 @@ internal sealed partial class MetalGraphicsDevice
         _drawnStencilReference = null;
     }
 
+    /// <summary>Makes ready to draw vertices; false where nothing would be seen.</summary>
     private bool PrepareDraw()
+    {
+        CheckPassApplied();
+        if (_shaders.IsMeshPass)
+        {
+            throw new InvalidOperationException(
+                $"{CurrentEffectPass.Name} is a mesh pass, drawn by {nameof(DrawMeshTasks)}, not by vertices.");
+        }
+
+        if (!SetDrawingState())
+        {
+            return false;
+        }
+
+        if (_vertexLayout != null)
+        {
+            for (var i = 0; i < Math.Min(_vertexBuffers.Length, _vertexLayout.Types.Length); i++)
+            {
+                _vertexArguments.SetBuffer(MetalVertexLayout.GetBufferIndex(i), _vertexBuffers[i].Metal.Memory.Address);
+            }
+        }
+
+        return true;
+    }
+
+    private void CheckPassApplied()
     {
         if (CurrentEffectPass == null || _shaders == null)
         {
             throw new InvalidOperationException("Effect pass should be applied before executing draw");
         }
+    }
 
+    /// <summary>Sets what the state changed since the last draw; false where nothing would be seen.</summary>
+    private bool SetDrawingState()
+    {
         // A card that throws every fragment away, or every face, draws nothing.
         if (RasterizerDiscardEnabled || CullMode == CullMode.FrontAndBack)
         {
@@ -267,14 +329,6 @@ internal sealed partial class MetalGraphicsDevice
             HaveVerticesWait();
         }
 
-        if (_vertexLayout != null)
-        {
-            for (var i = 0; i < Math.Min(_vertexBuffers.Length, _vertexLayout.Types.Length); i++)
-            {
-                _vertexArguments.SetBuffer(MetalVertexLayout.GetBufferIndex(i), _vertexBuffers[i].Metal.Memory.Address);
-            }
-        }
-
         return true;
     }
 
@@ -305,7 +359,7 @@ internal sealed partial class MetalGraphicsDevice
     {
         if (!_verticesWait)
         {
-            _pass.BarrierAfterQueueStages(Stages.Fragment, Stages.Vertex, VisibilityOptions.Device);
+            _pass.BarrierAfterQueueStages(Stages.Fragment, MetalCommands.Geometry, VisibilityOptions.Device);
             _verticesWait = true;
         }
     }
@@ -368,10 +422,11 @@ internal sealed partial class MetalGraphicsDevice
 
         if (_drawnViewport != viewport)
         {
+            // Shaders have Y down, as Vulkan's clip space has, and Metal's has it up: so, from the bottom upward.
             _pass.SetViewport(new Adamantium.Metal.Viewport
             {
-                OriginX = viewport.X, OriginY = viewport.Y, Width = viewport.Width, Height = viewport.Height,
-                Znear = viewport.MinDepth, Zfar = viewport.MaxDepth
+                OriginX = viewport.X, OriginY = viewport.Y + viewport.Height, Width = viewport.Width,
+                Height = -viewport.Height, Znear = viewport.MinDepth, Zfar = viewport.MaxDepth
             });
             _drawnViewport = viewport;
         }
@@ -415,12 +470,21 @@ internal sealed partial class MetalGraphicsDevice
         _ => throw new NotSupportedException($"Metal draws no {PrimitiveTopology}.")
     };
 
-    private PrimitiveTopologyClass GetTopology() => GetPrimitive() switch
+    /// <summary>What is drawn, by the topology set; by its shader of a mesh pass, which takes no topology.</summary>
+    private PrimitiveTopologyClass GetTopology()
     {
-        MetalPrimitiveType.Point => PrimitiveTopologyClass.Point,
-        MetalPrimitiveType.Line or MetalPrimitiveType.LineStrip => PrimitiveTopologyClass.Line,
-        _ => PrimitiveTopologyClass.Triangle
-    };
+        if (_shaders.IsMeshPass)
+        {
+            return _shaders.MeshesAreTriangles ? PrimitiveTopologyClass.Triangle : PrimitiveTopologyClass.Unspecified;
+        }
+
+        return GetPrimitive() switch
+        {
+            MetalPrimitiveType.Point => PrimitiveTopologyClass.Point,
+            MetalPrimitiveType.Line or MetalPrimitiveType.LineStrip => PrimitiveTopologyClass.Line,
+            _ => PrimitiveTopologyClass.Triangle
+        };
+    }
 
     private MetalPipelineState GetPipelineState()
     {
@@ -429,7 +493,8 @@ internal sealed partial class MetalGraphicsDevice
             throw new NotSupportedException("Metal has no logic operations.");
         }
 
-        return new MetalPipelineState(_targetLayout, _vertexLayout, GetTopology(), ColorBlendEnabled,
+        var vertices = _shaders.IsMeshPass ? null : _vertexLayout;
+        return new MetalPipelineState(_targetLayout, vertices, GetTopology(), ColorBlendEnabled,
             ColorBlendEnabled ? ColorBlendEquation : default,
             ColorBlendEnabled ? MainDevice.KnownStates.GetBlends(TargetBlendEquations) : null, ColorComponentFlags,
             AlphaToCoverageEnable);

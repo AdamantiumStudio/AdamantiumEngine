@@ -18,6 +18,8 @@ internal sealed partial class MetalGraphicsDevice : DisposableObject, IGraphicsD
         MainDevice = mainDevice;
         SurfaceSharing = new MetalSurfaceSharing(this);
         _vertexArguments = new MetalArguments(mainDevice.Device);
+        _taskArguments = new MetalArguments(mainDevice.Device);
+        _meshArguments = new MetalArguments(mainDevice.Device);
         _pixelArguments = new MetalArguments(mainDevice.Device);
         _computeArguments = new MetalArguments(mainDevice.Device);
         _blitArguments = new MetalArguments(mainDevice.Device);
@@ -138,6 +140,8 @@ internal sealed partial class MetalGraphicsDevice : DisposableObject, IGraphicsD
         }
 
         _vertexArguments.Dispose();
+        _taskArguments.Dispose();
+        _meshArguments.Dispose();
         _pixelArguments.Dispose();
         _computeArguments.Dispose();
         _blitArguments.Dispose();

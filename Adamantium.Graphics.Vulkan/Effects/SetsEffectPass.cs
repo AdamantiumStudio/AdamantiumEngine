@@ -127,7 +127,7 @@ internal sealed class SetsEffectPass : EffectPass
                         if (texture is null or GraphicsResource { IsRetired: true } or DisposableObject { IsDisposed: true })
                         {
                             ReportUnbound(bound.Parameter, element < images.Length ? images[element] : null);
-                            texture = manager.FallbackTexture;
+                            texture = manager.GetFallbackTexture(resource.Type, resource.IsArrayed);
                         }
 
                         var view = texture.GetImageView();

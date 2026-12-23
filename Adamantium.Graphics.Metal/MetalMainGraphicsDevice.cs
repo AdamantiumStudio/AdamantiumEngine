@@ -19,6 +19,8 @@ internal sealed class MetalMainGraphicsDevice : MainGraphicsDevice
         IsFillModeNonSolidEnabled = true;
         IsMultiDrawIndirectEnabled = true;
         MaxDrawIndirectCount = uint.MaxValue;
+        IsMeshShaderEnabled = true;
+        IsTaskShaderEnabled = true;
 
         Device = device;
         GraphicsAdapter = new MetalGraphicsAdapter(device);

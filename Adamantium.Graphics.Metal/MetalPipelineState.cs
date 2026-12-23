@@ -25,10 +25,25 @@ internal readonly record struct MetalPipelineState(
 
         descriptor.InputPrimitiveTopology = Topology;
         descriptor.RasterSampleCount = Targets.Samples;
-        descriptor.AlphaToCoverageState = AlphaToCoverage && Targets.Samples > 1
-            ? AlphaToCoverageState.Enabled
-            : AlphaToCoverageState.Disabled;
-        var attachments = descriptor.ColorAttachments;
+        descriptor.AlphaToCoverageState = GetAlphaToCoverage();
+        DescribeColors(descriptor.ColorAttachments, outputs);
+    }
+
+    /// <summary>Describes this state for a pipeline of mesh shaders whose pixel shader writes
+    /// <paramref name="outputs"/> colors.</summary>
+    public void Describe(MeshRenderPipelineDescriptor descriptor, int outputs)
+    {
+        descriptor.RasterSampleCount = Targets.Samples;
+        descriptor.AlphaToCoverageState = GetAlphaToCoverage();
+        DescribeColors(descriptor.ColorAttachments, outputs);
+    }
+
+    private AlphaToCoverageState GetAlphaToCoverage() => AlphaToCoverage && Targets.Samples > 1
+        ? AlphaToCoverageState.Enabled
+        : AlphaToCoverageState.Disabled;
+
+    private void DescribeColors(RenderPipelineColorAttachmentDescriptorArray attachments, int outputs)
+    {
         for (var i = 0; i < Targets.Colors.Length; i++)
         {
             var attachment = attachments[(ulong)i];

@@ -8,13 +8,19 @@ namespace Adamantium.Graphics.Metal;
 /// <summary>One recording of work for the card, taken again once the card has done it.</summary>
 internal sealed class MetalCommands : IDisposable
 {
+    /// <summary>The stages before pixels.</summary>
+    public const Stages Geometry = Stages.Vertex | Stages.Object | Stages.Mesh;
+
+    /// <summary>The stages of a rendering.</summary>
+    public const Stages Drawing = Geometry | Stages.Fragment;
+
     private const Stages Computing = Stages.Dispatch | Stages.Blit;
-    private const Stages Drawing = Stages.Vertex | Stages.Fragment;
 
     private readonly MetalQueue _queue;
     private readonly CommandAllocator _allocator;
     private readonly CommandBuffer _commands;
     private readonly CommitOptions _options = new();
+    private readonly Action<CommitFeedback> _heedFeedback;
     private RenderCommandEncoder _rendering;
     private ComputeCommandEncoder _compute;
     private bool _isOpen;
@@ -25,14 +31,7 @@ internal sealed class MetalCommands : IDisposable
         _queue = queue;
         _allocator = device.NewCommandAllocator();
         _commands = device.NewCommandBuffer();
-        _options.AddFeedbackHandler(feedback =>
-        {
-            Volatile.Write(ref _gpuMilliseconds, (feedback.GPUEndTime - feedback.GPUStartTime) * 1000);
-            if (feedback.Error is { } error)
-            {
-                queue.ReportFailure(error.Description);
-            }
-        });
+        _heedFeedback = HeedFeedback;
     }
 
     /// <summary>The number the queue gave its last commit, 0 before one.</summary>
@@ -97,6 +96,8 @@ internal sealed class MetalCommands : IDisposable
     public ulong Commit()
     {
         End();
+        // For this commit alone: Metal calls a handler once, though the options are kept.
+        _options.AddFeedbackHandler(_heedFeedback);
         Number = _queue.Commit(_commands, _options);
         return Number;
     }
@@ -118,6 +119,16 @@ internal sealed class MetalCommands : IDisposable
         _options.Dispose();
         _commands.Dispose();
         _allocator.Dispose();
+    }
+
+    // On a thread of Metal's, once the card has done a commit or failed at it.
+    private void HeedFeedback(CommitFeedback feedback)
+    {
+        Volatile.Write(ref _gpuMilliseconds, (feedback.GPUEndTime - feedback.GPUStartTime) * 1000);
+        if (feedback.Error is { } error)
+        {
+            _queue.ReportFailure(error.Description);
+        }
     }
 
     private void End()

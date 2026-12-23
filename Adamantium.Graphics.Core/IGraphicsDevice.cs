@@ -390,6 +390,8 @@ public interface IGraphicsDevice: IDrawableDevice, IDynamicStateDevice, IDisposa
 
     IMainGraphicsDevice MainDevice { get; }
 
+    TextEdgeSettings TextEdges => MainDevice.Settings.TextEdges;
+
     IDescriptorManager DescriptorManager { get; }
 
     int RegisteredResourceCount { get; }

@@ -19,6 +19,9 @@ internal sealed partial class MetalGraphicsDevice
                                               PipelineStages.PreRasterizationShaders | PipelineStages.AllGraphics |
                                               PipelineStages.AllCommands;
 
+    private const MemoryAccess ShaderWrites = MemoryAccess.ShaderWrite | MemoryAccess.ShaderStorageWrite |
+                                              MemoryAccess.MemoryWrite;
+
     private readonly List<(DynamicBufferPool Pages, ulong Number)> _spareAsidePages = [];
     private MetalCommands _aside;
     private DynamicBufferPool _asidePages;
@@ -76,13 +79,20 @@ internal sealed partial class MetalGraphicsDevice
 
     public bool IsAsideDone(ulong value) => MainDevice.IsLost || MainDevice.Queue.IsDone(value);
 
-    /// <summary>Has the next rendering's vertices wait for pixels, where asked to: all else waits of itself.</summary>
+    /// <summary>Has the vertices of later renderings wait for pixels, or all of them for what vertex, task and mesh
+    /// shaders write, where asked to: all else waits of itself.</summary>
     public void BufferBarrier(IBuffer buffer, PipelineStages srcStage, MemoryAccess srcAccess, PipelineStages dstStage,
         MemoryAccess dstAccess)
     {
         if ((srcStage & PixelWork) != 0 && (dstStage & VertexWork) != 0)
         {
-            _verticesWaitNext = true;
+            _verticesAwaitPixels = true;
+        }
+
+        if ((srcStage & VertexWork) != 0 && (srcAccess & ShaderWrites) != 0 &&
+            (dstStage & (VertexWork | PixelWork)) != 0)
+        {
+            _drawingAwaitsGeometry = true;
         }
     }
 
@@ -108,6 +118,9 @@ internal sealed partial class MetalGraphicsDevice
         if (_aside == null)
         {
             LeaveRenderingForTransfers();
+            // This work waits for all drawn before, and each rendering waits for it: no other wait is needed.
+            _verticesAwaitPixels = false;
+            _drawingAwaitsGeometry = false;
         }
 
         return Commands.OpenCompute();

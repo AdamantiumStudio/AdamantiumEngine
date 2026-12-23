@@ -102,7 +102,7 @@ internal sealed class HeapEffectPass : EffectPass
                     {
                         EffectParameterType.Sampler => heap.FallbackSamplerOffset,
                         EffectParameterType.StorageBuffer => heap.FallbackBufferOffset,
-                        _ => heap.FallbackTextureOffset
+                        _ => heap.GetFallbackTextureOffset(placed.Type, placed.IsArrayed)
                     };
                 }
 

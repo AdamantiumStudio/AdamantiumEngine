@@ -117,6 +117,20 @@ public class FrameTests
         Assert.That(_metal.IsLost, Is.False);
     }
 
+    // No two frames take the card the same time to the nanosecond: a time told again is one never taken.
+    [Test]
+    public void TheCardsTime_IsTakenOfEveryFrame()
+    {
+        var times = new HashSet<double>();
+        for (var frame = 0; frame < 10 * _device.MaxFramesInFlight; frame++)
+        {
+            Draw(Colors.Green);
+            times.Add(_device.LastGpuFrameMs);
+        }
+
+        Assert.That(times, Has.Count.GreaterThan(3 * _device.MaxFramesInFlight));
+    }
+
     [Test]
     public void AWaitForWhatNoFrameMakes_StopsNoFrame()
     {
