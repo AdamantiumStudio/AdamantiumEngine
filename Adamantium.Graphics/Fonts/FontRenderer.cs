@@ -194,7 +194,7 @@ public class FontRenderer : GraphicsResource
 
     private void SetEdges()
     {
-        var edges = GraphicsDevice.MainDevice.Settings.TextEdges;
+        var edges = GraphicsDevice.TextEdges;
         effectLightInkGamma.SetValue(edges.LightInkGamma);
         effectSmallDarkInkGamma.SetValue(edges.SmallDarkInkGamma);
         effectLargeDarkInkGamma.SetValue(edges.LargeDarkInkGamma);
