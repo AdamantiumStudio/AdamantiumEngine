@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using System.Threading;
 using Adamantium.Core;
+using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 
@@ -26,7 +27,7 @@ internal class DescriptorSetManager : VulkanDescriptorManager
     private readonly Dictionary<uint, TextureArray> _arrays = new();
     private uint _capacity;
     private DescriptorSetLayout _emptyLayout;
-    private ITexture _fallbackTexture;
+    private readonly FallbackTextures _fallbackTextures;
     private IBuffer _fallbackBuffer;
     private readonly ConditionalWeakTable<object, StrongBox<ulong>> _identities = new();
     private long _lastIdentity;
@@ -34,6 +35,7 @@ internal class DescriptorSetManager : VulkanDescriptorManager
     public DescriptorSetManager(VulkanGraphicsDevice graphicsDevice)
     {
         this.graphicsDevice = graphicsDevice;
+        _fallbackTextures = new FallbackTextures(graphicsDevice);
         MaxTextureArrayCapacity = MaxCapacityOf(graphicsDevice.Adapter);
         _capacity = Math.Min(Math.Max(graphicsDevice.MainDevice.Settings.TextureArrayCapacity, 1u), MaxTextureArrayCapacity);
     }
@@ -73,7 +75,8 @@ internal class DescriptorSetManager : VulkanDescriptorManager
     {
     }
 
-    public override uint FallbackTextureIndex => TextureIndex(FallbackTexture);
+    public override uint FallbackTextureIndex =>
+        TextureIndex(GetFallbackTexture(EffectParameterType.SampledImage2D, false));
 
     public override uint TextureIndex(ITexture texture)
     {
@@ -316,17 +319,9 @@ internal class DescriptorSetManager : VulkanDescriptorManager
         }
     }
 
-    /// <summary>What a shader samples for a texture parameter nobody bound.</summary>
-    internal ITexture FallbackTexture
-    {
-        get
-        {
-            lock (_sync)
-            {
-                return _fallbackTexture ??= Vulkan.FallbackTexture.Create(graphicsDevice);
-            }
-        }
-    }
+    /// <summary>What a shader samples for a texture parameter nobody bound, of the kind it declares.</summary>
+    internal ITexture GetFallbackTexture(EffectParameterType type, bool isArrayed) =>
+        _fallbackTextures.GetFor(type, isArrayed);
 
     internal Sampler FallbackSampler => SamplerOf(SamplerStates.LinearClampToEdge);
 
@@ -379,8 +374,7 @@ internal class DescriptorSetManager : VulkanDescriptorManager
             _emptyLayout = null;
         }
 
-        _fallbackTexture?.Dispose();
-        _fallbackTexture = null;
+        _fallbackTextures.Dispose();
         _fallbackBuffer?.Dispose();
         _fallbackBuffer = null;
         base.Dispose(disposeManagedResources);

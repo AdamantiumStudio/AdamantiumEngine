@@ -631,7 +631,8 @@ internal sealed class EffectCompilerInternal : IDisposable
             ShaderResourceAccess.ReadOnly => EffectResourceAccess.ReadOnly,
             ShaderResourceAccess.WriteOnly => EffectResourceAccess.WriteOnly,
             _ => EffectResourceAccess.ReadWrite
-        }
+        },
+        IsArrayed = variable.IsArrayedImage
     };
 
     private static EffectParameterType GetDescriptorType(string name, ShaderReflectionVariable variable) =>

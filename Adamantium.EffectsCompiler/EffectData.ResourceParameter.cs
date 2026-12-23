@@ -26,6 +26,10 @@ public partial class EffectData
         [Key(6)]
         public EffectResourceAccess Access;
 
+        /// <summary>Whether a sampled image is an array of layers.</summary>
+        [Key(7)]
+        public bool IsArrayed;
+
         public bool Equals(ResourceParameter other)
         {
             if (ReferenceEquals(null, other))
@@ -39,7 +43,7 @@ public partial class EffectData
             }
 
             return base.Equals(other) && Set == other.Set && Binding == other.Binding && Count == other.Count
-                   && Access == other.Access;
+                   && Access == other.Access && IsArrayed == other.IsArrayed;
         }
 
         public override bool Equals(object obj) => obj is ResourceParameter other && Equals(other);
@@ -53,6 +57,7 @@ public partial class EffectData
                 hashCode = (hashCode * 397) ^ (int)Binding;
                 hashCode = (hashCode * 397) ^ (int)Count;
                 hashCode = (hashCode * 397) ^ (int)Access;
+                hashCode = (hashCode * 397) ^ IsArrayed.GetHashCode();
                 return hashCode;
             }
         }

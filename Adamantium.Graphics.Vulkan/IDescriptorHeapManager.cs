@@ -1,3 +1,4 @@
+using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
 
@@ -34,10 +35,8 @@ internal interface IDescriptorHeapManager : IDescriptorManager
     /// (buffer, offset, size) if sub-range bindings are ever used.</summary>
     uint GetOrAllocateBufferOffset(IBuffer buffer, DescriptorType type);
 
-    /// <summary>Slots holding a stand-in for a parameter nobody bound. Sampling an out-of-heap index returns whatever
-    /// descriptor the driver finds there - another effect's live texture - so a shader is handed these instead. Red and
-    /// 4x4 in DEBUG so a missing binding is visible; transparent and 1x1 in release.</summary>
-    uint FallbackTextureOffset { get; }
+    /// <summary>The slot of what a shader samples for a texture parameter nobody bound, of the kind declared.</summary>
+    uint GetFallbackTextureOffset(EffectParameterType type, bool isArrayed);
 
     uint FallbackSamplerOffset { get; }
 
