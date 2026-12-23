@@ -451,6 +451,58 @@ public class ShapeCastTests
         });
     }
 
+    // A wheel already in the ground when cast is told the way out of the ground, wherever its triangles' seams run under
+    // it: over a triangle's middle, along a seam and at a corner, on a height field and on a mesh.
+    [Test]
+    public void AWheel_StartingInTheGround_IsShownOutOfIt([Values] bool isMesh, [Values(0f, 0.1f, 0.3f, 0.5f)] float x,
+        [Values(0f, 0.2f, 0.5f)] float z, [Values(0.05f, 0.2f, 0.35f)] float depth)
+    {
+        var scene = new SceneBuilder();
+        CollisionShape ground = isMesh
+            ? new TriangleMeshCollisionShape([new(-5, 0, -5), new(-5, 0, 5), new(5, 0, 5), new(5, 0, -5)], [0, 1, 2, 0, 2, 3])
+            : new HeightFieldCollisionShape(11, 11, new float[11 * 11], 1, 1);
+        scene.World.Add(new BodyDescription { Kind = BodyKind.Static, Shape = ground });
+        var lying = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 2);
+
+        var met = scene.World.CastShape(new CylinderCollisionShape(0.15f, 0.4f),
+            new Pose(new WorldPosition(x, 0.4 - depth, z), lying), new Vector3F(0, -1, 0), out var hit);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(met, Is.True);
+            Assert.That(hit.Distance, Is.Zero);
+            Assert.That(hit.Normal.Y, Is.EqualTo(1).Within(1e-3f));
+            Assert.That(hit.Position.Y, Is.EqualTo(0).Within(Near), "on the ground, not in it");
+        });
+    }
+
+    // In a ridge the wheel is shown out over one of its slopes, never down or along the ridge.
+    [Test]
+    public void AWheel_StartingInARidge_IsShownOutOverItsSlope([Values(-0.2f, 0f, 0.2f)] float x)
+    {
+        var scene = new SceneBuilder();
+        var heights = new float[11 * 11];
+        for (var row = 0; row < 11; row++)
+            heights[row * 11 + 5] = 0.5f;
+        scene.World.Add(new BodyDescription
+        {
+            Kind = BodyKind.Static, Shape = new HeightFieldCollisionShape(11, 11, heights, 1, 1)
+        });
+        var across = Quaternion.CreateFromAxisAngle(Vector3F.UnitX, MathF.PI / 2);
+
+        var met = scene.World.CastShape(new CylinderCollisionShape(0.15f, 0.4f), new Pose(new WorldPosition(x, 0.7, 0.3f), across),
+            new Vector3F(0, -1, 0), out var hit);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(met, Is.True);
+            Assert.That(hit.Distance, Is.Zero);
+            Assert.That(hit.Normal.Y, Is.EqualTo(1 / MathF.Sqrt(1.25f)).Within(1e-3f));
+            Assert.That(hit.Normal.Z, Is.EqualTo(0).Within(1e-3f));
+            Assert.That(x * hit.Normal.X, Is.GreaterThanOrEqualTo(0), "out over the slope it is on");
+        });
+    }
+
     // A box turned on its edge comes down corner first: half its diagonal above its center.
     [Test]
     public void ATurnedBox_MeetsTheGroundWithItsEdge()
