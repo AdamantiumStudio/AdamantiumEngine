@@ -156,7 +156,8 @@ public class DecorationLineTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(new TextAttributes { Paint = paint }.With(new TextAttributes { Foreground = red }).Paint, Is.Null);
+            Assert.That(new TextAttributes { Paint = paint }.With(new TextAttributes { Foreground = red }).Paint,
+                Is.Null);
             Assert.That(new TextAttributes { Foreground = red }.With(new TextAttributes { Paint = paint }).Paint,
                 Is.SameAs(paint));
             Assert.That(new TextAttributes { Paint = paint }.With(new TextAttributes { FontSize = 9 }).Paint,
