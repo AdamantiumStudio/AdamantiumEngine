@@ -89,6 +89,70 @@ public class PhysicsSimulationThreadTests
         Assert.That(struck, Is.True);
     }
 
+    // Frames run in bunches, each given an even time: what moves is drawn as evenly, a frame behind, in step with
+    // whatever else goes by the frames' time.
+    [Test]
+    public void FollowingTheFrames_WhatMovesIsDrawnAsEvenlyAsTheirTime()
+    {
+        const double frameSeconds = 0.03;
+        using var simulation = new PhysicsSimulation(new PhysicsSettings { Gravity = Vector3F.Zero });
+        var body = simulation.AddBody(new BodySettings
+        {
+            Shape = Crate, Mass = 1, LinearVelocity = new Vector3F(1, 0, 0), CanSleep = false
+        });
+        simulation.Start(followsFrames: true);
+        var farthestOff = 0.0;
+        for (var frame = 0; frame < 30; frame++)
+        {
+            simulation.Update(frameSeconds);
+            farthestOff = Math.Max(farthestOff, Math.Abs(simulation.InterpolatedPoseOf(body).Position.X
+                                                         - DrawnAt(frame * frameSeconds, simulation.StepSeconds)));
+            if (frame % 3 == 2)
+                Thread.Sleep(20);
+        }
+
+        simulation.Stop();
+
+        Assert.That(farthestOff, Is.LessThan(1e-3));
+    }
+
+    // Following the frames, nothing steps without them, however long they do not come; paused between two and started
+    // again it goes on as if there were no pause.
+    [Test]
+    public void FollowingTheFrames_NothingStepsWithoutThem()
+    {
+        using var simulation = new PhysicsSimulation();
+        simulation.AddBody(new BodySettings { Shape = Crate, CanSleep = false });
+        simulation.Start(followsFrames: true);
+        simulation.Update(3 * simulation.StepSeconds + 0.001);
+        Thread.Sleep(100);
+        simulation.Update();
+        var stepped = simulation.StepNumber;
+        simulation.Update(2 * simulation.StepSeconds);
+        simulation.Pause();
+        simulation.Update(1);
+        var held = simulation.StepNumber;
+        simulation.Start();
+        simulation.Update();
+        var wentOn = simulation.StepNumber;
+        simulation.Stop();
+
+        Assert.That((stepped, held, wentOn), Is.EqualTo((3L, 3L, 5L)));
+    }
+
+    // Its thread stopped by a failure, the Update waiting for its run says so and does not wait on.
+    [Test]
+    public void FollowingTheFrames_AFailureIsThrownAtTheNextUpdate()
+    {
+        using var simulation = new PhysicsSimulation();
+        simulation.AddStepHook(new FailingHook());
+        simulation.Start(followsFrames: true);
+        simulation.Update(0.02);
+
+        Assert.Throws<InvalidOperationException>(() => simulation.Update(0.02));
+        Assert.That(simulation.State, Is.EqualTo(SimulationState.Stopped));
+    }
+
     [Test]
     public void Paused_NothingMoves_AndStartedAgainItGoesOn()
     {
@@ -437,6 +501,9 @@ public class PhysicsSimulationThreadTests
             Assert.That(velocity.X, Is.EqualTo(1).Within(1e-3f), "done in order: the velocity set over the impulses before");
         });
     }
+
+    // Where a body going a meter a second is drawn after so long: a step behind.
+    private static double DrawnAt(double seconds, double stepSeconds) => Math.Max(0, seconds - stepSeconds);
 
     // Updates until the condition holds, up to a few seconds; whether it did.
     private static bool UpdateUntil(PhysicsSimulation simulation, Func<bool> condition)

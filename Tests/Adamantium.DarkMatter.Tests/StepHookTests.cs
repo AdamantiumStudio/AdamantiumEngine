@@ -102,6 +102,25 @@ public class StepHookTests
         });
     }
 
+    // Put elsewhere by a hook, a crate is there from that step on, drawn there and not on its way, as fast as it went.
+    [Test]
+    public void ABodyPutAtAPoseByAHook_JumpsThere()
+    {
+        using var simulation = new PhysicsSimulation(new PhysicsSettings { Gravity = Vector3F.Zero });
+        var crate = simulation.AddBody(new BodySettings { Shape = Crate, Mass = 10 });
+        simulation.SetLinearVelocity(crate, new Vector3F(1, 0, 0));
+        simulation.AddStepHook(new PutHook(crate, new Pose(new WorldPosition(0, 50, 0))));
+
+        simulation.Step();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(simulation.PoseOf(crate).Position.Y, Is.EqualTo(50).Within(1e-6));
+            Assert.That(simulation.InterpolatedPoseOf(crate).Position.Y, Is.EqualTo(50).Within(1e-6), "drawn there");
+            Assert.That(simulation.LinearVelocityOf(crate).X, Is.EqualTo(1f).Within(1e-3f));
+        });
+    }
+
     [Test]
     public void ABodyTakenOut_IsNotContainedInTheNextStep()
     {

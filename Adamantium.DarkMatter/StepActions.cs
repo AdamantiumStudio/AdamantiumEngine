@@ -56,6 +56,14 @@ public readonly ref struct StepActions
             _stepper.World.ApplyImpulse(handle, impulse, point);
     }
 
+    /// <summary>Puts the origin of <paramref name="body"/> at <paramref name="pose"/> at once, as a jump, not a motion: it is
+    /// drawn there from this step on, its velocity as it was.</summary>
+    public void SetPose(BodyId body, in Pose pose)
+    {
+        if (FindMoving(body, out var handle))
+            _stepper.SetPose(body, handle, pose);
+    }
+
     /// <summary>Sets the velocity of <paramref name="body"/>, kept past a move to a pose asked before.</summary>
     public void SetLinearVelocity(BodyId body, Vector3F velocity)
     {
