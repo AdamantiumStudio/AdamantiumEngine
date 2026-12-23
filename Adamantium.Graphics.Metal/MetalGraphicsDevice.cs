@@ -16,7 +16,7 @@ internal sealed partial class MetalGraphicsDevice : DisposableObject, IGraphicsD
     public MetalGraphicsDevice(MetalMainGraphicsDevice mainDevice)
     {
         MainDevice = mainDevice;
-        SurfaceSharing = new MetalSurfaceSharing(mainDevice);
+        SurfaceSharing = new MetalSurfaceSharing(this);
         _vertexArguments = new MetalArguments(mainDevice.Device);
         _pixelArguments = new MetalArguments(mainDevice.Device);
         _computeArguments = new MetalArguments(mainDevice.Device);

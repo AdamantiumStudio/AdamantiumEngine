@@ -305,7 +305,7 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
             return new SharedSurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm);
         }
 
-        return device.SurfaceSharing.CreateHostMemoryProducer(this, SurfaceFormat.B8G8R8A8.UNorm, _largestScreenWidth,
+        return new HostMemorySurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm, _largestScreenWidth,
             _largestScreenHeight);
     }
 

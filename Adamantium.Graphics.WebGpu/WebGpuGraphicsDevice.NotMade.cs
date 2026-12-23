@@ -26,6 +26,9 @@ internal sealed partial class WebGpuGraphicsDevice
 
     public void CopyIntoTexture(IBuffer source, ITexture target) => throw NoWorkAside();
 
+    public void CopyIntoBuffer(ITexture source, IBuffer target, uint width, uint height) =>
+        throw new NotSupportedException("A browser maps no GPU memory for the processor to read.");
+
     private static NotSupportedException NoRecordings() =>
         new("The WebGPU back end records no draws; SupportsRecordedCommands says so.");
 

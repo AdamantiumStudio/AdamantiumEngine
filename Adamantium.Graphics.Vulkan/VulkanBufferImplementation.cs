@@ -24,7 +24,8 @@ internal sealed unsafe class VulkanBufferImplementation : IBufferImplementation
 
     public VkBuffer Handle { get; private set; }
 
-    public ulong DeviceMemoryBytes => _allocation == null ? 0 : _allocation.Size;
+    /// <summary>What was allocated for the buffer: nothing for one over the process's memory.</summary>
+    public ulong DeviceMemoryBytes { get; private set; }
 
     public nuint MappedPointer => _allocation.MappedBase;
 
@@ -32,15 +33,25 @@ internal sealed unsafe class VulkanBufferImplementation : IBufferImplementation
 
     public void Create(ulong size, BufferUsageFlags usage, MemoryPropertyFlags memory)
     {
-        if (Handle != null)
-        {
-            throw new InvalidOperationException("The buffer is made already.");
-        }
-
+        CheckNotMade();
         CreateBuffer(size, usage, memory, out var handle, out _allocation);
         Handle = handle;
+        DeviceMemoryBytes = _allocation.Size;
         _hostVisible = memory.HasFlag(MemoryPropertyFlags.HostVisible);
         _deviceAddress = 0;
+    }
+
+    public void ImportHostMemory(nuint address, ulong size, BufferUsageFlags usage)
+    {
+        CheckNotMade();
+        if (!ImportedHostMemory.CanImport(Device))
+        {
+            throw new NotSupportedException($"{Device.Adapter.Name} takes no memory of the process.");
+        }
+
+        Handle = ImportedHostMemory.CreateBuffer(Device, size, (BufferUsageFlagBits)usage);
+        _allocation = ImportedHostMemory.Bind(Device, Handle, address, size);
+        _hostVisible = true;
     }
 
     public void Write(DataPointer data, ulong offset)
@@ -98,12 +109,21 @@ internal sealed unsafe class VulkanBufferImplementation : IBufferImplementation
         Device.Destroy(Handle);
         _allocation?.Dispose();
         _allocation = null;
+        DeviceMemoryBytes = 0;
     }
 
     private static void Copy(IMemoryAllocation allocation, DataPointer data, ulong offset)
     {
         System.Buffer.MemoryCopy(data.Pointer.ToPointer(), (void*)(allocation.MappedBase + (nuint)offset), data.Size,
             data.Size);
+    }
+
+    private void CheckNotMade()
+    {
+        if (Handle != null)
+        {
+            throw new InvalidOperationException("The buffer is made already.");
+        }
     }
 
     private void RecordCopy(CommandBuffer commands, VkBuffer source, ulong size)
@@ -145,8 +165,11 @@ internal sealed unsafe class VulkanBufferImplementation : IBufferImplementation
         try
         {
             var memoryRequirements = Device.LogicalDevice.GetBufferMemoryRequirements(created);
+            // Cached is only faster to read, and not every card has such memory.
             if (!Device.Adapter.TryFindMemoryIndex(memoryRequirements.MemoryTypeBits, memoryProperties,
-                    out var memoryTypeIndex) && memoryProperties.HasFlag(MemoryPropertyFlags.HostVisible))
+                    out var memoryTypeIndex) && memoryProperties.HasFlag(MemoryPropertyFlags.HostVisible)
+                && !Device.Adapter.TryFindMemoryIndex(memoryRequirements.MemoryTypeBits,
+                    memoryProperties & ~MemoryPropertyFlags.HostCached, out memoryTypeIndex))
             {
                 throw new NotSupportedException(
                     $"None of the memory types the buffer may take (0x{memoryRequirements.MemoryTypeBits:X}) is {memoryProperties}.");

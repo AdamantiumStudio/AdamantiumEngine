@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
@@ -52,6 +53,39 @@ public class FrameTests
         Assert.That(_metal.IsLost, Is.False);
     }
 
+    // The process may free its memory next: the card must be done with it by then.
+    [Test]
+    public unsafe void MemoryOfTheProcess_IsWrittenByTheTimeItsBufferIsGone()
+    {
+        const uint side = 4096;
+        const nuint size = side * side * 4;
+        using var drawn = RenderTarget.New(_device, side, side, MSAALevel.None, PixelFormat.R8G8B8A8_UNORM);
+        var memory = NativeMemory.AlignedAlloc(size, (nuint)Environment.SystemPageSize);
+        try
+        {
+            NativeMemory.Clear(memory, size);
+            var buffer = Buffer.ImportHostMemory(_device, (nuint)memory, size, BufferUsageFlags.TransferDst);
+            _device.ClearColor = Colors.White;
+            _device.SetRenderTargets(drawn);
+            Assert.That(_device.BeginDraw(), Is.True);
+            _device.EndDraw();
+            _device.CopyIntoBuffer(drawn, buffer, side, side);
+            _device.Submit();
+            _device.FrameEnded();
+
+            buffer.Dispose();
+
+            Assert.That(new ReadOnlySpan<uint>(memory, (int)(side * side)).IndexOfAnyExcept(uint.MaxValue),
+                Is.EqualTo(-1));
+            Assert.That(_metal.IsLost, Is.False);
+        }
+        finally
+        {
+            _device.DeviceWaitIdle();
+            NativeMemory.AlignedFree(memory);
+        }
+    }
+
     // As an application does that has nothing to draw: it lets go of what its last frame read, and draws no more.
     [Test]
     public void MemoryRetiredByTheLastFrame_IsFreeOnceItIsDone_WithNoWorkAfterIt()
@@ -96,6 +130,26 @@ public class FrameTests
         End();
 
         Assert.That(_device.WaitForFramesInFlight(TwoSeconds), Is.EqualTo(GraphicsResult.Success));
+    }
+
+    [Test]
+    public void ASignalOfAFrameBrokenOff_GoesWithTheNext_UnlessItsTimelineIsGone()
+    {
+        using var kept = new TimelineSemaphore(_device, "kept");
+        var gone = new TimelineSemaphore(_device, "gone");
+        Begin(Colors.Red);
+        _device.SignalTimeline(kept, 2);
+        _device.SignalTimeline(gone, 2);
+        _device.FrameEnded();
+        gone.Dispose();
+        _metal.ReleaseRetired();
+
+        Begin(Colors.Green);
+        End();
+        _device.DeviceWaitIdle();
+
+        Assert.That(() => kept.Value, Is.EqualTo(2).After(1000, 5));
+        Assert.That(_metal.IsLost, Is.False);
     }
 
     [Test]

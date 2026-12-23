@@ -26,6 +26,9 @@
 
 	<ItemGroup>
 		<InternalsVisibleTo Include="Adamantium.Engine.GraphicsTests" />
+		<InternalsVisibleTo Include="Adamantium.Engine.MetalTests" />
+		<InternalsVisibleTo Include="Adamantium.Graphics.Metal" />
+		<InternalsVisibleTo Include="Adamantium.Graphics.Vulkan" />
 	</ItemGroup>
 
 	<ItemGroup>

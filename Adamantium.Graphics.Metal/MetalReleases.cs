@@ -17,6 +17,15 @@ internal sealed class MetalReleases(MetalQueue queue, MetalResidency residency) 
     /// <summary>Takes over memory the residency lists, which stays listed until it goes.</summary>
     public void AddListed(Allocation memory) => Add(memory, memory);
 
+    /// <summary>Waits for the work committed by now, then disposes <paramref name="memory"/> and takes it off the list:
+    /// nothing uses it on return.</summary>
+    public void ReleaseNow(Allocation memory)
+    {
+        queue.Wait(queue.Last);
+        Release(memory, memory);
+        residency.Commit();
+    }
+
     /// <summary>Disposes what the card has done with.</summary>
     public void ReleaseDone()
     {
