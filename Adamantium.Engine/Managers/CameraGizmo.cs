@@ -15,7 +15,7 @@ namespace Adamantium.Engine.Managers;
 public class CameraGizmo
 {
     private const float DefaultZNear = 0.1f;
-    private const float DefaultZFar = 1000000.0f;
+    private const float DefaultZFar = float.PositiveInfinity;
 
     private readonly EntityWorld entityWorld;
 

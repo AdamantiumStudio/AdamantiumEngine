@@ -85,6 +85,32 @@ public class CameraLockedOrbitTests
         });
     }
 
+    // Its subject leaning - on a slope, on its side, on its roof or its tail -, the camera behind it keeps the horizon
+    // level, whichever way round it was turned, and stands as high over it.
+    [Test, Combinatorial]
+    public void ItsSubjectLeaning_TheHorizonStaysLevel([Values(0, 20, 90)] double pitch, [Values(0, 25, 180)] double roll,
+        [Values(0, 70)] float round)
+    {
+        var (_, subject, camera) = Behind();
+        camera.RotateRelativeXY(0, round);
+        camera.Update(new AppTime());
+        var height = camera.Owner.Transform.WorldPosition.Y - subject.Transform.WorldPosition.Y;
+
+        subject.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<double>(double.DegreesToRadians(40),
+            double.DegreesToRadians(pitch), double.DegreesToRadians(roll));
+        for (var frame = 0; frame < 300; frame++)
+            camera.Update(new AppTime { FrameTime = 1.0 / 60 });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(camera.Right.Y, Is.EqualTo(0).Within(1e-3), "no roll");
+            // A view's Up is its second axis, down the screen.
+            Assert.That(camera.Up.Y, Is.GreaterThan(0), "the right way up");
+            Assert.That(camera.Owner.Transform.WorldPosition.Y - subject.Transform.WorldPosition.Y,
+                Is.EqualTo(height).Within(1e-2), "as high");
+        });
+    }
+
     // Let go while its scene plays, it swings back behind once its subject has gone along a while; with its subject
     // standing it stays where it was turned, as it does in the editor.
     [TestCase(true, true, ExpectedResult = true)]

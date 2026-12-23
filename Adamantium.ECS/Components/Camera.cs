@@ -103,7 +103,7 @@ namespace Adamantium.ECS.Components
         /// <summary>
         /// How long, in seconds, a camera orbiting its subject takes to catch up with the subject's turn - the one locked
         /// behind it - and with its rise and fall along its own up: a car rocking and bouncing on its springs leaves the
-        /// view still, while it follows the car round a corner and up a slope. 0 holds the camera fast to its subject. A
+        /// view still, while it follows the car round a corner. 0 holds the camera fast to its subject. A
         /// frame with no time, or a subject changed, catches it up at once.
         /// </summary>
         public float Steadiness { get; set; } = 0.35f;
@@ -1140,7 +1140,25 @@ namespace Adamantium.ECS.Components
             return Vector3<double>.Normalize(back) * fromHost.Length() - up * under;
         }
 
-        private QuaternionF SteadySubjectTurn() => steadyTurn ?? SyncRotationWithEntityForwardLH();
+        private QuaternionF SteadySubjectTurn() => steadyTurn ?? LevelSubjectTurn();
+
+        // Which way the subject faces, laid level: leaning on a slope, it does not lean the view of a camera locked behind
+        // it. On its nose or tail, the way its top or its underside faces.
+        private QuaternionF LevelSubjectTurn()
+        {
+            var turn = EntityRotationMatrix;
+            // A view's second axis is its down, and the subject's there is its underside.
+            var down = Down;
+            var steepness = Vector3F.Dot(turn.Forward, down);
+            var level = turn.Forward - down * steepness;
+            if (level.Length() < 0.2f)
+            {
+                var underside = turn.Up * -MathF.Sign(steepness);
+                level = underside - down * Vector3F.Dot(underside, down);
+            }
+
+            return Quaternion.CreateLookToLH<float>(Vector3F.Normalize(level), down);
+        }
 
         /// <summary>
         /// Brings the steadied subject up to date: by <paramref name="seconds"/> of catching up, or none - after the
@@ -1149,7 +1167,7 @@ namespace Adamantium.ECS.Components
         private void FollowSubjectSteadily(double? seconds)
         {
             var subject = Subject;
-            var turn = SyncRotationWithEntityForwardLH();
+            var turn = LevelSubjectTurn();
             var center = FindSubjectCenter();
             var up = EntityRotationMatrix.Up.As<double>();
             var fresh = subject != steadySubject || steadyTurn == null || steadyCenter == null;
@@ -1237,7 +1255,7 @@ namespace Adamantium.ECS.Components
 
             var turn = Quaternion.CreateLookToLH<float>(direction, up);
             Rotation = QuaternionF.Normalize(Type == CameraType.ThirdPersonLocked
-                ? QuaternionF.Multiply(turn, QuaternionF.Conjugate(SyncRotationWithEntityForwardLH()))
+                ? QuaternionF.Multiply(turn, QuaternionF.Conjugate(LevelSubjectTurn()))
                 : turn);
             Radius = distance;
         }
@@ -1472,7 +1490,7 @@ namespace Adamantium.ECS.Components
             {
                 HoldRest();
                 angleX = OrbitPitch(angleX);
-                // Up and down about its own right, round level about its subject's up: its orbit is in its subject's axes.
+                // Up and down about its own right, round about the vertical: its orbit is in its subject's axes laid level.
                 Rotation =
                    QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(angleX)),
                       Rotation);
@@ -1772,7 +1790,7 @@ namespace Adamantium.ECS.Components
             return (kept - now) * slope;
         }
 
-        // How far, in degrees, a locked orbit's view dips along its subject's up: its rotation is in its subject's axes.
+        // How far, in degrees, a locked orbit's view dips: its rotation is in its subject's axes laid level.
         private static float OrbitSteepness(QuaternionF rotation)
         {
             var forward = Vector3F.Transform(Vector3F.UnitZ, QuaternionF.Conjugate(rotation));
