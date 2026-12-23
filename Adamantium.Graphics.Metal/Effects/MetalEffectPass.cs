@@ -133,6 +133,9 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
                     case BindingType.Texture:
                         SetTextures(linker, arguments, declared);
                         break;
+                    case BindingType.InstanceAccelerationStructure:
+                        arguments.SetScene(declared.Index, FindScene(linker, declared));
+                        break;
                     default:
                         arguments.SetSampler(declared.Index, FindSampler(linker, declared));
                         break;
@@ -247,6 +250,19 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
 
         ReportUnbound(resource.Parameter, bound);
         return _device.MainDevice.StandIns.BufferAddress;
+    }
+
+    private ResourceID FindScene(MetalResourceLinker linker, MetalBinding declared)
+    {
+        var parameter = _resources[declared.Resource].Parameter;
+        var bound = linker.GetBound(parameter.ParameterDescription);
+        if (bound.Resource is RayTracingScene { IsRetired: false } scene)
+        {
+            return scene.Metal.Id;
+        }
+
+        ReportUnbound(parameter, bound);
+        return _device.MainDevice.StandIns.SceneId;
     }
 
     private void SetTextures(MetalResourceLinker linker, MetalArguments arguments, MetalBinding declared)

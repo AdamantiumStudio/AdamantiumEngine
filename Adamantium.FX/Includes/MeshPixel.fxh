@@ -2,6 +2,7 @@
 // reads of its surface. Both lighting models share it.
 
 #include "ColorSpaces.fxh"
+#include "Normals.fxh"
 #include "Skinning.fxh"
 
 // A map slot or texture index that names no texture.
@@ -43,9 +44,15 @@ struct MeshInstance
         return mul(position, world);
     }
 
-    float3 Turned(float3 normal)
+    float3 TurnedNormal(float3 normal)
     {
-        return mul(normal, (float3x3)world);
+        return TurnNormal(normal, (float3x3)world);
+    }
+
+    // Along the surface, as a tangent is.
+    float3 Turned(float3 way)
+    {
+        return mul(way, (float3x3)world);
     }
 };
 
@@ -150,7 +157,7 @@ LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, 
     float4 placed = instance.Placed(position);
     output.position = OnScreen(placed);
     output.viewPosition = mul(placed, view).xyz;
-    output.viewNormal = mul(instance.Turned(normal), (float3x3)view);
+    output.viewNormal = mul(instance.TurnedNormal(normal), (float3x3)view);
     // A mirrored copy turns its normal's cross with its tangent the other way, but not its bitangent.
     float mirrored = determinant((float3x3)instance.world) < 0.0f ? -1.0f : 1.0f;
     output.viewTangent = float4(mul(instance.Turned(tangent.xyz), (float3x3)view), tangent.w * mirrored);
@@ -177,7 +184,7 @@ LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
     float4x4 skin = SkinOf(Palettes + instance.slots.x, instance.slots.y, input.jointIndices,
         input.jointWeights);
     return LitOf(instance, InstanceBase + instanceId, mul(float4(input.position.xyz, 1.0f), skin),
-        mul(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0);
+        TurnNormal(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0);
 }
 
 struct DEPTH_PIXEL

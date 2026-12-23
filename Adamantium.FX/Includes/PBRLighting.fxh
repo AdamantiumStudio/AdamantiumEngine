@@ -199,7 +199,7 @@ float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
         // A map of the mesh's own normals turned as the copy is, then as the view, and blended with the mesh's by how much
         // the map counts.
         float3 own = MapOf(copy.maps.y, input, float4(0.5f, 0.5f, 1.0f, 1.0f)).xyz * 2.0f - 1.0f;
-        float3 mapped = mul(copy.Turned(own), (float3x3)view);
+        float3 mapped = mul(copy.TurnedNormal(own), (float3x3)view);
         float3 blended = lerp(normalize(input.viewNormal), normalize(mapped), copy.surface.z);
         return FacingNormal(blended, toEye, input.viewPosition);
     }

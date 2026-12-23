@@ -103,6 +103,26 @@ internal sealed partial class MetalGraphicsDevice : DisposableObject, IGraphicsD
 
     public IBufferImplementation CreateBufferImplementation(IBuffer buffer) => new MetalBufferImplementation(MainDevice);
 
+    public IRayTracingGeometryImplementation CreateRayTracingGeometryImplementation()
+    {
+        RequireRays();
+        return new MetalRayTracingGeometryImplementation(MainDevice);
+    }
+
+    public IRayTracingSceneImplementation CreateRayTracingSceneImplementation()
+    {
+        RequireRays();
+        return new MetalRayTracingSceneImplementation(this);
+    }
+
+    private void RequireRays()
+    {
+        if (!MainDevice.IsRayTracingEnabled)
+        {
+            throw new NotSupportedException("This graphics card traces no rays; IsRayTracingEnabled says so.");
+        }
+    }
+
     public ITimelineImplementation CreateTimelineImplementation() =>
         new MetalTimelineImplementation(MainDevice.Device, MainDevice.Releases);
 

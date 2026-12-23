@@ -93,6 +93,41 @@ public class PassResourcePlacementTests
     }
 
     [Test]
+    public void AStructureOfRays_IsPlacedAfterTheBuffers()
+    {
+        var pass = Compile("""
+            RaytracingAccelerationStructure Scene;
+            StructuredBuffer<float4> Points;
+            RWStructuredBuffer<uint> Met;
+
+            [numthreads(1, 1, 1)]
+            void CS()
+            {
+                RayDesc ray;
+                ray.Origin = Points[0].xyz;
+                ray.Direction = float3(0, 0, 1);
+                ray.TMin = 0;
+                ray.TMax = 100;
+                RayQuery<RAY_FLAG_NONE> query;
+                query.TraceRayInline(Scene, RAY_FLAG_NONE, 0xFF, ray);
+                query.Proceed();
+                Met[0] = query.CommittedStatus();
+            }
+
+            technique T { pass P { ComputeShader = CS; } }
+            """);
+        var scene = pass.Resources.Single(resource => resource.Name == "Scene");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(scene.Type, Is.EqualTo(EffectParameterType.AccelerationStructure));
+            Assert.That(scene.PushOffset, Is.EqualTo(8), "after the two buffers");
+            Assert.That(pass.PushDataSize, Is.EqualTo(12));
+            Assert.That(pass.DescriptorCount, Is.EqualTo(3));
+        });
+    }
+
+    [Test]
     public void AResourceTwoStagesRead_IsPlacedOnce()
     {
         var pass = Compile(Source);

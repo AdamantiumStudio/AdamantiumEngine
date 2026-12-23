@@ -37,6 +37,13 @@ internal sealed class MetalArguments : IDisposable
         }
     }
 
+    /// <summary>What rays are traced through, numbered among the buffers; no buffer has the address 0.</summary>
+    public void SetScene(uint index, ResourceID scene)
+    {
+        Table.SetResource(scene, index);
+        _buffers[index] = 0;
+    }
+
     /// <summary>Always told to the table, which keeps what the texture was: Metal gives a new one the number of one that
     /// is gone.</summary>
     public void SetTexture(uint index, ResourceID texture) => Table.SetTexture(texture, index);

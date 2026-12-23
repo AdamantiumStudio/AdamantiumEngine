@@ -8,8 +8,8 @@ using QuantumBinding.Utils;
 
 namespace Adamantium.Graphics.Metal;
 
-/// <summary>What a pass is given where it has nothing: clear textures, a linear sampler, an empty buffer, a pixel
-/// shader that writes nothing.</summary>
+/// <summary>What a pass is given where it has nothing: clear textures, a linear sampler, an empty buffer, an empty
+/// scene for rays, a pixel shader that writes nothing.</summary>
 internal sealed class MetalStandIns(MetalMainGraphicsDevice main) : IDisposable
 {
     private const string EmptyPixelShader = "[[fragment]] void writeNothing() {}";
@@ -23,6 +23,7 @@ internal sealed class MetalStandIns(MetalMainGraphicsDevice main) : IDisposable
     private readonly Lock _sync = new();
     private readonly Dictionary<(TextureType, MetalPixelFormat), MetalTexture> _textures = [];
     private MetalMemory _buffer;
+    private MetalRayStructure _scene;
     private ITexture _clearTexture;
     private Library _pixelLibrary;
     private FunctionDescriptor _pixelFunction;
@@ -54,6 +55,18 @@ internal sealed class MetalStandIns(MetalMainGraphicsDevice main) : IDisposable
     }
 
     public ResourceID Sampler => main.Samplers.GetId(Comparison);
+
+    /// <summary>A scene no ray meets anything in.</summary>
+    public ResourceID SceneId
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return (_scene ??= CreateScene()).Id;
+            }
+        }
+    }
 
     /// <summary>What a shader reads by the number of a texture that is gone.</summary>
     public ITexture ClearTexture
@@ -100,6 +113,8 @@ internal sealed class MetalStandIns(MetalMainGraphicsDevice main) : IDisposable
         _textures.Clear();
         _buffer?.Dispose();
         _buffer = null;
+        _scene?.Dispose();
+        _scene = null;
         _pixelFunction?.Dispose();
         _pixelFunction = null;
         _pixelLibrary?.Dispose();
@@ -112,6 +127,14 @@ internal sealed class MetalStandIns(MetalMainGraphicsDevice main) : IDisposable
         DataType.Int or DataType.Short => MetalPixelFormat.RGBA8Sint,
         _ => MetalPixelFormat.RGBA8Unorm
     };
+
+    private MetalRayStructure CreateScene()
+    {
+        using var pool = AutoreleasePool.Create();
+        using var descriptor = MetalRayTracingSceneImplementation.Describe(0,
+            new BufferRange { BufferAddress = BufferAddress, Length = BufferSize });
+        return MetalRayStructure.BuildAside(main, descriptor);
+    }
 
     private MetalTexture Create(TextureType type, MetalPixelFormat format)
     {

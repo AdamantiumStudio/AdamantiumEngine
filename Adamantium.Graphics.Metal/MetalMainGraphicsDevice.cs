@@ -24,6 +24,7 @@ internal sealed class MetalMainGraphicsDevice : MainGraphicsDevice
 
         Device = device;
         GraphicsAdapter = new MetalGraphicsAdapter(device);
+        IsRayTracingEnabled = GraphicsAdapter.SupportsRayTracing;
         Residency = new MetalResidency(device);
         Queue = new MetalQueue(device, Residency);
         Queue.Failed += ReportLost;
@@ -93,8 +94,18 @@ internal sealed class MetalMainGraphicsDevice : MainGraphicsDevice
         return device;
     }
 
-    /// <summary>Memory of <paramref name="size"/> bytes that the processor writes and shaders read.</summary>
-    public MetalMemory AllocateMemory(ulong size) => new(Device, Residency, Releases, size);
+    /// <summary>Memory of <paramref name="size"/> bytes that the processor writes and shaders read, refused while
+    /// <see cref="MainGraphicsDevice.RefuseMemory"/> says.</summary>
+    /// <exception cref="OutOfDeviceMemoryException">It is refused, or there is none left.</exception>
+    public MetalMemory AllocateMemory(ulong size)
+    {
+        if (TakeRefusal())
+        {
+            throw new OutOfDeviceMemoryException($"Out of GPU memory: {size} bytes refused on purpose (RefuseMemory)");
+        }
+
+        return new MetalMemory(Device, Residency, Releases, size);
+    }
 
     /// <summary>The process's own memory at <paramref name="address"/>, in whole pages, for the card to use in place.</summary>
     /// <exception cref="System.NotSupportedException">Metal does not take that memory.</exception>

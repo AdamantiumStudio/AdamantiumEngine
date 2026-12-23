@@ -22,11 +22,6 @@ internal sealed class MetalBufferImplementation(MetalMainGraphicsDevice main) : 
     public void Create(ulong size, BufferUsageFlags usage, MemoryPropertyFlags memory)
     {
         CheckNotMade();
-        if (main.TakeRefusal())
-        {
-            throw new OutOfDeviceMemoryException($"Out of GPU memory: {size} bytes refused on purpose (RefuseMemory)");
-        }
-
         _isHostVisible = memory.HasFlag(MemoryPropertyFlags.HostVisible);
         _madeAfter = main.Queue.Last;
         _memory = main.AllocateMemory(ulong.Max(size, 1));

@@ -1,5 +1,6 @@
 ﻿#include "Includes/Skinning.fxh"
 #include "Includes/TowardEye.fxh"
+#include "Includes/Normals.fxh"
 
 float4x4 wvp;
 float3 meshColor;
@@ -25,9 +26,9 @@ struct GizmoInstance
         return Placed(float4(position, 1.0f));
     }
 
-    float3 Turned(float3 normal)
+    float3 TurnedNormal(float3 normal)
     {
-        return mul(normal, (float3x3)world);
+        return TurnNormal(normal, (float3x3)world);
     }
 };
 
@@ -57,7 +58,7 @@ uint frontHalfOnly;
 // A normal of the mesh turned with the instance, then with the view, since the light is fixed in the view.
 float3 InView(GizmoInstance instance, float3 normal)
 {
-    return mul(instance.Turned(normal), (float3x3)view);
+    return mul(instance.TurnedNormal(normal), (float3x3)view);
 }
 
 struct MESH_VERTEX

@@ -14,7 +14,7 @@ internal sealed class MetalCommands : IDisposable
     /// <summary>The stages of a rendering.</summary>
     public const Stages Drawing = Geometry | Stages.Fragment;
 
-    private const Stages Computing = Stages.Dispatch | Stages.Blit;
+    private const Stages Computing = Stages.Dispatch | Stages.Blit | Stages.AccelerationStructure;
 
     private readonly MetalQueue _queue;
     private readonly CommandAllocator _allocator;

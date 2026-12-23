@@ -233,7 +233,8 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
     private void CheckBuffers(int vertexBuffers)
     {
         var lowest = MetalVertexLayout.GetBufferIndex(vertexBuffers - 1);
-        if (Array.Exists(_vertex.Bindings, binding => binding.Kind == BindingType.Buffer && binding.Index >= lowest))
+        if (Array.Exists(_vertex.Bindings, binding => binding.Index >= lowest &&
+                binding.Kind is BindingType.Buffer or BindingType.InstanceAccelerationStructure))
         {
             throw new NotSupportedException(
                 $"{_name}: its buffers and those of the vertices are more than the {MetalArguments.BufferCount} Metal takes.");

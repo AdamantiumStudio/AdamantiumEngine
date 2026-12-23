@@ -70,6 +70,8 @@ public abstract partial class MainGraphicsDevice(GraphicsSettings settings) : Di
 
     public bool IsTaskShaderEnabled { get; protected set; }
 
+    public bool IsRayTracingEnabled { get; protected set; }
+
     /// <summary>Makes a render device and puts it on the list with <see cref="Register"/>.</summary>
     public abstract IGraphicsDevice CreateRenderDevice();
 
