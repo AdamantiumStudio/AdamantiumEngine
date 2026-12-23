@@ -33,6 +33,9 @@ public interface ITexture : INamedObject, IDisposable
     /// </value>
     bool IsDisposed { get; }
 
+    /// <summary>Whether it is disposed, or handed to its device to be freed once the frames in flight are done.</summary>
+    bool IsRetired { get; }
+
     /// <summary>
     /// <see cref="GraphicsDevice"/>
     /// </summary>

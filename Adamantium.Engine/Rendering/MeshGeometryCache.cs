@@ -153,7 +153,7 @@ public sealed class MeshGeometryCache : DisposableObject
     }
 
     // Never waiting for the card: a world that streams its pieces in makes many a frame.
-    internal static Buffer Uploaded<T>(Buffer buffer, T[] data) where T : struct
+    internal static IBuffer Uploaded<T>(IBuffer buffer, T[] data) where T : struct
     {
         try
         {

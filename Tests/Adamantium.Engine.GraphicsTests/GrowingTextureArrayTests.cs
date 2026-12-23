@@ -39,7 +39,7 @@ public class GrowingTextureArrayTests
         return new GrowingTextureArray(device, description, maxCapacity);
     }
 
-    private static void Fill(IGraphicsDevice device, Texture texture, uint layer, byte r, byte g, byte b)
+    private static void Fill(IGraphicsDevice device, ITexture texture, uint layer, byte r, byte g, byte b)
     {
         var pixels = new byte[Size * Size * 4];
         for (var i = 0; i < pixels.Length; i += 4)
@@ -70,7 +70,7 @@ public class GrowingTextureArrayTests
         texture.TransitionImageLayout(TextureLayout.ShaderRead);
     }
 
-    private static byte[] FirstPixel(Texture texture, uint layer)
+    private static byte[] FirstPixel(ITexture texture, uint layer)
     {
         using var image = texture.ToImage(layer);
         var pixel = new byte[4];
@@ -162,7 +162,7 @@ public class GrowingTextureArrayTests
         Assert.That(ReadLevel(device, array.Texture, 1), Is.EqualTo(new byte[] { 0, 0, 255, 255 }));
     }
 
-    private static void FillLevel(IGraphicsDevice device, Texture texture, uint level, byte[] color)
+    private static void FillLevel(IGraphicsDevice device, ITexture texture, uint level, byte[] color)
     {
         var side = Size >> (int)level;
         var pixels = new byte[side * side * 4];
@@ -186,7 +186,7 @@ public class GrowingTextureArrayTests
         vulkan.EndSingleTimeCommand(commandBuffer);
     }
 
-    private static byte[] ReadLevel(IGraphicsDevice device, Texture texture, uint level)
+    private static byte[] ReadLevel(IGraphicsDevice device, ITexture texture, uint level)
     {
         var side = Size >> (int)level;
         using var buffer = Buffer.New(device, side * side * 4, BufferUsageFlags.TransferDst,

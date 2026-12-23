@@ -9,9 +9,9 @@ internal sealed class HeapEffectResourceLinker(IDescriptorHeapManager heap) : Ef
     protected override void Bound(ResourceInfo<SamplerState> sampler) =>
         sampler.GlobalHeapOffset = heap.GetOrAllocateSamplerOffset(sampler.Resource);
 
-    protected override void Bound(ResourceInfo<Texture> texture) =>
+    protected override void Bound(ResourceInfo<ITexture> texture) =>
         texture.GlobalHeapOffset = heap.GetOrAllocateTextureOffset(texture.Resource, DescriptorType.SampledImage);
 
-    protected override void Bound(ResourceInfo<Buffer> buffer) =>
+    protected override void Bound(ResourceInfo<IBuffer> buffer) =>
         buffer.GlobalHeapOffset = heap.GetOrAllocateBufferOffset(buffer.Resource, DescriptorType.StorageBuffer);
 }

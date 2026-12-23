@@ -34,7 +34,7 @@ public class ForwardPlusTransparencyTests
     private Universe _universe;
     private OffscreenOutput _output;
     private RenderingService _rendering;
-    private Texture _texture;
+    private ITexture _texture;
 
     [SetUp]
     public void MakeUniverse()

@@ -140,9 +140,6 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
         base.Dispose(disposeManagedResources);
     }
 
-    private static bool IsLive(GraphicsResource resource) =>
-        resource is { IsRetired: false } and not DisposableObject { IsDisposed: true };
-
     private void DeclareResource(EffectData.ResourceParameter declared, Logger logger)
     {
         var parameter = _effect.Parameters[declared.Name];
@@ -183,7 +180,7 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
         }
 
         var bound = linker.GetBound(resource.Parameter.ParameterDescription);
-        if (bound.Resource is Buffer buffer && IsLive(buffer))
+        if (bound.Resource is IBuffer { IsRetired: false } buffer)
         {
             return buffer.Metal.Memory.Address;
         }
@@ -198,7 +195,7 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
         for (var i = 0u; i < declared.Count; i++)
         {
             var bound = linker.GetBound(parameter.ParameterDescription, i);
-            if (bound.Resource is Texture texture && IsLive(texture))
+            if (bound.Resource is ITexture { IsRetired: false } texture)
             {
                 arguments.SetTexture(declared.Index + i, texture.Metal.GetId(declared.TextureType));
                 continue;

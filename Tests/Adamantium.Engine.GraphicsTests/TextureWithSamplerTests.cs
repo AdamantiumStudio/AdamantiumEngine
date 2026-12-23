@@ -111,7 +111,7 @@ public class TextureWithSamplerTests
         presenter.Present();
         device.FrameEnded();
         device.DeviceWaitIdle();
-        return ((Texture)presenter.RenderTarget.ResolveTexture).ToImage();
+        return presenter.RenderTarget.ResolveTexture.ToImage();
     }
 
     // A plain Texture2D reads no Y'CbCr texture: Vulkan samples one only through a sampler of its conversion.
@@ -137,7 +137,7 @@ public class TextureWithSamplerTests
             Throws.TypeOf<NotSupportedException>().With.Message.Contains("Sampler2D"));
     }
 
-    private static Texture Nv12(IGraphicsDevice device, byte y, byte cb, byte cr, YCbCrConversion conversion) =>
+    private static ITexture Nv12(IGraphicsDevice device, byte y, byte cb, byte cr, YCbCrConversion conversion) =>
         Texture.CreateFrom(device, Description(Cell, Cell, PixelFormat.G8_B8R8_2PLANE_420_UNORM, conversion),
             Nv12Pixels(Cell, Cell, y, cb, cr));
 

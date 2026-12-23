@@ -18,7 +18,6 @@ using Adamantium.Mathematics;
 using Serilog;
 using Buffer = Adamantium.Graphics.Buffer;
 using HdrRenderTarget = Adamantium.Graphics.HdrRenderTarget;
-using Texture = Adamantium.Graphics.Texture;
 
 namespace Adamantium.Engine.EntityServices;
 
@@ -66,8 +65,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     };
 
     private readonly ClusterLight[] frameLights = new ClusterLight[MaxLights];
-    private Buffer[] clusterCounts = [];
-    private Buffer[] clusterLists = [];
+    private IBuffer[] clusterCounts = [];
+    private IBuffer[] clusterLists = [];
     private ForwardPlusEffect effect;
     private ToneMapEffect toneMapEffect;
     private HdrRenderTarget sceneLight;
@@ -194,8 +193,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         visualEffects = new SceneVisualEffects(GraphicsDevice);
 
         var frames = (int)Math.Max(1u, GraphicsDevice.MaxFramesInFlight);
-        clusterCounts = new Buffer[frames];
-        clusterLists = new Buffer[frames];
+        clusterCounts = new IBuffer[frames];
+        clusterLists = new IBuffer[frames];
         for (int i = 0; i < frames; i++)
         {
             clusterCounts[i] = Buffer.New(GraphicsDevice, ClusterCount * sizeof(uint), StorageUsage);
@@ -910,10 +909,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             world.M41 * world.M41 + world.M42 * world.M42 + world.M43 * world.M43);
     }
 
-    private uint IndexOf(Texture texture) =>
+    private uint IndexOf(ITexture texture) =>
         texture == null ? MeshInstance.NoMap : GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(texture);
 
-    private static Texture LiveTexture(Texture texture) => texture is { IsDisposed: false } ? texture : null;
+    private static ITexture LiveTexture(ITexture texture) => texture is { IsDisposed: false } ? texture : null;
 
     // A PBR pass reads a texture when it has one, so one pass serves a surface with or without.
     private IEffectPass PBRPassOf(bool skinned, bool masked, bool seeThrough)
@@ -1124,8 +1123,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         foreach (var layer in (ReadOnlySpan<IRenderTarget>)[weightedSums, weightedCoverage])
         {
-            if (layer is IDisposable disposable && !layer.IsDisposed)
-                layer.GraphicsDevice.AddToDeferDisposeQueue(disposable);
+            if (layer is { IsDisposed: false })
+                layer.GraphicsDevice.AddToDeferDisposeQueue(layer);
         }
 
         weightedSums = null;

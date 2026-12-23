@@ -85,9 +85,9 @@ internal sealed class MetalResourceLinker(MetalSamplers samplers) : IEffectResou
             case EffectParameterType.SampledImage1D or EffectParameterType.SampledImage2D
                 or EffectParameterType.SampledImage3D or EffectParameterType.SampledImageCube
                 or EffectParameterType.TextureWithSampler:
-                return new MetalBoundResource(value as Texture, default, false);
+                return new MetalBoundResource(value as ITexture, default, false);
             case EffectParameterType.StorageBuffer:
-                return new MetalBoundResource(value as Buffer, default, false);
+                return new MetalBoundResource(value as IBuffer, default, false);
             default:
                 throw new NotSupportedException($"'{parameter.Name}' is a {parameter.Type}; effects bind uniform " +
                                                 "buffers, samplers, sampled images and storage buffers.");

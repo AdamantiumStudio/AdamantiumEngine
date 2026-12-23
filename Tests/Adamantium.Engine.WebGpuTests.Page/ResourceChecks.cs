@@ -50,7 +50,7 @@ internal sealed class ResourceChecks(IMainGraphicsDevice main)
 
     public Task MemoryGivenBack_IsTakenAgain()
     {
-        var buffers = new List<Buffer>();
+        var buffers = new List<IBuffer>();
         for (var i = 0; i < 3; i++)
         {
             buffers.Add(Buffer.New(_device, 1000, BufferUsageFlags.StorageBuffer));

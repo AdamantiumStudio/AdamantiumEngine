@@ -8,14 +8,14 @@ internal static class HostFrameSlots
 {
     /// <summary>Buffers over slots of <paramref name="size"/> bytes at <paramref name="addresses"/>; none where the device
     /// does not take that memory.</summary>
-    public static Buffer[] Import(IGraphicsDevice device, nuint[] addresses, ulong size, BufferUsageFlags usage)
+    public static IBuffer[] Import(IGraphicsDevice device, nuint[] addresses, ulong size, BufferUsageFlags usage)
     {
         if (device.SurfaceSharing.HostMemoryAlignment == 0)
         {
             return [];
         }
 
-        var slots = new Buffer[addresses.Length];
+        var slots = new IBuffer[addresses.Length];
         try
         {
             for (var slot = 0; slot < slots.Length; slot++)

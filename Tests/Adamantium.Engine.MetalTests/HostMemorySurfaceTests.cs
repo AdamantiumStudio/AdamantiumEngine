@@ -340,9 +340,9 @@ public class HostMemorySurfaceTests(bool isGameOnMetal, bool isPanelOnMetal)
         return picture;
     }
 
-    private static byte[] ReadCopy(SharedSurface taken) => ReadTexels((Texture)taken.FrameCopy);
+    private static byte[] ReadCopy(SharedSurface taken) => ReadTexels(taken.FrameCopy);
 
-    private static byte[] ReadTexels(Texture texture)
+    private static byte[] ReadTexels(ITexture texture)
     {
         using var image = texture.ToImage();
         var texels = new byte[texture.Width * texture.Height * 4];

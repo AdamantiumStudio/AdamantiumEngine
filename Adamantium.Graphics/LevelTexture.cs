@@ -7,7 +7,7 @@ namespace Adamantium.Graphics;
 /// <summary>One mip level of a texture's image as a texture of its own, read by shaders; a cube's level is an array of faces.</summary>
 internal sealed class LevelTexture : Texture
 {
-    public LevelTexture(Texture image, uint level)
+    public LevelTexture(ITexture image, uint level)
         : base(image.GraphicsDevice, LevelDescription(image.Description, level), 0,
             view => image.Implementation.CreateLevelView(view, level), image.Name)
     {

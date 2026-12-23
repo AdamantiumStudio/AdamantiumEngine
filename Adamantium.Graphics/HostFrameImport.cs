@@ -12,7 +12,7 @@ internal sealed class HostFrameImport : IDisposable
     private readonly ImportedFrameRing _ring;
     private readonly uint _width;
     private readonly uint _height;
-    private readonly Buffer _staging;
+    private readonly IBuffer _staging;
     // The device the last copy was submitted on, and the number it gave it.
     private IGraphicsDevice _copier;
     private ulong _copy;

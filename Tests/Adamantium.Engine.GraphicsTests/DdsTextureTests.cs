@@ -105,7 +105,7 @@ public class DdsTextureTests
         Assert.That(() => Texture.Load(Device, Asset("dds/volume-r8.dds")).Dispose(), Throws.Nothing);
     }
 
-    private static byte[] Bytes(Texture texture, uint layer, uint level)
+    private static byte[] Bytes(ITexture texture, uint layer, uint level)
     {
         using var read = texture.ToImage(layer, level);
         var bytes = new byte[read.TotalSizeInBytes];

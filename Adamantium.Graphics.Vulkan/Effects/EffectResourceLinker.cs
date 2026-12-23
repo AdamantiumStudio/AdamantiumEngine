@@ -83,8 +83,8 @@ internal class ResourceInfo<T> : IHeapResource where T : class
 internal abstract class EffectResourceLinker : IEffectResourceLinker
 {
     private static readonly ResourceInfo<SamplerState>[] NoSamplers = [];
-    private static readonly ResourceInfo<Texture>[] NoSampledImages = [];
-    private static readonly ResourceInfo<Buffer>[] NoStorageBuffers = [];
+    private static readonly ResourceInfo<ITexture>[] NoSampledImages = [];
+    private static readonly ResourceInfo<IBuffer>[] NoStorageBuffers = [];
 
     /// <summary>The constant buffers bound to uniform-buffer parameters.</summary>
     public Dictionary<EffectData.Parameter, EffectConstantBuffer> ConstantBuffers;
@@ -94,17 +94,17 @@ internal abstract class EffectResourceLinker : IEffectResourceLinker
 
     public Dictionary<EffectData.Parameter, ResourceInfo<SamplerState>[]> Samplers;
 
-    public Dictionary<EffectData.Parameter, ResourceInfo<Texture>[]> SampledImages;
+    public Dictionary<EffectData.Parameter, ResourceInfo<ITexture>[]> SampledImages;
 
-    public Dictionary<EffectData.Parameter, ResourceInfo<Buffer>[]> StorageBuffers;
+    public Dictionary<EffectData.Parameter, ResourceInfo<IBuffer>[]> StorageBuffers;
 
     public Dictionary<EffectData.Parameter, object> BoundResources;
 
     protected abstract void Bound(ResourceInfo<SamplerState> sampler);
 
-    protected abstract void Bound(ResourceInfo<Texture> texture);
+    protected abstract void Bound(ResourceInfo<ITexture> texture);
 
-    protected abstract void Bound(ResourceInfo<Buffer> buffer);
+    protected abstract void Bound(ResourceInfo<IBuffer> buffer);
 
     /// <summary>
     /// Initializes this instance.
@@ -113,8 +113,8 @@ internal abstract class EffectResourceLinker : IEffectResourceLinker
     {
         ConstantBuffers = new Dictionary<EffectData.Parameter, EffectConstantBuffer>();
         Samplers = new Dictionary<EffectData.Parameter, ResourceInfo<SamplerState>[]>();
-        SampledImages = new Dictionary<EffectData.Parameter, ResourceInfo<Texture>[]>();
-        StorageBuffers = new Dictionary<EffectData.Parameter, ResourceInfo<Buffer>[]>();
+        SampledImages = new Dictionary<EffectData.Parameter, ResourceInfo<ITexture>[]>();
+        StorageBuffers = new Dictionary<EffectData.Parameter, ResourceInfo<IBuffer>[]>();
         BoundResources = new Dictionary<EffectData.Parameter, object>();
     }
 
@@ -130,13 +130,13 @@ internal abstract class EffectResourceLinker : IEffectResourceLinker
         return (T[])res;
     }
 
-    public ResourceInfo<Texture>[] GetSampledImages(EffectData.Parameter resourceName) =>
+    public ResourceInfo<ITexture>[] GetSampledImages(EffectData.Parameter resourceName) =>
         SampledImages.GetValueOrDefault(resourceName, NoSampledImages);
 
     public ResourceInfo<SamplerState>[] GetSamplers(EffectData.Parameter resourceName) =>
         Samplers.GetValueOrDefault(resourceName, NoSamplers);
 
-    public ResourceInfo<Buffer>[] GetStorageBuffers(EffectData.Parameter resourceName) =>
+    public ResourceInfo<IBuffer>[] GetStorageBuffers(EffectData.Parameter resourceName) =>
         StorageBuffers.GetValueOrDefault(resourceName, NoStorageBuffers);
 
     public void SetResource<T>(EffectData.ResourceParameter paramDescription, T value)
@@ -198,7 +198,7 @@ internal abstract class EffectResourceLinker : IEffectResourceLinker
             case EffectParameterType.SampledImage2D:
             case EffectParameterType.SampledImage3D:
             case EffectParameterType.SampledImageCube:
-                if (value is Texture { YCbCrConversion: not null } converted)
+                if (value is ITexture { YCbCrConversion: not null } converted)
                 {
                     // Vulkan reads a Y'CbCr texture only through a sampler of its conversion.
                     throw new NotSupportedException(
@@ -206,13 +206,13 @@ internal abstract class EffectResourceLinker : IEffectResourceLinker
                         "is read through a sampler of its own; declare the parameter as a Sampler2D.");
                 }
 
-                Bind(parameter, SampledImages, leftUnbound ? null : value as Texture, index, Bound, leftUnbound);
+                Bind(parameter, SampledImages, leftUnbound ? null : value as ITexture, index, Bound, leftUnbound);
                 break;
             case EffectParameterType.TextureWithSampler:
-                Bind(parameter, SampledImages, leftUnbound ? null : value as Texture, index, Bound, leftUnbound);
+                Bind(parameter, SampledImages, leftUnbound ? null : value as ITexture, index, Bound, leftUnbound);
                 break;
             case EffectParameterType.StorageBuffer:
-                Bind(parameter, StorageBuffers, leftUnbound ? null : value as Buffer, index, Bound, leftUnbound);
+                Bind(parameter, StorageBuffers, leftUnbound ? null : value as IBuffer, index, Bound, leftUnbound);
                 break;
             default:
                 throw new NotSupportedException(

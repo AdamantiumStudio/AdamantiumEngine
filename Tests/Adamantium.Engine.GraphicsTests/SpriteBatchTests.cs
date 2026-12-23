@@ -171,8 +171,8 @@ public class SpriteBatchTests
         });
     }
 
-    private static byte[] Render(Action<SpriteBatch, Texture, Texture, IGraphicsDevice> draw, bool depthTest = false,
-        uint capacity = 4096, Action<SpriteBatch, Texture, Texture, IGraphicsDevice> next = null)
+    private static byte[] Render(Action<SpriteBatch, ITexture, ITexture, IGraphicsDevice> draw, bool depthTest = false,
+        uint capacity = 4096, Action<SpriteBatch, ITexture, ITexture, IGraphicsDevice> next = null)
     {
         var device = GpuFixture.CreateRenderDevice();
         using var red = Solid(device, Red);
@@ -180,7 +180,7 @@ public class SpriteBatchTests
         using var batch = new SpriteBatch(device, capacity);
         var parameters = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
         using var presenter = device.CreatePresenter(parameters, "sprites");
-        var target = (Texture)presenter.RenderTarget.ResolveTexture;
+        var target = presenter.RenderTarget.ResolveTexture;
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
@@ -209,7 +209,7 @@ public class SpriteBatchTests
         return bytes;
     }
 
-    private static Texture Solid(IGraphicsDevice device, Color color)
+    private static ITexture Solid(IGraphicsDevice device, Color color)
     {
         using var image = Image.New2D(4, 4, PixelFormat.R8G8B8A8_UNORM);
         var texels = new byte[image.TotalSizeInBytes];

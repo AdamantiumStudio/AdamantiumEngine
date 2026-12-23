@@ -143,7 +143,7 @@ public class ParticleSystemTests
         var presentation = new PresentationParameters(PresenterType.RenderTarget, Size, Size, IntPtr.Zero);
         using var presenter = device.CreatePresenter(presentation, "particles");
         using var particles = IParticleSystem.Create(device, settings);
-        var target = (Texture)presenter.RenderTarget.ResolveTexture;
+        var target = presenter.RenderTarget.ResolveTexture;
         var rate = settings.Rate;
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);

@@ -9,7 +9,7 @@ internal sealed class ImportedFrameRing : IDisposable
 {
     private readonly int[] _copying;
 
-    public ImportedFrameRing(string path, HostFrameReader reader, Buffer[] slots)
+    public ImportedFrameRing(string path, HostFrameReader reader, IBuffer[] slots)
     {
         Path = path;
         Reader = reader;
@@ -23,7 +23,7 @@ internal sealed class ImportedFrameRing : IDisposable
     public HostFrameReader Reader { get; }
 
     /// <summary>The slots imported as buffers; none where the device does not take the process's memory.</summary>
-    public Buffer[] Slots { get; }
+    public IBuffer[] Slots { get; }
 
     public int Holders { get; set; }
 

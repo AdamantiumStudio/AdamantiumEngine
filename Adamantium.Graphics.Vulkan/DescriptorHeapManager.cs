@@ -25,7 +25,7 @@ internal class DescriptorHeapManager : VulkanDescriptorManager, IDescriptorHeapM
     private uint _fallbackTextureOffset = uint.MaxValue;
     private uint _fallbackSamplerOffset = uint.MaxValue;
     private ITexture _fallbackTexture;
-    private Buffer _fallbackBuffer;
+    private IBuffer _fallbackBuffer;
 
     public IBuffer ResourceHeapBuffer { get; private set; }
     public IBuffer SamplerHeapBuffer { get; private set; }

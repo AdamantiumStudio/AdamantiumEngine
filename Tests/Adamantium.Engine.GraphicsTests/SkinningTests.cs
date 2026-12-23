@@ -80,7 +80,7 @@ public class SkinningTests
         return bent;
     }
 
-    private static Buffer Storage<T>(IGraphicsDevice device, T[] data) where T : unmanaged
+    private static IBuffer Storage<T>(IGraphicsDevice device, T[] data) where T : unmanaged
     {
         var buffer = Buffer.New(device, (ulong)(data.Length * Unsafe.SizeOf<T>()),
             BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress,

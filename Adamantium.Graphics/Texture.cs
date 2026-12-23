@@ -15,7 +15,7 @@ public unsafe partial class Texture : GraphicsResource, ITexture
     private static readonly Lazy<ushort[]> LinearOfSrgb16 = new(MakeLinearOfSrgb16);
 
     private TextureDescription _description;
-    private Texture[] _levelTextures;
+    private ITexture[] _levelTextures;
     private Image _rawImage;
 
     public TextureDescription Description => _description;
@@ -63,7 +63,7 @@ public unsafe partial class Texture : GraphicsResource, ITexture
 
     /// <summary>A texture owning the image <paramref name="implementationOf"/> makes for it.</summary>
     protected Texture(IGraphicsDevice device, TextureDescription description,
-        Func<Texture, ITextureImplementation> implementationOf, string name = "") : base(device, name)
+        Func<ITexture, ITextureImplementation> implementationOf, string name = "") : base(device, name)
     {
         _description = description;
         Layout = description.InitialLayout;
@@ -76,7 +76,7 @@ public unsafe partial class Texture : GraphicsResource, ITexture
 
     /// <summary>A texture of an image another owns, reached through what <paramref name="implementationOf"/> makes.</summary>
     protected Texture(IGraphicsDevice device, TextureDescription description, TextureUsage usage,
-        Func<Texture, ITextureImplementation> implementationOf, string name = "") : base(device, name)
+        Func<ITexture, ITextureImplementation> implementationOf, string name = "") : base(device, name)
     {
         _description = description;
         _description.Usage |= TextureUsage.CopyDestination | usage;
@@ -310,12 +310,12 @@ public unsafe partial class Texture : GraphicsResource, ITexture
     }
 
     /// <summary>One mip level as a shader-read-only texture of its own, disposed with this texture.</summary>
-    public Texture GetLevelTexture(uint level)
+    public ITexture GetLevelTexture(uint level)
     {
         var levels = Math.Max(1u, _description.MipLevels);
         if (level >= levels) level = levels - 1;
 
-        _levelTextures ??= new Texture[levels];
+        _levelTextures ??= new ITexture[levels];
         if (_levelTextures[level] is not { IsDisposed: false })
         {
             _levelTextures[level] = new LevelTexture(this, level);
@@ -404,7 +404,7 @@ public unsafe partial class Texture : GraphicsResource, ITexture
     public static Texture CreateFrom(
         IGraphicsDevice graphicsDevice,
         TextureDescription description,
-        Func<Texture, ITextureImplementation> implementationOf,
+        Func<ITexture, ITextureImplementation> implementationOf,
         TextureUsage usage = TextureUsage.Sampled,
         string name = "")
     {

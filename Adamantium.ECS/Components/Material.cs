@@ -1,6 +1,7 @@
 ﻿using System;
 using System.ComponentModel;
 using Adamantium.Graphics;
+using Adamantium.Graphics.Core;
 using Adamantium.Mathematics;
 using Adamantium.MVVM;
 using BindableAttribute = Adamantium.MVVM.BindableAttribute;
@@ -28,7 +29,7 @@ namespace Adamantium.ECS.Components
       }
 
       [Bindable]
-      public partial Texture Texture { get; set; }
+      public partial ITexture Texture { get; set; }
 
       [Bindable]
       public partial TextureDimension TextureDimension { get; set; }
@@ -115,12 +116,12 @@ namespace Adamantium.ECS.Components
 
       /// <summary>The image of roughness (green) and metalness (blue); the physical model only.</summary>
       [Bindable]
-      public partial Texture MetallicRoughnessTexture { get; set; }
+      public partial ITexture MetallicRoughnessTexture { get; set; }
 
       /// <summary>The normal map, in the surface's tangent space - or in the mesh's own when
       /// <see cref="IsNormalMapInObjectSpace"/>; the physical model only.</summary>
       [Bindable]
-      public partial Texture NormalTexture { get; set; }
+      public partial ITexture NormalTexture { get; set; }
 
       /// <summary>Whether <see cref="NormalTexture"/> holds the mesh's own normals - x, y and z as red, green and blue,
       /// -1 to 1 as 0 to 1 - rather than bends of the surface's tangent frame: a generated ground's, worked out from its
@@ -131,11 +132,11 @@ namespace Adamantium.ECS.Components
 
       /// <summary>The ambient occlusion map, in its red; the physical model only.</summary>
       [Bindable]
-      public partial Texture OcclusionTexture { get; set; }
+      public partial ITexture OcclusionTexture { get; set; }
 
       /// <summary>The image of the light the surface gives off, times <see cref="Emission"/>.</summary>
       [Bindable]
-      public partial Texture EmissiveTexture { get; set; }
+      public partial ITexture EmissiveTexture { get; set; }
 
       /// <summary>Where the image of roughness (green) and metalness (blue) came from.</summary>
       [Bindable]
@@ -180,7 +181,7 @@ namespace Adamantium.ECS.Components
       public partial MaterialFaces Faces { get; set; }
 
       /// <summary>The texture in <paramref name="slot"/>; null when it has none.</summary>
-      public Texture GetTexture(MaterialTexture slot) => slot switch
+      public ITexture GetTexture(MaterialTexture slot) => slot switch
       {
          MaterialTexture.Albedo => Texture,
          MaterialTexture.MetallicRoughness => MetallicRoughnessTexture,
@@ -191,7 +192,7 @@ namespace Adamantium.ECS.Components
       };
 
       /// <summary>Puts <paramref name="texture"/> in <paramref name="slot"/>; where it came from stays as it is.</summary>
-      public void SetTexture(MaterialTexture slot, Texture texture)
+      public void SetTexture(MaterialTexture slot, ITexture texture)
       {
          switch (slot)
          {

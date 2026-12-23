@@ -1119,7 +1119,7 @@ public class Universe : IUniverse
     }
 
     // A texture loaded again for the new device; none when it no longer loads, told in the log, so the rest still are.
-    private Texture ReloadTexture(string path, TextureLoadOptions options)
+    private ITexture ReloadTexture(string path, TextureLoadOptions options)
     {
         try
         {

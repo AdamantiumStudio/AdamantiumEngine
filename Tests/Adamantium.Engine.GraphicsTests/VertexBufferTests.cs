@@ -107,7 +107,7 @@ public class VertexBufferTests
         Finish();
         _device.DeviceWaitIdle();
 
-        using var image = ((Texture)_presenter.RenderTarget.ResolveTexture).ToImage();
+        using var image = _presenter.RenderTarget.ResolveTexture.ToImage();
         Assert.Multiple(() =>
         {
             Assert.That(PixelOf(image, Size / 4), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the first instance, BGRA");

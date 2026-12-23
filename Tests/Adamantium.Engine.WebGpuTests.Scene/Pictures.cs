@@ -21,7 +21,7 @@ public sealed class Pictures : IDisposable
 
     private readonly IGraphicsDevice _device;
     private readonly SceneEffect _effect;
-    private readonly Texture _checks;
+    private readonly ITexture _checks;
     private readonly List<IDisposable> _made = [];
 
     public Pictures(IGraphicsDevice device)
@@ -329,7 +329,7 @@ public sealed class Pictures : IDisposable
         DrawCorners(isFlipped ? [corners[0], corners[2], corners[1]] : corners);
     }
 
-    private void Textured(Texture picture, SamplerState sampler, Corner[] corners)
+    private void Textured(ITexture picture, SamplerState sampler, Corner[] corners)
     {
         SetWorld(new Vector4<float>(1, 1, 1, 1));
         _effect.Picture.SetResource(picture);

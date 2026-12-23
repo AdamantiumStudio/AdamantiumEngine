@@ -35,7 +35,7 @@ internal sealed class ColorBitmapAtlas : DisposableObject
         _maxLayers = device.Adapter.MaxTextureArrayLayers;
     }
 
-    public Texture Texture => _layers?.Texture;
+    public ITexture Texture => _layers?.Texture;
 
     public uint LayersTaken
     {

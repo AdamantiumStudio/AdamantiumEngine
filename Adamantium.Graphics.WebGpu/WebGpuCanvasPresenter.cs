@@ -15,7 +15,7 @@ internal sealed class WebGpuCanvasPresenter : SwapChainGraphicsPresenter
 {
     private readonly WebGpuGraphicsDevice _device;
     private readonly GpuCanvasContext _context;
-    private Texture _shown;
+    private ITexture _shown;
     private GpuTexture _image;
 
     public WebGpuCanvasPresenter(WebGpuGraphicsDevice device, PresentationParameters description, string name = "")

@@ -81,7 +81,7 @@ public sealed class DeviceMemoryCensus
             }
 
             var bytes = resource.DeviceMemoryBytes;
-            if (resource is Texture)
+            if (resource is ITexture)
             {
                 listedImageBytes += bytes;
             }
@@ -129,8 +129,8 @@ public sealed class DeviceMemoryCensus
 
     private static string ShapeOf(GraphicsResource resource) => resource switch
     {
-        Texture texture => ShapeOf(texture.Description),
-        Buffer buffer => buffer.Usage.ToString(),
+        ITexture texture => ShapeOf(texture.Description),
+        IBuffer buffer => buffer.Usage.ToString(),
         _ => string.Empty,
     };
 
