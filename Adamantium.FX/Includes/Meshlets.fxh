@@ -2,15 +2,12 @@
 // place the rest as Lit_VS and Depth_VS do. A group of the draw's x takes the next 32 meshlets of a copy, of its y the
 // next copy. Included after MeshPixel.fxh, whose copies and pixels these are.
 
+#include "MeshVertices.fxh"
+
 static const uint MeshletsPerTask = 32;
 // As the engine's MeshletSet splits a mesh.
 static const uint MeshletVertexLimit = 64;
 static const uint MeshletTriangleLimit = 124;
-// The floats of the engine's MeshVertex, and where in it what is lit by begins.
-static const uint VertexFloats = 25;
-static const uint NormalPlace = 7;
-static const uint TexturePlace = 10;
-static const uint TangentPlace = 18;
 
 struct Meshlet
 {
@@ -27,7 +24,7 @@ struct Meshlet
 Meshlet* Meshlets;
 uint* MeshletVertices;
 uint* MeshletTriangles;
-// The mesh's vertices as they are drawn without meshlets, float by float: no layout rules come between.
+// The mesh's vertices as they are drawn without meshlets.
 float* VertexData;
 uint MeshletCount;
 // Which triangles are left out: 1 those that turn clockwise on the screen, -1 the others, 0 none.
@@ -161,11 +158,6 @@ float* VertexOf(Meshlet meshlet, uint vertex)
     return VertexData + MeshletVertices[meshlet.firstVertex + vertex] * VertexFloats;
 }
 
-float3 ThreeAt(float* data)
-{
-    return float3(data[0], data[1], data[2]);
-}
-
 // A meshlet's own color: the golden ratio carries the hue far from those of the meshlets next to it.
 float3 ColorOf(uint meshlet)
 {
@@ -186,8 +178,7 @@ void Lit_MS(uint thread : SV_GroupThreadID, uint3 group : SV_GroupID, in payload
     {
         float* data = VertexOf(meshlet, thread);
         LIT_PIXEL vertex = LitOf(Instances[given.instance], given.instance, float4(ThreeAt(data), 1.0f),
-            ThreeAt(data + NormalPlace), float4(ThreeAt(data + TangentPlace), data[TangentPlace + 3]),
-            float2(data[TexturePlace], data[TexturePlace + 1]));
+            ThreeAt(data + NormalPlace), FourAt(data + TangentPlace), TwoAt(data + TexturePlace));
         if (ColorsMeshlets != 0)
         {
             vertex.albedo.rgb = ColorOf(given.meshlets[group.x]);

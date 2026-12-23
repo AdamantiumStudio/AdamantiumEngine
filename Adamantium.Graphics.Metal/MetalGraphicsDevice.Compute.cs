@@ -96,6 +96,21 @@ internal sealed partial class MetalGraphicsDevice
         }
     }
 
+    /// <summary>The encoder that copies, computes and builds what rays are traced through, after what was recorded; the
+    /// rendering open is suspended.</summary>
+    public ComputeCommandEncoder OpenTransfers()
+    {
+        if (_aside == null)
+        {
+            LeaveRenderingForTransfers();
+            // This work waits for all drawn before, and each rendering waits for it: no other wait is needed.
+            _verticesAwaitPixels = false;
+            _drawingAwaitsGeometry = false;
+        }
+
+        return Commands.OpenCompute();
+    }
+
     private DynamicBufferPool TakeAsidePages()
     {
         for (var i = 0; i < _spareAsidePages.Count; i++)
@@ -110,19 +125,5 @@ internal sealed partial class MetalGraphicsDevice
         }
 
         return new DynamicBufferPool(this, AsidePageSize);
-    }
-
-    /// <summary>The encoder that copies and computes, after what was recorded; the rendering open is suspended.</summary>
-    private ComputeCommandEncoder OpenTransfers()
-    {
-        if (_aside == null)
-        {
-            LeaveRenderingForTransfers();
-            // This work waits for all drawn before, and each rendering waits for it: no other wait is needed.
-            _verticesAwaitPixels = false;
-            _drawingAwaitsGeometry = false;
-        }
-
-        return Commands.OpenCompute();
     }
 }

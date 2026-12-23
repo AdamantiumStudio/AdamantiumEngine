@@ -204,6 +204,13 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public ITimelineImplementation CreateTimelineImplementation() => new VulkanTimelineImplementation(this);
 
+    public IRayTracingGeometryImplementation CreateRayTracingGeometryImplementation() => throw NoRays();
+
+    public IRayTracingSceneImplementation CreateRayTracingSceneImplementation() => throw NoRays();
+
+    private static NotSupportedException NoRays() =>
+        new("The Vulkan back end traces no rays yet; IsRayTracingEnabled says so.");
+
     public void WaitForTimeline(TimelineSemaphore timeline, ulong value, PipelineStages stage) =>
         AddWaitSemaphore(timeline.GetSemaphore(), (PipelineStageFlagBits2)stage, value);
 

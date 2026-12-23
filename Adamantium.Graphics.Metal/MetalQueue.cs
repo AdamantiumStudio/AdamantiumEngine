@@ -41,6 +41,7 @@ internal sealed class MetalQueue : IDisposable
         using var pool = AutoreleasePool.Create();
         lock (_sync)
         {
+            using var held = _residency.Hold();
             _residency.Commit();
             _committed[0] = commands;
             _queue.Commit(_committed, 1, options);

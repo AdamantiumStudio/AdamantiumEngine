@@ -434,6 +434,14 @@ public interface IGraphicsDevice: IDrawableDevice, IDynamicStateDevice, IDisposa
     /// <summary>The semaphore of a <see cref="TimelineSemaphore"/> on this device, at 0.</summary>
     ITimelineImplementation CreateTimelineImplementation();
 
+    /// <summary>The triangles of a <see cref="RayTracingGeometry"/> on this device, not built yet; refused where
+    /// <see cref="IMainGraphicsDevice.IsRayTracingEnabled"/> is false.</summary>
+    IRayTracingGeometryImplementation CreateRayTracingGeometryImplementation();
+
+    /// <summary>The copies of a <see cref="RayTracingScene"/> on this device, none yet; refused where
+    /// <see cref="IMainGraphicsDevice.IsRayTracingEnabled"/> is false.</summary>
+    IRayTracingSceneImplementation CreateRayTracingSceneImplementation();
+
     ITexture CreateTexture(TextureDescription description, byte[] pixelData);
 
     /// <summary>One texture whose ARRAY LAYERS are <paramref name="layers"/> (all the same size), uploaded in a single

@@ -30,6 +30,7 @@ internal sealed class MetalGraphicsAdapter : GraphicsAdapter
         SupportsMultiDrawIndirect = true;
         SupportsMeshShaders = true;
         SupportsTaskShaders = true;
+        SupportsRayTracing = device.SupportsRaytracing && device.SupportsRaytracingFromRender;
         Supports8BitStorage = true;
         SupportsYCbCrConversion = true;
         DeviceUuid = CreateUuid(device.RegistryID);

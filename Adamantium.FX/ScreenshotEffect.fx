@@ -3,6 +3,7 @@
 // shows it.
 
 #include "Includes/ColorSpaces.fxh"
+#include "Includes/Normals.fxh"
 
 // A directional light, in the world's axes: where it shines (xyz), and its color times its intensity (rgb).
 struct ScreenshotLight
@@ -63,7 +64,7 @@ SCREENSHOT_PIXEL Screenshot_VS(MESH_VERTEX input)
 {
     SCREENSHOT_PIXEL output;
     output.position = mul(float4(input.position.xyz, 1.0f), wvp);
-    output.normal = mul(input.normal, (float3x3)world);
+    output.normal = TurnNormal(input.normal, (float3x3)world);
     output.uv = input.uv0;
     return output;
 }
