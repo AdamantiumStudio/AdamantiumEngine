@@ -7,6 +7,7 @@
     <LangVersion>latest</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <ImplicitUsings>enable</ImplicitUsings>
+    <IsTrimmable>true</IsTrimmable>
     <IsPackable>true</IsPackable>
     <Description>Microsoft GameInput gamepads for the Adamantium engine, with the native shim that exposes the GameInput API to C#.</Description>
     <PackageTags>adamantium;gameinput;gamepad;input</PackageTags>
