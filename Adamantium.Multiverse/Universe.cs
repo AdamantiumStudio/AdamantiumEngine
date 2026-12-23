@@ -1385,6 +1385,8 @@ public class Universe : IUniverse
 
         isStopped = true;
         messages.Writer.TryComplete();
+        // The services let their resources go as they hear of it: the last frame, still on the card, must not read them.
+        GraphicsDeviceService?.MainGraphicsDevice?.WaitIdle();
         ShuttingDown?.Invoke(this, EventArgs.Empty);
         FreeResources();
         Stopped?.Invoke(this, EventArgs.Empty);

@@ -9,7 +9,8 @@ namespace Adamantium.DarkMatter;
 
 // Its own thread, talked to through channels: the caller sends the commands asked as a batch at each Update and reads
 // the runs the thread sends back; each side gives back what it read through a channel of spares, to be filled again.
-// The thread waits for its next step, not spinning, and waits while too many runs lie unread.
+// The thread waits for its next step, not spinning, and waits while too many runs lie unread. It steps by its own clock,
+// or by the frames' time: then each Update gives it the steps due, done by the next one, which reads and draws them.
 public sealed partial class PhysicsSimulation
 {
     private static readonly UnboundedChannelOptions OneWriterOneReader = new()
@@ -33,6 +34,8 @@ public sealed partial class PhysicsSimulation
     private readonly ManualResetEventSlim _parked = new(false);
     // Set while the thread waits for the caller to read: every run it may leave unread sent, its allocations told.
     private readonly ManualResetEventSlim _heldByUnreadResults = new(false);
+    // Set as a run is sent or the thread fails: an Update waits for the run the one before it gave.
+    private readonly ManualResetEventSlim _ran = new(false);
     private Thread _thread;
     private volatile bool _stopping;
     private volatile bool _paused;
@@ -43,6 +46,10 @@ public sealed partial class PhysicsSimulation
     private int _lastResultSteps = 1;
     private long _lastResultAt;
     private long _threadAllocatedBytes;
+    // Stepping by the frames' time: whether a run given is not read yet, and where between its steps it is drawn.
+    private volatile bool _followsFrames;
+    private bool _runGiven;
+    private float _drawnBlend;
 
     // What its thread allocated, as of its last run: for the tests to see that it allocates none.
     internal long ThreadAllocatedBytes => Volatile.Read(ref _threadAllocatedBytes);
@@ -53,8 +60,10 @@ public sealed partial class PhysicsSimulation
         _heldByUnreadResults.IsSet && Volatile.Read(ref _unreadResults) >= MaxUnreadResults;
 
     /// <summary>Steps on a thread of its own from now on, at <see cref="PhysicsSettings.StepRate"/>; paused, it goes
-    /// on. What it does is read at each <see cref="Update"/>.</summary>
-    public void Start()
+    /// on. What it does is read at each <see cref="Update"/>. It steps as time passes, or, when
+    /// <paramref name="followsFrames"/>, as each Update gives it: drawn a frame later, what moves goes as evenly as the
+    /// frames' time does, however unevenly the frames run.</summary>
+    public void Start(bool followsFrames = false)
     {
         ThrowIfDisposed();
         if (State == SimulationState.Running)
@@ -76,6 +85,10 @@ public sealed partial class PhysicsSimulation
         _stopping = false;
         _paused = false;
         _failure = null;
+        _followsFrames = followsFrames;
+        _runGiven = false;
+        _drawnBlend = 1;
+        _clock.Reset();
         // Its first run tells the last batch run; those put back by a Stop go again as the next.
         _threadBatch = _batchesRead;
         _lastResultAt = Stopwatch.GetTimestamp();
@@ -110,21 +123,64 @@ public sealed partial class PhysicsSimulation
     }
 
     /// <summary>Once a frame while it steps on its own thread: hands over what was asked since, and brings what the
-    /// caller reads up to the last step done. Throws what stopped the thread, if something did.</summary>
-    public void Update()
+    /// caller reads up to the last step done. Following the frames, it steps by <paramref name="elapsedSeconds"/> until
+    /// the next Update. Throws what stopped the thread, if something did.</summary>
+    public void Update(double elapsedSeconds = 0)
     {
         ThrowIfDisposed();
         if (State == SimulationState.Stopped)
             return;
 
         _contactEvents.Clear();
-        HandOver();
-        ReadResults();
+        if (_followsFrames)
+        {
+            GiveFrame(elapsedSeconds);
+        }
+        else
+        {
+            HandOver();
+            ReadResults();
+        }
+
         if (_failure is { } failure)
         {
             StopThread();
             throw new InvalidOperationException("The simulation stopped stepping.", failure);
         }
+    }
+
+    // What the frame before gave is read, and drawn by the time it left over; then the steps this one makes due are given.
+    private void GiveFrame(double elapsedSeconds)
+    {
+        if (State == SimulationState.Paused)
+            return;
+
+        while (_runGiven && _failure == null)
+        {
+            _ran.Reset();
+            ReadResults();
+            if (_runGiven && _failure == null)
+                _ran.Wait();
+        }
+
+        if (_failure != null)
+            return;
+
+        _drawnBlend = _clock.Blend;
+        var steps = _clock.Advance(elapsedSeconds);
+        if (steps == 0)
+            return;
+
+        // The run before read, every batch is back.
+        _spareBatches.Reader.TryRead(out var batch);
+        batch.Commands.EnsureCapacity(_commands.Capacity);
+        batch.Commands.AddRange(_commands);
+        batch.Number = ++_handedBatches;
+        batch.Steps = steps;
+        _commands.Clear();
+        _runGiven = true;
+        _batches.Writer.TryWrite(batch);
+        _wake.Set();
     }
 
     private void HandOver()
@@ -140,6 +196,7 @@ public sealed partial class PhysicsSimulation
         batch.Commands.EnsureCapacity(_commands.Capacity);
         batch.Commands.AddRange(_commands);
         batch.Number = ++_handedBatches;
+        batch.Steps = 0;
         _batches.Writer.TryWrite(batch);
         _commands.Clear();
     }
@@ -154,6 +211,7 @@ public sealed partial class PhysicsSimulation
                 ForgetRefusals();
 
             read = true;
+            _runGiven = false;
             Read(result);
             _lastResultSteps = result.Steps;
             _lastResultAt = result.SteppedAt;
@@ -211,6 +269,17 @@ public sealed partial class PhysicsSimulation
                     continue;
                 }
 
+                if (_followsFrames)
+                {
+                    var given = TakeBatches();
+                    if (given > 0)
+                        RunOnThread(given);
+                    else
+                        _wake.WaitOne();
+
+                    continue;
+                }
+
                 if (Volatile.Read(ref _unreadResults) >= MaxUnreadResults)
                 {
                     _heldByUnreadResults.Set();
@@ -228,12 +297,14 @@ public sealed partial class PhysicsSimulation
                     continue;
                 }
 
+                TakeBatches();
                 RunOnThread(steps);
             }
         }
         catch (Exception exception)
         {
             _failure = exception;
+            _ran.Set();
         }
         finally
         {
@@ -244,7 +315,6 @@ public sealed partial class PhysicsSimulation
 
     private void RunOnThread(int steps)
     {
-        TakeBatches();
         if (!_spareResults.Reader.TryRead(out var result))
             result = new SimulationResult();
 
@@ -252,19 +322,24 @@ public sealed partial class PhysicsSimulation
         _threadCommands.Clear();
         Interlocked.Increment(ref _unreadResults);
         _results.Writer.TryWrite(result);
+        _ran.Set();
         Volatile.Write(ref _threadAllocatedBytes, GC.GetAllocatedBytesForCurrentThread());
     }
 
-    // The batches sent, their commands taken over in order, each batch given back.
-    private void TakeBatches()
+    // The batches sent, their commands taken over in order, each batch given back; how many steps they ask.
+    private int TakeBatches()
     {
+        var steps = 0;
         while (_batches.Reader.TryRead(out var batch))
         {
             _threadCommands.AddRange(batch.Commands);
             _threadBatch = batch.Number;
+            steps += batch.Steps;
             batch.Commands.Clear();
             _spareBatches.Writer.TryWrite(batch);
         }
+
+        return steps;
     }
 
     private void WaitForNextStep(StepClock clock)
@@ -281,6 +356,7 @@ public sealed partial class PhysicsSimulation
     {
         double sinceStep = State switch
         {
+            SimulationState.Running or SimulationState.Paused when _followsFrames => _drawnBlend,
             SimulationState.Running => Stopwatch.GetElapsedTime(_lastResultAt).TotalSeconds / StepSeconds,
             SimulationState.Paused => 1,
             _ => _blendsByClock ? _clock.Blend : 1

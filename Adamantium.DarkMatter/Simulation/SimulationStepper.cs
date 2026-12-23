@@ -113,6 +113,14 @@ internal sealed partial class SimulationStepper
             ? _bodies[body.Index].Handle
             : throw new ArgumentException($"{body} is not in the simulation now.", nameof(body));
 
+    /// <summary>Puts <paramref name="body"/> at a pose from a step hook, as a pose command puts it.</summary>
+    public void SetPose(BodyId body, BodyHandle handle, in Pose pose)
+    {
+        _world.SetPose(handle, pose);
+        _bodies[body.Index].Jumped = true;
+        Follow(body.Index, _bodies[body.Index]);
+    }
+
     /// <summary>Sets <paramref name="body"/>'s velocity from a step hook, kept as a velocity command keeps it.</summary>
     public void SetLinearVelocity(BodyId body, BodyHandle handle, Vector3F velocity)
     {

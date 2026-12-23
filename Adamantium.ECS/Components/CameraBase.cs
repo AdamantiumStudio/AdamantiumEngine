@@ -18,7 +18,13 @@ namespace Adamantium.ECS.Components
         private Single tanFov;
         [Bindable] private Double radius;
         [Bindable] private Single zNear;
-        [Bindable] private Single zFar;
+
+        /// <summary>The far plane of a perspective view: infinitely far unless told otherwise, so nothing is cut off
+        /// however far it lies - reversed depth stays as precise.</summary>
+        [Bindable]
+        [Affects(nameof(IsFarInfinite))]
+        private Single zFar = Single.PositiveInfinity;
+
         [Bindable] private Single aspectRatio;
         [Bindable] private Entity lookAtObject;
 
@@ -26,7 +32,32 @@ namespace Adamantium.ECS.Components
 
         partial void OnZNearChanged(Single value) => ProjectionStale = true;
 
-        partial void OnZFarChanged(Single value) => ProjectionStale = true;
+        partial void OnZFarChanged(Single value)
+        {
+            if (Single.IsFinite(value))
+            {
+                finiteFar = value;
+            }
+
+            ProjectionStale = true;
+        }
+
+        // The far plane last had, to go back to.
+        private Single finiteFar = 10000;
+
+        /// <summary>Whether a perspective view has no far plane. Let go, <see cref="ZFar"/> goes back to where it was
+        /// before.</summary>
+        public bool IsFarInfinite
+        {
+            get => Single.IsPositiveInfinity(ZFar);
+            set
+            {
+                if (value != IsFarInfinite)
+                {
+                    ZFar = value ? Single.PositiveInfinity : finiteFar;
+                }
+            }
+        }
 
         partial void OnWidthChanged(uint value) => ProjectionStale = true;
 

@@ -103,7 +103,7 @@ namespace Adamantium.ECS.Components
         /// <summary>
         /// How long, in seconds, a camera orbiting its subject takes to catch up with the subject's turn - the one locked
         /// behind it - and with its rise and fall along its own up: a car rocking and bouncing on its springs leaves the
-        /// view still, while it follows the car round a corner and up a slope. 0 holds the camera fast to its subject. A
+        /// view still, while it follows the car round a corner. 0 holds the camera fast to its subject. A
         /// frame with no time, or a subject changed, catches it up at once.
         /// </summary>
         public float Steadiness { get; set; } = 0.35f;
@@ -981,6 +981,7 @@ namespace Adamantium.ECS.Components
 
                 FollowSubjectSteadily(appTime.FrameTime);
                 SwingBack(appTime.FrameTime);
+                StandLockedUpright();
                 var back = OrbitBack(out var rotMatrix);
                 PlaceInOrbit(back);
                 back = LiftOrbitOverGround(back);
@@ -1013,6 +1014,7 @@ namespace Adamantium.ECS.Components
 
             TakeOrbitFromWhereMoved();
             FollowSubjectSteadily(null);
+            StandLockedUpright();
             var back = OrbitBack(out var rotMatrix);
             PlaceInOrbit(back);
             back = LiftOrbitOverGround(back);
@@ -1099,6 +1101,19 @@ namespace Adamantium.ECS.Components
             return Vector3<double>.Multiply(new Vector3<double>(rotMatrix.M13, rotMatrix.M23, rotMatrix.M33), Radius);
         }
 
+        // A camera locked behind its subject has no roll: one its rotation came with - from a file, the inspector or a swing
+        // back - is taken out about the way it looks. Its rotation is in its subject's axes laid level, down the second.
+        private void StandLockedUpright()
+        {
+            if (Type != CameraType.ThirdPersonLocked)
+                return;
+
+            var view = Matrix4x4.CreateFromQuaternion<float>(Rotation);
+            var isUpright = MathF.Abs(view.M21) < UprightTolerance && view.M22 >= 0;
+            if (!isUpright && MathF.Abs(view.M23) < MaxLevelPitchSine)
+                Rotation = Quaternion.CreateLookToLH<float>(new Vector3F(view.M13, view.M23, view.M33), Vector3F.UnitY);
+        }
+
         // In the subject's space, from its CENTER: an offset from the origin orbits whatever point the model was authored
         // around, not the thing on screen. The offset is the view's, in the world: turned back by the host's own turn, so
         // a host turned - by the rotation tool, say - does not swing a free orbit round.
@@ -1140,7 +1155,25 @@ namespace Adamantium.ECS.Components
             return Vector3<double>.Normalize(back) * fromHost.Length() - up * under;
         }
 
-        private QuaternionF SteadySubjectTurn() => steadyTurn ?? SyncRotationWithEntityForwardLH();
+        private QuaternionF SteadySubjectTurn() => steadyTurn ?? LevelSubjectTurn();
+
+        // Which way the subject faces, laid level: leaning on a slope, it does not lean the view of a camera locked behind
+        // it. On its nose or tail, the way its top or its underside faces.
+        private QuaternionF LevelSubjectTurn()
+        {
+            var turn = EntityRotationMatrix;
+            // A view's second axis is its down, and the subject's there is its underside.
+            var down = Down;
+            var steepness = Vector3F.Dot(turn.Forward, down);
+            var level = turn.Forward - down * steepness;
+            if (level.Length() < 0.2f)
+            {
+                var underside = turn.Up * -MathF.Sign(steepness);
+                level = underside - down * Vector3F.Dot(underside, down);
+            }
+
+            return Quaternion.CreateLookToLH<float>(Vector3F.Normalize(level), down);
+        }
 
         /// <summary>
         /// Brings the steadied subject up to date: by <paramref name="seconds"/> of catching up, or none - after the
@@ -1149,7 +1182,7 @@ namespace Adamantium.ECS.Components
         private void FollowSubjectSteadily(double? seconds)
         {
             var subject = Subject;
-            var turn = SyncRotationWithEntityForwardLH();
+            var turn = LevelSubjectTurn();
             var center = FindSubjectCenter();
             var up = EntityRotationMatrix.Up.As<double>();
             var fresh = subject != steadySubject || steadyTurn == null || steadyCenter == null;
@@ -1196,7 +1229,7 @@ namespace Adamantium.ECS.Components
         /// <summary>
         /// A camera orbiting its subject that something else moved - the move tool, an edit of its position - stays where
         /// it was put: how far it is from the subject's center becomes its orbit's radius, and the way to it
-        /// its orbit's angle, the view still on the subject. Its roll is kept.
+        /// its orbit's angle, the view still on the subject. A level view stays level; a rolled one keeps its roll.
         /// </summary>
         private void TakeOrbitFromWhereMoved()
         {
@@ -1228,7 +1261,9 @@ namespace Adamantium.ECS.Components
             }
 
             OrbitBack(out var rotMatrix);
-            var up = new Vector3F(rotMatrix.M12, rotMatrix.M22, rotMatrix.M32);
+            // Kept as it is, the up of a view looking down would lean as the view turns to another side.
+            var wasLevel = MathF.Abs(AlongAxis(rotMatrix, 1, Down)) < LeanTolerance && AlongAxis(rotMatrix, 2, Down) >= 0;
+            var up = wasLevel ? Down : new Vector3F(rotMatrix.M12, rotMatrix.M22, rotMatrix.M32);
             var direction = back / distance;
             if (Math.Abs(Vector3F.Dot(direction, Vector3F.Normalize(up))) > 0.999f)
             {
@@ -1237,7 +1272,7 @@ namespace Adamantium.ECS.Components
 
             var turn = Quaternion.CreateLookToLH<float>(direction, up);
             Rotation = QuaternionF.Normalize(Type == CameraType.ThirdPersonLocked
-                ? QuaternionF.Multiply(turn, QuaternionF.Conjugate(SyncRotationWithEntityForwardLH()))
+                ? QuaternionF.Multiply(turn, QuaternionF.Conjugate(LevelSubjectTurn()))
                 : turn);
             Radius = distance;
         }
@@ -1472,7 +1507,7 @@ namespace Adamantium.ECS.Components
             {
                 HoldRest();
                 angleX = OrbitPitch(angleX);
-                // Up and down about its own right, round level about its subject's up: its orbit is in its subject's axes.
+                // Up and down about its own right, round about the vertical: its orbit is in its subject's axes laid level.
                 Rotation =
                    QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(angleX)),
                       Rotation);
@@ -1755,6 +1790,7 @@ namespace Adamantium.ECS.Components
         private static readonly float MaxLevelPitchSine = MathF.Sin(float.DegreesToRadians(89f));
         private const float UprightTolerance = 1e-6f;
         private const float LevelTolerance = 0.01f;
+        private const float LeanTolerance = 1e-3f;
 
         /// <summary>How steep, in degrees, a camera locked behind its subject may look down on it or up at it.</summary>
         public const float MaxOrbitSteepness = 85f;
@@ -1772,7 +1808,7 @@ namespace Adamantium.ECS.Components
             return (kept - now) * slope;
         }
 
-        // How far, in degrees, a locked orbit's view dips along its subject's up: its rotation is in its subject's axes.
+        // How far, in degrees, a locked orbit's view dips: its rotation is in its subject's axes laid level.
         private static float OrbitSteepness(QuaternionF rotation)
         {
             var forward = Vector3F.Transform(Vector3F.UnitZ, QuaternionF.Conjugate(rotation));

@@ -37,8 +37,8 @@ internal static class Cards
         {
             return Open(GraphicsDeviceFactory.Create().WithVulkanBackend(), GraphicsSettings.CreateDefault());
         }
-        catch (Exception missing) when (missing is ExtensionNotSupportedException or NotSupportedException
-                                            or DllNotFoundException)
+        // The library itself, or what the back end needs of it.
+        catch (Exception missing) when (missing is DllNotFoundException or ExtensionNotSupportedException)
         {
             Assert.Ignore($"No Vulkan to compare with: {missing.Message}");
             throw;

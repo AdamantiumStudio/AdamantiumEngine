@@ -26,6 +26,11 @@ public sealed class SceneComponent
     [XmlIgnore]
     public List<SceneValue> Values { get; } = [];
 
+    /// <summary>The ids its values name put into those they have in the world, once the models are made; null for values
+    /// that name them as they are.</summary>
+    [XmlIgnore]
+    internal IdMap Ids { get; set; }
+
     [XmlAttribute("On"), EditorBrowsable(EditorBrowsableState.Never)]
     public string OnText
     {
@@ -50,7 +55,7 @@ public sealed class SceneComponent
     /// <summary>A copy of the entry, on <paramref name="on"/>.</summary>
     public SceneComponent CopyOn(UInt128 on)
     {
-        var copy = new SceneComponent { On = on, Type = Type };
+        var copy = new SceneComponent { On = on, Type = Type, Ids = Ids };
         copy.Values.AddRange(Values);
         return copy;
     }

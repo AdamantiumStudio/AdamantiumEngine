@@ -26,6 +26,13 @@ public sealed class AssetFileInfo
     /// <summary>The extension of a scene file - the engine's <c>SceneFile.FileExtension</c>.</summary>
     public const string SceneExtension = ".ascene";
 
+    /// <summary>The extension of a prefab's file - the engine's <c>Prefab.FileExtension</c>.</summary>
+    public const string PrefabExtension = ".aprefab";
+
+    /// <summary>The picture of the prefab in <paramref name="prefabFile"/>: its whole name with .png after it, beside it;
+    /// listed as part of the prefab, not apart.</summary>
+    public static string PrefabThumbnailOf(string prefabFile) => prefabFile + ".png";
+
     /// <summary>The picture of the scene in <paramref name="sceneFile"/>: a .png of its name beside it, which the editor
     /// writes as it saves the scene; listed as part of the scene, not apart.</summary>
     public static string SceneThumbnailOf(string sceneFile) => Path.ChangeExtension(sceneFile, ".png");
@@ -62,7 +69,7 @@ public sealed class AssetFileInfo
     public AssetSource Source => source.Value;
 
     /// <summary>The asset's picture, decoded anew on each call and kept by no one here: a model's from its asset file, an
-    /// image's first frame, a scene's from the .png of its name beside it. Given <paramref name="maxPixelSize"/>, it is decoded no larger than that on a side when its
+    /// image's first frame, a scene's or a prefab's from the .png beside it. Given <paramref name="maxPixelSize"/>, it is decoded no larger than that on a side when its
     /// format can be shrunk - so nothing larger is held at all. Null for a kind with none, an asset file with none yet,
     /// or a file that cannot be read.</summary>
     public IRawBitmap ReadThumbnail(uint maxPixelSize = 0)
@@ -77,6 +84,8 @@ public sealed class AssetFileInfo
                 AssetKind.Image => BitmapLoader.Load(FilePath, ImageTypes[Path.GetExtension(FilePath)]),
                 AssetKind.Scene when File.Exists(SceneThumbnailOf(FilePath)) =>
                     BitmapLoader.Load(SceneThumbnailOf(FilePath), ImageFileType.Png),
+                AssetKind.Prefab when File.Exists(PrefabThumbnailOf(FilePath)) =>
+                    BitmapLoader.Load(PrefabThumbnailOf(FilePath), ImageFileType.Png),
                 _ => null
             };
             return bitmap == null ? null : CopyFirstFrame(bitmap, maxPixelSize);
@@ -107,6 +116,11 @@ public sealed class AssetFileInfo
         if (string.Equals(extension, SceneExtension, StringComparison.OrdinalIgnoreCase))
         {
             return AssetKind.Scene;
+        }
+
+        if (string.Equals(extension, PrefabExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            return AssetKind.Prefab;
         }
 
         return SoundExtensions.Contains(extension) ? AssetKind.Sound : AssetKind.Other;
