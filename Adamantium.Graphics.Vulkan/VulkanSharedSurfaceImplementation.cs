@@ -594,6 +594,13 @@ internal sealed unsafe class VulkanSharedSurfaceImplementation : ISharedSurfaceI
     private ImportedTexture ImportTexture(VulkanGraphicsDevice device, IntPtr handle, SharedHandleType handleType,
         uint width, uint height)
     {
+        // Without the extension Vulkan has no function to ask about the handle.
+        if (handleType is not (SharedHandleType.D3D11Texture or SharedHandleType.D3D12Resource)
+            || !device.MainDevice.IsExtensionEnabled(Constants.VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME))
+        {
+            throw new NotSupportedException($"The device does not take a texture as {handleType}.");
+        }
+
         var memHandleType = ToMemoryHandleType(handleType);
         var result = device.MainDevice.LogicalDevice.GetMemoryWin32HandlePropertiesKHR(memHandleType, (nuint)handle,
             out var handleProperties);

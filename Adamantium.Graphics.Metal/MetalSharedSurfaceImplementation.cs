@@ -97,17 +97,40 @@ internal sealed class MetalSharedSurfaceImplementation : ISharedSurfaceImplement
             return false;
         }
 
-        device.UpdateTextureRegions(_surface, regions);
-        _main.Queue.Signal(_produced.Metal.Event, frame);
-        _lastWritten = frame;
+        foreach (var region in regions)
+        {
+            region.CheckFits(_surface, inPlanes: true);
+        }
+
+        _surface.Metal.Write(regions);
+        NoteWritten(frame);
         return true;
     }
 
     public bool CopyFrom(IGraphicsDevice device, IntPtr handle, SharedHandleType handleType, uint width, uint height,
-        IReadOnlyList<Rectangle<int>> regions, ulong frame) => throw NotCopied();
+        IReadOnlyList<Rectangle<int>> regions, ulong frame)
+    {
+        CheckWritable(device, frame);
+        if (handleType != SharedHandleType.IOSurface)
+        {
+            throw new NotSupportedException($"The Metal back end copies from an IOSurface, not from a {handleType}.");
+        }
+
+        using var picture = new MetalImportedPicture(_main, handle, _surface.SurfaceFormat);
+        var copied = ClipToBoth(regions, (int)Math.Min(width, picture.Width), (int)Math.Min(height, picture.Height));
+        if (copied.Count == 0)
+        {
+            return false;
+        }
+
+        _surface.Metal.CopyFrom(picture, copied);
+        _main.Queue.Wait(NoteWritten(frame));
+        return true;
+    }
 
     public bool CopyFrom(IGraphicsDevice device, ReadOnlySpan<DmaBufPlane> planes, ulong modifier, uint width,
-        uint height, IReadOnlyList<Rectangle<int>> regions, ulong frame) => throw NotCopied();
+        uint height, IReadOnlyList<Rectangle<int>> regions, ulong frame) =>
+        throw new NotSupportedException("The Metal back end copies from an IOSurface, not from a DMA-BUF of Linux.");
 
     /// <summary>Lets go of the timelines, unless they are the producer's.</summary>
     public void Dispose()
@@ -119,8 +142,36 @@ internal sealed class MetalSharedSurfaceImplementation : ISharedSurfaceImplement
         }
     }
 
-    private static NotSupportedException NotCopied() =>
-        new("The Metal back end copies from no textures of other APIs yet.");
+    /// <summary>The parts of <paramref name="regions"/> inside both the surface and a picture of this size; of NV12 they
+    /// are widened to whole texels of its color.</summary>
+    private List<Rectangle<int>> ClipToBoth(IReadOnlyList<Rectangle<int>> regions, int width, int height)
+    {
+        var step = _surface.SurfaceFormat.PlaneCount > 1 ? 2 : 1;
+        var right = Math.Min(width, (int)_surface.Width) / step * step;
+        var bottom = Math.Min(height, (int)_surface.Height) / step * step;
+        var clipped = new List<Rectangle<int>>(regions.Count);
+        foreach (var region in regions)
+        {
+            var x = Math.Clamp(region.X, 0, right) / step * step;
+            var y = Math.Clamp(region.Y, 0, bottom) / step * step;
+            var endX = Math.Clamp((region.X + region.Width + step - 1) / step * step, x, right);
+            var endY = Math.Clamp((region.Y + region.Height + step - 1) / step * step, y, bottom);
+            if (region is { Width: > 0, Height: > 0 } && endX > x && endY > y)
+            {
+                clipped.Add(new Rectangle<int>(x, y, endX - x, endY - y));
+            }
+        }
+
+        return clipped;
+    }
+
+    /// <summary>Has consumers told of <paramref name="frame"/> once what is committed is done; gives the number on the
+    /// queue by which they are.</summary>
+    private ulong NoteWritten(ulong frame)
+    {
+        _lastWritten = frame;
+        return _main.Queue.Signal(_produced.Metal.Event, frame);
+    }
 
     /// <summary>Gives back, once what is committed is done, the frame it holds if that is no newer than
     /// <paramref name="frame"/>.</summary>
@@ -137,7 +188,7 @@ internal sealed class MetalSharedSurfaceImplementation : ISharedSurfaceImplement
     {
         if (!ReferenceEquals(device.MainDevice, _main))
         {
-            throw new NotSupportedException("The surface is of another main device, and Metal shares none between them yet.");
+            throw new NotSupportedException("The surface is shared within its main device, not with another.");
         }
     }
 

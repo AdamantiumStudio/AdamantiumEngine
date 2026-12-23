@@ -47,6 +47,14 @@ internal sealed unsafe class MetalTextureTable : IDescriptorManager
                 return known;
             }
 
+            // A shader that reads by number has no sampler with a conversion in it.
+            if (texture.Metal.Chroma != null)
+            {
+                throw new NotSupportedException($"{texture.Name} of {texture.SurfaceFormat} is read through a sampler of its " +
+                                                "own in an effect, not by its number.");
+            }
+
+            var id = texture.Metal.GetId(TextureType._2D);
             if (!_free.TryDequeue(out var index))
             {
                 if (_next == _capacity)
@@ -57,7 +65,7 @@ internal sealed unsafe class MetalTextureTable : IDescriptorManager
                 index = _next++;
             }
 
-            ((ResourceID*)_handles.Contents)[index] = texture.Metal.GetId(TextureType._2D);
+            ((ResourceID*)_handles.Contents)[index] = id;
             _indices.Add(texture, index);
             if (texture is DisposableObject owned)
             {

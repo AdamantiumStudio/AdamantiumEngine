@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Adamantium.EffectsCompiler;
+using Adamantium.Graphics.Core;
 using Adamantium.Metal;
 using Adamantium.Vulkan.Spirv;
 using Adamantium.Vulkan.Spirv.Cross;
@@ -20,22 +21,31 @@ internal sealed class MetalPassLayout
     private readonly uint _buffers;
     private readonly uint _textures;
     private readonly uint _samplers;
+    private readonly YCbCrConversion[] _conversions;
 
-    public MetalPassLayout(EffectData.Pass pass)
+    /// <summary><paramref name="conversions"/> are those of the pass's textures with samplers, in their order.</summary>
+    public MetalPassLayout(EffectData.Pass pass, YCbCrConversion[] conversions)
     {
         _resources = pass.Resources;
         _numbers = new SpvcMslResourceBinding2[_resources.Count];
+        _conversions = new YCbCrConversion[_resources.Count];
+        var withSamplers = 0;
         for (var i = 0; i < _numbers.Length; i++)
         {
             var resource = _resources[i];
             var count = Math.Max(resource.Count, 1);
+            if (resource.Type == EffectParameterType.TextureWithSampler)
+            {
+                _conversions[i] = conversions[withSamplers++];
+            }
+
             _numbers[i] = new SpvcMslResourceBinding2
             {
                 Desc_set = resource.Set, Binding = resource.Binding, Count = count, Msl_buffer = _buffers,
                 Msl_texture = _textures, Msl_sampler = _samplers
             };
             _buffers += IsBoundAs(resource, BindingType.Buffer) ? count : 0;
-            _textures += IsBoundAs(resource, BindingType.Texture) ? count : 0;
+            _textures += IsBoundAs(resource, BindingType.Texture) ? count * CountPlanes(i) : 0;
             _samplers += IsBoundAs(resource, BindingType.Sampler) ? count : 0;
         }
     }
@@ -99,6 +109,10 @@ internal sealed class MetalPassLayout
             });
             SpirvResultHelper.CheckResult(compiler.MslAddDiscreteDescriptorSet(numbers.Desc_set),
                 nameof(compiler.MslAddDiscreteDescriptorSet));
+            if (_conversions[i] != null)
+            {
+                MetalYCbCrSampler.Describe(compiler, numbers.Desc_set, numbers.Binding, _conversions[i]);
+            }
         }
     }
 
@@ -108,11 +122,12 @@ internal sealed class MetalPassLayout
     {
         for (var i = 0; i < _numbers.Length; i++)
         {
-            if (IsBoundAs(_resources[i], kind) && number == kind switch
+            if (IsBoundAs(_resources[i], kind) && kind switch
                 {
-                    BindingType.Buffer => _numbers[i].Msl_buffer,
-                    BindingType.Texture => _numbers[i].Msl_texture,
-                    _ => _numbers[i].Msl_sampler
+                    BindingType.Buffer => number == _numbers[i].Msl_buffer,
+                    BindingType.Texture => number >= _numbers[i].Msl_texture &&
+                                           number < _numbers[i].Msl_texture + CountPlanes(i),
+                    _ => number == _numbers[i].Msl_sampler
                 })
             {
                 return i;
@@ -121,6 +136,12 @@ internal sealed class MetalPassLayout
 
         throw new NotSupportedException($"The shader reads a {kind} of number {number}, which its pass does not declare.");
     }
+
+    /// <summary>Whether the texture of <paramref name="number"/> is the CbCr of the one <see cref="Find"/> gives: its
+    /// planes are numbered in a row.</summary>
+    public bool IsChroma(int resource, uint number) => number > _numbers[resource].Msl_texture;
+
+    private uint CountPlanes(int resource) => (uint)(_conversions[resource]?.Format.PlaneCount ?? 1);
 
     private static void Add(SpirvCompiler compiler, SpvcMslResourceBinding2 numbers) =>
         SpirvResultHelper.CheckResult(compiler.MslAddResourceBinding2(numbers), nameof(compiler.MslAddResourceBinding2));

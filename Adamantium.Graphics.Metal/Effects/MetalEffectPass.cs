@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Adamantium.Core;
 using Adamantium.Core.Shared;
 using Adamantium.EffectsCompiler;
@@ -19,8 +20,12 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
     private EffectTechnique _technique;
     private EffectData.Pass _pass;
     private MetalEffectPassShaders _shaders;
-    private MetalEffectPassShaders _previousShaders;
+
+    // One for each set of conversions its textures with samplers were met with.
+    private List<MetalEffectPassShaders> _held = [];
+    private List<MetalEffectPassShaders> _previousHeld = [];
     private MetalPassResource[] _resources = [];
+    private EffectParameter[] _texturesWithSamplers = [];
 
     public MetalEffectPass(MetalGraphicsDevice device, Effect effect, EffectTechnique technique, EffectData.Pass pass,
         string name) : base(name)
@@ -63,12 +68,14 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
     {
         if (_shaders != null)
         {
-            ReleasePrevious();
-            _previousShaders = _shaders;
+            Release(_previousHeld);
+            _previousHeld = _held;
+            _held = [];
             _shaders = null;
         }
 
         _resources = [];
+        _texturesWithSamplers = [];
         _technique = technique;
         _pass = pass;
     }
@@ -76,16 +83,22 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
     /// <summary>Takes the shaders, and finds each resource the parameter of the effect that holds it.</summary>
     public void PrepareData()
     {
-        _shaders = (MetalEffectPassShaders)_device.MainDevice.EffectPassShaders.Acquire(_effect.Data, _pass,
-            _effect.Name, _technique?.Name, Name, null);
-        ReleasePrevious();
+        _shaders = Hold(null);
+        Release(_previousHeld);
         _resources = new MetalPassResource[_pass.Resources.Count];
+        List<EffectParameter> withSamplers = [];
         for (var i = 0; i < _resources.Length; i++)
         {
             var declared = _pass.Resources[i];
             _resources[i] = new MetalPassResource(declared, _effect.Parameters[declared.Name],
                 declared.Type == EffectParameterType.UniformBuffer ? _effect.ConstantBuffers[declared.Name] : null);
+            if (declared.Type == EffectParameterType.TextureWithSampler)
+            {
+                withSamplers.Add(_resources[i].Parameter);
+            }
         }
+
+        _texturesWithSamplers = [.. withSamplers];
     }
 
     public void Apply()
@@ -95,6 +108,8 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
             throw new InvalidOperationException($"{_effect.Name}.{Name} has no shaders: its effect could not be made.");
         }
 
+        var linker = (MetalResourceLinker)_effect.ResourceLinker;
+        _shaders = FindShaders(linker);
         if (_shaders.UnsupportedReason != null)
         {
             throw new NotSupportedException(_shaders.UnsupportedReason);
@@ -105,7 +120,6 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
         ResourcesBound = true;
 
         _device.UseShaders(_shaders);
-        var linker = (MetalResourceLinker)_effect.ResourceLinker;
         foreach (var stage in _shaders.Stages)
         {
             var arguments = _device.GetArguments(stage.Stage);
@@ -129,19 +143,74 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
 
     protected override void Dispose(bool disposeManagedResources)
     {
-        ReleasePrevious();
-        if (_shaders != null)
-        {
-            _device.MainDevice.EffectPassShaders.Release(_shaders);
-            _shaders = null;
-        }
-
+        Release(_previousHeld);
+        Release(_held);
+        _shaders = null;
         _resources = [];
+        _texturesWithSamplers = [];
         base.Dispose(disposeManagedResources);
     }
 
     private static bool IsLive(GraphicsResource resource) =>
         resource is { IsRetired: false } and not DisposableObject { IsDisposed: true };
+
+    /// <summary>The conversion of the texture bound to <paramref name="parameter"/>; null where it has none, or is
+    /// gone.</summary>
+    private static YCbCrConversion FindConversion(MetalResourceLinker linker, EffectParameter parameter) =>
+        linker.GetBound(parameter.ParameterDescription).Resource is Texture texture && IsLive(texture)
+            ? texture.YCbCrConversion
+            : null;
+
+    /// <summary>The shaders written for the conversions of the textures bound now.</summary>
+    private MetalEffectPassShaders FindShaders(MetalResourceLinker linker)
+    {
+        foreach (var shaders in _held)
+        {
+            if (IsWrittenFor(shaders, linker))
+            {
+                return shaders;
+            }
+        }
+
+        var conversions = new YCbCrConversion[_texturesWithSamplers.Length];
+        for (var i = 0; i < conversions.Length; i++)
+        {
+            conversions[i] = FindConversion(linker, _texturesWithSamplers[i]);
+        }
+
+        return Hold(conversions);
+    }
+
+    private bool IsWrittenFor(MetalEffectPassShaders shaders, MetalResourceLinker linker)
+    {
+        for (var i = 0; i < _texturesWithSamplers.Length; i++)
+        {
+            if (!Equals(shaders.Conversions[i], FindConversion(linker, _texturesWithSamplers[i])))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private MetalEffectPassShaders Hold(YCbCrConversion[] conversions)
+    {
+        var shaders = (MetalEffectPassShaders)_device.MainDevice.EffectPassShaders.Acquire(_effect.Data, _pass,
+            _effect.Name, _technique?.Name, Name, conversions);
+        _held.Add(shaders);
+        return shaders;
+    }
+
+    private void Release(List<MetalEffectPassShaders> held)
+    {
+        foreach (var shaders in held)
+        {
+            _device.MainDevice.EffectPassShaders.Release(shaders);
+        }
+
+        held.Clear();
+    }
 
     private void DeclareResource(EffectData.ResourceParameter declared, Logger logger)
     {
@@ -157,15 +226,6 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
             || known.Access != declared.Access)
         {
             logger.Error("{0}.{1}: {2} is declared differently by another stage.", _effect.Name, Name, declared.Name);
-        }
-    }
-
-    private void ReleasePrevious()
-    {
-        if (_previousShaders != null)
-        {
-            _device.MainDevice.EffectPassShaders.Release(_previousShaders);
-            _previousShaders = null;
         }
     }
 
@@ -200,7 +260,9 @@ internal sealed class MetalEffectPass : DisposableObject, IEffectPass
             var bound = linker.GetBound(parameter.ParameterDescription, i);
             if (bound.Resource is Texture texture && IsLive(texture))
             {
-                arguments.SetTexture(declared.Index + i, texture.Metal.GetId(declared.TextureType));
+                arguments.SetTexture(declared.Index + i, declared.IsChroma
+                    ? texture.Metal.ChromaId
+                    : texture.Metal.GetId(declared.TextureType));
                 continue;
             }
 

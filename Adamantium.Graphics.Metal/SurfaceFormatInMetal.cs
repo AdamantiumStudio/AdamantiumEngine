@@ -68,7 +68,7 @@ internal static class SurfaceFormatInMetal
     /// <summary>Whether Metal makes the smaller levels of <paramref name="format"/>: it draws and filters it.</summary>
     public static bool IsDrawnAndFiltered(this SurfaceFormat format)
     {
-        if (format.IsCompressed || format.HasDepthFormat() || format.HasStencilFormat() || format.PlaneCount > 1)
+        if (format.PlaneCount > 1 || format.IsCompressed || format.HasDepthFormat() || format.HasStencilFormat())
         {
             return false;
         }
