@@ -36,15 +36,17 @@ public sealed class CellStreamer
     private readonly List<CellKey> givenWay = [];
     private readonly List<CellKey> neighbors = [];
     private readonly List<CellKey> roots = [];
-    private readonly List<CellKey> candidates = [];
+    private readonly List<(CellKey Cell, (double Error, int Level) Order)> candidates = [];
+    private readonly PriorityQueue<CellKey, (double Error, int Level)> next = new();
     private readonly List<CellKey> released = [];
     private readonly Dictionary<CellKey, bool> ready = new();
-    private readonly Dictionary<CellKey, double> errors = new();
     // Lists of children, lent out while a cell's are walked, so a frame allocates none.
     private readonly Stack<List<CellKey>> spareChildren = new();
     private int mostLoadsAFrame = 16;
     private int mostLoading = 64;
     private double hysteresis = 1.25;
+    private int updatesBetweenReleases = 1;
+    private int updatesSinceRelease;
 
     /// <summary>A streamer of <paramref name="source"/>'s cells over <paramref name="partition"/>, none made yet.
     /// </summary>
@@ -86,6 +88,17 @@ public sealed class CellStreamer
                 throw new ArgumentOutOfRangeException(nameof(value), value, "A cell is kept at least as far as it is wanted.");
 
             hysteresis = value;
+        }
+    }
+
+    public int UpdatesBetweenReleases
+    {
+        get => updatesBetweenReleases;
+        init
+        {
+            // More than one where the observers never stand still: choosing the cells a little finer and coarser costs.
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            updatesBetweenReleases = value;
         }
     }
 
@@ -280,30 +293,19 @@ public sealed class CellStreamer
         candidates.Clear();
         foreach (var cell in wanted)
         {
-            if (!requested.Contains(cell))
-                candidates.Add(cell);
+            if (requested.Contains(cell))
+                continue;
+
+            // Each one's error worked out once; a root before any other.
+            var error = partition.TryGetParent(cell, out _) ? partition.ErrorOf(cell, observers) : double.PositiveInfinity;
+            candidates.Add((cell, (-error, cell.Level)));
         }
 
-        // Each one's error worked out once, not at every comparison.
-        errors.Clear();
-        foreach (var cell in candidates)
-            errors[cell] = partition.ErrorOf(cell, observers);
-
-        candidates.Sort((first, second) =>
+        // Only the first few are taken: the rest are never put in order.
+        next.Clear();
+        next.EnqueueRange(candidates);
+        while (room-- > 0 && next.TryDequeue(out var cell, out _))
         {
-            var firstIsRoot = !partition.TryGetParent(first, out _);
-            var secondIsRoot = !partition.TryGetParent(second, out _);
-            if (firstIsRoot != secondIsRoot)
-                return firstIsRoot ? -1 : 1;
-
-            return errors[first] != errors[second]
-                ? errors[second].CompareTo(errors[first])
-                : first.Level.CompareTo(second.Level);
-        });
-
-        for (var index = 0; index < candidates.Count && index < room; index++)
-        {
-            var cell = candidates[index];
             requested.Add(cell);
             MarkOver(cell);
             source.Load(cell);
@@ -540,6 +542,22 @@ public sealed class CellStreamer
     // Every cell asked for that is neither shown, wanted, nor wanted by a partition a little finer or coarser, let go.
     private void LetGoUnwanted(IReadOnlyList<StreamingObserver> observers)
     {
+        // Every cell held is wanted or shown, as while the observers stand still: nothing a partition a little finer or
+        // coarser would have a say in.
+        var anyUnwanted = false;
+        foreach (var cell in requested)
+        {
+            if (wanted.Contains(cell) || shown.Contains(cell))
+                continue;
+
+            anyUnwanted = true;
+            break;
+        }
+
+        if (!anyUnwanted || ++updatesSinceRelease < updatesBetweenReleases)
+            return;
+
+        updatesSinceRelease = 0;
         kept.Clear();
         kept.UnionWith(wanted);
         kept.UnionWith(shown);
