@@ -17,7 +17,7 @@
 ### Changed
 
 - A camera locked behind its subject keeps the horizon level: a car on a slope, on its side or on its roof no longer
-  leans the view, which follows only the way the car faces.
+  leans the view, which follows only the way the car faces. A roll saved with it is taken out.
 - A scene file's format version is 3.
 - A camera sees infinitely far unless told otherwise: `CameraBase.ZFar`, `SceneCamera.Far` and a camera added in the
   editor. A scene file writes it as `INF`, and one that says nothing of it means that, not 1000 m.
@@ -29,6 +29,7 @@
 
 ### Fixed
 
+- A camera orbiting its subject and looking down on it leaned to a side as it was moved round by the move tool.
 - An application closed after its graphics card was lost crashed on its way out, when it had taken a picture of an
   entity or a scene before: `ScreenshotRenderingService` waited for the frames of the device gone.
 - An entity pasted from a copy had the ids inside its components' settings still naming the entities it was copied from:

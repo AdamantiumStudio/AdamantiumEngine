@@ -981,6 +981,7 @@ namespace Adamantium.ECS.Components
 
                 FollowSubjectSteadily(appTime.FrameTime);
                 SwingBack(appTime.FrameTime);
+                StandLockedUpright();
                 var back = OrbitBack(out var rotMatrix);
                 PlaceInOrbit(back);
                 back = LiftOrbitOverGround(back);
@@ -1013,6 +1014,7 @@ namespace Adamantium.ECS.Components
 
             TakeOrbitFromWhereMoved();
             FollowSubjectSteadily(null);
+            StandLockedUpright();
             var back = OrbitBack(out var rotMatrix);
             PlaceInOrbit(back);
             back = LiftOrbitOverGround(back);
@@ -1097,6 +1099,19 @@ namespace Adamantium.ECS.Components
                 : Rotation;
             rotMatrix = Matrix4x4.CreateFromQuaternion<float>(turn);
             return Vector3<double>.Multiply(new Vector3<double>(rotMatrix.M13, rotMatrix.M23, rotMatrix.M33), Radius);
+        }
+
+        // A camera locked behind its subject has no roll: one its rotation came with - from a file, the inspector or a swing
+        // back - is taken out about the way it looks. Its rotation is in its subject's axes laid level, down the second.
+        private void StandLockedUpright()
+        {
+            if (Type != CameraType.ThirdPersonLocked)
+                return;
+
+            var view = Matrix4x4.CreateFromQuaternion<float>(Rotation);
+            var isUpright = MathF.Abs(view.M21) < UprightTolerance && view.M22 >= 0;
+            if (!isUpright && MathF.Abs(view.M23) < MaxLevelPitchSine)
+                Rotation = Quaternion.CreateLookToLH<float>(new Vector3F(view.M13, view.M23, view.M33), Vector3F.UnitY);
         }
 
         // In the subject's space, from its CENTER: an offset from the origin orbits whatever point the model was authored
@@ -1214,7 +1229,7 @@ namespace Adamantium.ECS.Components
         /// <summary>
         /// A camera orbiting its subject that something else moved - the move tool, an edit of its position - stays where
         /// it was put: how far it is from the subject's center becomes its orbit's radius, and the way to it
-        /// its orbit's angle, the view still on the subject. Its roll is kept.
+        /// its orbit's angle, the view still on the subject. A level view stays level; a rolled one keeps its roll.
         /// </summary>
         private void TakeOrbitFromWhereMoved()
         {
@@ -1246,7 +1261,9 @@ namespace Adamantium.ECS.Components
             }
 
             OrbitBack(out var rotMatrix);
-            var up = new Vector3F(rotMatrix.M12, rotMatrix.M22, rotMatrix.M32);
+            // Kept as it is, the up of a view looking down would lean as the view turns to another side.
+            var wasLevel = MathF.Abs(AlongAxis(rotMatrix, 1, Down)) < LeanTolerance && AlongAxis(rotMatrix, 2, Down) >= 0;
+            var up = wasLevel ? Down : new Vector3F(rotMatrix.M12, rotMatrix.M22, rotMatrix.M32);
             var direction = back / distance;
             if (Math.Abs(Vector3F.Dot(direction, Vector3F.Normalize(up))) > 0.999f)
             {
@@ -1773,6 +1790,7 @@ namespace Adamantium.ECS.Components
         private static readonly float MaxLevelPitchSine = MathF.Sin(float.DegreesToRadians(89f));
         private const float UprightTolerance = 1e-6f;
         private const float LevelTolerance = 0.01f;
+        private const float LeanTolerance = 1e-3f;
 
         /// <summary>How steep, in degrees, a camera locked behind its subject may look down on it or up at it.</summary>
         public const float MaxOrbitSteepness = 85f;

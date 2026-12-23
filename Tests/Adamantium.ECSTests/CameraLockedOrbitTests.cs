@@ -111,6 +111,50 @@ public class CameraLockedOrbitTests
         });
     }
 
+    // Moved to another side by hand, a few steps on as the move tool drags it, a camera looking down on its subject stays
+    // level, still looking at it.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void MovedToAnotherSide_ItStaysLevel(bool isLocked)
+    {
+        var type = isLocked ? CameraType.ThirdPersonLocked : CameraType.ThirdPersonFree;
+        var (_, subject, camera) = Behind();
+        camera.SetThirdPersonCamera(subject, Vector3F.Zero, type, distanceToObject: 8);
+        camera.Rotation = Quaternion.CreateLookToLH<float>(Vector3F.Normalize(new Vector3F(0.6f, 0.35f, 0.7f)), Vector3F.UnitY);
+        camera.Update(new AppTime());
+        Assume.That(camera.Right.Y, Is.EqualTo(0).Within(1e-4), "level to begin with");
+        for (var step = 0; step < 20; step++)
+        {
+            camera.Owner.Transform.Position += new Vector3<double>(-0.7, 0.05, 0);
+            camera.Update(new AppTime());
+        }
+
+        var toSubject = Vector3<double>.Normalize(subject.Transform.WorldPosition - camera.Owner.Transform.WorldPosition);
+        Assert.Multiple(() =>
+        {
+            Assert.That(camera.Right.Y, Is.EqualTo(0).Within(1e-3), "no roll");
+            Assert.That(camera.Up.Y, Is.GreaterThan(0), "the right way up");
+            Assert.That(Vector3<double>.Dot(camera.Forward, toSubject), Is.GreaterThan(0.999), "looking at it");
+        });
+    }
+
+    // Saved with a roll, it stands level again, where it stood.
+    [Test]
+    public void SavedWithARoll_ItStandsLevel_WhereItStood()
+    {
+        var (_, _, camera) = Behind();
+        var before = camera.Owner.Transform.WorldPosition;
+        camera.Rotation = QuaternionF.Multiply(
+            Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, float.DegreesToRadians(6)), camera.Rotation);
+        camera.Update(new AppTime());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(camera.Right.Y, Is.EqualTo(0).Within(1e-3), "no roll");
+            Assert.That((camera.Owner.Transform.WorldPosition - before).Length(), Is.EqualTo(0).Within(1e-3), "where it stood");
+        });
+    }
+
     // Let go while its scene plays, it swings back behind once its subject has gone along a while; with its subject
     // standing it stays where it was turned, as it does in the editor.
     [TestCase(true, true, ExpectedResult = true)]
