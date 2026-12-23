@@ -171,6 +171,15 @@ public class SceneFileTests
 
     // A disabled entry is written so and read back; an enabled one, the default, writes nothing of it.
     [Test]
+    public void ACameraSeeingInfinitelyFar_IsReadBack()
+    {
+        var scene = new SceneFile();
+        scene.Cameras.Add(new SceneCamera { Uid = 7, Name = "Eye" });
+
+        Assert.That(WriteAndRead(scene).Cameras[0].Far, Is.EqualTo(float.PositiveInfinity));
+    }
+
+    [Test]
     public void ADisabledEntry_IsReadBack_AndAnEnabledOneWritesNone()
     {
         var scene = Sample();

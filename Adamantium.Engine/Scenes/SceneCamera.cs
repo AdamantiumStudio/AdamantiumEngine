@@ -33,8 +33,10 @@ public sealed class SceneCamera : ScenePlacement
     [XmlAttribute]
     public bool ReturnsOnItsOwn { get; set; } = true;
 
+    /// <summary>How far a perspective camera sees; infinitely far (<c>INF</c> in the file) unless told otherwise.
+    /// </summary>
     [XmlAttribute]
-    public float Far { get; set; } = 1000;
+    public float Far { get; set; } = float.PositiveInfinity;
 
     /// <summary>How much of the world an orthographic camera takes in, along each axis.</summary>
     [XmlIgnore]

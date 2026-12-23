@@ -179,7 +179,8 @@ public class EntityIcons : ToolsProcessor
 
     private void Collect(Entity entity)
     {
-        if (seen.Contains(entity))
+        // One made again whenever it is needed is nobody's to select.
+        if (entity.IsTransient || seen.Contains(entity))
             return;
 
         var look = LookOf(entity);

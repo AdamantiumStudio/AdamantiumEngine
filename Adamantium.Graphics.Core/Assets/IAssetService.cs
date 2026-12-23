@@ -24,6 +24,10 @@ public interface IAssetService
    /// <see cref="InvalidOperationException"/> when there is no resolver.</summary>
    string Resolve(string assetName);
 
+   /// <summary>The name the file at <paramref name="path"/> loads by: its path in the folder of the resolver that finds
+   /// it there, with '/' between folders; the path itself when none does.</summary>
+   string NameOf(string path);
+
    /// <summary>The assets of <paramref name="folder"/>, not of the folders in it, ordered by name: an asset file stands
    /// for the source beside it, which is not listed itself; hidden files are left out. Nothing is loaded. Throws
    /// <see cref="System.IO.DirectoryNotFoundException"/> for a folder that is not there.</summary>

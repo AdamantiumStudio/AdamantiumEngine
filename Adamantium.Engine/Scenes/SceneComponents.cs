@@ -123,6 +123,26 @@ internal static class SceneComponents
         }
     }
 
+    /// <summary><paramref name="entry"/> as its type in <paramref name="code"/> writes it now - with the fields it gained
+    /// since, none it lost - or a copy of it when the type is not loaded or throws.</summary>
+    public static SceneComponent Normalize(SceneComponent entry, IWorldCode code)
+    {
+        if (code == null || FindType(code, entry.Type) is not { } type)
+            return entry.CopyOn(entry.On);
+
+        try
+        {
+            var component = (Component)Activator.CreateInstance(type);
+            Read(entry, component);
+            return Write(component, entry.On);
+        }
+        catch (Exception)
+        {
+            // Told of as the component was made.
+            return entry.CopyOn(entry.On);
+        }
+    }
+
     /// <summary>Sets <paramref name="entry"/>'s values on <paramref name="component"/>, of its type.</summary>
     public static void Read(SceneComponent entry, Component component) =>
         ComponentFields.Read(entry.Values, component, FieldsBelow(component.GetType()));

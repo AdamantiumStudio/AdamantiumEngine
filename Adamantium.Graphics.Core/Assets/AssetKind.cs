@@ -15,5 +15,8 @@ public enum AssetKind
     Sound,
 
     /// <summary>A scene file (.ascene), its picture a .png of its name beside it.</summary>
-    Scene
+    Scene,
+
+    /// <summary>A prefab's file (.aprefab), its picture a .png of its whole name beside it.</summary>
+    Prefab
 }

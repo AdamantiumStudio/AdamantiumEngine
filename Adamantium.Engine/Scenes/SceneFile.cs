@@ -2,8 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Xml;
+using System.Xml.Linq;
 using System.Xml.Serialization;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
@@ -24,8 +26,9 @@ public sealed class SceneFile
     public const string FileExtension = Graphics.Core.Assets.AssetFileInfo.SceneExtension;
 
     /// <summary>The version of the format this engine writes; a file of a later one is refused. 2 keeps components by
-    /// type in <see cref="Components"/>, which a reader of 1 would drop unread.</summary>
-    public const int FormatVersion = 2;
+    /// type in <see cref="Components"/>, which a reader of 1 would drop unread, 3 copies of prefabs in
+    /// <see cref="Prefabs"/>, which a reader of 2 would.</summary>
+    public const int FormatVersion = 3;
 
     private static readonly XmlSerializer Serializer = new(typeof(SceneFile));
 
@@ -65,6 +68,10 @@ public sealed class SceneFile
     [XmlElement("Environment")]
     public SceneEnvironmentEntry Environment { get; set; }
 
+    /// <summary>The copies of prefabs, each by its prefab and what it has otherwise.</summary>
+    [XmlArray("Prefabs"), XmlArrayItem("Prefab")]
+    public List<ScenePrefab> Prefabs { get; set; } = [];
+
     [XmlArray("Models"), XmlArrayItem("Model")]
     public List<SceneModel> Models { get; set; } = [];
 
@@ -100,6 +107,9 @@ public sealed class SceneFile
 
     /// <summary>The name of the <see cref="Editor"/> section's element.</summary>
     public const string EditorSection = "Editor";
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool ShouldSerializePrefabs() => Prefabs.Count > 0;
 
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool ShouldSerializeModels() => Models.Count > 0;
@@ -170,6 +180,61 @@ public sealed class SceneFile
             yield return shape;
     }
 
+    /// <summary>The paths of the parts of the models taken from a world, by the models' ids.</summary>
+    [XmlIgnore]
+    internal Dictionary<UInt128, IReadOnlyList<string>> Parts { get; } = [];
+
+    /// <summary>Puts <paramref name="entry"/> in the section of its kind.</summary>
+    internal void Add(ScenePlacement entry)
+    {
+        switch (entry)
+        {
+            case ScenePrefab prefab: Prefabs.Add(prefab); break;
+            case SceneModel model: Models.Add(model); break;
+            case SceneLight light: Lights.Add(light); break;
+            case SceneCamera camera: Cameras.Add(camera); break;
+            case SceneSpawnPoint point: SpawnPoints.Add(point); break;
+            case SceneMarker marker: Markers.Add(marker); break;
+            case SceneShape shape: Shapes.Add(shape); break;
+        }
+    }
+
+    /// <summary>Takes out the entries and components in <paramref name="taken"/>.</summary>
+    internal void Remove(HashSet<object> taken)
+    {
+        Prefabs.RemoveAll(taken.Contains);
+        Models.RemoveAll(taken.Contains);
+        Lights.RemoveAll(taken.Contains);
+        Cameras.RemoveAll(taken.Contains);
+        SpawnPoints.RemoveAll(taken.Contains);
+        Markers.RemoveAll(taken.Contains);
+        Shapes.RemoveAll(taken.Contains);
+        Components.RemoveAll(taken.Contains);
+    }
+
+    /// <summary>Leaves of each copy of a prefab only what it has otherwise than the prefab (<see cref="Prefabs"/>), in
+    /// place of its entries whole: for a scene taken from the world, before it is written to its file. The types of the
+    /// components are found in <paramref name="code"/>. From any thread.</summary>
+    /// <returns>The same scene.</returns>
+    public SceneFile Fold(IWorldCode code)
+    {
+        // What stands in a copy of a prefab that has copies of others is told by the outer one.
+        var inner = new HashSet<UInt128>();
+        foreach (var copy in Prefabs)
+        {
+            if (copy.IsWhole && copy.Source != null)
+                inner.UnionWith(copy.Source.CopiesIn(copy.Uid));
+        }
+
+        foreach (var copy in Prefabs.ToArray())
+        {
+            if (copy.IsWhole && copy.Source != null && !inner.Contains(copy.Uid))
+                copy.Source.TakeFrom(this, copy, code);
+        }
+
+        return this;
+    }
+
     /// <summary>The same entries under ids of their own, what names an entry of the file naming its new id.</summary>
     internal SceneFile CopyWithNewIds()
     {
@@ -182,33 +247,65 @@ public sealed class SceneFile
         }
 
         copy.Uid = null;
-        var ids = new Dictionary<UInt128, UInt128>();
-        foreach (var entry in copy.Entries())
-        {
-            var id = UidGenerator.Generate();
-            ids.TryAdd(entry.Uid, id);
-            entry.Uid = id;
-        }
+        var ids = copy.NewIds();
+        copy.Rename(ids);
+        // What the components' values name is put right once the models are made, whose parts they may be.
+        for (var i = 0; i < copy.Components.Count; i++)
+            copy.Components[i].Ids = Components[i].Ids?.Then(ids) ?? ids;
 
-        foreach (var entry in copy.Entries())
+        for (var i = 0; i < copy.Prefabs.Count; i++)
+            copy.Prefabs[i].Source = Prefabs[i].Source;
+
+        return copy;
+    }
+
+    /// <summary>Gives the entries the ids <paramref name="ids"/> has for them, and what names them too; the components'
+    /// values are left as they are.</summary>
+    internal void Rename(IdMap ids)
+    {
+        foreach (var entry in Entries().Concat(Prefabs))
         {
-            if (entry.Parent is { } parent && ids.TryGetValue(parent, out var newParent))
-                entry.Parent = newParent;
+            entry.Uid = ids.Of(entry.Uid);
+            if (entry.Parent is { } parent)
+                entry.Parent = ids.Of(parent);
 
             foreach (var joint in entry.Joints ?? [])
             {
-                if (joint.Connected is { } connected && ids.TryGetValue(connected, out var newConnected))
-                    joint.Connected = newConnected;
+                if (joint.Connected is { } connected)
+                    joint.Connected = ids.Of(connected);
             }
         }
 
-        foreach (var component in copy.Components)
+        foreach (var component in Components)
+            component.On = ids.Of(component.On);
+    }
+
+    // What stands in a copy of a prefab keeps its place in it: its ids move with the copy's root.
+    private IdMap NewIds()
+    {
+        var parents = new Dictionary<UInt128, UInt128?>();
+        foreach (var entry in Entries().Concat(Prefabs))
+            parents.TryAdd(entry.Uid, entry.Parent);
+
+        var roots = new Dictionary<UInt128, UInt128>();
+        foreach (var prefab in Prefabs)
+            roots.TryAdd(prefab.Uid, UidGenerator.Generate());
+
+        var ids = new IdMap();
+        foreach (var id in parents.Keys)
         {
-            if (ids.TryGetValue(component.On, out var on))
-                component.On = on;
+            UInt128? root = null;
+            var steps = 0;
+            for (UInt128? at = id; at is { } each && steps <= parents.Count; at = parents.GetValueOrDefault(each), steps++)
+            {
+                if (roots.ContainsKey(each))
+                    root = each;
+            }
+
+            ids.Add(id, root is { } copied ? id ^ copied ^ roots[copied] : UidGenerator.Generate());
         }
 
-        return copy;
+        return ids;
     }
 
     /// <summary>Reads the scene file at <paramref name="path"/>.</summary>
@@ -224,6 +321,23 @@ public sealed class SceneFile
         {
             throw new InvalidDataException($"{path}: {exception.Message}", exception);
         }
+    }
+
+    /// <summary>The scene as the XML its file has.</summary>
+    internal XDocument ToXml()
+    {
+        var document = new XDocument();
+        using (var writer = document.CreateWriter())
+            Serializer.Serialize(writer, this, new XmlSerializerNamespaces([XmlQualifiedName.Empty]));
+
+        return document;
+    }
+
+    /// <summary>The scene <paramref name="document"/> holds.</summary>
+    internal static SceneFile FromXml(XDocument document)
+    {
+        using var reader = document.CreateReader();
+        return (SceneFile)Serializer.Deserialize(reader);
     }
 
     /// <summary>Reads a scene file from <paramref name="stream"/>.</summary>

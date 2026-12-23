@@ -616,6 +616,10 @@ namespace Adamantium.ECS
                 else if (component is ICloneableComponent cloneable)
                 {
                     var cloned = cloneable.Clone();
+                    // One that says what this entity alone is has no copy.
+                    if (cloned == null)
+                        continue;
+
                     cloneable.CloneValues(cloned);
                     clonedEntity.AddComponent(cloned);
                     clones.Add((cloneable, cloned));
