@@ -263,7 +263,7 @@ internal abstract class EffectPass : DisposableObject, IEffectPass
     private static bool IsRedefined(EffectData.ResourceParameter left, EffectData.ResourceParameter right)
     {
         return left.Class != right.Class || left.Type != right.Type || left.Count != right.Count
-               || left.Access != right.Access;
+               || left.Access != right.Access || left.IsArrayed != right.IsArrayed;
     }
 
     protected override void Dispose(bool disposeManagedResources)

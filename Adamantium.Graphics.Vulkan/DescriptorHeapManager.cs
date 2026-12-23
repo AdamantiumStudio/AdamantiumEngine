@@ -1,5 +1,6 @@
 ﻿using System;
 using Adamantium.Core;
+using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Vulkan.Core;
@@ -22,9 +23,8 @@ internal class DescriptorHeapManager : VulkanDescriptorManager, IDescriptorHeapM
     // texture of as many.
     private readonly System.Collections.Generic.Dictionary<uint, System.Collections.Generic.Queue<uint>> _freeImageRuns = new();
     private readonly System.Collections.Generic.Dictionary<YCbCrConversion, uint> _descriptorsOfConversion = new();
-    private uint _fallbackTextureOffset = uint.MaxValue;
+    private readonly FallbackTextures _fallbackTextures;
     private uint _fallbackSamplerOffset = uint.MaxValue;
-    private ITexture _fallbackTexture;
     private IBuffer _fallbackBuffer;
 
     public IBuffer ResourceHeapBuffer { get; private set; }
@@ -40,6 +40,7 @@ internal class DescriptorHeapManager : VulkanDescriptorManager, IDescriptorHeapM
     {
         Id = Guid.NewGuid();
         this.graphicsDevice = graphicsDevice;
+        _fallbackTextures = new FallbackTextures(graphicsDevice);
         InitializeHeaps();
     }
 
@@ -256,13 +257,14 @@ internal class DescriptorHeapManager : VulkanDescriptorManager, IDescriptorHeapM
                (uint)DeviceHeapProperties.ImageDescriptorSize;
     }
 
-    public override uint FallbackTextureIndex => FallbackTextureOffset / (uint)DeviceHeapProperties.ImageDescriptorSize;
+    public override uint FallbackTextureIndex => GetFallbackTextureOffset(EffectParameterType.SampledImage2D, false) /
+                                                 (uint)DeviceHeapProperties.ImageDescriptorSize;
 
     public uint GetOrAllocateTextureOffset(ITexture texture, DescriptorType type)
     {
         if (texture is GraphicsResource { IsRetired: true })
         {
-            return FallbackTextureOffset;
+            return GetOrAllocateTextureOffset(_fallbackTextures.GetFor(texture), DescriptorType.SampledImage);
         }
 
         if (_textureHeapOffsets.TryGetValue(texture, out var found)) return found;
@@ -309,20 +311,8 @@ internal class DescriptorHeapManager : VulkanDescriptorManager, IDescriptorHeapM
         }
     }
 
-    public uint FallbackTextureOffset
-    {
-        get
-        {
-            lock (_heapSync)
-            {
-                if (_fallbackTextureOffset != uint.MaxValue) return _fallbackTextureOffset;
-
-                _fallbackTexture = FallbackTexture.Create(graphicsDevice);
-                _fallbackTextureOffset = GetOrAllocateTextureOffset(_fallbackTexture, DescriptorType.SampledImage);
-                return _fallbackTextureOffset;
-            }
-        }
-    }
+    public uint GetFallbackTextureOffset(EffectParameterType type, bool isArrayed) =>
+        GetOrAllocateTextureOffset(_fallbackTextures.GetFor(type, isArrayed), DescriptorType.SampledImage);
 
     public uint FallbackSamplerOffset
     {

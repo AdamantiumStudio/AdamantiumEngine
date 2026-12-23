@@ -126,7 +126,8 @@ internal static class PassResourcePlacement
             Type = declared.Type,
             Set = declared.Set,
             Binding = declared.Binding,
-            Count = declared.Count
+            Count = declared.Count,
+            IsArrayed = declared.IsArrayed
         };
         pass.Resources.Add(resource);
         return resource;
