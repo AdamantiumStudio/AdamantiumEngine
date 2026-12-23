@@ -140,16 +140,20 @@ public class PhysicsSimulationThreadTests
         Assert.That((stepped, held, wentOn), Is.EqualTo((3L, 3L, 5L)));
     }
 
-    // Its thread stopped by a failure, the Update waiting for its run says so and does not wait on.
+    // Its thread stopped by a failure, the Update waiting for its run says so and does not wait on; the Update that gave
+    // the run does, if the thread failed before it was done.
     [Test]
-    public void FollowingTheFrames_AFailureIsThrownAtTheNextUpdate()
+    public void FollowingTheFrames_AFailureIsThrownByTheNextUpdateAtTheLatest()
     {
         using var simulation = new PhysicsSimulation();
         simulation.AddStepHook(new FailingHook());
         simulation.Start(followsFrames: true);
-        simulation.Update(0.02);
 
-        Assert.Throws<InvalidOperationException>(() => simulation.Update(0.02));
+        Assert.Throws<InvalidOperationException>(() =>
+        {
+            simulation.Update(0.02);
+            simulation.Update(0.02);
+        });
         Assert.That(simulation.State, Is.EqualTo(SimulationState.Stopped));
     }
 
