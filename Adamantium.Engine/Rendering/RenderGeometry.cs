@@ -88,7 +88,8 @@ public sealed class RenderGeometry : DisposableObject
     /// <summary>Its triangles as rays find them: there once <see cref="PrepareRays"/> gives that they are.</summary>
     internal RayTracingGeometry Rays { get; private set; }
 
-    /// <summary>The corners of the triangles in <see cref="Rays"/>, three to each.</summary>
+    /// <summary>The corners of its triangles, three to each: there once <see cref="PrepareRayCorners"/> gives that they
+    /// are.</summary>
     internal IBuffer RayCorners { get; private set; }
 
     /// <summary>Makes its <see cref="Rays"/> unless they are there already. Gives whether rays can meet it: a mesh of
@@ -100,24 +101,37 @@ public sealed class RenderGeometry : DisposableObject
             return true;
         }
 
+        if (!PrepareRayCorners(device))
+        {
+            return false;
+        }
+
+        Rays = ToDispose(RayTracingGeometry.New(device, _vertexBuffer, RayCorners));
+        return true;
+    }
+
+    /// <summary>Makes its <see cref="RayCorners"/> alone, as <see cref="PrepareRays"/> does: for a mesh that rays meet
+    /// bent and not as it is.</summary>
+    internal bool PrepareRayCorners(IGraphicsDevice device)
+    {
+        if (RayCorners != null)
+        {
+            return true;
+        }
+
         if (_vertexBuffer == null)
         {
             return false;
         }
 
-        if (RayCorners == null)
+        var corners = Mesh.GatherTriangles(Topology, _indices, (int)_vertexBuffer.ElementCount);
+        if (corners.Length == 0)
         {
-            var corners = Mesh.GatherTriangles(Topology, _indices, (int)_vertexBuffer.ElementCount);
-            if (corners.Length == 0)
-            {
-                return false;
-            }
-
-            RayCorners = ToDispose(MeshGeometryCache.Uploaded(Buffer.New<int>(device, (ulong)corners.Length,
-                BufferUsageFlags.StorageBuffer | BufferUsageFlags.TransferDst, BufferMemoryUsage.GpuOnly), corners));
+            return false;
         }
 
-        Rays = ToDispose(RayTracingGeometry.New(device, _vertexBuffer, RayCorners));
+        RayCorners = ToDispose(MeshGeometryCache.Uploaded(Buffer.New<int>(device, (ulong)corners.Length,
+            BufferUsageFlags.StorageBuffer | BufferUsageFlags.TransferDst, BufferMemoryUsage.GpuOnly), corners));
         return true;
     }
 

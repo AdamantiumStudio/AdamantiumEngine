@@ -14,7 +14,7 @@ namespace Adamantium.Engine.MetalTests;
 /// <summary>A scene drawn by rays: lit as the usual frame lights it where light goes straight, and with what only rays
 /// find - reflections, shadows, light from surface to surface.</summary>
 [TestFixture]
-public class RayTracedViewTests : DrawnSceneTests
+public partial class RayTracedViewTests : DrawnSceneTests
 {
     // Enough for the grain of a path a frame to sink below what the tests tell apart.
     private const int ClearFrames = 256;
@@ -303,6 +303,7 @@ public class RayTracedViewTests : DrawnSceneTests
     private void AssertLitAlike(WorldPosition eye, string savedAs)
     {
         var traced = Draw(eye, WorldPosition.Zero, savedAs + ".png", 64);
+        Assert.That(_processor.RayTracedFrames, Is.GreaterThan(0), "met by rays and not left to the usual passes");
         _processor.Display = ViewDisplay.Shaded;
         var shaded = Draw(eye, WorldPosition.Zero, savedAs + "-usual.png");
 

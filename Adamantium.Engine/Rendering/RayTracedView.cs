@@ -29,6 +29,9 @@ internal sealed class RayTracedView : DisposableObject
     private readonly List<RayTracingInstance> _places = [];
     private readonly List<MeshInstance> _copies = [];
     private readonly List<RayMesh> _meshes = [];
+    private readonly PosingEffect _posing;
+    // Each kept while every frame has a copy of it.
+    private readonly Dictionary<(Skin Skin, RenderGeometry Mesh), PosedGeometry> _posed = [];
     // Each frame reads the mean from one and writes it into the other.
     private readonly IRenderTarget[] _means = new IRenderTarget[2];
     private readonly IRenderTarget[] _firstTargets = new IRenderTarget[2];
@@ -44,6 +47,7 @@ internal sealed class RayTracedView : DisposableObject
     {
         _device = device;
         _effect = ToDispose(new RayTracingEffect(device));
+        _posing = ToDispose(new PosingEffect(device));
         _scene = ToDispose(RayTracingScene.New(device, "Scene for rays"));
     }
 
@@ -58,25 +62,47 @@ internal sealed class RayTracedView : DisposableObject
     /// <param name="culledTurn">As <see cref="RayMesh.CulledTurn"/>.</param>
     public void Add(RenderGeometry geometry, in MeshInstance copy, Material material, float culledTurn)
     {
-        var isSeeThrough = material?.AlphaMode == AlphaMode.Blend;
-        _places.Add(new RayTracingInstance(geometry.Rays, copy.World, !isSeeThrough && copy.AlphaCutoff <= 0f));
-        _copies.Add(copy);
-        _meshes.Add(new RayMesh(geometry.VertexBuffer.GetDeviceAddress(), geometry.RayCorners.GetDeviceAddress(),
-            isSeeThrough ? 1u : 0u, material?.Lighting == LightingModel.PBR ? 1u : 0u, culledTurn));
+        Add(geometry.Rays, geometry.VertexBuffer, geometry.RayCorners, copy, material, culledTurn);
+    }
+
+    /// <summary>Adds a copy of a mesh as <see cref="Add(RenderGeometry, in MeshInstance, Material, float)"/> does,
+    /// where its joints carry it.</summary>
+    /// <param name="geometry">Its mesh as it was bound, made ready by <see cref="RenderGeometry.PrepareRayCorners"/>.
+    /// </param>
+    /// <param name="skin">What it bends with.</param>
+    /// <param name="copy">The copy as the usual passes draw it, its joints with it.</param>
+    /// <param name="material">What it is made of; null for the engine's own.</param>
+    /// <param name="culledTurn">As <see cref="RayMesh.CulledTurn"/>.</param>
+    public void AddSkinned(RenderGeometry geometry, Skin skin, in MeshInstance copy, Material material,
+        float culledTurn)
+    {
+        if (!_posed.TryGetValue((skin, geometry), out var posed))
+        {
+            posed = new PosedGeometry(_device, geometry);
+            _posed.Add((skin, geometry), posed);
+        }
+
+        posed.FirstJoint = copy.PaletteFirst;
+        posed.JointCount = copy.PaletteCount;
+        posed.IsWanted = true;
+        Add(posed.Rays, posed.Vertices, posed.Corners, copy, material, culledTurn);
     }
 
     /// <summary>Draws the copies added over the target being drawn into, with their depth. Gives the draw calls made.
     /// </summary>
+    /// <param name="palettes">The joints of the frame's skins.</param>
+    /// <param name="paletteAddress">The same joints on the card.</param>
     /// <param name="camera">The camera the copies stand against.</param>
     /// <param name="lights">The view's lights on the card.</param>
     /// <param name="sentLights">The same lights, to tell when they change.</param>
     /// <param name="sky">The cube round the scene.</param>
     /// <param name="skyLight">What the cube's light is taken times.</param>
     /// <param name="skyFromWorld">From a direction in the world to one in the cube.</param>
-    public int Draw(Camera camera, in ViewLights lights, ReadOnlySpan<ClusterLight> sentLights, ITexture sky,
-        Vector3F skyLight, in Matrix4x4F skyFromWorld)
+    public int Draw(ReadOnlySpan<Matrix4x4F> palettes, ulong paletteAddress, Camera camera, in ViewLights lights,
+        ReadOnlySpan<ClusterLight> sentLights, ITexture sky, Vector3F skyLight, in Matrix4x4F skyFromWorld)
     {
         _isTraced = false;
+        LetGoOfUnwanted();
         if (_copies.Count == 0)
         {
             Frames = 0;
@@ -88,6 +114,11 @@ internal sealed class RayTracedView : DisposableObject
         _hash.Reset();
         _hash.Append(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_copies)));
         _hash.Append(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_meshes)));
+        foreach (var posed in _posed.Values)
+        {
+            _hash.Append(MemoryMarshal.AsBytes(palettes.Slice((int)posed.FirstJoint, (int)posed.JointCount)));
+        }
+
         _hash.Append(MemoryMarshal.AsBytes(sentLights));
         _hash.Append(MemoryMarshal.AsBytes<Matrix4x4F>([camera.ViewMatrix, camera.ViewProjectionMatrix, skyFromWorld]));
         _hash.Append(MemoryMarshal.AsBytes<Vector4F>([lights.ViewportRect, new Vector4F(skyLight, 0f)]));
@@ -105,6 +136,15 @@ internal sealed class RayTracedView : DisposableObject
             _effect.Sky.SetResource(sky);
             _effect.SkyLight.SetValue(skyLight);
             _effect.SkyFromWorld.SetValue(skyFromWorld);
+            // They stand as they did in every frame but the first: a joint moved begins the picture anew.
+            if (Frames == 0)
+            {
+                foreach (var posed in _posed.Values)
+                {
+                    posed.Pose(_posing, paletteAddress);
+                }
+            }
+
             Trace();
             _isTraced = true;
         }
@@ -133,10 +173,58 @@ internal sealed class RayTracedView : DisposableObject
         _places.Clear();
         _copies.Clear();
         _meshes.Clear();
+        foreach (var posed in _posed.Values)
+        {
+            posed.IsWanted = false;
+        }
     }
 
-    /// <summary>Lets go of the picture once no frame in flight reads it: the view is drawn another way.</summary>
+    /// <summary>Lets go of the picture and of the meshes posed for it once no frame in flight reads them: the view is
+    /// drawn another way. Before a frame adds its copies only.</summary>
     public void LetGoOfPicture()
+    {
+        LetGoOfTargets();
+        foreach (var posed in _posed.Values)
+        {
+            _device.AddToDeferDisposeQueue(posed);
+        }
+
+        _posed.Clear();
+    }
+
+    protected override void Dispose(bool disposeManagedResources)
+    {
+        if (disposeManagedResources)
+        {
+            LetGoOfPicture();
+        }
+
+        base.Dispose(disposeManagedResources);
+    }
+
+    private void Add(RayTracingGeometry rays, IBuffer vertices, IBuffer corners, in MeshInstance copy,
+        Material material, float culledTurn)
+    {
+        var isSeeThrough = material?.AlphaMode == AlphaMode.Blend;
+        _places.Add(new RayTracingInstance(rays, copy.World, !isSeeThrough && copy.AlphaCutoff <= 0f));
+        _copies.Add(copy);
+        _meshes.Add(new RayMesh(vertices.GetDeviceAddress(), corners.GetDeviceAddress(), isSeeThrough ? 1u : 0u,
+            material?.Lighting == LightingModel.PBR ? 1u : 0u, culledTurn));
+    }
+
+    private void LetGoOfUnwanted()
+    {
+        foreach (var (place, posed) in _posed)
+        {
+            if (!posed.IsWanted)
+            {
+                _posed.Remove(place);
+                _device.AddToDeferDisposeQueue(posed);
+            }
+        }
+    }
+
+    private void LetGoOfTargets()
     {
         Frames = 0;
         _isTraced = false;
@@ -152,16 +240,6 @@ internal sealed class RayTracedView : DisposableObject
         _means.AsSpan().Clear();
         _firstTargets.AsSpan().Clear();
         _depth = null;
-    }
-
-    protected override void Dispose(bool disposeManagedResources)
-    {
-        if (disposeManagedResources)
-        {
-            LetGoOfPicture();
-        }
-
-        base.Dispose(disposeManagedResources);
     }
 
     private void SetView(Camera camera, in ViewLights lights)
@@ -244,7 +322,7 @@ internal sealed class RayTracedView : DisposableObject
             return;
         }
 
-        LetGoOfPicture();
+        LetGoOfTargets();
         // Of whole floats: half of one adds nothing more to a mean of a thousand.
         for (var index = 0; index < _means.Length; index++)
         {

@@ -35,29 +35,41 @@ public partial class ForwardPlusRenderingProcessor
 
     // A mesh drawn as it stands and tested against the depth like any other; the rest is left to the usual passes.
     private static bool CanBeTraced(MeshData data) =>
-        data is { IsWireFrame: false, TopologyOverride: null, DepthTestEnabled: true, DepthWriteEnabled: true }
-        && data.ResolveVertexType() == typeof(MeshVertex);
+        data is { IsWireFrame: false, TopologyOverride: null, DepthTestEnabled: true, DepthWriteEnabled: true };
 
-    // Puts a copy among those the rays meet, seen by the camera or not. False for one they cannot.
-    private bool AddForRays(MeshData data, Material material, in Matrix4x4F world)
+    // Puts a copy among those the rays meet, seen by the camera or not. False for one they cannot. With no skin even a
+    // mesh made for one is drawn as it was bound.
+    private bool AddForRays(MeshData data, Skin skin, Material material, in Matrix4x4F world)
     {
-        var geometry = geometryCache.GetOrCreate(data.Mesh, typeof(MeshVertex));
-        if (!geometry.PrepareRays(GraphicsDevice))
+        var isBent = skin != null;
+        var geometry = geometryCache.GetOrCreate(data.Mesh, isBent ? typeof(SkinnedMeshVertex) : typeof(MeshVertex));
+        if (isBent ? !geometry.PrepareRayCorners(GraphicsDevice) : !geometry.PrepareRays(GraphicsDevice))
         {
             return false;
         }
 
         var albedo = AlbedoOf(material, material?.AlphaMode ?? AlphaMode.Opaque);
-        var copy = CopyOf(material, world, albedo, AlphaCutoffOf(material), 0, 0);
-        rayTracedView.Add(geometry, copy, material, CulledTurnOf(MeshRenderExtensions.CullModeOf(material, world)));
+        var (first, count) = isBent ? PaletteOf(skin, world) : default;
+        var copy = CopyOf(material, world, albedo, AlphaCutoffOf(material), first, count);
+        var culledTurn = CulledTurnOf(MeshRenderExtensions.CullModeOf(material, world));
+        if (isBent)
+        {
+            rayTracedView.AddSkinned(geometry, skin, copy, material, culledTurn);
+        }
+        else
+        {
+            rayTracedView.Add(geometry, copy, material, culledTurn);
+        }
+
         return true;
     }
 
     // What the rays see round the scene is what lights the PBR surfaces of the usual passes: the skybox at its
     // strength, or a white cube in the ambient light's color.
-    private int DrawByRays() =>
-        rayTracedView.Draw(ActiveCamera, ViewLights, frameLights.AsSpan(0, (int)ViewLights.Count),
-            background.Skybox ?? background.EnvironmentReflection, ViewEnvironment.Intensity, background.SkyFromWorld);
+    private int DrawByRays(ulong paletteAddress) =>
+        rayTracedView.Draw(palettes.AsSpan(0, paletteMatrices), paletteAddress, ActiveCamera, ViewLights,
+            frameLights.AsSpan(0, (int)ViewLights.Count), background.Skybox ?? background.EnvironmentReflection,
+            ViewEnvironment.Intensity, background.SkyFromWorld);
 
     // Counts the frame in the picture and asks for the next: a still scene asks for none, and the picture is not clear
     // yet.
