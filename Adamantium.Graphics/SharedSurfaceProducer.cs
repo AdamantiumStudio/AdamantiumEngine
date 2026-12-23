@@ -21,6 +21,7 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
     private Action _askFrame;
     private SharedSurfaceDescriptor _unannouncedDescriptor;
     private ulong _unannouncedFrame;
+    private ulong _lastSubmitted;
 
     /// <summary>A producer for <paramref name="consumer"/>, in <paramref name="format"/>, rotating through
     /// <paramref name="bufferCount"/> surfaces: with three, the frame drawn on the consumer's ask goes to the surface of
@@ -77,6 +78,7 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
 
         _unannouncedDescriptor.NoteSubmitted(_unannouncedFrame);
         _unannouncedDescriptor = null;
+        _lastSubmitted = _unannouncedFrame;
         _consumer.NoteFrameSubmitted();
     }
 
@@ -89,11 +91,13 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
 
         var start = Stopwatch.GetTimestamp();
         _demandSeen = _surface.Descriptor.Demand.WaitBeyond(_demandSeen, timeout);
-        // The frame before is done first: frames queued ahead on a busy card come out in bunches, some never shown.
-        if (_unannouncedDescriptor == null)
+        // One frame is drawn on the card while the next is prepared: more queued on a busy card come out in bunches,
+        // some never shown. A surface written since has been given back, so its frame is done.
+        var before = _lastSubmitted - 1;
+        var index = Array.IndexOf(_written, before);
+        if (index >= 0)
         {
-            var newest = _surface.SurfaceAt(Array.IndexOf(_written, _lastProduced));
-            newest.WaitProduced(_lastProduced, Left(timeout, start));
+            _surface.SurfaceAt(index).WaitProduced(before, Left(timeout, start));
         }
 
         var oldest = OldestSurface();
@@ -194,6 +198,7 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
         _surface = _pendingSurface;
         _pendingSurface = null;
         _lastProduced = 1;
+        _lastSubmitted = 1;
         _written = new ulong[_surface.BufferCount];
         _written[0] = 1;
         _demandSeen = 0;
