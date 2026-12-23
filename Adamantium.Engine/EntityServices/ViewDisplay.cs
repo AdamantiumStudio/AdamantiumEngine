@@ -11,7 +11,6 @@ public enum ViewDisplay
     /// the rest shaded as it is.</summary>
     Meshlets,
 
-    /// <summary>By rays, clearer with every frame nothing moves in; skinned meshes, and all of it on a device without
-    /// rays, shaded.</summary>
+    /// <summary>By rays, clearer with every frame nothing moves in; on a device without rays, shaded.</summary>
     RayTraced,
 }

@@ -12,6 +12,9 @@ public interface IRayTracingGeometryImplementation : IDisposable
     void Build(IBuffer vertices);
 
     /// <summary>As <see cref="Build(IBuffer)"/>, the vertices of the triangles named by 32-bit
-    /// <paramref name="indices"/>.</summary>
-    void Build(IBuffer vertices, IBuffer indices);
+    /// <paramref name="indices"/>; whether <see cref="Move"/> is to be called on them.</summary>
+    void Build(IBuffer vertices, IBuffer indices, bool isMovable);
+
+    /// <summary>Takes the same triangles where <paramref name="vertices"/> are, for what is recorded after.</summary>
+    void Move(IBuffer vertices, IBuffer indices);
 }

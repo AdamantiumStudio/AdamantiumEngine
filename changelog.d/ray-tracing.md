@@ -11,8 +11,11 @@
 - `ViewDisplay.RayTraced` draws a view's scene by rays: reflections, shadows and light thrown from one surface to
   another, by the lighting models and materials of the usual frame. Each frame adds a path a pixel to the picture, which
   clears while nothing in it changes; `ForwardPlusRenderingProcessor.RayTracedFrames` tells how many it is made of.
-  Models moved by a skeleton, terrain, water and particles are drawn over it as before: they are not reflected, nor seen
-  through glass that stands before them. Where the graphics card traces no rays the view is drawn as usual.
+  Models bent by a skeleton are reflected and throw shadows in the pose they stand in. Terrain, water and particles are
+  drawn over it as before: they are not reflected, nor seen through glass that stands before them. Where the graphics
+  card traces no rays the view is drawn as usual.
+- `RayTracingGeometry.NewMovable` makes triangles whose corners move after: `Move` takes them where a buffer has them
+  now, within a frame and several times cheaper than making them anew.
 
 ### Fixed
 

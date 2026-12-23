@@ -106,7 +106,7 @@ internal sealed partial class MetalGraphicsDevice : DisposableObject, IGraphicsD
     public IRayTracingGeometryImplementation CreateRayTracingGeometryImplementation()
     {
         RequireRays();
-        return new MetalRayTracingGeometryImplementation(MainDevice);
+        return new MetalRayTracingGeometryImplementation(this);
     }
 
     public IRayTracingSceneImplementation CreateRayTracingSceneImplementation()

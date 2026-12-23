@@ -404,7 +404,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
                             + captureFrames.Count;
             if (tracesRays)
             {
-                drawCalls += DrawByRays();
+                drawCalls += DrawByRays(paletteAddress);
             }
 
             // The opaque leave their depth first, so only what is seen of them is shaded - not their backs, nor what they
@@ -775,7 +775,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var (shaded, wired) = Drawn(Display, shown);
         shaded &= !IsMaskedOut(material);
         var traced = tracesRays && shaded && transformation.Computed && CanBeTraced(meshData)
-                     && AddForRays(meshData, material, transformation.WorldMatrixF);
+                     && AddForRays(meshData, Skin.DrawnOn(entity), material, transformation.WorldMatrixF);
         if (!inView || !shaded && !wired)
         {
             return true;

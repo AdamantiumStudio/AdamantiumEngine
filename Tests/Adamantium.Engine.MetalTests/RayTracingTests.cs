@@ -400,6 +400,64 @@ public class RayTracingTests
         Assert.That(Trace(copies, rays)[0].Distance, Is.EqualTo(9).Within(1e-5f));
     }
 
+    // As a mesh its joints bend: within one frame it is traced, moved far from where it was made and traced anew.
+    [Test]
+    public void AMovedMesh_IsMetWhereItIsNow_AndWasMetWhereItWas()
+    {
+        var movable = Keep(RayTracingGeometry.NewMovable(_device, _vertices, _indices));
+        var aside = Keep(MakeBuffer(Array.ConvertAll(Square, vertex => vertex with
+        {
+            Position = vertex.Position * 3f + new Vector3F(100, 0, 2)
+        })));
+        RayTracingInstance[] copies = [new(movable, Matrix4x4.CreateTranslation(0f, 0f, 5f))];
+        var before = Keep(MakeResults<MetTriangle>(2));
+        var after = Keep(MakeResults<MetTriangle>(2));
+        GiveRays([Ahead(0.5f, 0.5f), Ahead(102.5f, 2.5f)]);
+        GiveCopies(1);
+
+        Run(() =>
+        {
+            _scene.Build(copies);
+            Find(before, 2);
+            movable.Move(aside, _indices);
+            _scene.Build(copies);
+            Find(after, 2);
+        });
+
+        Assert.That(before.GetData<MetTriangle>().Select(met => met.Distance), Is.EqualTo(new[] { 5f, -1f }));
+        Assert.That(after.GetData<MetTriangle>().Select(met => met.Distance), Is.EqualTo(new[] { -1f, 7f }));
+        Assert.That(after.GetData<MetTriangle>()[1].Triangle, Is.EqualTo(1u));
+    }
+
+    [Test]
+    public void AMeshIsNotMoved_WhereItMayNot()
+    {
+        var movable = Keep(RayTracingGeometry.NewMovable(_device, _vertices, _indices));
+        var one = Keep(MakeBuffer(new uint[] { 0, 1, 2 }));
+        var fewer = Keep(MakeBuffer(Square[..3]));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => Run(() => _square.Move(_vertices, _indices)), Throws.InvalidOperationException);
+            Assert.That(() => Run(() => movable.Move(_vertices, one)), Throws.ArgumentException, "other triangles");
+            Assert.That(() => Run(() => movable.Move(fewer, _indices)), Throws.ArgumentException, "fewer vertices");
+            Assert.That(() => movable.Move(_vertices, _indices), Throws.InvalidOperationException, "outside a frame");
+        });
+    }
+
+    [Test]
+    public void AMovableMeshRefusedMemory_SaysSo_AndIsMadeOnceThereIsSome([Values(0, 1)] int given)
+    {
+        // Memory to move them by would be the third asked for: the M6 needs none, of 20,000 triangles either.
+        _metal.RefuseMemory(1, given);
+        Assert.That(() => RayTracingGeometry.NewMovable(_device, _vertices, _indices),
+            Throws.InstanceOf<OutOfDeviceMemoryException>());
+        _metal.RefuseMemory(0);
+
+        var made = Keep(RayTracingGeometry.NewMovable(_device, _vertices, _indices));
+        Assert.That(made.DeviceMemoryBytes, Is.GreaterThan(0));
+    }
+
     [Test]
     public void AMeshRefusedMemory_SaysSo_AndIsMadeOnceThereIsSome([Values(0, 1)] int given)
     {
