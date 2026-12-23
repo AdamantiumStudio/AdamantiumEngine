@@ -110,6 +110,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private readonly List<(Entity Entity, ColliderOutline Outline)> colliders = [];
     private long trianglesCounted;
     private long trianglesInScene;
+    private MeshletCounter meshletCounter;
+    // Whether the frame being drawn has its meshlets counted.
+    private bool countsFrame;
     private SceneIndex sceneIndex;
     private WorldPosition cameraPosition;
 
@@ -137,7 +140,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// share its pass, texture and state go in one.</summary>
     public int DrawCalls { get; private set; }
 
-    /// <summary>How the whole view draws meshes: shaded, as wireframes, or both.</summary>
+    /// <summary>The meshlets of the last frame the graphics card is done with; none while they are not counted
+    /// (<see cref="CountsMeshlets"/>) or mesh shaders not used. For any thread.</summary>
+    public MeshletCounts MeshletCounts =>
+        CountsMeshlets && UsesMeshShaders && meshletCounter is { } counter ? counter.Read() : default;
+
+    /// <summary>How the whole view draws meshes: shaded, as wireframes, both, or by the colors of their meshlets.
+    /// </summary>
     public ViewDisplay Display { get; set; }
 
     /// <summary>Whether an entity's <see cref="EditorDisplay"/> - set for its subtree - changes how it is drawn, as in an
@@ -156,6 +165,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// <summary>Whether meshes are drawn by mesh shaders where the device has them, only the parts of each that can be
     /// seen; off, or on a device without them, by their vertices. Skinned meshes and wireframes always are.</summary>
     public bool UsesMeshShaders { get; set; }
+
+    /// <summary>Whether what mesh shaders draw is counted, for <see cref="MeshletCounts"/>: off at first, as a frame
+    /// takes the graphics card a little longer with it.</summary>
+    public bool CountsMeshlets { get; set; }
 
     /// <summary>Whether <see cref="UsesMeshShaders"/> has an effect on <paramref name="device"/>: it needs task shaders
     /// too, which leave out the parts that cannot be seen.</summary>
@@ -184,7 +197,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             EntityDisplay.Wireframe => (false, true),
             EntityDisplay.ShadedWireframe => (true, true),
             EntityDisplay.Collider => (false, false),
-            _ => (view != ViewDisplay.Wireframe, view != ViewDisplay.Shaded),
+            _ => (view != ViewDisplay.Wireframe, view is ViewDisplay.Wireframe or ViewDisplay.ShadedWireframe),
         };
     }
 
@@ -233,6 +246,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     public override void PreRender()
     {
         prepared = false;
+        countsFrame = false;
         // Held for the frame: whether it is drawn into a high dynamic range target is decided once, here.
         var environment = Scene?.Environment;
         backgroundColor = new Color(environment?.BackgroundColor ?? Vector3F.Zero);
@@ -260,7 +274,27 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             particles.LetGoOfAll();
             visualEffects.LetGoOfAll();
         }
+
+        // Only now: the captures taken before the frame are not of it.
+        if (CountsMeshlets && UsesMeshShaders && CanUseMeshShaders(GraphicsDevice.MainDevice))
+        {
+            meshletCounter ??= new MeshletCounter(GraphicsDevice);
+            meshletCounter.StartFrame();
+            countsFrame = true;
+        }
+
         prepared = true;
+    }
+
+    public override void EndDraw()
+    {
+        if (countsFrame)
+        {
+            meshletCounter.EndFrame();
+            countsFrame = false;
+        }
+
+        base.EndDraw();
     }
 
     /// <summary>What a derived processor draws of the scene its own way, after the opaque meshes and before the
@@ -718,7 +752,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             if (!IsMaskedOut(material) && material?.AlphaMode != AlphaMode.Blend)
             {
-                Enqueue(entity, meshData, material, WorldInCapture(entity));
+                Enqueue(entity, meshData, material, WorldInCapture(entity), showsMeshlets: false);
             }
 
             return true;
@@ -742,7 +776,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         trianglesCounted += triangles;
         if (shaded)
         {
-            Enqueue(entity, meshData, material, transformation.WorldMatrixF);
+            Enqueue(entity, meshData, material, transformation.WorldMatrixF, showsMeshlets:
+                Display == ViewDisplay.Meshlets && shown is EntityDisplay.AsView or EntityDisplay.Inherited);
         }
 
         if (wired)
@@ -869,22 +904,31 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
     }
 
-    private void Enqueue(Entity entity, MeshData meshData, Material material, in Matrix4x4F world)
+    private void Enqueue(Entity entity, MeshData meshData, Material material, in Matrix4x4F world, bool showsMeshlets)
     {
-        var texture = LiveTexture(material?.Texture);
+        var geometry = geometryCache.GetOrCreate(meshData.Mesh, meshData.ResolveVertexType());
+        var byMeshlets = CanDrawMeshlets(meshData) && geometry.PrepareMeshlets(GraphicsDevice, meshData.Mesh);
+        var colorsMeshlets = showsMeshlets && byMeshlets;
         var skinned = meshData.RenderMode == MeshRenderMode.Skinned;
-        var textured = texture != null;
         var alphaMode = material?.AlphaMode ?? AlphaMode.Opaque;
         var albedo = AlbedoOf(material, alphaMode);
         var alphaCutoff = alphaMode == AlphaMode.Mask ? material.AlphaCutoff : 0f;
         // A see-through surface goes into the weighted layers, in any order, tested against the depth but not writing
         // it.
         var seeThrough = alphaMode == AlphaMode.Blend;
+        var cull = MeshRenderExtensions.CullModeOf(material, world);
+        if (colorsMeshlets)
+        {
+            // Nothing of the surface's own look over the meshlets' colors.
+            material = null;
+        }
+
+        var texture = LiveTexture(material?.Texture);
+        var textured = texture != null;
         var physical = material?.Lighting == LightingModel.PBR;
         var pass = physical
             ? PBRPassOf(skinned, masked: alphaMode == AlphaMode.Mask, seeThrough)
             : PassOf(skinned, textured, masked: alphaMode == AlphaMode.Mask, seeThrough);
-        var geometry = geometryCache.GetOrCreate(meshData.Mesh, meshData.ResolveVertexType());
         var (first, count) = skinned ? PaletteOf(entity.GetComponent<Skin>(), world) : default;
         var textureIndex = IndexOf(texture);
         var emissive = IndexOf(LiveTexture(material?.EmissiveTexture));
@@ -900,9 +944,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
         var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps);
 
-        var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
-            !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride,
-            CanDrawMeshlets(meshData) && geometry.PrepareMeshlets(GraphicsDevice, meshData.Mesh));
+        var key = new MeshDrawKey(geometry, pass, cull, meshData.DepthTestEnabled,
+            !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride, byMeshlets,
+            colorsMeshlets);
         if (!groups.TryGetValue(key, out var group))
         {
             group = spareGroups.Count > 0 ? spareGroups.Pop() : new MeshDrawGroup();
@@ -1092,6 +1136,20 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.VertexData.SetValue(geometry.VertexBuffer.GetDeviceAddress());
         effect.MeshletCount.SetValue(meshlets.Count);
         effect.CulledTurn.SetValue(CulledTurnOf(group.Key.CullMode));
+        effect.ColorsMeshlets.SetValue(group.Key.ColorsMeshlets ? 1u : 0u);
+        RunMeshletTasks(group, pass);
+        // Once a frame: not for the depth too.
+        if (countsFrame && pass != effect.ForwardPlusMeshletDepthPass)
+        {
+            meshletCounter.AddTested((long)meshlets.Count * group.Instances.Count);
+            effect.DrawnMeshlets.SetValue(meshletCounter.Address);
+            RunMeshletTasks(group, effect.ForwardPlusCountMeshletsPass);
+        }
+    }
+
+    private void RunMeshletTasks(MeshDrawGroup group, IEffectPass pass)
+    {
+        var meshlets = group.Key.Geometry.Meshlets;
         var copies = (uint)group.Instances.Count;
         for (var drawn = 0u; drawn < copies; drawn += meshlets.MostCopies)
         {
@@ -1380,6 +1438,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         visualEffects?.Dispose();
         effect?.Dispose();
         basicEffect?.Dispose();
+        meshletCounter?.Dispose();
         foreach (var buffer in clusterCounts)
         {
             buffer.Dispose();
@@ -1396,6 +1455,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect = null;
         toneMapEffect = null;
         basicEffect = null;
+        meshletCounter = null;
+        countsFrame = false;
         base.ReleaseDeviceResources();
     }
 }

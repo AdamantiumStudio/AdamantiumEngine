@@ -266,6 +266,14 @@ technique ForwardPlus
         PixelShader = LitWeightedTextured_PS;
     }
 
+    // Counts the meshlets the passes above draw, and draws nothing itself.
+    pass CountMeshlets
+    {
+        TaskShader = CountMeshlets_TS;
+        MeshShader = Depth_MS;
+        PixelShader = Depth_PS;
+    }
+
     pass WeightedComposite
     {
         VertexShader = Fullscreen_VS;

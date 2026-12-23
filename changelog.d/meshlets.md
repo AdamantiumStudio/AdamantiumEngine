@@ -6,6 +6,9 @@
   out before their vertices are placed. Skinned meshes, wireframes and meshes drawn with a topology of their own go on
   being drawn by their vertices. Measure before turning it on: a model whose triangles share few vertices is drawn
   slower this way.
+- `ViewDisplay.Meshlets` draws each meshlet in a color of its own, and `ForwardPlusRenderingProcessor.MeshletCounts`
+  tells how many meshlets the graphics card tested in a frame and how many of them it drew, while `CountsMeshlets` is
+  on.
 
 ### Fixed
 - A mesh changed by `Optimize`, `ReverseWinding` or `GenerateBasicIndices` after it was drawn raises `Mesh.Version`, so

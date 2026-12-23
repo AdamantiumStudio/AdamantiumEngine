@@ -4,6 +4,7 @@ using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.EntityServices;
 using Adamantium.Engine.Managers;
+using Adamantium.Engine.Rendering;
 using Adamantium.Engine.Templates;
 using Adamantium.Engine.Templates.Lights;
 using Adamantium.Graphics;
@@ -223,6 +224,106 @@ public class MeshletSceneTests
         AssertLooksTheSame(new WorldPosition(2, -3, -9), WorldPosition.Zero, "meshlets-copies", mostApart: 4);
     }
 
+    // The mesh shader gives the colors: what vertices draw keeps its own look, all of it with mesh shaders off.
+    [Test]
+    public void TheMeshletsView_ColorsWhatMeshShadersDraw_AndNothingElse()
+    {
+        var gray = new Vector4<float>(0.5f, 0.5f, 0.5f, 1);
+        Add(new SphereShape { Tessellation = 48 }, new Material { DiffuseColor = gray }).Transform.Position =
+            new WorldPosition(-1, 0, 0);
+        var shaded = Add(new SphereShape { Tessellation = 48 }, new Material { DiffuseColor = gray });
+        shaded.Transform.Position = new WorldPosition(1, 0, 0);
+        shaded.AddComponent(new EditorDisplay { Display = EntityDisplay.Shaded });
+        _processor.FollowsEditorDisplay = true;
+        AddSun();
+        var eye = new WorldPosition(0, 0, -4);
+        var plain = Draw(eye, WorldPosition.Zero);
+        _processor.Display = ViewDisplay.Meshlets;
+        Assert.That(Draw(eye, WorldPosition.Zero), Is.EqualTo(plain), "mesh shaders are off");
+
+        _processor.UsesMeshShaders = true;
+        var colored = Draw(eye, WorldPosition.Zero, "meshlets-view.png");
+
+        var halves = new[] { new HashSet<uint>(), new HashSet<uint>() };
+        for (var at = 0; at < colored.Length; at += 4)
+        {
+            var (least, most) = (Math.Min(colored[at], Math.Min(colored[at + 1], colored[at + 2])),
+                Math.Max(colored[at], Math.Max(colored[at + 1], colored[at + 2])));
+            if (most - least > 20)
+            {
+                halves[at / 4 % Size < Size / 2 ? 0 : 1].Add(BitConverter.ToUInt32(colored, at));
+            }
+        }
+
+        Assert.That(halves[0], Has.Count.GreaterThan(20), "the ball drawn as the view is");
+        Assert.That(halves[1], Is.Empty, "the ball with a look of its own");
+    }
+
+    // With no face left out and all of it in view every meshlet is drawn; turned away, some are not; behind, none is.
+    [Test]
+    public void TheMeshletsDrawn_AreCounted()
+    {
+        const int copies = 3;
+        var material = new Material { Faces = MaterialFaces.Both };
+        var seeThrough = new Material
+        {
+            Faces = MaterialFaces.Both, AlphaMode = AlphaMode.Blend, DiffuseColor = new Vector4<float>(1, 1, 1, 0.5f)
+        };
+        var shape = new SphereShape { Tessellation = 48 };
+        var meshlets = 0;
+        for (var copy = 0; copy < copies; copy++)
+        {
+            var ball = Add(shape, copy == 0 ? seeThrough : material);
+            ball.Transform.Position = new WorldPosition(copy - 1, 0, 0);
+            meshlets += ball.GetComponent<MeshData>().Mesh.GetMeshlets().Meshlets.Length;
+        }
+
+        var eye = new WorldPosition(0, 0, -6);
+        _processor.UsesMeshShaders = true;
+        Draw(eye, WorldPosition.Zero);
+        Assert.That(_processor.MeshletCounts, Is.EqualTo(default(MeshletCounts)), "nobody asked to count");
+
+        _processor.CountsMeshlets = true;
+        Draw(eye, WorldPosition.Zero);
+        var whole = _processor.MeshletCounts;
+        Assert.That(whole.Tested, Is.EqualTo(meshlets), "each once, though drawn into the depth first");
+        Assert.That(whole.Drawn, Is.EqualTo(whole.Tested));
+
+        // The one frame a still scene is drawn after a change is enough.
+        material.Faces = MaterialFaces.Front;
+        seeThrough.Faces = MaterialFaces.Front;
+        RunFrame();
+        _output.ReadFrame().Dispose();
+        var front = _processor.MeshletCounts;
+        Assert.That(front.Tested, Is.EqualTo(whole.Tested));
+        Assert.That(front.Drawn, Is.InRange(whole.Tested / 4, whole.Tested * 3 / 4));
+
+        Draw(eye, new WorldPosition(0, 0, -12));
+        Assert.That(_processor.MeshletCounts, Is.EqualTo(default(MeshletCounts)), "all behind the eye");
+
+        Draw(eye, WorldPosition.Zero);
+        Assert.That(_processor.MeshletCounts, Is.EqualTo(front));
+        _processor.UsesMeshShaders = false;
+        Draw(eye, WorldPosition.Zero);
+        Assert.That(_processor.MeshletCounts, Is.EqualTo(default(MeshletCounts)), "mesh shaders are off");
+    }
+
+    // An output taken away goes with its device before the processor hears of it, and a view may still ask.
+    [Test]
+    public void TheMeshletCounts_CanBeRead_OnceTheirDeviceIsGone()
+    {
+        Add(new SphereShape(), new Material());
+        _processor.UsesMeshShaders = true;
+        _processor.CountsMeshlets = true;
+        Draw(new WorldPosition(0, 0, -4), WorldPosition.Zero);
+        var last = _processor.MeshletCounts;
+        Assert.That(last.Drawn, Is.Positive);
+
+        _output.GraphicsDevice.Dispose();
+
+        Assert.That(_processor.MeshletCounts, Is.EqualTo(last));
+    }
+
     private Texture MakeTexture(Func<int, int, Color> colorAt)
     {
         const int side = 8;
@@ -254,7 +355,7 @@ public class MeshletSceneTests
         return entity;
     }
 
-    private void AssertLooksTheSame(WorldPosition eye, WorldPosition target, string savedAs, int mostApart = 0)
+    private void AddSun()
     {
         var scene = _universe.EntityWorld.MainScene;
         var lights = new LightManager(_universe, scene);
@@ -264,7 +365,11 @@ public class MeshletSceneTests
         sun.Transform.Rotation =
             Quaternion.CreateFromAxisAngle<float>(new Vector3<float>(1, 0, 0), downward).As<double>();
         lights.AddLight(sun);
+    }
 
+    private void AssertLooksTheSame(WorldPosition eye, WorldPosition target, string savedAs, int mostApart = 0)
+    {
+        AddSun();
         var byVertices = Draw(eye, target, savedAs + "-vertices.png");
         Assert.That(_processor.LastOpaquePass, Does.Not.Contain("Meshlet"));
         _processor.UsesMeshShaders = true;
