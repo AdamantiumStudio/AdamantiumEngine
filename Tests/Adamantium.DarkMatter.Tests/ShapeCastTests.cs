@@ -476,9 +476,9 @@ public class ShapeCastTests
         });
     }
 
-    // In a ridge the wheel is shown out over one of its slopes, never down or along the ridge.
+    // In a ridge the wheel is shown out over the slope it is on, over the ridge itself straight up, never down or along it.
     [Test]
-    public void AWheel_StartingInARidge_IsShownOutOverItsSlope([Values(-0.2f, 0f, 0.2f)] float x)
+    public void AWheel_StartingInARidge_IsShownOutOverIt([Values(-0.2f, 0f, 0.2f)] float x)
     {
         var scene = new SceneBuilder();
         var heights = new float[11 * 11];
@@ -497,10 +497,101 @@ public class ShapeCastTests
         {
             Assert.That(met, Is.True);
             Assert.That(hit.Distance, Is.Zero);
-            Assert.That(hit.Normal.Y, Is.EqualTo(1 / MathF.Sqrt(1.25f)).Within(1e-3f));
+            Assert.That(hit.Normal.Y, Is.EqualTo(x == 0 ? 1 : 1 / MathF.Sqrt(1.25f)).Within(1e-3f));
             Assert.That(hit.Normal.Z, Is.EqualTo(0).Within(1e-3f));
             Assert.That(x * hit.Normal.X, Is.GreaterThanOrEqualTo(0), "out over the slope it is on");
         });
+    }
+
+    // A wheel a centimeter in a step's edge, ahead of it and below, is a centimeter in: the step's top and front would tell
+    // of ten.
+    [Test]
+    public void AWheel_StartingInAStepsEdge_IsShownOutOffTheEdge()
+    {
+        var scene = new SceneBuilder();
+        Vector3F[] corners =
+        [
+            new(-5, 0, 0), new(5, 0, 0), new(5, 0, 5), new(-5, 0, 5), new(-5, -1, 0), new(5, -1, 0)
+        ];
+        scene.World.Add(new BodyDescription
+        {
+            Kind = BodyKind.Static, Shape = new TriangleMeshCollisionShape(corners, [0, 3, 2, 0, 2, 1, 4, 0, 1, 4, 1, 5])
+        });
+        var lying = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 2);
+        var aside = 0.39f / MathF.Sqrt(2);
+
+        var met = scene.World.CastShape(new CylinderCollisionShape(0.15f, 0.4f),
+            new Pose(new WorldPosition(0.3f, aside, -aside), lying), new Vector3F(0, -1, 0), out var hit);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(met, Is.True);
+            Assert.That(hit.Distance, Is.Zero);
+            Assert.That(hit.Normal.Y, Is.EqualTo(MathF.Sqrt(0.5f)).Within(0.01f));
+            Assert.That(hit.Normal.Z, Is.EqualTo(-MathF.Sqrt(0.5f)).Within(0.01f));
+            Assert.That((hit.Position - WorldPosition.Zero).Length(), Is.EqualTo(0.3f).Within(Near), "at the edge");
+        });
+    }
+
+    // At the outer edge of a height field, as at the seam of two pieces of ground, a wheel past it is shown up, not aside.
+    [Test]
+    public void AWheel_StartingPastAFieldsEdge_IsShownUp()
+    {
+        var scene = new SceneBuilder();
+        scene.World.Add(new BodyDescription
+        {
+            Kind = BodyKind.Static, Shape = new HeightFieldCollisionShape(11, 11, new float[11 * 11], 1, 1)
+        });
+        var lying = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 2);
+
+        var met = scene.World.CastShape(new CylinderCollisionShape(0.15f, 0.4f),
+            new Pose(new WorldPosition(0.3f, 0.2, 5.2), lying), new Vector3F(0, -1, 0), out var hit);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(met, Is.True);
+            Assert.That(hit.Normal.Y, Is.EqualTo(1).Within(1e-3f));
+        });
+    }
+
+    // A hull whose points were given from its foot is in the ground by its body, wherever its origin is.
+    [Test]
+    public void AHullWithItsOriginAtItsFoot_StartingInTheGround_IsShownOutOfIt()
+    {
+        var scene = new SceneBuilder();
+        scene.World.Add(new BodyDescription
+        {
+            Kind = BodyKind.Static, Shape = new HeightFieldCollisionShape(11, 11, new float[11 * 11], 1, 1)
+        });
+        var hull = new ConvexHullCollisionShape(
+        [
+            new(-0.4f, 0, -0.4f), new(0.4f, 0, -0.4f), new(-0.4f, 0, 0.4f), new(0.4f, 0, 0.4f),
+            new(-0.4f, 1, -0.4f), new(0.4f, 1, -0.4f), new(-0.4f, 1, 0.4f), new(0.4f, 1, 0.4f)
+        ]);
+
+        var met = scene.World.CastShape(hull, new Pose(new WorldPosition(0.3f, -0.05, 0.2f)), new Vector3F(0, -1, 0),
+            out var hit);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(met, Is.True);
+            Assert.That(hit.Normal.Y, Is.EqualTo(1).Within(1e-3f));
+        });
+    }
+
+    // Standing exactly on the ground, neither over it nor in it, a shape still moves off it.
+    [Test]
+    public void AShapeTouchingTheGround_MovesOffIt([Values(0f, 0.3f, 0.5f)] float x)
+    {
+        var scene = new SceneBuilder();
+        scene.World.Add(new BodyDescription
+        {
+            Kind = BodyKind.Static, Shape = new HeightFieldCollisionShape(11, 11, new float[11 * 11], 1, 1)
+        });
+        var ball = new SphereCollisionShape(0.5f);
+        var standing = new Pose(new WorldPosition(x, 0.5, 0.2f));
+
+        Assert.That(scene.World.CastShape(ball, standing, new Vector3F(0, 1, 0), out _), Is.False);
     }
 
     // A box turned on its edge comes down corner first: half its diagonal above its center.

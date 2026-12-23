@@ -361,7 +361,7 @@ internal sealed partial class PhysicsWorld
             });
         }
 
-        if (!(cast.Found && cast.Nearest <= 0) && TryFindEntered(placed, start.Position, out var within))
+        if (!(cast.Found && cast.Nearest <= 0) && TryFindEntered(surface, placed, shape.ComputeBounds(start).Center, out var within))
         {
             within.Normal = surfacePose.TransformDirection(within.Normal);
             within.Point = surfacePose.TransformPoint(within.Point);
@@ -388,10 +388,11 @@ internal sealed partial class PhysicsWorld
         }
     }
 
-    // Of the triangles the shape starts in, the one nearest its center, met by its face: a triangle alone tells nothing of
-    // the surface it is a piece of, and its shortest way out may lead aside, deeper in. Where two meet at an edge as near,
-    // the one the shape is least past.
-    private bool TryFindEntered(in PlacedShape placed, Vector3F center, out ShapeMeeting meeting)
+    // Of the triangles the shape starts in, the one nearest its center, met by its face or, off an edge, the way from there
+    // to the center if that leads out sooner: a triangle alone tells nothing of the surface it is a piece of, and its own
+    // shortest way out may lead aside, deeper in. Where two are as near, the one the shape is least past.
+    private bool TryFindEntered(SurfaceCollisionShape surface, in PlacedShape placed, Vector3F center,
+        out ShapeMeeting meeting)
     {
         meeting = default;
         var found = false;
@@ -409,7 +410,19 @@ internal sealed partial class PhysicsWorld
 
             var normal = Vector3F.Dot(center - point, candidate.Normal) < 0 ? -candidate.Normal : candidate.Normal;
             var depth = Vector3F.Dot(point - placed.Support(-normal), normal);
-            if (away > nearest - ShapeSweep.MeetTolerance && depth >= leastDepth)
+            if (away > ShapeSweep.MeetingGap && !surface.GoesOnPast(point))
+            {
+                var toCenter = (center - point) / away;
+                var depthToCenter = Vector3F.Dot(point - placed.Support(-toCenter), toCenter);
+                if (depthToCenter < depth)
+                {
+                    normal = toCenter;
+                    depth = depthToCenter;
+                }
+            }
+
+            // Only touched, it is left to the sweep, which lets the shape move along it or away.
+            if (depth <= ShapeSweep.MeetingGap || away > nearest - ShapeSweep.MeetTolerance && depth >= leastDepth)
                 continue;
 
             _triangle.Set(candidate.First, candidate.Second, candidate.Third, candidate.Normal);
