@@ -28,6 +28,8 @@ internal sealed class MetalGraphicsAdapter : GraphicsAdapter
         SupportsDepthBiasClamp = true;
         SupportsFillModeNonSolid = true;
         SupportsMultiDrawIndirect = true;
+        SupportsMeshShaders = true;
+        SupportsTaskShaders = true;
         Supports8BitStorage = true;
         SupportsYCbCrConversion = true;
         DeviceUuid = CreateUuid(device.RegistryID);

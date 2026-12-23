@@ -8,9 +8,11 @@ using QuantumBinding.Utils;
 
 namespace Adamantium.Graphics.Metal;
 
-/// <summary>What a shader reads where nothing is bound: clear textures, a linear sampler, an empty buffer.</summary>
+/// <summary>What a pass is given where it has nothing: clear textures, a linear sampler, an empty buffer, a pixel
+/// shader that writes nothing.</summary>
 internal sealed class MetalStandIns(MetalMainGraphicsDevice main) : IDisposable
 {
+    private const string EmptyPixelShader = "[[fragment]] void writeNothing() {}";
     private const uint BufferSize = 256;
     private const uint Samples = 4;
 
@@ -22,6 +24,23 @@ internal sealed class MetalStandIns(MetalMainGraphicsDevice main) : IDisposable
     private readonly Dictionary<(TextureType, MetalPixelFormat), MetalTexture> _textures = [];
     private MetalMemory _buffer;
     private ITexture _clearTexture;
+    private Library _pixelLibrary;
+    private FunctionDescriptor _pixelFunction;
+
+    /// <summary>For mesh shaders drawing depth alone: Metal ends the process over a mesh pipeline with no pixel
+    /// shader.</summary>
+    public FunctionDescriptor PixelFunction
+    {
+        get
+        {
+            lock (_sync)
+            {
+                _pixelLibrary ??= main.CompileLibrary("No pixel shader", EmptyPixelShader);
+                return _pixelFunction ??=
+                    new LibraryFunctionDescriptor { Name = "writeNothing", Library = _pixelLibrary };
+            }
+        }
+    }
 
     public ulong BufferAddress
     {
@@ -81,6 +100,10 @@ internal sealed class MetalStandIns(MetalMainGraphicsDevice main) : IDisposable
         _textures.Clear();
         _buffer?.Dispose();
         _buffer = null;
+        _pixelFunction?.Dispose();
+        _pixelFunction = null;
+        _pixelLibrary?.Dispose();
+        _pixelLibrary = null;
     }
 
     private static MetalPixelFormat GetFormat(MetalBinding declared) => declared.DataType switch

@@ -18,6 +18,8 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
     private readonly MetalPassLayout _layout;
     private readonly Dictionary<MetalPipelineState, RenderPipelineState> _pipelines = [];
     private MetalPassStage _vertex;
+    private MetalPassStage _task;
+    private MetalPassStage _mesh;
     private MetalPassStage _pixel;
     private int _outputs;
 
@@ -47,7 +49,26 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
     /// <summary>How many threads one group of the compute shader is.</summary>
     public Size GroupSize { get; private set; }
 
-    /// <summary>Whether its vertex shader reads textures, which pixels drawn before may have written.</summary>
+    /// <summary>Whether a mesh shader makes what the pass draws, not a vertex shader.</summary>
+    public bool IsMeshPass => _mesh != null;
+
+    /// <summary>Whether a task shader launches the mesh shaders.</summary>
+    public bool HasTaskShader => _task != null;
+
+    /// <summary>How many threads one group of the task shader is; one with no task shader.</summary>
+    public Size TaskGroupSize { get; private set; } = new() { Width = 1, Height = 1, Depth = 1 };
+
+    /// <summary>How many threads one group of the mesh shader is.</summary>
+    public Size MeshGroupSize { get; private set; }
+
+    /// <summary>The most groups of the mesh shader one draw launches; known once a pipeline is made.</summary>
+    public ulong MostMeshGroups { get; private set; }
+
+    /// <summary>Whether the mesh shader makes triangles, not lines or points.</summary>
+    public bool MeshesAreTriangles { get; private set; }
+
+    /// <summary>Whether a shader before the pixel shader reads textures, which pixels drawn before may have
+    /// written.</summary>
     public bool ReadsTexturesInVertices { get; private set; }
 
     public void Create()
@@ -107,15 +128,8 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
             }
 
             using var pool = AutoreleasePool.Create();
-            using var descriptor = new RenderPipelineDescriptor { VertexFunctionDescriptor = _vertex.Function };
-            if (_pixel != null)
-            {
-                descriptor.FragmentFunctionDescriptor = _pixel.Function;
-            }
-
-            descriptor.Label = _name;
-            state.Describe(descriptor, _outputs);
-            made = _main.Compiler.NewRenderPipelineState(descriptor, null);
+            made = IsMeshPass ? CreateMeshPipeline(state) : CreateVertexPipeline(state);
+            MostMeshGroups = made.MaxTotalThreadgroupsPerMeshGrid;
             _pipelines.Add(state, made);
             return made;
         }
@@ -142,8 +156,41 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
         _pipelines.Clear();
         Stages = [];
         _vertex = null;
+        _task = null;
+        _mesh = null;
         _pixel = null;
         Compute = null;
+    }
+
+    private RenderPipelineState CreateVertexPipeline(in MetalPipelineState state)
+    {
+        using var descriptor = new RenderPipelineDescriptor { VertexFunctionDescriptor = _vertex.Function };
+        if (_pixel != null)
+        {
+            descriptor.FragmentFunctionDescriptor = _pixel.Function;
+        }
+
+        descriptor.Label = _name;
+        state.Describe(descriptor, _outputs);
+        return _main.Compiler.NewRenderPipelineState(descriptor, null);
+    }
+
+    private RenderPipelineState CreateMeshPipeline(in MetalPipelineState state)
+    {
+        using var descriptor = new MeshRenderPipelineDescriptor
+        {
+            MeshFunctionDescriptor = _mesh.Function, RequiredThreadsPerMeshThreadgroup = MeshGroupSize,
+            FragmentFunctionDescriptor = _pixel == null ? _main.StandIns.PixelFunction : _pixel.Function
+        };
+        if (_task != null)
+        {
+            descriptor.ObjectFunctionDescriptor = _task.Function;
+            descriptor.RequiredThreadsPerObjectThreadgroup = TaskGroupSize;
+        }
+
+        descriptor.Label = _name;
+        state.Describe(descriptor, _outputs);
+        return _main.Compiler.NewRenderPipelineState(descriptor, null);
     }
 
     private void Take(MetalPassStage stage, MetalShader shader)
@@ -152,8 +199,18 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
         {
             case EffectStage.Vertex:
                 _vertex = stage;
-                ReadsTexturesInVertices = Array.Exists(stage.Bindings,
-                    binding => binding.Kind == BindingType.Texture || binding.IsTextureTable);
+                ReadsTexturesInVertices = stage.ReadsTextures;
+                break;
+            case EffectStage.Task:
+                _task = stage;
+                TaskGroupSize = shader.GroupSize;
+                ReadsTexturesInVertices |= stage.ReadsTextures;
+                break;
+            case EffectStage.Mesh:
+                _mesh = stage;
+                MeshGroupSize = shader.GroupSize;
+                MeshesAreTriangles = shader.MakesTriangles;
+                ReadsTexturesInVertices |= stage.ReadsTextures;
                 break;
             case EffectStage.Pixel:
                 _pixel = stage;
@@ -187,9 +244,15 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
     {
         foreach (var link in Pass.Stages)
         {
-            if (link.Stage is not (EffectStage.Vertex or EffectStage.Pixel or EffectStage.Compute))
+            if (link.Stage is EffectStage.Hull or EffectStage.Domain)
             {
-                return $"{_name}: the Metal back end runs vertex, pixel and compute shaders, not {link.Stage}.";
+                return $"{_name}: Metal 4 has no tessellation; a mesh shader makes the triangles there.";
+            }
+
+            if (link.Stage is not (EffectStage.Vertex or EffectStage.Task or EffectStage.Mesh or EffectStage.Pixel or
+                EffectStage.Compute))
+            {
+                return $"{_name}: the Metal back end runs no {link.Stage} shaders.";
             }
 
             var shader = _data.Shaders[link.Index];

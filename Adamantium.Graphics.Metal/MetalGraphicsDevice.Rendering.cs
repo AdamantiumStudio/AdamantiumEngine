@@ -235,16 +235,22 @@ internal sealed partial class MetalGraphicsDevice
     {
         _pass = _nextPass.Open(Commands, size.Width, size.Height, layers);
         _pass.SetArgumentTable(_vertexArguments.Table, RenderStages.Vertex);
+        _pass.SetArgumentTable(_taskArguments.Table, RenderStages.Object);
+        _pass.SetArgumentTable(_meshArguments.Table, RenderStages.Mesh);
         _pass.SetArgumentTable(_pixelArguments.Table, RenderStages.Fragment);
         _targetLayout = MainDevice.KnownStates.GetTargets(formats, samples);
         _passSize = size;
         _resumePending = false;
         ForgetPassState();
         _verticesWait = false;
-        if (_verticesWaitNext)
+        if (_verticesAwaitPixels)
         {
-            _verticesWaitNext = false;
             HaveVerticesWait();
+        }
+
+        if (_drawingAwaitsGeometry)
+        {
+            _pass.BarrierAfterQueueStages(MetalCommands.Geometry, MetalCommands.Drawing, VisibilityOptions.Device);
         }
     }
 

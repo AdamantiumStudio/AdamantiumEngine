@@ -17,9 +17,6 @@ internal sealed partial class MetalGraphicsDevice
 
     public ulong EndFingerprint() => throw NoRecordings();
 
-    public void DrawMeshTasks(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1) =>
-        throw new NotSupportedException("The Metal back end runs no mesh shaders yet.");
-
     private static NotSupportedException NoRecordings() =>
         new("The Metal back end records no draws; SupportsRecordedCommands says so.");
 }
