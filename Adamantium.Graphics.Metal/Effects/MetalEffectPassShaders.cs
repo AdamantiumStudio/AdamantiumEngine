@@ -29,7 +29,7 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
         _name = name;
         Pass = pass;
         Conversions = conversions;
-        _layout = new MetalPassLayout(pass);
+        _layout = new MetalPassLayout(pass, conversions);
         UnsupportedReason = FindUnsupported();
     }
 

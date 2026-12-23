@@ -14,7 +14,8 @@ internal sealed class MetalSurfaceSharing(MetalGraphicsDevice device) : ISurface
 
     public bool CanImport(SharedHandleType? handleType = null) => handleType == SharedHandleType.HostMemory;
 
-    public bool CanCopyFrom(SharedHandleType handleType, SurfaceFormat format) => false;
+    public bool CanCopyFrom(SharedHandleType handleType, SurfaceFormat format) =>
+        handleType == SharedHandleType.IOSurface && MetalImportedPicture.CanTake(format);
 
     public bool CanCopyFrom(SurfaceFormat format, ulong modifier, int planeCount, uint width, uint height) => false;
 

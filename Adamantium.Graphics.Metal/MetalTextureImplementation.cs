@@ -13,6 +13,10 @@ internal sealed partial class MetalTextureImplementation : ITextureImplementatio
 {
     public const uint CubeFaces = 6;
 
+    public const MetalPixelFormat LumaFormat = MetalPixelFormat.R8Unorm;
+
+    public const MetalPixelFormat ChromaFormat = MetalPixelFormat.RG8Unorm;
+
     private readonly Lock _sync = new();
     private readonly MetalMainGraphicsDevice _main;
     private readonly ITexture _texture;
@@ -36,7 +40,14 @@ internal sealed partial class MetalTextureImplementation : ITextureImplementatio
     public static MetalTextureImplementation OfLayer(MetalMainGraphicsDevice main, ITexture texture, bool isOpaque) =>
         new(main, texture, false) { IsOpaque = isOpaque };
 
+    /// <summary>The texels; of a texture of NV12 its Y' alone.</summary>
     public MetalTexture Image { get; private set; }
+
+    /// <summary>The CbCr of a texture of NV12, one texel to 2 by 2 pixels; no other texture has it.</summary>
+    public MetalTexture Chroma { get; private set; }
+
+    /// <summary>What a shader that samples NV12 is given to read its CbCr.</summary>
+    public ResourceID ChromaId { get; private set; }
 
     /// <summary>Whether a picture drawn over it leaves its own alpha out: nothing below shows through.</summary>
     public bool IsOpaque { get; private init; }
@@ -68,32 +79,22 @@ internal sealed partial class MetalTextureImplementation : ITextureImplementatio
         }
 
         CheckSupported();
-        using var descriptor = new TextureDescriptor
+        if (Description.Format.PlaneCount == 1)
         {
-            TextureType = GetType(Description),
-            PixelFormat = Description.Format.MetalFormat(),
-            Width = Description.Width,
-            Height = Math.Max(1u, Description.Height),
-            Depth = IsVolume ? Math.Max(1u, Description.Depth) : 1,
-            MipmapLevelCount = Levels,
-            SampleCount = (ulong)Description.Samples,
-
-            // Metal counts cubes, not their faces.
-            ArrayLength = Description.Dimension == TextureDimension.TextureCube ? Layers / CubeFaces : Layers,
-            StorageMode = StorageMode.Private,
-            Usage = GetUsage(Description)
-        };
-        var image = _main.Device.NewTexture(descriptor) ??
-                    throw new OutOfDeviceMemoryException($"Out of GPU memory: {_texture.Name} of " +
-                                                         $"{Description.Width}x{Description.Height} {Description.Format}");
-        if (_texture.Name is { Length: > 0 } name)
-        {
-            image.Label = name;
+            TakeImage(CreateImage(Description.Format.MetalFormat(), Description.Width, Math.Max(1u, Description.Height)));
+            return;
         }
 
-        _main.Residency.Add(image);
-        TakeImage(image);
-        DeviceMemoryBytes = image.AllocatedSize;
+        TakeImage(CreateImage(LumaFormat, Description.Width, Description.Height));
+        try
+        {
+            TakeChroma(CreateImage(ChromaFormat, Description.Width / 2, Description.Height / 2));
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
     }
 
     public bool CanFillMipmaps(SurfaceFormat format) => format.IsDrawnAndFiltered();
@@ -147,6 +148,11 @@ internal sealed partial class MetalTextureImplementation : ITextureImplementatio
     {
         var made = new MetalTextureImplementation(_main, view, false);
         made.TakeImage(Image.NewTextureView(Image.PixelFormat));
+        if (Chroma != null)
+        {
+            made.TakeChroma(Chroma.NewTextureView(Chroma.PixelFormat));
+        }
+
         return made;
     }
 
@@ -155,6 +161,13 @@ internal sealed partial class MetalTextureImplementation : ITextureImplementatio
         var made = new MetalTextureImplementation(_main, view, false);
         made.TakeImage(Image.NewTextureView(Image.PixelFormat, Image.TextureType,
             new NSRange { Location = level, Length = 1 }, new NSRange { Length = Layers }));
+
+        // NV12 has one level alone.
+        if (Chroma != null)
+        {
+            made.TakeChroma(Chroma.NewTextureView(Chroma.PixelFormat));
+        }
+
         return made;
     }
 
@@ -218,6 +231,36 @@ internal sealed partial class MetalTextureImplementation : ITextureImplementatio
         return usage;
     }
 
+    private MetalTexture CreateImage(MetalPixelFormat format, uint width, uint height)
+    {
+        using var descriptor = new TextureDescriptor
+        {
+            TextureType = GetType(Description),
+            PixelFormat = format,
+            Width = width,
+            Height = height,
+            Depth = IsVolume ? Math.Max(1u, Description.Depth) : 1,
+            MipmapLevelCount = Levels,
+            SampleCount = (ulong)Description.Samples,
+
+            // Metal counts cubes, not their faces.
+            ArrayLength = Description.Dimension == TextureDimension.TextureCube ? Layers / CubeFaces : Layers,
+            StorageMode = StorageMode.Private,
+            Usage = GetUsage(Description)
+        };
+        var image = _main.Device.NewTexture(descriptor) ??
+                    throw new OutOfDeviceMemoryException($"Out of GPU memory: {_texture.Name} of " +
+                                                         $"{Description.Width}x{Description.Height} {Description.Format}");
+        if (_texture.Name is { Length: > 0 } name)
+        {
+            image.Label = name;
+        }
+
+        _main.Residency.Add(image);
+        DeviceMemoryBytes += image.AllocatedSize;
+        return image;
+    }
+
     private void CheckSupported()
     {
         // Metal ends the process over a texture past its limits.
@@ -264,9 +307,37 @@ internal sealed partial class MetalTextureImplementation : ITextureImplementatio
             throw new NotSupportedException($"{card.Name} draws with no {Description.Samples} samples a pixel.");
         }
 
-        if (Description.YCbCrConversion != null || Description.Format.PlaneCount > 1)
+        // Of another format than its conversion, a shader would read planes that are not there.
+        var conversion = Description.YCbCrConversion;
+        if (conversion == null ? Description.Format.PlaneCount > 1 : conversion.Format != Description.Format)
         {
-            throw new NotSupportedException($"The Metal back end has no textures of planes yet: {Description.Format}.");
+            throw new ArgumentException($"{_texture.Name} of {Description.Format} is made with a Y'CbCr conversion of its " +
+                                        "own format, or with none where it has one plane.");
+        }
+
+        if (Description.Format.PlaneCount > 1)
+        {
+            CheckPlanesSupported();
+        }
+    }
+
+    private void CheckPlanesSupported()
+    {
+        if (Description.Format.Value != PixelFormat.G8_B8R8_2PLANE_420_UNORM)
+        {
+            throw new NotSupportedException($"The Metal back end has textures of planes in NV12 alone, not {Description.Format}.");
+        }
+
+        if (Description.Width % 2 != 0 || Description.Height % 2 != 0)
+        {
+            throw new NotSupportedException($"{Description.Width}x{Description.Height} of NV12: its color is one to " +
+                                            "2 by 2 pixels, so its sides are even.");
+        }
+
+        if (Description.Dimension != TextureDimension.Texture2D || Layers > 1 || Levels > 1 ||
+            Description.Samples != MSAALevel.None)
+        {
+            throw new NotSupportedException("A texture of NV12 is of one layer, one level and one sample.");
         }
     }
 
@@ -275,6 +346,12 @@ internal sealed partial class MetalTextureImplementation : ITextureImplementatio
         Image = image;
         _id = image.GpuResourceID;
         _type = image.TextureType;
+    }
+
+    private void TakeChroma(MetalTexture chroma)
+    {
+        Chroma = chroma;
+        ChromaId = chroma.GpuResourceID;
     }
 
     private void LetGoOfImage()
@@ -289,20 +366,26 @@ internal sealed partial class MetalTextureImplementation : ITextureImplementatio
             _views.Clear();
         }
 
-        if (Image == null)
+        LetGoOf(Image);
+        LetGoOf(Chroma);
+        Image = null;
+        Chroma = null;
+    }
+
+    private void LetGoOf(MetalTexture image)
+    {
+        if (image == null)
         {
             return;
         }
 
         if (_ownsImage)
         {
-            _main.Releases.AddListed(Image);
+            _main.Releases.AddListed(image);
         }
         else
         {
-            _main.Releases.Add(Image);
+            _main.Releases.Add(image);
         }
-
-        Image = null;
     }
 }

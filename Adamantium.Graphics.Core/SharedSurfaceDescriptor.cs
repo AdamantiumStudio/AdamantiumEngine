@@ -25,7 +25,10 @@ public enum SharedHandleType
     HostMemory,
     /// <summary>A buffer of the Linux kernel's DMA-BUF, by its file descriptor - a texture of another API, laid out as
     /// its DRM format modifier says (VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT).</summary>
-    DmaBuf
+    DmaBuf,
+    /// <summary>An IOSurface of macOS, by its IOSurfaceRef: a picture of VideoToolbox, of Chromium or of another API of
+    /// the system.</summary>
+    IOSurface
 }
 
 /// <summary>Describes an externally produced surface - exported memory and semaphores - so a consumer such as

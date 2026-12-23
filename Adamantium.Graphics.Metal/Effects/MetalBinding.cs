@@ -19,6 +19,7 @@ internal sealed class MetalBinding
             TextureType = texture.TextureType;
             DataType = texture.TextureDataType;
             Count = Math.Max(1u, (uint)texture.ArrayLength);
+            IsChroma = layout.IsChroma(Resource, Index);
         }
     }
 
@@ -35,6 +36,9 @@ internal sealed class MetalBinding
     public DataType DataType { get; }
 
     public uint Count { get; } = 1;
+
+    /// <summary>Whether it is the CbCr of a picture in planes, the picture's own number being its Y'.</summary>
+    public bool IsChroma { get; }
 
     /// <summary>Whether it is an array of textures of no length, read from a table of their handles.</summary>
     public bool IsTextureTable { get; }

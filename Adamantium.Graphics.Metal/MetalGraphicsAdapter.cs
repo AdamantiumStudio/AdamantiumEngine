@@ -29,6 +29,7 @@ internal sealed class MetalGraphicsAdapter : GraphicsAdapter
         SupportsFillModeNonSolid = true;
         SupportsMultiDrawIndirect = true;
         Supports8BitStorage = true;
+        SupportsYCbCrConversion = true;
         DeviceUuid = CreateUuid(device.RegistryID);
     }
 
