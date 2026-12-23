@@ -44,6 +44,9 @@ public interface IBuffer: IDisposable
     /// <summary>Whether it is disposed, or handed to its device to be freed once the frames in flight are done.</summary>
     bool IsRetired { get; }
 
+    /// <summary>The device memory it holds: its own allocation, or its share of a pooled block.</summary>
+    ulong DeviceMemoryBytes { get; }
+
     /// <summary>
     /// <see cref="GraphicsDevice"/>
     /// </summary>

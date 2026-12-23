@@ -36,6 +36,9 @@ public interface ITexture : INamedObject, IDisposable
     /// <summary>Whether it is disposed, or handed to its device to be freed once the frames in flight are done.</summary>
     bool IsRetired { get; }
 
+    /// <summary>The device memory it holds: its own allocation, or its share of a pooled block.</summary>
+    ulong DeviceMemoryBytes { get; }
+
     /// <summary>
     /// <see cref="GraphicsDevice"/>
     /// </summary>
@@ -64,4 +67,7 @@ public interface ITexture : INamedObject, IDisposable
     /// Occurs when Dispose is called.
     /// </summary>
     event EventHandler<EventArgs> Disposing;
+
+    /// <summary>One mip level of this texture as a texture of its own; it lives as long as this one.</summary>
+    ITexture GetLevelTexture(uint level);
 }

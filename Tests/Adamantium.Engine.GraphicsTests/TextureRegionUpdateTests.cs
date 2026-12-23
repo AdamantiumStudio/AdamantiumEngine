@@ -217,7 +217,7 @@ public class TextureRegionUpdateTests
                 [new TextureRegionUpdate(2, 0, 0, 0, 1, 1, Solid(1, 1, 1, 1, 1))]), "a third layer of two");
             Assert.Throws<ArgumentException>(() => device.UpdateTextureRegions(array,
                 [new TextureRegionUpdate(0, 0, 0, 0, 2, 2, Solid(1, 1, 1, 1, 1))]), "too few bytes");
-            Assert.Throws<ArgumentException>(() => device.UpdateTextureRegions(((Texture)array).GetLevelTexture(1),
+            Assert.Throws<ArgumentException>(() => device.UpdateTextureRegions(array.GetLevelTexture(1),
                 [new TextureRegionUpdate(0, 0, 0, 0, 1, 1, Solid(1, 1, 1, 1, 1))]), "a view of one level");
         });
         array.Dispose();
