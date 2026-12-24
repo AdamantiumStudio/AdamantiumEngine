@@ -1151,7 +1151,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     // All its copies by the pass, or by the meshlets' one that draws the same.
     private void DrawGroup(MeshDrawGroup group, IEffectPass pass)
     {
-        foundLight?.GiveTo(group.Key.IsMetByRays);
+        tracedLight?.GiveTo(group.Key.IsMetByRays);
         if (group.Key.ByMeshlets)
         {
             DrawMeshlets(group, MeshletPassOf(pass));
@@ -1474,7 +1474,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         geometryCache?.Dispose();
         particles?.Dispose();
         visualEffects?.Dispose();
-        foundLight?.Dispose();
+        tracedLight?.Dispose();
         effect?.Dispose();
         basicEffect?.Dispose();
         meshletCounter?.Dispose();
@@ -1498,7 +1498,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         basicEffect = null;
         meshletCounter = null;
         rayTracedView = null;
-        foundLight = null;
+        tracedLight = null;
         tracedScene = null;
         countsFrame = false;
         tracesRays = false;

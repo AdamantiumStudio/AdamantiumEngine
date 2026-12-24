@@ -161,7 +161,7 @@ void FindLight_CS(uint3 id : SV_DispatchThreadID)
 
 // The lights that cast shadows come to a pixel as far as the rays found, and it mirrors what they found; with nothing
 // found all the light comes, and the environment is mirrored alone.
-struct FoundLight : ILightPath
+struct TracedLight : ILightPath
 {
     uint* found;
 
@@ -197,9 +197,9 @@ struct FoundLight : ILightPath
     // What was found for the surface drawn at a pixel, in the layers from one to another. At an edge it may be another
     // than the one seen through the pixel's middle, and then its light is a neighbor's: told by the depth, which a flat
     // surface changes evenly.
-    static FoundLight At(LIT_PIXEL lit, uint first, uint last)
+    static TracedLight At(LIT_PIXEL lit, uint first, uint last)
     {
-        FoundLight path;
+        TracedLight path;
         path.found = Found;
         if (Found == nullptr)
         {

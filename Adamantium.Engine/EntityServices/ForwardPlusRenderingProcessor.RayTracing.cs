@@ -16,7 +16,7 @@ public partial class ForwardPlusRenderingProcessor
     // What the rays of the view meet.
     private TracedScene tracedScene;
     private RayTracedView rayTracedView;
-    private FoundLight foundLight;
+    private TracedLight tracedLight;
     // Whether the view being drawn is drawn by rays, and whether it is drawn by the lit passes with what rays sent
     // ahead of them find.
     private bool tracesRays;
@@ -93,10 +93,10 @@ public partial class ForwardPlusRenderingProcessor
         var reached = new BoundingSphere<double>(light.Owner.Transform.WorldPosition.ToVector(), light.Range);
         if (light.Type != LightType.Directional && !camera.Sees(reached, camera.WorldPosition))
         {
-            return mirrorsByRays ? FoundLight.ShadowsInMirrors : 0;
+            return mirrorsByRays ? TracedLight.ShadowsInMirrors : 0;
         }
 
-        return shadowsCast < FoundLight.MostShadows ? (uint)++shadowsCast : 0;
+        return shadowsCast < TracedLight.MostShadows ? (uint)++shadowsCast : 0;
     }
 
     // Builds what the rays meet and finds the shadows and what is mirrored: once the effect has all of the view.
@@ -114,19 +114,19 @@ public partial class ForwardPlusRenderingProcessor
             (hasSeeThrough || IsAnyMetByRays(groupsDrawn)));
         if (!sendsRaysAhead)
         {
-            foundLight?.LetGo();
+            tracedLight?.LetGo();
             return;
         }
 
-        foundLight ??= new FoundLight(GraphicsDevice, effect);
+        tracedLight ??= new TracedLight(GraphicsDevice, effect);
         tracedScene.Pose(paletteAddress);
         tracedScene.Build();
-        foundLight.Find(Window.Camera, tracedScene, ViewLights.ViewportRect, shadowsCast, hasMirrors, hasSeeThrough);
+        tracedLight.Find(Window.Camera, tracedScene, ViewLights.ViewportRect, shadowsCast, hasMirrors, hasSeeThrough);
     }
 
     // Whether a surface may be smooth enough somewhere for what it mirrors to be found by rays.
     private static bool CanMirror(Material material) => material is { Lighting: LightingModel.PBR } &&
-        (material.RoughnessFactor < FoundLight.RoughestMirror || material.MetallicRoughnessTexture != null);
+        (material.RoughnessFactor < TracedLight.RoughestMirror || material.MetallicRoughnessTexture != null);
 
     private static bool IsAnyMetByRays(List<MeshDrawGroup> groups)
     {

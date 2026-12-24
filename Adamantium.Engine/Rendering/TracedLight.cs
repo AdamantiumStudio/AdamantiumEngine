@@ -10,8 +10,8 @@ using Buffer = Adamantium.Graphics.Buffer;
 namespace Adamantium.Engine.Rendering;
 
 /// <summary>The light rays find for a view ahead of its lit passes: how much of each light comes to the surfaces of
-/// every pixel, and what they mirror. Laid out as <c>FoundLight.fxh</c> says.</summary>
-internal sealed class FoundLight : DisposableObject
+/// every pixel, and what they mirror. Laid out as <c>TracedLight.fxh</c> says.</summary>
+internal sealed class TracedLight : DisposableObject
 {
     /// <summary>As many lights of a view as cast shadows in it at once, drawn by the lit passes.</summary>
     public const int MostShadows = 32;
@@ -36,7 +36,7 @@ internal sealed class FoundLight : DisposableObject
 
     /// <param name="device">The device it is found on.</param>
     /// <param name="effect">What finds it and is lit by it; it stays the caller's.</param>
-    public FoundLight(IGraphicsDevice device, ForwardPlusEffect effect)
+    public TracedLight(IGraphicsDevice device, ForwardPlusEffect effect)
     {
         _device = device;
         _effect = effect;
