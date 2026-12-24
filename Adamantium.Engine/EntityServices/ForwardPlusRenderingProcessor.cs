@@ -775,7 +775,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var (shaded, wired) = Drawn(Display, shown);
         shaded &= !IsMaskedOut(material);
         var traced = tracesRays && shaded && transformation.Computed && CanBeTraced(meshData)
-                     && AddForRays(meshData, Skin.DrawnOn(entity), material, transformation.WorldMatrixF);
+                     && AddForRays(entity, meshData, material, transformation.WorldMatrixF);
         if (!inView || !shaded && !wired)
         {
             return true;

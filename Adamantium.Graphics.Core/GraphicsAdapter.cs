@@ -52,6 +52,9 @@ public abstract class GraphicsAdapter
     /// <summary>Whether a pixel or compute shader may trace rays through a scene.</summary>
     public bool SupportsRayTracing { get; protected set; }
 
+    /// <summary>Whether a <see cref="Denoiser"/> can be made.</summary>
+    public bool SupportsDenoising { get; protected set; }
+
     /// <summary>Whether a storage buffer may hold 8-bit members and a shader may compute with them - the pair the
     /// instance records need to carry color as four BYTES rather than as a packed word.</summary>
     public bool Supports8BitStorage { get; protected set; }

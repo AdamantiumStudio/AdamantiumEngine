@@ -39,8 +39,9 @@ public partial class ForwardPlusRenderingProcessor
 
     // Puts a copy among those the rays meet, seen by the camera or not. False for one they cannot. With no skin even a
     // mesh made for one is drawn as it was bound.
-    private bool AddForRays(MeshData data, Skin skin, Material material, in Matrix4x4F world)
+    private bool AddForRays(Entity entity, MeshData data, Material material, in Matrix4x4F world)
     {
+        var skin = Skin.DrawnOn(entity);
         var isBent = skin != null;
         var geometry = geometryCache.GetOrCreate(data.Mesh, isBent ? typeof(SkinnedMeshVertex) : typeof(MeshVertex));
         if (isBent ? !geometry.PrepareRayCorners(GraphicsDevice) : !geometry.PrepareRays(GraphicsDevice))
@@ -54,11 +55,11 @@ public partial class ForwardPlusRenderingProcessor
         var culledTurn = CulledTurnOf(MeshRenderExtensions.CullModeOf(material, world));
         if (isBent)
         {
-            rayTracedView.AddSkinned(geometry, skin, copy, material, culledTurn);
+            rayTracedView.AddSkinned(entity, geometry, skin, copy, material, culledTurn);
         }
         else
         {
-            rayTracedView.Add(geometry, copy, material, culledTurn);
+            rayTracedView.Add(entity, geometry, copy, material, culledTurn);
         }
 
         return true;
@@ -69,7 +70,7 @@ public partial class ForwardPlusRenderingProcessor
     private int DrawByRays(ulong paletteAddress) =>
         rayTracedView.Draw(palettes.AsSpan(0, paletteMatrices), paletteAddress, ActiveCamera, ViewLights,
             frameLights.AsSpan(0, (int)ViewLights.Count), background.Skybox ?? background.EnvironmentReflection,
-            ViewEnvironment.Intensity, background.SkyFromWorld);
+            ViewEnvironment.Intensity, background.SkyFromWorld, highDynamicRange ? MathF.Pow(2f, exposure) : 1f);
 
     // Counts the frame in the picture and asks for the next: a still scene asks for none, and the picture is not clear
     // yet.

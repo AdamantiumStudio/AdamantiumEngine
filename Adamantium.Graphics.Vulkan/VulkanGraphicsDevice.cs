@@ -211,6 +211,9 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     private static NotSupportedException NoRays() =>
         new("The Vulkan back end traces no rays yet; IsRayTracingEnabled says so.");
 
+    public IDenoiserImplementation CreateDenoiserImplementation(in DenoiserDescription description) =>
+        throw new NotSupportedException("The Vulkan back end has no denoiser yet; SupportsDenoising says so.");
+
     public void WaitForTimeline(TimelineSemaphore timeline, ulong value, PipelineStages stage) =>
         AddWaitSemaphore(timeline.GetSemaphore(), (PipelineStageFlagBits2)stage, value);
 

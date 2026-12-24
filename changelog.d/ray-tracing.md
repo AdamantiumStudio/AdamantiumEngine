@@ -14,6 +14,12 @@
   Models bent by a skeleton are reflected and throw shadows in the pose they stand in. Terrain, water and particles are
   drawn over it as before: they are not reflected, nor seen through glass that stands before them. Where the graphics
   card traces no rays the view is drawn as usual.
+- A view drawn by rays is clear in motion as well, on a Mac with macOS 26 and later: while the camera, a model or its
+  skeleton moves, a denoiser clears a ray for every four pixels by the frames before. What polished surfaces mirror
+  stays sharp as well. At rest the picture goes on to the exact one, without a jump.
+- `Denoiser` clears the noise of the few rays a frame traces, told of the depth, the motion, the normals and the colors
+  of what they met (`DenoiserInputs`), and makes a picture larger than their number (`DenoiserDescription`). It is made
+  aside: `IsReady` tells when. `GraphicsAdapter.SupportsDenoising` tells whether the graphics card has one.
 - `RayTracingGeometry.NewMovable` makes triangles whose corners move after: `Move` takes them where a buffer has them
   now, within a frame and several times cheaper than making them anew.
 

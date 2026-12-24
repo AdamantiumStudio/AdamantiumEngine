@@ -24,6 +24,9 @@ internal sealed partial class WebGpuGraphicsDevice
 
     public IRayTracingSceneImplementation CreateRayTracingSceneImplementation() => throw NoRays();
 
+    public IDenoiserImplementation CreateDenoiserImplementation(in DenoiserDescription description) =>
+        throw new NotSupportedException("The WebGPU back end has no denoiser; SupportsDenoising says so.");
+
     public ulong SubmitCompute(Action record) => throw NoWorkAside();
 
     public bool IsAsideDone(ulong value) => true;

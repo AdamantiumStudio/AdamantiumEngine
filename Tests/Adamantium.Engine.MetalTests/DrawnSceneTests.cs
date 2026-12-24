@@ -155,6 +155,12 @@ public abstract class DrawnSceneTests
             RunFrame();
         }
 
+        return ReadPicture(savedAs);
+    }
+
+    // As the last frame left it.
+    protected byte[] ReadPicture(string savedAs)
+    {
         using var stream = new MemoryStream();
         _output.ReadFrame().Save(stream, ImageFileType.Png);
         File.WriteAllBytes(Path.Combine(TestContext.CurrentContext.WorkDirectory, savedAs), stream.ToArray());

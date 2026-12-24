@@ -442,6 +442,10 @@ public interface IGraphicsDevice: IDrawableDevice, IDynamicStateDevice, IDisposa
     /// <see cref="IMainGraphicsDevice.IsRayTracingEnabled"/> is false.</summary>
     IRayTracingSceneImplementation CreateRayTracingSceneImplementation();
 
+    /// <summary>A <see cref="Denoiser"/> on this device, still being made; refused where
+    /// <see cref="GraphicsAdapter.SupportsDenoising"/> is false.</summary>
+    IDenoiserImplementation CreateDenoiserImplementation(in DenoiserDescription description);
+
     ITexture CreateTexture(TextureDescription description, byte[] pixelData);
 
     /// <summary>One texture whose ARRAY LAYERS are <paramref name="layers"/> (all the same size), uploaded in a single
