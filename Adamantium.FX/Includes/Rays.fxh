@@ -105,14 +105,20 @@ float AlphaAt(uint instance, uint triangle, float2 barycentrics)
     return copy.albedo.a * meshTextures[NonUniformResourceIndex(copy.slots.z)].SampleLevel(sampleType, uv, 0.0f).a;
 }
 
-// Whether the texel of a masked copy a ray meets is there, as CutOut decides for a pixel.
+// Whether the texel of a copy a ray meets is there: of a masked one as CutOut decides for a pixel, of one seen through
+// while there is anything of it to see.
 bool IsThere(uint instance, uint triangle, float2 barycentrics)
 {
+    if (RayMeshes[instance].isSeeThrough != 0)
+    {
+        return AlphaAt(instance, triangle, barycentrics) >= 1.0f / 512.0f;
+    }
+
     float cutoff = RayCopies[instance].alphaCutoff;
     return cutoff <= 0.0f || AlphaAt(instance, triangle, barycentrics) >= cutoff;
 }
 
-// The nearest thing the ray meets; false when it meets nothing. Of a masked copy only what is left of it stops a ray.
+// The nearest thing the ray meets; false when it meets nothing. Only what is there of a copy stops a ray.
 bool FindNearest(RayDesc ray, out RayHit hit)
 {
     hit = (RayHit)0;

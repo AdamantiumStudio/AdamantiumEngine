@@ -11,16 +11,20 @@ using Adamantium.Mathematics;
 namespace Adamantium.Engine.EntityServices;
 
 // The scene drawn by rays in place of the lit passes, for a view set to ViewDisplay.RayTraced; in any other the
-// shadows, found by rays ahead of the lit passes.
+// shadows and reflections, found by rays ahead of the lit passes.
 public partial class ForwardPlusRenderingProcessor
 {
     // What the rays of the view meet.
     private TracedScene tracedScene;
     private RayTracedView rayTracedView;
     private TracedPasses tracedPasses;
-    // Whether the view being drawn is drawn by rays, and whether it is drawn by the lit passes with shadows.
+    // Whether the view being drawn is drawn by rays, and whether it is drawn by the lit passes with what rays sent
+    // ahead of them find.
     private bool tracesRays;
-    private bool drawsShadows;
+    private bool sendsRaysAhead;
+    // Whether the frame's scene asks for reflections by rays, and whether a surface to mirror is in the view.
+    private bool mirrorsByRays;
+    private bool isMirrorSeen;
     // How many lights of the view prepared last cast shadows.
     private int shadowsCast;
 
@@ -32,7 +36,12 @@ public partial class ForwardPlusRenderingProcessor
     /// <see cref="ViewDisplay.RayTraced"/> has the shadows of those lights either way.</summary>
     public bool CastsShadows { get; set; } = true;
 
-    private bool NeedsTracedScene => tracesRays || drawsShadows;
+    /// <summary>Whether a scene that asks for reflections by rays (<see cref="SceneEnvironment.HasTracedReflections"/>)
+    /// has them in the view, where the device traces rays; one set to <see cref="ViewDisplay.RayTraced"/> mirrors
+    /// everything either way.</summary>
+    public bool TracesReflections { get; set; } = true;
+
+    private bool NeedsTracedScene => tracesRays || sendsRaysAhead;
 
     // Takes the way the view is drawn for the frame; one no longer drawn by rays keeps no picture of theirs. A capture
     // is lit with no shadows: it is seen from another place than the scene the rays of the frame meet.
@@ -40,7 +49,8 @@ public partial class ForwardPlusRenderingProcessor
     {
         var canTrace = !capturing && GraphicsDevice.MainDevice.IsRayTracingEnabled;
         tracesRays = canTrace && Display == ViewDisplay.RayTraced;
-        drawsShadows = canTrace && !tracesRays && CastsShadows && shadowsCast > 0;
+        sendsRaysAhead = canTrace && !tracesRays && (shadowsCast > 0 || mirrorsByRays);
+        isMirrorSeen = false;
         if (NeedsTracedScene)
         {
             tracedScene ??= new TracedScene(GraphicsDevice);
@@ -61,8 +71,8 @@ public partial class ForwardPlusRenderingProcessor
         }
     }
 
-    // Which of the view's lights that cast shadows the light is, from 1; 0 where it casts none. In the usual frame 0
-    // too where none of its light is seen, or there are as many before it as can be.
+    // Which of the view's lights that cast shadows the light is, from 1; 0 where it casts none, or there are as many
+    // before it as can be. In the usual frame one that lights nothing of the view has shadows in mirrors alone.
     private uint NumberShadows(Light light, Camera camera)
     {
         if (!light.IsWithShadows)
@@ -76,37 +86,49 @@ public partial class ForwardPlusRenderingProcessor
             return (uint)++shadowsCast;
         }
 
-        if (shadowsCast == TracedPasses.MostShadows)
+        if (!CastsShadows)
         {
             return 0;
         }
 
         var reached = new BoundingSphere<double>(light.Owner.Transform.WorldPosition.ToVector(), light.Range);
-        var isSeen = light.Type == LightType.Directional || camera.Sees(reached, camera.WorldPosition);
-        return isSeen ? (uint)++shadowsCast : 0;
+        if (light.Type != LightType.Directional && !camera.Sees(reached, camera.WorldPosition))
+        {
+            return mirrorsByRays ? TracedPasses.ShadowsInMirrors : 0;
+        }
+
+        return shadowsCast < TracedPasses.MostShadows ? (uint)++shadowsCast : 0;
     }
 
-    // Builds what the rays meet and finds the shadows: once the usual effect has all of the view. In a view with
-    // nothing to take them none are kept.
-    private void PrepareShadows(ulong paletteAddress)
+    // Builds what the rays meet and finds the shadows and what is mirrored: once the usual effect has all of the view.
+    // In a view with nothing to take either no rays are sent.
+    private void SendRaysAhead(ulong paletteAddress)
     {
-        if (drawsShadows)
+        if (sendsRaysAhead)
         {
             tracedScene.LetGoOfUnwanted();
         }
 
-        drawsShadows = drawsShadows && (IsAnyMetByRays(groupsDrawn) || IsAnyMetByRays(weightedGroups));
-        if (!drawsShadows)
+        var hasMirrors = mirrorsByRays && isMirrorSeen;
+        var hasSeeThrough = IsAnyMetByRays(weightedGroups);
+        sendsRaysAhead = sendsRaysAhead && (hasMirrors || shadowsCast > 0 &&
+            (hasSeeThrough || IsAnyMetByRays(groupsDrawn)));
+        if (!sendsRaysAhead)
         {
-            tracedPasses?.LetGoOfShadows();
+            tracedPasses?.LetGoOfLight();
             return;
         }
 
         tracedPasses ??= new TracedPasses(GraphicsDevice, effect);
         tracedScene.Pose(paletteAddress);
         tracedScene.Build();
-        tracedPasses.StartView(Window.Camera, tracedScene, ViewLights.ViewportRect, shadowsCast);
+        tracedPasses.StartView(Window.Camera, tracedScene, ViewLights.ViewportRect, shadowsCast, hasMirrors,
+            hasSeeThrough);
     }
+
+    // Whether a surface may be smooth enough somewhere for what it mirrors to be found by rays.
+    private static bool CanMirror(Material material) => material is { Lighting: LightingModel.PBR } &&
+        (material.RoughnessFactor < TracedPasses.RoughestMirror || material.MetallicRoughnessTexture != null);
 
     private static bool IsAnyMetByRays(List<MeshDrawGroup> groups)
     {
@@ -121,11 +143,11 @@ public partial class ForwardPlusRenderingProcessor
         return false;
     }
 
-    // A lit pass goes with shadows where any are cast. What the rays do not meet goes without: it would take those
-    // found for what is behind it.
+    // A lit pass goes with what the rays found where any were sent. What they do not meet goes without: it would take
+    // what is behind it for itself.
     private void ApplyPass(IEffectPass pass, bool isMetByRays)
     {
-        if (!drawsShadows || !isMetByRays || !tracedPasses.TryApply(pass))
+        if (!sendsRaysAhead || !isMetByRays || !tracedPasses.TryApply(pass))
         {
             pass.Apply();
         }
@@ -174,9 +196,9 @@ public partial class ForwardPlusRenderingProcessor
     // yet.
     private void EndRays()
     {
-        if (drawsShadows)
+        if (sendsRaysAhead)
         {
-            drawsShadows = false;
+            sendsRaysAhead = false;
             tracedScene.KeepPoses();
         }
 

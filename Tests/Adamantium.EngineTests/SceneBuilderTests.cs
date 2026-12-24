@@ -107,11 +107,13 @@ public class SceneBuilderTests
         {
             Environment = new SceneEnvironmentEntry
             {
-                Time = 36.5, TimeSpeed = 1000, HighDynamicRange = true, Exposure = -1, Glow = 0.1f
+                Time = 36.5, TimeSpeed = 1000, HighDynamicRange = true, Exposure = -1, Glow = 0.1f,
+                HasTracedReflections = true
             }
         };
         await Build(scene);
         var environment = universe.EntityWorld.MainScene.Environment;
+        var hadReflections = environment.HasTracedReflections;
 
         var back = SceneCapture.Capture(universe.EntityWorld.MainScene).Environment;
         var built = (environment.HighDynamicRange, environment.Exposure, environment.Glow);
@@ -123,7 +125,9 @@ public class SceneBuilderTests
             Assert.That(built, Is.EqualTo((true, -1f, 0.1f)));
             Assert.That(time, Is.EqualTo((36.5, 1000d)));
             Assert.That(back, Is.EqualTo(scene.Environment));
+            Assert.That(hadReflections, Is.True);
             Assert.That(environment.HighDynamicRange, Is.False, "a file without the section");
+            Assert.That(environment.HasTracedReflections, Is.False, "a file without the section");
             Assert.That((environment.Time, environment.TimeSpeed), Is.EqualTo((0d, 60d)), "a file without the section");
             Assert.That(SceneCapture.Capture(universe.EntityWorld.MainScene).Environment, Is.Null);
         });

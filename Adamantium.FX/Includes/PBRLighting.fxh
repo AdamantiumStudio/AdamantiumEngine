@@ -189,14 +189,23 @@ float3 DiffuseShare(CookTorrance surface, float3 mirrored)
     return surface.base * (1.0f - surface.metal) * (1.0f - mirrored);
 }
 
-// The environment's light on a surface: what it gathers round its normal, and what it mirrors along its reflection. The
-// surface's place is in view space.
-float3 EnvironmentLight(CookTorrance surface, float3 position, float occlusion)
+// The light from all round on a surface: what it gathers of the environment round its normal, and what it mirrors along
+// its reflection, by the paths given. The surface's place is in view space.
+float3 EnvironmentLight<P : ILightPath>(CookTorrance surface, float3 position, float occlusion, P path)
 {
     float3 mirrored = MirroredShare(surface);
     float3 diffuse = DiffuseShare(surface, mirrored) * EnvironmentDiffuse(surface.n, position);
-    float3 specular = EnvironmentSpecular(reflect(-surface.toEye, surface.n), position, surface.rough) * mirrored;
-    return (diffuse + specular) * occlusion;
+    float3 way = reflect(-surface.toEye, surface.n);
+    // The map knows nothing of what is near, and the occlusion stands for that.
+    float3 image = EnvironmentSpecular(way, position, surface.rough) * occlusion;
+    return diffuse * occlusion + path.Mirrored(image, way, position, surface.rough) * mirrored;
+}
+
+// The same with the environment alone all round.
+float3 EnvironmentLight(CookTorrance surface, float3 position, float occlusion)
+{
+    ClearPath path;
+    return EnvironmentLight(surface, position, occlusion, path);
 }
 
 // The normal seen, n, bent as its map says in the frame of the mesh's normal and tangent; false where there is no
@@ -279,7 +288,7 @@ float4 LitPBR<P : ILightPath>(LIT_PIXEL input, float4 base, P path)
     surface.rough = saturate(copy.surface.y * metalRough.g);
     surface.n = NormalAt(input, copy);
     surface.toEye = ToEyeFrom(input.viewPosition);
-    float3 lit = EnvironmentLight(surface, input.viewPosition, occlusion)
+    float3 lit = EnvironmentLight(surface, input.viewPosition, occlusion, path)
                  + DirectLight(surface, input.viewPosition, input.position.xy, path);
     return float4(lit + EmissionOf(input), base.a);
 }

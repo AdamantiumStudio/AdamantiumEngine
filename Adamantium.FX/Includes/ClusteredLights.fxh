@@ -53,7 +53,8 @@ struct ClusterLight
     float4 colorCosOuter;       // rgb color times intensity, w cosine of the outer half-angle
     float4 directionCosInner;   // xyz where it shines, w cosine of the inner half-angle
     LightKind kind;
-    // Which it is of the view's lights that cast shadows, from 1; 0 for one that casts none.
+    // Which it is of the view's lights that cast shadows, from 1; 0 for one that casts none, the greatest there is for
+    // one whose shadows are seen in mirrors alone.
     uint shadowNumber;
     // The radius of what gives the light, in meters; of a directional light the tangent of half the angle it is seen
     // across.
@@ -93,19 +94,28 @@ interface ILightResponse
     float3 Respond(float3 toLight, float3 radiance);
 }
 
-// What is left of a light where it falls, whatever stands in its way.
+// What comes to a surface: how much is left of a light there, whatever stands in its way, and what the surface mirrors.
 interface ILightPath
 {
     // Of what a light gives a surface at a position in view space, as much as comes through to it.
     float3 LetThrough(float3 given, ClusterLight light, LightReach reach, float3 position);
+
+    // What a surface of a roughness mirrors along a way from its position, both in view space: the image given, of the
+    // environment, or what is known to be there in its place.
+    float3 Mirrored(float3 image, float3 way, float3 position, float rough);
 }
 
-// Nothing stands in the way of any light.
+// Nothing stands in the way of any light, and nothing but the environment is mirrored.
 struct ClearPath : ILightPath
 {
     float3 LetThrough(float3 given, ClusterLight light, LightReach reach, float3 position)
     {
         return given;
+    }
+
+    float3 Mirrored(float3 image, float3 way, float3 position, float rough)
+    {
+        return image;
     }
 };
 

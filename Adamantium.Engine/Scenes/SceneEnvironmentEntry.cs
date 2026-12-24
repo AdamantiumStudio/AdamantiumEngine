@@ -20,6 +20,9 @@ public sealed record SceneEnvironmentEntry
     public bool HighDynamicRange { get; set; }
 
     [XmlAttribute]
+    public bool HasTracedReflections { get; set; }
+
+    [XmlAttribute]
     public float Exposure { get; set; }
 
     [XmlAttribute]
@@ -70,6 +73,7 @@ public sealed record SceneEnvironmentEntry
             Time = environment.Time,
             TimeSpeed = environment.TimeSpeed,
             HighDynamicRange = environment.HighDynamicRange,
+            HasTracedReflections = environment.HasTracedReflections,
             Exposure = environment.Exposure,
             Glow = environment.Glow,
             AmbientColor = environment.AmbientColor,
@@ -87,6 +91,7 @@ public sealed record SceneEnvironmentEntry
         environment.Time = Time;
         environment.TimeSpeed = TimeSpeed;
         environment.HighDynamicRange = HighDynamicRange;
+        environment.HasTracedReflections = HasTracedReflections;
         environment.Exposure = Exposure;
         environment.Glow = Glow;
         environment.AmbientColor = AmbientColor;

@@ -106,7 +106,8 @@ internal sealed class EnvironmentMap
     {
         if (timeline.Value < madeAt)
         {
-            device.WaitForTimeline(timeline, madeAt, PipelineStages.FragmentShader);
+            // The rays sent ahead of the lit passes read them too.
+            device.WaitForTimeline(timeline, madeAt, PipelineStages.FragmentShader | PipelineStages.ComputeShader);
         }
     }
 

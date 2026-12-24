@@ -1,7 +1,7 @@
 // Clustered forward shading. AssignLights lists, per cluster, the point and spot lights that reach it; the lit passes
 // shade a pixel with its own cluster's list - the ForwardPlus technique by the simple lighting model
 // (Includes/SimpleLighting.fxh), the PBR technique by the PBR one (Includes/PBRLighting.fxh). The see-through layers'
-// composite serves both. TracedForwardPlusEffect.fx has the lit passes with shadows.
+// composite serves both. TracedForwardPlusEffect.fx has the lit passes with shadows and reflections.
 
 #include "Includes/MeshPixel.fxh"
 #include "Includes/Meshlets.fxh"

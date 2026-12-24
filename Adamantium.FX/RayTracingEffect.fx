@@ -86,130 +86,6 @@ struct Chance
     }
 };
 
-// How much of the light a surface mirrors and how much it scatters, all round, and how rough it is, 1 for a dull one.
-struct SurfaceColors
-{
-    float3 mirrored;
-    float3 scattered;
-    float rough;
-};
-
-// A surface a path met, as it answers light.
-struct TracedSurface
-{
-    // Where the paths that go on from it start.
-    float3 position;
-    // Square to its triangle and its normal, both to the side the path came from.
-    float3 outward;
-    float3 normal;
-    float3 toEye;
-    float4 base;
-    float3 emission;
-    float metal;
-    float rough;
-    bool isPhysical;
-
-    CookTorrance Physical()
-    {
-        CookTorrance surface;
-        surface.base = base.rgb;
-        surface.metal = metal;
-        surface.rough = rough;
-        surface.n = normal;
-        surface.toEye = toEye;
-        return surface;
-    }
-
-    SurfaceColors Colors()
-    {
-        SurfaceColors colors;
-        colors.mirrored = 0.0f;
-        colors.scattered = base.rgb;
-        colors.rough = 1.0f;
-        if (isPhysical)
-        {
-            CookTorrance physical = Physical();
-            colors.mirrored = MirroredShare(physical);
-            colors.scattered = DiffuseShare(physical, colors.mirrored);
-            colors.rough = rough;
-        }
-
-        return colors;
-    }
-
-    float3 Respond(float3 toLight, float3 radiance)
-    {
-        if (isPhysical)
-        {
-            return Physical().Respond(toLight, radiance);
-        }
-
-        BlinnPhong surface;
-        surface.surface = base.rgb;
-        surface.n = normal;
-        surface.toEye = toEye;
-        return surface.Respond(toLight, radiance);
-    }
-};
-
-float4 TexelAt(uint map, float2 uv, float4 none)
-{
-    return map == NoMap ? none : meshTextures[NonUniformResourceIndex(map)].SampleLevel(sampleType, uv, 0.0f);
-}
-
-// The normal the light falls by: the mesh's on the side seen, bent by the normal map as NormalAt bends it.
-float3 NormalOf(RayHit hit, MeshInstance copy, float3 toEye)
-{
-    if (copy.maps.y == NoMap)
-    {
-        return SeenNormal(hit.normal, toEye, hit.across);
-    }
-
-    float3 told = TexelAt(copy.maps.y, hit.uv, float4(0.5f, 0.5f, 1.0f, 1.0f)).xyz * 2.0f - 1.0f;
-    if (copy.emission.a > 0.5f)
-    {
-        float3 blended = lerp(normalize(hit.normal), normalize(copy.TurnedNormal(told)), copy.surface.z);
-        return SeenNormal(blended, toEye, hit.across);
-    }
-
-    told.xy *= copy.surface.z;
-    float3 n = SeenNormal(hit.normal, toEye, hit.across);
-    float3 bent;
-    if (BendByTangent(n, hit.normal, hit.tangent, told, bent))
-    {
-        return bent;
-    }
-
-    RayCorners corners = CornersAt(hit.instance, hit.triangle, hit.barycentrics);
-    bool isTurned = dot(hit.across, n) < 0.0f;
-    float* second = isTurned ? corners.third : corners.second;
-    float* third = isTurned ? corners.second : corners.third;
-    float3 place = ThreeAt(corners.first);
-    float2 texturePlace = TwoAt(corners.first + TexturePlace);
-    return BendByTexture(n, copy.Turned(ThreeAt(second) - place), copy.Turned(ThreeAt(third) - place),
-        TwoAt(second + TexturePlace) - texturePlace, TwoAt(third + TexturePlace) - texturePlace, told);
-}
-
-TracedSurface SurfaceAt(RayHit hit, float3 way, float leastRough)
-{
-    MeshInstance copy = RayCopies[hit.instance];
-    TracedSurface surface;
-    surface.toEye = -way;
-    surface.outward = dot(hit.across, way) > 0.0f ? -hit.across : hit.across;
-    surface.position = RoundedPlace(hit, surface.outward) + surface.outward * LeaveOf(hit);
-    surface.base = TexelAt(copy.slots.z, hit.uv, float4(Linear(copy.albedo.rgb), 1.0f))
-        * float4(1.0f, 1.0f, 1.0f, copy.albedo.a);
-    surface.emission = copy.emission.rgb * TexelAt(copy.maps.w, hit.uv, 1.0f).rgb;
-    surface.isPhysical = RayMeshes[hit.instance].isPhysical != 0;
-    surface.normal = surface.isPhysical
-        ? NormalOf(hit, copy, surface.toEye)
-        : SeenNormal(hit.normal, surface.toEye, hit.across);
-    float4 metalRough = surface.isPhysical ? TexelAt(copy.maps.x, hit.uv, 1.0f) : 1.0f;
-    surface.metal = saturate(copy.surface.x * metalRough.b);
-    surface.rough = max(saturate(copy.surface.y * metalRough.g), leastRough);
-    return surface;
-}
-
 // The lights on a surface: all that cast no shadows, and one of the rest, the likelier the more it gives, in place of
 // them all, for one ray to it.
 float3 LightOn(TracedSurface surface, inout Chance chance)
@@ -309,12 +185,6 @@ float3 Mirrored(TracedSurface surface, inout Chance chance, out float density)
     return reflect(-surface.toEye, facet.x * side + facet.y * other + facet.z * surface.normal);
 }
 
-// A way off a surface that would go into it, by a normal bent away from its triangle: back out of it.
-float3 KeepOut(float3 way, float3 outward)
-{
-    return normalize(way - 2.0f * min(dot(way, outward), 0.0f) * outward);
-}
-
 // The way a path goes on off a surface: mirrored or scattered, by how much of each the surface sends back. What the
 // path carries is taken times what is left of it, and what it meets next is no sharper than what it went by.
 float3 GoOn(TracedSurface surface, inout Chance chance, inout float3 carried, inout float leastRough, out float density)
@@ -370,7 +240,7 @@ float4 LightAlong(RayDesc ray, inout Chance chance)
             continue;
         }
 
-        TracedSurface surface = SurfaceAt(hit, ray.Direction, leastRough);
+        TracedSurface surface = SurfaceAt(hit, ray.Direction, leastRough, 0.0f);
         if (RayMeshes[hit.instance].isSeeThrough != 0 && chance.Next() >= surface.base.a)
         {
             PassThrough(ray, hit);
@@ -714,7 +584,7 @@ MirrorImage ImageIn(TracedSurface surface, RayHit hit, RayDesc ray)
     }
     else
     {
-        TracedSurface seen = SurfaceAt(first.hit, on.Direction, 0.0f);
+        TracedSurface seen = SurfaceAt(first.hit, on.Direction, 0.0f, 0.0f);
         SurfaceColors colors = seen.Colors();
         image.color = colors.scattered + colors.mirrored + seen.emission * Exposure;
         image.normal = reflect(seen.normal, surface.normal);
@@ -777,7 +647,7 @@ GUIDED_PIXEL Guided_PS(FULLSCREEN_PIXEL input)
     output.depth = DepthOf(first.hit);
     output.motion = MotionOf(first.hit);
     output.ownMotion = output.motion;
-    TracedSurface surface = SurfaceAt(first.hit, ray.Direction, 0.0f);
+    TracedSurface surface = SurfaceAt(first.hit, ray.Direction, 0.0f, 0.0f);
     SurfaceColors colors = surface.Colors();
     float3 diffuse = colors.scattered + surface.emission * Exposure;
     output.normal = float4(surface.normal, 0.0f);

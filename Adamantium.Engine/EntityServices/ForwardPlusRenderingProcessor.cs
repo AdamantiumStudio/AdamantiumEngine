@@ -260,6 +260,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         highDynamicRange = environment?.HighDynamicRange == true;
+        mirrorsByRays = TracesReflections && environment?.HasTracedReflections == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
         TakeEnvironmentCaptures();
@@ -343,7 +344,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
         effect.ForwardPlusAssignLightsPass.Apply();
         GraphicsDevice.Dispatch((ClusterCount + 63) / 64);
-        // Read by the lit passes, and by the pass that finds the shadows ahead of them.
+        // Read by the lit passes, and by the pass that sends rays ahead of them.
         GraphicsDevice.BufferBarrier(clusterCounts[frame],
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
             PipelineStages.FragmentShader | PipelineStages.ComputeShader, MemoryAccess.ShaderRead);
@@ -415,7 +416,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             UploadInstances(paletteAddress);
             if (!capturing)
             {
-                PrepareShadows(paletteAddress);
+                SendRaysAhead(paletteAddress);
             }
 
             drawCalls += DrawDepth(groupsDrawn);
@@ -791,6 +792,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             return true;
         }
+
+        isMirrorSeen |= isMet && CanMirror(material);
 
         // A blended surface's wire is drawn after it, not faded with it.
         var blended = shaded && material?.AlphaMode == AlphaMode.Blend;
@@ -1498,7 +1501,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         tracedScene = null;
         countsFrame = false;
         tracesRays = false;
-        drawsShadows = false;
+        sendsRaysAhead = false;
         base.ReleaseDeviceResources();
     }
 }
