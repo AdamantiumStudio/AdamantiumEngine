@@ -18,6 +18,9 @@ internal sealed class PosedGeometry : DisposableObject
 
     private readonly IGraphicsDevice _device;
     private readonly RenderGeometry _skinned;
+    // Whether a frame drawn to its end has posed it, and whether the one being drawn has.
+    private bool _hasPose;
+    private bool _isPosed;
 
     /// <param name="device">The device it is posed and traced on.</param>
     /// <param name="skinned">The mesh as it was bound, of <see cref="SkinnedMeshVertex"/>, made ready by
@@ -61,8 +64,13 @@ internal sealed class PosedGeometry : DisposableObject
     /// <summary>Whether the frame being drawn has a copy of it.</summary>
     public bool IsWanted { get; set; }
 
-    /// <summary>Whether a frame drawn to its end has posed it: the next pose has one before it.</summary>
-    public bool HasPose { get; set; }
+    /// <summary>Keeps the pose of the frame ended for the next to tell what moved, where the frame came to pose it.
+    /// </summary>
+    public void KeepPose()
+    {
+        _hasPose |= _isPosed;
+        _isPosed = false;
+    }
 
     /// <summary>Puts it where its joints carry it, for what the frame records after.</summary>
     /// <param name="effect">What poses it.</param>
@@ -73,21 +81,22 @@ internal sealed class PosedGeometry : DisposableObject
         effect.Skinned.SetValue(_skinned.VertexBuffer.GetDeviceAddress());
         effect.Posed.SetValue(Vertices.GetDeviceAddress());
         effect.PreviousVertices.SetValue(PreviousVertices.GetDeviceAddress());
-        effect.HasPreviousPose.SetValue(HasPose ? 1u : 0u);
+        effect.HasPreviousPose.SetValue(_hasPose ? 1u : 0u);
         effect.VertexCount.SetValue(count);
         effect.Joints.SetValue(palettes + FirstJoint * (ulong)Unsafe.SizeOf<Matrix4x4F>());
         effect.JointCount.SetValue(JointCount);
         effect.PosingVerticesPass.Apply();
         // A frame in flight may still read them.
-        _device.BufferBarrier(Vertices, PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
-            PipelineStages.ComputeShader, MemoryAccess.ShaderRead | MemoryAccess.ShaderWrite);
+        _device.BufferBarrier(Vertices, PipelineStages.FragmentShader | PipelineStages.ComputeShader,
+            MemoryAccess.ShaderRead, PipelineStages.ComputeShader, MemoryAccess.ShaderRead | MemoryAccess.ShaderWrite);
         _device.BufferBarrier(PreviousVertices, PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
         _device.Dispatch((count + GroupVertices - 1) / GroupVertices);
         _device.BufferBarrier(Vertices, PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
-            PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
+            PipelineStages.FragmentShader | PipelineStages.ComputeShader, MemoryAccess.ShaderRead);
         _device.BufferBarrier(PreviousVertices, PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
             PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
         Rays.Move(Vertices, Corners);
+        _isPosed = true;
     }
 }

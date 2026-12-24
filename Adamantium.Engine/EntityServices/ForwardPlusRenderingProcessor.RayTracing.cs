@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.Rendering;
@@ -8,29 +9,136 @@ using Adamantium.Mathematics;
 
 namespace Adamantium.Engine.EntityServices;
 
-// The scene drawn by rays in place of the lit passes, for a view set to ViewDisplay.RayTraced.
+// The scene drawn by rays in place of the lit passes, for a view set to ViewDisplay.RayTraced; in any other the
+// shadows and reflections, found by rays ahead of the lit passes.
 public partial class ForwardPlusRenderingProcessor
 {
+    // What the rays of the view meet.
+    private TracedScene tracedScene;
     private RayTracedView rayTracedView;
-    // Whether the view being drawn is drawn by rays.
+    private TracedLight tracedLight;
+    // Whether the view being drawn is drawn by rays, and whether it is drawn by the lit passes with what rays sent
+    // ahead of them find.
     private bool tracesRays;
+    private bool sendsRaysAhead;
+    // Whether the frame's scene asks for reflections by rays, and whether a surface to mirror is in the view.
+    private bool mirrorsByRays;
+    private bool isMirrorSeen;
+    // How many lights of the view prepared last cast shadows.
+    private int shadowsCast;
 
     /// <summary>How many frames the picture of a view drawn by rays is the mean of, up to a few thousand; none for a
     /// view drawn another way.</summary>
     public int RayTracedFrames { get; private set; }
 
-    // Takes the way the view is drawn for the frame; one no longer drawn by rays keeps no picture of theirs.
+    /// <summary>Whether the lights whose shadows are on cast them in the view, where the device traces rays; one set to
+    /// <see cref="ViewDisplay.RayTraced"/> has the shadows of those lights either way.</summary>
+    public bool CastsShadows { get; set; } = true;
+
+    /// <summary>Whether a scene that asks for reflections by rays (<see cref="SceneEnvironment.HasTracedReflections"/>)
+    /// has them in the view, where the device traces rays; one set to <see cref="ViewDisplay.RayTraced"/> mirrors
+    /// everything either way.</summary>
+    public bool TracesReflections { get; set; } = true;
+
+    private bool NeedsTracedScene => tracesRays || sendsRaysAhead;
+
+    // Takes the way the view is drawn for the frame; one no longer drawn by rays keeps no picture of theirs. A capture
+    // is lit with no shadows: it is seen from another place than the scene the rays of the frame meet.
     private void ChooseRays()
     {
-        tracesRays = !capturing && Display == ViewDisplay.RayTraced && GraphicsDevice.MainDevice.IsRayTracingEnabled;
+        var canTrace = !capturing && GraphicsDevice.MainDevice.IsRayTracingEnabled;
+        tracesRays = canTrace && Display == ViewDisplay.RayTraced;
+        sendsRaysAhead = canTrace && !tracesRays && (shadowsCast > 0 || mirrorsByRays);
+        isMirrorSeen = false;
+        if (NeedsTracedScene)
+        {
+            tracedScene ??= new TracedScene(GraphicsDevice);
+        }
+
         if (tracesRays)
         {
-            rayTracedView ??= new RayTracedView(GraphicsDevice);
+            rayTracedView ??= new RayTracedView(GraphicsDevice, tracedScene);
         }
         else if (!capturing)
         {
             rayTracedView?.LetGoOfPicture();
         }
+
+        if (!capturing && !NeedsTracedScene)
+        {
+            tracedScene?.LetGoOfPosed();
+        }
+    }
+
+    // Which of the view's lights that cast shadows the light is, from 1; 0 where it casts none, or there are as many
+    // before it as can be. In the usual frame one that lights nothing of the view has shadows in mirrors alone.
+    private uint NumberShadows(Light light, Camera camera)
+    {
+        if (!light.IsWithShadows)
+        {
+            return 0;
+        }
+
+        // Drawn by rays, a view mirrors what is out of it too, and keeps no shares to have room for.
+        if (Display == ViewDisplay.RayTraced)
+        {
+            return (uint)++shadowsCast;
+        }
+
+        if (!CastsShadows)
+        {
+            return 0;
+        }
+
+        var reached = new BoundingSphere<double>(light.Owner.Transform.WorldPosition.ToVector(), light.Range);
+        if (light.Type != LightType.Directional && !camera.Sees(reached, camera.WorldPosition))
+        {
+            return mirrorsByRays ? TracedLight.ShadowsInMirrors : 0;
+        }
+
+        return shadowsCast < TracedLight.MostShadows ? (uint)++shadowsCast : 0;
+    }
+
+    // Builds what the rays meet and finds the shadows and what is mirrored: once the effect has all of the view.
+    // In a view with nothing to take either no rays are sent.
+    private void SendRaysAhead(ulong paletteAddress)
+    {
+        if (sendsRaysAhead)
+        {
+            tracedScene.LetGoOfUnwanted();
+        }
+
+        var hasMirrors = mirrorsByRays && isMirrorSeen;
+        var hasSeeThrough = IsAnyMetByRays(weightedGroups);
+        sendsRaysAhead = sendsRaysAhead && (hasMirrors || shadowsCast > 0 &&
+            (hasSeeThrough || IsAnyMetByRays(groupsDrawn)));
+        if (!sendsRaysAhead)
+        {
+            tracedLight?.LetGo();
+            return;
+        }
+
+        tracedLight ??= new TracedLight(GraphicsDevice, effect);
+        tracedScene.Pose(paletteAddress);
+        tracedScene.Build();
+        tracedLight.Find(Window.Camera, tracedScene, ViewLights.ViewportRect, shadowsCast, hasMirrors, hasSeeThrough);
+    }
+
+    // Whether a surface may be smooth enough somewhere for what it mirrors to be found by rays.
+    private static bool CanMirror(Material material) => material is { Lighting: LightingModel.PBR } &&
+        (material.RoughnessFactor < TracedLight.RoughestMirror || material.MetallicRoughnessTexture != null);
+
+    private static bool IsAnyMetByRays(List<MeshDrawGroup> groups)
+    {
+        foreach (var group in groups)
+        {
+            if (group.Key.IsMetByRays)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A mesh drawn as it stands and tested against the depth like any other; the rest is left to the usual passes.
@@ -55,11 +163,11 @@ public partial class ForwardPlusRenderingProcessor
         var culledTurn = CulledTurnOf(MeshRenderExtensions.CullModeOf(material, world));
         if (isBent)
         {
-            rayTracedView.AddSkinned(entity, geometry, skin, copy, material, culledTurn);
+            tracedScene.AddSkinned(entity, geometry, skin, copy, material, culledTurn);
         }
         else
         {
-            rayTracedView.Add(entity, geometry, copy, material, culledTurn);
+            tracedScene.Add(entity, geometry, copy, material, culledTurn);
         }
 
         return true;
@@ -76,6 +184,12 @@ public partial class ForwardPlusRenderingProcessor
     // yet.
     private void EndRays()
     {
+        if (sendsRaysAhead)
+        {
+            sendsRaysAhead = false;
+            tracedScene.KeepPoses();
+        }
+
         if (!tracesRays)
         {
             RayTracedFrames = 0;

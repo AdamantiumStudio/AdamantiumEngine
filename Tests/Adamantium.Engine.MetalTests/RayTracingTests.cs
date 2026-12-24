@@ -615,7 +615,7 @@ public class RayTracingTests
 
         var mesh = new RayMesh(_vertices.GetDeviceAddress(), _indices.GetDeviceAddress(), 0, 0, 0, 0);
         var meshes = Keep(MakeBuffer(Enumerable.Repeat(mesh, copies.Length).ToArray()));
-        _effect.Parameters["Instances"].SetValue(Keep(MakeBuffer(copies)).GetDeviceAddress());
+        _effect.Parameters["RayCopies"].SetValue(Keep(MakeBuffer(copies)).GetDeviceAddress());
         _effect.Parameters["RayMeshes"].SetValue(meshes.GetDeviceAddress());
     }
 

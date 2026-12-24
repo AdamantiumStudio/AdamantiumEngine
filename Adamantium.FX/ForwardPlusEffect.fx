@@ -1,13 +1,18 @@
 // Clustered forward shading. AssignLights lists, per cluster, the point and spot lights that reach it; the lit passes
 // shade a pixel with its own cluster's list - the ForwardPlus technique by the simple lighting model
 // (Includes/SimpleLighting.fxh), the PBR technique by the PBR one (Includes/PBRLighting.fxh). The see-through layers'
-// composite serves both.
+// composite serves both. FindLight goes ahead of the lit passes of a view with shadows or reflections and finds them by
+// rays, where the card traces them; the lit passes send none.
 
 #include "Includes/MeshPixel.fxh"
 #include "Includes/Meshlets.fxh"
 #include "Includes/ClusteredLights.fxh"
 #include "Includes/SimpleLighting.fxh"
 #include "Includes/PBRLighting.fxh"
+#include "Includes/Rays.fxh"
+#include "Includes/TracedLighting.fxh"
+#include "Includes/MirroredLight.fxh"
+#include "Includes/TracedLight.fxh"
 #include "Includes/FullscreenTriangle.fxh"
 
 // The see-through layers' textures in meshTextures, resolved: the weighted sums and the coverage.
@@ -69,7 +74,8 @@ void Depth_PS()
 [shader("fragment")]
 float4 LitColored_PS(LIT_PIXEL input) : SV_TARGET
 {
-    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy,
+        TracedLight::At(input, 0, 0));
     return float4(lit + EmissionOf(input), 1.0f);
 }
 
@@ -77,7 +83,8 @@ float4 LitColored_PS(LIT_PIXEL input) : SV_TARGET
 float4 LitTextured_PS(LIT_PIXEL input) : SV_TARGET
 {
     float4 surface = SurfaceOf(input);
-    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy,
+        TracedLight::At(input, 0, 0));
     return float4(lit + EmissionOf(input), 1.0f);
 }
 
@@ -86,7 +93,8 @@ float4 LitMaskedTextured_PS(LIT_PIXEL input) : SV_TARGET
 {
     // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
     float4 surface = SurfaceOf(input);
-    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy,
+        TracedLight::At(input, 0, 0));
     CutOut(input, surface.a);
     return float4(lit + EmissionOf(input), 1.0f);
 }
@@ -94,7 +102,8 @@ float4 LitMaskedTextured_PS(LIT_PIXEL input) : SV_TARGET
 [shader("fragment")]
 WEIGHTED_PIXEL LitWeightedColored_PS(LIT_PIXEL input)
 {
-    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy,
+        TracedLight::At(input, 1, SeeThroughLayers));
     return Weighted(lit + EmissionOf(input), input.albedo.a, input.viewPosition.z);
 }
 
@@ -102,14 +111,15 @@ WEIGHTED_PIXEL LitWeightedColored_PS(LIT_PIXEL input)
 WEIGHTED_PIXEL LitWeightedTextured_PS(LIT_PIXEL input)
 {
     float4 surface = SurfaceOf(input);
-    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy,
+        TracedLight::At(input, 1, SeeThroughLayers));
     return Weighted(lit + EmissionOf(input), surface.a * input.albedo.a, input.viewPosition.z);
 }
 
 [shader("fragment")]
 float4 PBROpaque_PS(LIT_PIXEL input) : SV_TARGET
 {
-    return float4(ToTargetColorSpace(LitPBR(input, BaseColorOf(input)).rgb), 1.0f);
+    return float4(ToTargetColorSpace(LitPBR(input, BaseColorOf(input), TracedLight::At(input, 0, 0)).rgb), 1.0f);
 }
 
 [shader("fragment")]
@@ -117,7 +127,7 @@ float4 PBRMasked_PS(LIT_PIXEL input) : SV_TARGET
 {
     // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
     float4 base = BaseColorOf(input);
-    float3 lit = LitPBR(input, base).rgb;
+    float3 lit = LitPBR(input, base, TracedLight::At(input, 0, 0)).rgb;
     clip(base.a - input.alphaCutoff);
     return float4(ToTargetColorSpace(lit), 1.0f);
 }
@@ -125,7 +135,7 @@ float4 PBRMasked_PS(LIT_PIXEL input) : SV_TARGET
 [shader("fragment")]
 WEIGHTED_PIXEL PBRWeighted_PS(LIT_PIXEL input)
 {
-    float4 lit = LitPBR(input, BaseColorOf(input));
+    float4 lit = LitPBR(input, BaseColorOf(input), TracedLight::At(input, 1, SeeThroughLayers));
     return Weighted(ToTargetColorSpace(lit.rgb), lit.a, input.viewPosition.z);
 }
 
@@ -149,6 +159,11 @@ technique ForwardPlus
     pass AssignLights
     {
         ComputeShader = AssignLightsCS;
+    }
+
+    pass FindLight
+    {
+        ComputeShader = FindLight_CS;
     }
 
     pass Depth

@@ -51,6 +51,11 @@ public sealed partial class SceneEnvironment
     [Bindable]
     public partial bool HighDynamicRange { get; set; }
 
+    /// <summary>Whether smooth physically based surfaces mirror what is round them, found by rays where the graphics
+    /// card traces them, in place of the environment map alone.</summary>
+    [Bindable]
+    public partial bool HasTracedReflections { get; set; }
+
     /// <summary>How many stops brighter the light is taken before the tone curve; 0 takes it as it is.</summary>
     [Bindable]
     public partial float Exposure { get; set; }

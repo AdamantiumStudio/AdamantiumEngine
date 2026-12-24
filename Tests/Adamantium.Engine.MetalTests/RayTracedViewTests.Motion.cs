@@ -634,10 +634,12 @@ public partial class RayTracedViewTests
         return new Vector2F(seen.X / seen.W, seen.Y / seen.W) * (0.5f * RaysAcross);
     }
 
-    private void MakeRoom()
+    // Gives the sun that shines in it.
+    private Light MakeRoom()
     {
         Light(0.3f);
-        AddSun();
+        var sun = AddSun().GetComponent<Light>();
+        sun.IsWithShadows = true;
         AddBox(new Vector3<double>(8, 0.1, 8), new WorldPosition(0, 1, 0),
             new Material { DiffuseColor = new Vector4F(0.8f, 0.8f, 0.8f, 1) });
         AddBox(new Vector3<double>(1, 1.4, 1), new WorldPosition(-1, 0.25, 0.5),
@@ -645,6 +647,7 @@ public partial class RayTracedViewTests
         var ball = Add(new SphereShape { Tessellation = 48 },
             new Material { Lighting = LightingModel.PBR, MetallicFactor = 1, RoughnessFactor = 0.3f });
         ball.Transform.Position = new WorldPosition(0.8, 0.4, 0);
+        return sun;
     }
 
     private static WorldPosition EyeInRoom(int frame) => new(-1.5 + 0.03 * frame, -1.6, -3.5);

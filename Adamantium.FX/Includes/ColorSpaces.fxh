@@ -21,6 +21,12 @@ float3 ToTargetColorSpace(float3 color)
     return LinearColorSpace != 0 ? color : Srgb(color);
 }
 
+// The linear light a color drawn into the target is shown as.
+float3 FromTargetColorSpace(float3 color)
+{
+    return LinearColorSpace != 0 ? color : Linear(saturate(color));
+}
+
 // AgX (Troy Sobotka), as fitted for real time by Benjamin Wrensch: the light into a log space a little narrower than the
 // sRGB gamut, a sigmoid over it, and back - bright colors go to white as film does, not to a flat hue.
 float3 AgxContrast(float3 x)

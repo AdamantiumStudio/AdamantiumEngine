@@ -37,6 +37,11 @@ public class EngineEffectsTests
                 {
                     Assert.That(effect.Techniques[technique.Name].Passes[pass.Name].Apply, Throws.Nothing,
                         $"{technique.Name}.{pass.Name}");
+                    if (pass.Stages.Exists(link => link.Stage is EffectStage.Compute))
+                    {
+                        // Of no groups: for the pipeline alone, which the first dispatch makes.
+                        Assert.That(() => _device.Dispatch(0, 0, 0), Throws.Nothing, $"{technique.Name}.{pass.Name}");
+                    }
                 }
             }
         }));

@@ -62,7 +62,7 @@ public class SceneBuilderTests
         {
             Uid = 10, Name = "Lamp", Type = LightType.Spot, Parent = 1, Position = new Vector3<double>(0, 3, 0),
             Color = new Vector3F(1, 0.5f, 0.25f), Intensity = 3, Range = 15, InnerSpotAngle = 20, OuterSpotAngle = 35,
-            Shadows = true
+            Shadows = true, SourceRadius = 0.2f, SourceAngle = 2
         });
         scene.Cameras.Add(new SceneCamera
         {
@@ -107,11 +107,13 @@ public class SceneBuilderTests
         {
             Environment = new SceneEnvironmentEntry
             {
-                Time = 36.5, TimeSpeed = 1000, HighDynamicRange = true, Exposure = -1, Glow = 0.1f
+                Time = 36.5, TimeSpeed = 1000, HighDynamicRange = true, Exposure = -1, Glow = 0.1f,
+                HasTracedReflections = true
             }
         };
         await Build(scene);
         var environment = universe.EntityWorld.MainScene.Environment;
+        var hadReflections = environment.HasTracedReflections;
 
         var back = SceneCapture.Capture(universe.EntityWorld.MainScene).Environment;
         var built = (environment.HighDynamicRange, environment.Exposure, environment.Glow);
@@ -123,7 +125,9 @@ public class SceneBuilderTests
             Assert.That(built, Is.EqualTo((true, -1f, 0.1f)));
             Assert.That(time, Is.EqualTo((36.5, 1000d)));
             Assert.That(back, Is.EqualTo(scene.Environment));
+            Assert.That(hadReflections, Is.True);
             Assert.That(environment.HighDynamicRange, Is.False, "a file without the section");
+            Assert.That(environment.HasTracedReflections, Is.False, "a file without the section");
             Assert.That((environment.Time, environment.TimeSpeed), Is.EqualTo((0d, 60d)), "a file without the section");
             Assert.That(SceneCapture.Capture(universe.EntityWorld.MainScene).Environment, Is.Null);
         });
@@ -400,6 +404,8 @@ public class SceneBuilderTests
             Assert.That((lamp.Intensity, lamp.Range, lamp.Shadows), Is.EqualTo((3f, 15f, true)));
             Assert.That(lamp.InnerSpotAngle, Is.EqualTo(20).Within(1e-4));
             Assert.That(lamp.OuterSpotAngle, Is.EqualTo(35).Within(1e-4));
+            Assert.That(lamp.SourceRadius, Is.EqualTo(0.2f));
+            Assert.That(lamp.SourceAngle, Is.EqualTo(2).Within(1e-4));
 
             var intro = back.Cameras.Single();
             Assert.That((intro.Uid, intro.Name, intro.Type), Is.EqualTo(((UInt128)20, "Intro", CameraType.ThirdPersonFree)));

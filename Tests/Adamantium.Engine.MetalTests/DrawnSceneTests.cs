@@ -129,12 +129,16 @@ public abstract class DrawnSceneTests
 
     protected Entity AddSun() => AddLight(LightType.Directional, WorldPosition.Zero);
 
-    /// <summary>The scene's one light, shining down and back toward -Z.</summary>
+    /// <summary>A light shining down and back toward -Z.</summary>
     protected Entity AddLight(LightType type, WorldPosition position)
     {
         var scene = _universe.EntityWorld.MainScene;
-        var lights = new LightManager(_universe, scene);
-        scene.Satellites.Add(lights);
+        if (!scene.Satellites.TryGet<LightManager>(out var lights))
+        {
+            lights = new LightManager(_universe, scene);
+            scene.Satellites.Add(lights);
+        }
+
         var light = new LightTemplate().BuildEntity(null, type.ToString(), type);
         var downward = float.DegreesToRadians(150);
         light.Transform.Position = position;

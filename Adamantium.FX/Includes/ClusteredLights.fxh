@@ -53,7 +53,13 @@ struct ClusterLight
     float4 colorCosOuter;       // rgb color times intensity, w cosine of the outer half-angle
     float4 directionCosInner;   // xyz where it shines, w cosine of the inner half-angle
     LightKind kind;
-    uint3 reserved;
+    // Which it is of the view's lights that cast shadows, from 1; 0 for one that casts none, the greatest there is for
+    // one whose shadows are seen in mirrors alone.
+    uint shadowNumber;
+    // The radius of what gives the light, in meters; of a directional light the tangent of half the angle it is seen
+    // across.
+    float sourceSize;
+    uint reserved;
 
     // What the light sends to a position: a directional light the same everywhere; a point or spot light fading out
     // towards its range and, for a spot, its cone.
@@ -88,6 +94,39 @@ interface ILightResponse
     float3 Respond(float3 toLight, float3 radiance);
 }
 
+// What comes to a surface: how much is left of a light there, whatever stands in its way, and what the surface mirrors.
+interface ILightPath
+{
+    // Whether nothing stands in the way of any light of the pixel.
+    bool IsClear();
+
+    // Of what a light gives a surface at a position in view space, as much as comes through to it.
+    float3 LetThrough(float3 given, ClusterLight light, LightReach reach, float3 position);
+
+    // What a surface of a roughness mirrors along a way from its position, both in view space: the image given, of the
+    // environment, or what is known to be there in its place.
+    float3 Mirrored(float3 image, float3 way, float3 position, float rough);
+}
+
+// Nothing stands in the way of any light, and nothing but the environment is mirrored.
+struct ClearPath : ILightPath
+{
+    bool IsClear()
+    {
+        return true;
+    }
+
+    float3 LetThrough(float3 given, ClusterLight light, LightReach reach, float3 position)
+    {
+        return given;
+    }
+
+    float3 Mirrored(float3 image, float3 way, float3 position, float rough)
+    {
+        return image;
+    }
+};
+
 uint ClusterAt(float2 pixel, float depth)
 {
     float2 place = saturate((pixel - ViewportRect.xy) / ViewportRect.zw);
@@ -98,24 +137,42 @@ uint ClusterAt(float2 pixel, float depth)
     return x + y * ClusterX + z * ClusterX * ClusterY;
 }
 
-// The light of every light that reaches a pixel at a position in view space: the directional ones, then the pixel's
-// cluster's.
-float3 DirectLight<T : ILightResponse>(T surface, float3 position, float2 pixel)
+// How many lights reach a cluster: the directional ones, then its own.
+uint LightsOf(uint cluster)
+{
+    return DirectionalCount + ClusterCounts[cluster];
+}
+
+ClusterLight LightOf(uint cluster, uint number)
+{
+    return Lights[number < DirectionalCount ? number
+        : ClusterLights[cluster * MaxLightsPerCluster + number - DirectionalCount]];
+}
+
+float3 SumOfLights<T : ILightResponse, P : ILightPath>(T surface, float3 position, float2 pixel, P path)
 {
     float3 lit = 0.0f;
-    for (uint i = 0; i < DirectionalCount; i++)
-    {
-        LightReach reach = Lights[i].ReachAt(position);
-        lit += surface.Respond(reach.toLight, reach.radiance);
-    }
-
     uint cluster = ClusterAt(pixel, position.z);
-    uint count = ClusterCounts[cluster];
-    for (uint k = 0; k < count; k++)
+    uint count = LightsOf(cluster);
+    for (uint i = 0; i < count; i++)
     {
-        LightReach reach = Lights[ClusterLights[cluster * MaxLightsPerCluster + k]].ReachAt(position);
-        lit += surface.Respond(reach.toLight, reach.radiance);
+        ClusterLight light = LightOf(cluster, i);
+        LightReach reach = light.ReachAt(position);
+        lit += path.LetThrough(surface.Respond(reach.toLight, reach.radiance), light, reach, position);
     }
 
     return lit;
+}
+
+// The light of every light that reaches a pixel at a position in view space, along the paths given.
+float3 DirectLight<T : ILightResponse, P : ILightPath>(T surface, float3 position, float2 pixel, P path)
+{
+    // Asked once and not for each light: with hundreds of them that is dear.
+    if (path.IsClear())
+    {
+        ClearPath clear;
+        return SumOfLights(surface, position, pixel, clear);
+    }
+
+    return SumOfLights(surface, position, pixel, path);
 }

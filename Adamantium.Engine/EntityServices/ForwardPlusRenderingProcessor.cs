@@ -260,6 +260,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         highDynamicRange = environment?.HighDynamicRange == true;
+        mirrorsByRays = TracesReflections && environment?.HasTracedReflections == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
         TakeEnvironmentCaptures();
@@ -343,12 +344,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
         effect.ForwardPlusAssignLightsPass.Apply();
         GraphicsDevice.Dispatch((ClusterCount + 63) / 64);
+        // Read by the lit passes, and by the pass that sends rays ahead of them.
         GraphicsDevice.BufferBarrier(clusterCounts[frame],
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
-            PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
+            PipelineStages.FragmentShader | PipelineStages.ComputeShader, MemoryAccess.ShaderRead);
         GraphicsDevice.BufferBarrier(clusterLists[frame],
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
-            PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
+            PipelineStages.FragmentShader | PipelineStages.ComputeShader, MemoryAccess.ShaderRead);
         return count;
     }
 
@@ -412,6 +414,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             // hide. The see-through layers are weighted, in any order.
             SortNearestFirst(groupsDrawn);
             UploadInstances(paletteAddress);
+            if (!capturing)
+            {
+                SendRaysAhead(paletteAddress);
+            }
+
             drawCalls += DrawDepth(groupsDrawn);
             DrawGroups(groupsDrawn);
             // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
@@ -447,6 +454,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private int CollectLights(Camera camera, out int directional)
     {
         directional = 0;
+        shadowsCast = 0;
         if (Scene is not { } scene || !scene.Satellites.TryGet<LightManager>(out var lightManager))
         {
             return 0;
@@ -465,7 +473,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             var light = lights[i];
             if (light.IsEnabled && light.Owner is { Visible: true })
             {
-                frameLights[count++] = light.ToClusterLight(camera);
+                frameLights[count] = light.ToClusterLight(camera);
+                frameLights[count++].ShadowNumber = NumberShadows(light, camera);
             }
         }
 
@@ -750,7 +759,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var triangles = TriangleCount(meshData);
         trianglesInScene += triangles;
         // The rays meet what is out of the view too.
-        if (!inView && !tracesRays)
+        if (!inView && !NeedsTracedScene)
         {
             return true;
         }
@@ -760,7 +769,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             if (!IsMaskedOut(material) && material?.AlphaMode != AlphaMode.Blend)
             {
-                Enqueue(entity, meshData, material, WorldInCapture(entity), showsMeshlets: false);
+                Enqueue(entity, meshData, material, WorldInCapture(entity), showsMeshlets: false,
+                    isMetByRays: false);
             }
 
             return true;
@@ -774,12 +784,16 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         var (shaded, wired) = Drawn(Display, shown);
         shaded &= !IsMaskedOut(material);
-        var traced = tracesRays && shaded && transformation.Computed && CanBeTraced(meshData)
-                     && AddForRays(entity, meshData, material, transformation.WorldMatrixF);
+        var isMet = NeedsTracedScene && shaded && transformation.Computed && CanBeTraced(meshData)
+                    && AddForRays(entity, meshData, material, transformation.WorldMatrixF);
+        // In a view drawn by rays, what they meet they draw.
+        var traced = isMet && tracesRays;
         if (!inView || !shaded && !wired)
         {
             return true;
         }
+
+        isMirrorSeen |= isMet && CanMirror(material);
 
         // A blended surface's wire is drawn after it, not faded with it.
         var blended = shaded && material?.AlphaMode == AlphaMode.Blend;
@@ -787,7 +801,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         if (shaded && !traced)
         {
             Enqueue(entity, meshData, material, transformation.WorldMatrixF, showsMeshlets:
-                Display == ViewDisplay.Meshlets && shown is EntityDisplay.AsView or EntityDisplay.Inherited);
+                Display == ViewDisplay.Meshlets && shown is EntityDisplay.AsView or EntityDisplay.Inherited, isMet);
         }
 
         if (wired)
@@ -918,7 +932,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
     }
 
-    private void Enqueue(Entity entity, MeshData meshData, Material material, in Matrix4x4F world, bool showsMeshlets)
+    private void Enqueue(Entity entity, MeshData meshData, Material material, in Matrix4x4F world, bool showsMeshlets,
+        bool isMetByRays)
     {
         var geometry = geometryCache.GetOrCreate(meshData.Mesh, meshData.ResolveVertexType());
         var byMeshlets = CanDrawMeshlets(meshData) && geometry.PrepareMeshlets(GraphicsDevice, meshData.Mesh);
@@ -946,7 +961,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         var key = new MeshDrawKey(geometry, pass, cull, meshData.DepthTestEnabled,
             !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride, byMeshlets,
-            colorsMeshlets);
+            colorsMeshlets, isMetByRays);
         if (!groups.TryGetValue(key, out var group))
         {
             group = spareGroups.Count > 0 ? spareGroups.Pop() : new MeshDrawGroup();
@@ -1136,6 +1151,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     // All its copies by the pass, or by the meshlets' one that draws the same.
     private void DrawGroup(MeshDrawGroup group, IEffectPass pass)
     {
+        tracedLight?.GiveTo(group.Key.IsMetByRays);
         if (group.Key.ByMeshlets)
         {
             DrawMeshlets(group, MeshletPassOf(pass));
@@ -1319,7 +1335,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         wiresOverBlended.Clear();
         colliders.Clear();
         captureFrames.Clear();
-        rayTracedView?.ForgetCopies();
+        tracedScene?.ForgetCopies();
     }
 
     private void Recycle(List<MeshDrawGroup> recycled)
@@ -1458,10 +1474,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         geometryCache?.Dispose();
         particles?.Dispose();
         visualEffects?.Dispose();
+        tracedLight?.Dispose();
         effect?.Dispose();
         basicEffect?.Dispose();
         meshletCounter?.Dispose();
         rayTracedView?.Dispose();
+        tracedScene?.Dispose();
         foreach (var buffer in clusterCounts)
         {
             buffer.Dispose();
@@ -1480,8 +1498,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         basicEffect = null;
         meshletCounter = null;
         rayTracedView = null;
+        tracedLight = null;
+        tracedScene = null;
         countsFrame = false;
         tracesRays = false;
+        sendsRaysAhead = false;
         base.ReleaseDeviceResources();
     }
 }

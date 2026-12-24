@@ -260,6 +260,12 @@ namespace Adamantium.ECS.Components
                    != ContainmentType.Disjoint;
         }
 
+        /// <summary>Whether any of <paramref name="sphere"/>, in the world, is within <see cref="Frustum"/>, as
+        /// <see cref="Sees(in BoundingBox{double}, in WorldPosition)"/> tells of a box.</summary>
+        public bool Sees(in BoundingSphere<double> sphere, in WorldPosition eye) =>
+            Frustum == default || Frustum.Intersects(new BoundingSphere<float>(
+                (sphere.Center - eye.ToVector()).As<float>(), (float)sphere.Radius));
+
         /// <summary>How long, in milliseconds, a camera hung on another entity or taken off one takes to get from where it
         /// stood and looked to its new place and view; 0 jumps there.</summary>
         public int HostChangeTime { get; set; } = 250;
@@ -291,6 +297,17 @@ namespace Adamantium.ECS.Components
         public partial CameraType Type { get; set; }
 
         public virtual Matrix4x4F ProjectionMatrix => ProjectionOf(ProjectionType);
+
+        /// <summary>The depths <see cref="ProjectionMatrix"/> cuts the view at, near and far, while one kind of
+        /// projection flows into another too; as far as a number goes where it has no far plane.</summary>
+        public Vector2<float> GetClipDepths()
+        {
+            var projection = ProjectionMatrix;
+            // Where the depth is 1 and 0, it being reversed.
+            var near = (projection.M44 - projection.M43) / (projection.M33 - projection.M34);
+            var far = projection.M33 != 0f ? -projection.M43 / projection.M33 : float.MaxValue;
+            return new Vector2<float>(near, far);
+        }
 
         /// <summary>The projection a camera draws with for the kind.</summary>
         public Matrix4x4F ProjectionOf(CameraProjectionType type)
