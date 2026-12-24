@@ -6,6 +6,7 @@
 // is none; the shares of the lights that cast shadows by their numbers, a byte each, four to a uint; and last, in a
 // view that has mirrors, what it mirrors, packed, NoImage where no ray was sent for that. After those of the surfaces
 // that hide what is behind them, those of the see-through ones nearest to the eye, a layer after another.
+// Null for a surface that has none found for it.
 uint* Found;
 uint2 FoundSize;
 // How many uints a pixel has in a layer.
@@ -158,10 +159,16 @@ void FindLight_CS(uint3 id : SV_DispatchThreadID)
     }
 }
 
-// The lights that cast shadows come to a pixel as far as the rays found, and it mirrors what they found.
+// The lights that cast shadows come to a pixel as far as the rays found, and it mirrors what they found; with nothing
+// found all the light comes, and the environment is mirrored alone.
 struct FoundLight : ILightPath
 {
     uint* found;
+
+    bool IsClear()
+    {
+        return Found == nullptr;
+    }
 
     float3 LetThrough(float3 given, ClusterLight light, LightReach reach, float3 position)
     {
@@ -177,7 +184,7 @@ struct FoundLight : ILightPath
 
     float3 Mirrored(float3 image, float3 way, float3 position, float rough)
     {
-        float share = ShareOfRays(rough);
+        float share = Found == nullptr ? 0.0f : ShareOfRays(rough);
         if (share <= 0.0f)
         {
             return image;
@@ -192,12 +199,18 @@ struct FoundLight : ILightPath
     // surface changes evenly.
     static FoundLight At(LIT_PIXEL lit, uint first, uint last)
     {
+        FoundLight path;
+        path.found = Found;
+        if (Found == nullptr)
+        {
+            return path;
+        }
+
         int2 pixel = clamp(int2(lit.position.xy - ViewportRect.xy), 0, int2(FoundSize) - 1);
         float depth = EvenDepth(lit.viewPosition.z);
         float2 slope = float2(ddx(depth), ddy(depth));
         // The same but for rounding, of a triangle's corners to parts of a pixel too.
         float same = 1e-5f * abs(depth) + 0.01f * (abs(slope.x) + abs(slope.y));
-        FoundLight path;
         path.found = FoundAt(pixel, first);
         float apart = abs(asfloat(path.found[0]) - depth);
         for (uint layer = first + 1; layer <= last; layer++)

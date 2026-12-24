@@ -97,6 +97,9 @@ interface ILightResponse
 // What comes to a surface: how much is left of a light there, whatever stands in its way, and what the surface mirrors.
 interface ILightPath
 {
+    // Whether nothing stands in the way of any light of the pixel.
+    bool IsClear();
+
     // Of what a light gives a surface at a position in view space, as much as comes through to it.
     float3 LetThrough(float3 given, ClusterLight light, LightReach reach, float3 position);
 
@@ -108,6 +111,11 @@ interface ILightPath
 // Nothing stands in the way of any light, and nothing but the environment is mirrored.
 struct ClearPath : ILightPath
 {
+    bool IsClear()
+    {
+        return true;
+    }
+
     float3 LetThrough(float3 given, ClusterLight light, LightReach reach, float3 position)
     {
         return given;
@@ -141,8 +149,7 @@ ClusterLight LightOf(uint cluster, uint number)
         : ClusterLights[cluster * MaxLightsPerCluster + number - DirectionalCount]];
 }
 
-// The light of every light that reaches a pixel at a position in view space, along the paths given.
-float3 DirectLight<T : ILightResponse, P : ILightPath>(T surface, float3 position, float2 pixel, P path)
+float3 SumOfLights<T : ILightResponse, P : ILightPath>(T surface, float3 position, float2 pixel, P path)
 {
     float3 lit = 0.0f;
     uint cluster = ClusterAt(pixel, position.z);
@@ -155,4 +162,17 @@ float3 DirectLight<T : ILightResponse, P : ILightPath>(T surface, float3 positio
     }
 
     return lit;
+}
+
+// The light of every light that reaches a pixel at a position in view space, along the paths given.
+float3 DirectLight<T : ILightResponse, P : ILightPath>(T surface, float3 position, float2 pixel, P path)
+{
+    // Asked once and not for each light: with hundreds of them that is dear.
+    if (path.IsClear())
+    {
+        ClearPath clear;
+        return SumOfLights(surface, position, pixel, clear);
+    }
+
+    return SumOfLights(surface, position, pixel, path);
 }

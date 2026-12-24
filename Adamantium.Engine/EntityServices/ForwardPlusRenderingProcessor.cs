@@ -1151,6 +1151,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     // All its copies by the pass, or by the meshlets' one that draws the same.
     private void DrawGroup(MeshDrawGroup group, IEffectPass pass)
     {
+        foundLight?.GiveTo(group.Key.IsMetByRays);
         if (group.Key.ByMeshlets)
         {
             DrawMeshlets(group, MeshletPassOf(pass));
@@ -1158,7 +1159,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         effect.InstanceBase.SetValue(group.First);
-        ApplyPass(pass, group.Key.IsMetByRays);
+        pass.Apply();
         group.Key.Geometry.Draw(GraphicsDevice, group.Key.State, (uint)group.Instances.Count);
     }
 
@@ -1190,7 +1191,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         for (var drawn = 0u; drawn < copies; drawn += meshlets.MostCopies)
         {
             effect.InstanceBase.SetValue(group.First + drawn);
-            ApplyPass(pass, group.Key.IsMetByRays);
+            pass.Apply();
             group.Key.State.Apply(GraphicsDevice, FillMode.Solid);
             GraphicsDevice.DrawMeshTasks(meshlets.Tasks, Math.Min(copies - drawn, meshlets.MostCopies));
         }
@@ -1473,11 +1474,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         geometryCache?.Dispose();
         particles?.Dispose();
         visualEffects?.Dispose();
+        foundLight?.Dispose();
         effect?.Dispose();
         basicEffect?.Dispose();
         meshletCounter?.Dispose();
         rayTracedView?.Dispose();
-        tracedPasses?.Dispose();
         tracedScene?.Dispose();
         foreach (var buffer in clusterCounts)
         {
@@ -1497,7 +1498,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         basicEffect = null;
         meshletCounter = null;
         rayTracedView = null;
-        tracedPasses = null;
+        foundLight = null;
         tracedScene = null;
         countsFrame = false;
         tracesRays = false;

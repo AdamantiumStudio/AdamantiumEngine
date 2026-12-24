@@ -89,6 +89,24 @@ public partial class RayTracedViewTests
         AssertMirroredAlike("mirrors-glass");
     }
 
+    // A card busy with other work gave a few pixels of one frame in a dozen a light that is not there.
+    [Test]
+    public void AMirror_StaysAsItIs_FrameAfterFrame()
+    {
+        MirrorByRays();
+        AddShadowingLight(LightType.Directional, false).Intensity = 10;
+        AddBehindTheEye(LightingModel.PBR);
+        AddMirrorWall(Mirror());
+        _processor.Display = ViewDisplay.Shaded;
+        var first = Draw(MirrorEye, WorldPosition.Zero, "mirrors-still.png");
+
+        for (var frame = 0; frame < 100; frame++)
+        {
+            RunFrame();
+            Assert.That(PixelsApart(ReadPicture("mirrors-still-now.png"), first, 2), Is.Zero, $"frame {frame}");
+        }
+    }
+
     // Each pane by what was found for it, not for the other.
     [Test]
     public void OfTwoPanes_TheSmoothOneMirrors([Values] bool isNearSmooth)

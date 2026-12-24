@@ -21,6 +21,8 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
     private MetalPassStage _task;
     private MetalPassStage _mesh;
     private MetalPassStage _pixel;
+    private MetalPassStage _compute;
+    private ComputePipelineState _computePipeline;
     private int _outputs;
 
     public MetalEffectPassShaders(MetalMainGraphicsDevice main, EffectData data, EffectData.Pass pass, string name,
@@ -43,8 +45,8 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
 
     public MetalPassStage[] Stages { get; private set; } = [];
 
-    /// <summary>The pipeline of a pass that computes; null of one that draws.</summary>
-    public ComputePipelineState Compute { get; private set; }
+    /// <summary>Whether the pass computes, not draws.</summary>
+    public bool IsComputePass => _compute != null;
 
     /// <summary>How many threads one group of the compute shader is.</summary>
     public Size GroupSize { get; private set; }
@@ -135,6 +137,16 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
         }
     }
 
+    /// <summary>The pipeline of a pass that computes, made the first time: of a long shader that takes a second.
+    /// </summary>
+    public ComputePipelineState GetComputePipeline()
+    {
+        lock (_sync)
+        {
+            return _computePipeline ??= CreateComputePipeline();
+        }
+    }
+
     public void Dispose()
     {
         // A render device being removed has its last frames drawn yet, and Metal keeps no pipeline for them.
@@ -143,9 +155,9 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
             _main.Releases.Add(pipeline);
         }
 
-        if (Compute != null)
+        if (_computePipeline != null)
         {
-            _main.Releases.Add(Compute);
+            _main.Releases.Add(_computePipeline);
         }
 
         foreach (var stage in Stages)
@@ -159,7 +171,26 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
         _task = null;
         _mesh = null;
         _pixel = null;
-        Compute = null;
+        _compute = null;
+        _computePipeline = null;
+    }
+
+    private ComputePipelineState CreateComputePipeline()
+    {
+        using var pool = AutoreleasePool.Create();
+        using var descriptor = new ComputePipelineDescriptor { ComputeFunctionDescriptor = _compute.Function };
+        descriptor.Label = _name;
+        descriptor.RequiredThreadsPerThreadgroup = GroupSize;
+        try
+        {
+            return _main.Compiler.NewComputePipelineState(descriptor, null);
+        }
+        catch (NSErrorException refusal)
+        {
+            // Kept: applying the pass throws it from now on, and it is not compiled again each frame.
+            UnsupportedReason = $"{_name}: {refusal.Message}";
+            throw new NotSupportedException(UnsupportedReason, refusal);
+        }
     }
 
     private RenderPipelineState CreateVertexPipeline(in MetalPipelineState state)
@@ -217,14 +248,8 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
                 _outputs = shader.OutputCount;
                 break;
             default:
+                _compute = stage;
                 GroupSize = shader.GroupSize;
-                using (var descriptor = new ComputePipelineDescriptor { ComputeFunctionDescriptor = stage.Function })
-                {
-                    descriptor.Label = _name;
-                    descriptor.RequiredThreadsPerThreadgroup = GroupSize;
-                    Compute = _main.Compiler.NewComputePipelineState(descriptor, null);
-                }
-
                 break;
         }
     }

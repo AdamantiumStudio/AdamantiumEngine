@@ -1,13 +1,18 @@
 // Clustered forward shading. AssignLights lists, per cluster, the point and spot lights that reach it; the lit passes
 // shade a pixel with its own cluster's list - the ForwardPlus technique by the simple lighting model
 // (Includes/SimpleLighting.fxh), the PBR technique by the PBR one (Includes/PBRLighting.fxh). The see-through layers'
-// composite serves both. TracedForwardPlusEffect.fx has the lit passes with shadows and reflections.
+// composite serves both. FindLight goes ahead of the lit passes of a view with shadows or reflections and finds them by
+// rays, where the card traces them; the lit passes send none.
 
 #include "Includes/MeshPixel.fxh"
 #include "Includes/Meshlets.fxh"
 #include "Includes/ClusteredLights.fxh"
 #include "Includes/SimpleLighting.fxh"
 #include "Includes/PBRLighting.fxh"
+#include "Includes/Rays.fxh"
+#include "Includes/TracedLighting.fxh"
+#include "Includes/MirroredLight.fxh"
+#include "Includes/FoundLight.fxh"
 #include "Includes/FullscreenTriangle.fxh"
 
 // The see-through layers' textures in meshTextures, resolved: the weighted sums and the coverage.
@@ -66,21 +71,73 @@ void Depth_PS()
 {
 }
 
-// A pixel as the lit passes shade it: no light has anything in its way.
-struct SHADED_PIXEL
+[shader("fragment")]
+float4 LitColored_PS(LIT_PIXEL input) : SV_TARGET
 {
-    LIT_PIXEL lit;
+    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy,
+        FoundLight::At(input, 0, 0));
+    return float4(lit + EmissionOf(input), 1.0f);
+}
 
-    ClearPath PathOfLight()
-    {
-        return ClearPath();
-    }
-};
+[shader("fragment")]
+float4 LitTextured_PS(LIT_PIXEL input) : SV_TARGET
+{
+    float4 surface = SurfaceOf(input);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy,
+        FoundLight::At(input, 0, 0));
+    return float4(lit + EmissionOf(input), 1.0f);
+}
 
-typealias SEE_THROUGH_PIXEL = SHADED_PIXEL;
+[shader("fragment")]
+float4 LitMaskedTextured_PS(LIT_PIXEL input) : SV_TARGET
+{
+    // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
+    float4 surface = SurfaceOf(input);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy,
+        FoundLight::At(input, 0, 0));
+    CutOut(input, surface.a);
+    return float4(lit + EmissionOf(input), 1.0f);
+}
 
-#include "Includes/LitPasses.fxh"
-#include "Includes/SeeThroughPasses.fxh"
+[shader("fragment")]
+WEIGHTED_PIXEL LitWeightedColored_PS(LIT_PIXEL input)
+{
+    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy,
+        FoundLight::At(input, 1, SeeThroughLayers));
+    return Weighted(lit + EmissionOf(input), input.albedo.a, input.viewPosition.z);
+}
+
+[shader("fragment")]
+WEIGHTED_PIXEL LitWeightedTextured_PS(LIT_PIXEL input)
+{
+    float4 surface = SurfaceOf(input);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy,
+        FoundLight::At(input, 1, SeeThroughLayers));
+    return Weighted(lit + EmissionOf(input), surface.a * input.albedo.a, input.viewPosition.z);
+}
+
+[shader("fragment")]
+float4 PBROpaque_PS(LIT_PIXEL input) : SV_TARGET
+{
+    return float4(ToTargetColorSpace(LitPBR(input, BaseColorOf(input), FoundLight::At(input, 0, 0)).rgb), 1.0f);
+}
+
+[shader("fragment")]
+float4 PBRMasked_PS(LIT_PIXEL input) : SV_TARGET
+{
+    // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
+    float4 base = BaseColorOf(input);
+    float3 lit = LitPBR(input, base, FoundLight::At(input, 0, 0)).rgb;
+    clip(base.a - input.alphaCutoff);
+    return float4(ToTargetColorSpace(lit), 1.0f);
+}
+
+[shader("fragment")]
+WEIGHTED_PIXEL PBRWeighted_PS(LIT_PIXEL input)
+{
+    float4 lit = LitPBR(input, BaseColorOf(input), FoundLight::At(input, 1, SeeThroughLayers));
+    return Weighted(ToTargetColorSpace(lit.rgb), lit.a, input.viewPosition.z);
+}
 
 // The see-through layers' average color, weighted, laid over the scene as much as they cover it.
 [shader("fragment")]
@@ -102,6 +159,11 @@ technique ForwardPlus
     pass AssignLights
     {
         ComputeShader = AssignLightsCS;
+    }
+
+    pass FindLight
+    {
+        ComputeShader = FindLight_CS;
     }
 
     pass Depth

@@ -88,13 +88,19 @@ float DepthOf(RayHit hit)
     return at.z / at.w;
 }
 
+// How far across what gives a light is from its middle to its rim, by each meter of the way to it.
+float WidthOf(ClusterLight light, float away)
+{
+    return light.kind == LightKind.Directional ? light.sourceSize : light.sourceSize / max(away, 1e-3f);
+}
+
 // A ray from a place to what gives a light, and no farther than it: to its middle, or as far across it as is given, up
 // to 1 at its rim. inView: the same place in view space; toLight: the way to the middle.
 RayDesc RayToLight(ClusterLight light, float3 position, float3 inView, float3 toLight, float2 across)
 {
     bool isFar = light.kind == LightKind.Directional;
     float away = isFar ? Farthest : distance(light.positionRange.xyz, inView);
-    across *= isFar ? light.sourceSize : light.sourceSize / max(away, 1e-3f);
+    across *= WidthOf(light, away);
     RayDesc ray;
     ray.Origin = position;
     ray.Direction = normalize(AroundNormal(float3(across, 1.0f), toLight));
@@ -106,7 +112,12 @@ RayDesc RayToLight(ClusterLight light, float3 position, float3 inView, float3 to
 // How much of a light comes through to a surface along a ray, none from under it.
 float ShareAlong(RayDesc ray, float3 outward)
 {
-    return dot(ray.Direction, outward) > 0.0f ? ShareThrough(ray) : 0.0f;
+    // Sent either way, one from under the surface nowhere: with the ray in a branch Apple's cards, busy with other work
+    // too, now and then give a few pixels a wrong light.
+    bool isOver = dot(ray.Direction, outward) > 0.0f;
+    ray.TMax = isOver ? ray.TMax : 0.0f;
+    float share = ShareThrough(ray);
+    return isOver ? share : 0.0f;
 }
 
 // A number from 0 to 1 for a pixel, those beside it far from it: what is drawn by a few rays turns by it, and the eye
@@ -130,6 +141,12 @@ float2 PlaceAcross(uint ray, float turn)
 // rim and, where they differ, more across it. outward: square to the surface, to the side seen.
 float ShareOf(ClusterLight light, float3 position, float3 outward, float3 inView, float3 toLight, float turn)
 {
+    // All of the source is under the surface.
+    if (dot(toLight, outward) + WidthOf(light, distance(light.positionRange.xyz, inView)) <= 0.0f)
+    {
+        return 0.0f;
+    }
+
     uint rays = light.sourceSize <= 0.0f ? 1 : RimRays + InnerRays;
     float share = 0.0f;
     for (uint i = 0; i < rays; i++)

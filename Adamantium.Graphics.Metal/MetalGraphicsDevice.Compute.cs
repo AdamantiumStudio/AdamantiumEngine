@@ -29,14 +29,16 @@ internal sealed partial class MetalGraphicsDevice
 
     public void Dispatch(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1)
     {
-        if (_shaders?.Compute == null)
+        if (_shaders is not { IsComputePass: true })
         {
             throw new InvalidOperationException("A pass with a compute shader is applied before a dispatch.");
         }
 
+        // First: one that Metal refuses leaves nothing half recorded.
+        var pipeline = _shaders.GetComputePipeline();
         FollowTextureTable();
         var compute = OpenTransfers();
-        compute.SetComputePipelineState(_shaders.Compute);
+        compute.SetComputePipelineState(pipeline);
         compute.SetArgumentTable(_computeArguments.Table);
         compute.DispatchThreadgroups(new Size { Width = groupCountX, Height = groupCountY, Depth = groupCountZ },
             _shaders.GroupSize);

@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.Rendering;
-using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Vertices;
 using Adamantium.Mathematics;
@@ -17,7 +16,7 @@ public partial class ForwardPlusRenderingProcessor
     // What the rays of the view meet.
     private TracedScene tracedScene;
     private RayTracedView rayTracedView;
-    private TracedPasses tracedPasses;
+    private FoundLight foundLight;
     // Whether the view being drawn is drawn by rays, and whether it is drawn by the lit passes with what rays sent
     // ahead of them find.
     private bool tracesRays;
@@ -94,13 +93,13 @@ public partial class ForwardPlusRenderingProcessor
         var reached = new BoundingSphere<double>(light.Owner.Transform.WorldPosition.ToVector(), light.Range);
         if (light.Type != LightType.Directional && !camera.Sees(reached, camera.WorldPosition))
         {
-            return mirrorsByRays ? TracedPasses.ShadowsInMirrors : 0;
+            return mirrorsByRays ? FoundLight.ShadowsInMirrors : 0;
         }
 
-        return shadowsCast < TracedPasses.MostShadows ? (uint)++shadowsCast : 0;
+        return shadowsCast < FoundLight.MostShadows ? (uint)++shadowsCast : 0;
     }
 
-    // Builds what the rays meet and finds the shadows and what is mirrored: once the usual effect has all of the view.
+    // Builds what the rays meet and finds the shadows and what is mirrored: once the effect has all of the view.
     // In a view with nothing to take either no rays are sent.
     private void SendRaysAhead(ulong paletteAddress)
     {
@@ -115,20 +114,19 @@ public partial class ForwardPlusRenderingProcessor
             (hasSeeThrough || IsAnyMetByRays(groupsDrawn)));
         if (!sendsRaysAhead)
         {
-            tracedPasses?.LetGoOfLight();
+            foundLight?.LetGo();
             return;
         }
 
-        tracedPasses ??= new TracedPasses(GraphicsDevice, effect);
+        foundLight ??= new FoundLight(GraphicsDevice, effect);
         tracedScene.Pose(paletteAddress);
         tracedScene.Build();
-        tracedPasses.StartView(Window.Camera, tracedScene, ViewLights.ViewportRect, shadowsCast, hasMirrors,
-            hasSeeThrough);
+        foundLight.Find(Window.Camera, tracedScene, ViewLights.ViewportRect, shadowsCast, hasMirrors, hasSeeThrough);
     }
 
     // Whether a surface may be smooth enough somewhere for what it mirrors to be found by rays.
     private static bool CanMirror(Material material) => material is { Lighting: LightingModel.PBR } &&
-        (material.RoughnessFactor < TracedPasses.RoughestMirror || material.MetallicRoughnessTexture != null);
+        (material.RoughnessFactor < FoundLight.RoughestMirror || material.MetallicRoughnessTexture != null);
 
     private static bool IsAnyMetByRays(List<MeshDrawGroup> groups)
     {
@@ -141,16 +139,6 @@ public partial class ForwardPlusRenderingProcessor
         }
 
         return false;
-    }
-
-    // A lit pass goes with what the rays found where any were sent. What they do not meet goes without: it would take
-    // what is behind it for itself.
-    private void ApplyPass(IEffectPass pass, bool isMetByRays)
-    {
-        if (!sendsRaysAhead || !isMetByRays || !tracedPasses.TryApply(pass))
-        {
-            pass.Apply();
-        }
     }
 
     // A mesh drawn as it stands and tested against the depth like any other; the rest is left to the usual passes.

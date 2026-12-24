@@ -5,7 +5,7 @@ namespace Adamantium.Engine.Rendering;
 
 /// <summary>What copies of a mesh must share to be drawn by one instanced call: the geometry, the pass, the render
 /// state, whether its meshlets are drawn and whether each in a color of its own, and whether the view's rays meet it:
-/// what they do not has no shadows found for it. Their textures may differ - each copy names its own.</summary>
+/// what they do not has no light found for it. Their textures may differ - each copy names its own.</summary>
 public readonly record struct MeshDrawKey(
     RenderGeometry Geometry,
     IEffectPass Pass,

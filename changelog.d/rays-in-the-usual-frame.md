@@ -15,3 +15,8 @@
   and the environment map where these meet nothing. From a roughness of 0.2 on a surface mirrors the map alone, and a
   mirror seen in a mirror does too. Terrain and water are not mirrored.
 - `ForwardPlusRenderingProcessor.TracesReflections`, on at first: whether a view has those reflections at all.
+
+### Changed
+
+- Metal: the pipeline of a compute pass is made at its first dispatch, as those that draw are at their first draw, and
+  not with the effect. An effect with a long compute shader it does not use yet is ready sooner.
