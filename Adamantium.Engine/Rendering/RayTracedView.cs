@@ -45,7 +45,7 @@ internal sealed class RayTracedView : DisposableObject
     private UInt128 _sent;
     private UInt128 _beingSent;
     private uint _seed;
-    private readonly MovingPicture _moving;
+    private readonly DenoisedPicture _denoised;
     // How many frames the mean is of.
     private int _meanFrames;
     // Whether the frame being drawn added its paths to the mean, or drew the picture of what moves.
@@ -55,7 +55,7 @@ internal sealed class RayTracedView : DisposableObject
     public RayTracedView(IGraphicsDevice device)
     {
         _device = device;
-        _moving = ToDispose(new MovingPicture(device));
+        _denoised = ToDispose(new DenoisedPicture(device));
         _effect = ToDispose(new RayTracingEffect(device));
         _posing = ToDispose(new PosingEffect(device));
         _scene = ToDispose(RayTracingScene.New(device, "Scene for rays"));
@@ -63,7 +63,7 @@ internal sealed class RayTracedView : DisposableObject
 
     /// <summary>How many frames the picture is the mean of, 1 while something moves; the one being drawn counts once
     /// <see cref="EndFrame"/> is called.</summary>
-    public int Frames => _moving.IsKept ? Math.Max(_meanFrames, 1) : _meanFrames;
+    public int Frames => _denoised.IsKept ? Math.Max(_meanFrames, 1) : _meanFrames;
 
     /// <summary>Adds a copy of a mesh to this frame's scene, in the camera's view or out of it.</summary>
     /// <param name="owner">Whose copy it is, the same from frame to frame.</param>
@@ -97,8 +97,8 @@ internal sealed class RayTracedView : DisposableObject
         posed.FirstJoint = copy.PaletteFirst;
         posed.JointCount = copy.PaletteCount;
         posed.IsWanted = true;
-        Add(owner, posed.Rays, posed.Vertices, posed.Corners, posed.Before.GetDeviceAddress(), copy, material,
-            culledTurn);
+        Add(owner, posed.Rays, posed.Vertices, posed.Corners, posed.PreviousVertices.GetDeviceAddress(), copy,
+            material, culledTurn);
     }
 
     /// <summary>Draws the copies added over the target being drawn into, with their depth. Gives the draw calls made.
@@ -123,13 +123,13 @@ internal sealed class RayTracedView : DisposableObject
         {
             _meanFrames = 0;
             _sent = default;
-            _moving.Forget();
+            _denoised.Forget();
             return 0;
         }
 
         var target = _device.CurrentRenderTarget;
         EnsureTargets(target.Width, target.Height);
-        var canMove = _moving.Prepare(target.Width, target.Height);
+        var canMove = _denoised.Prepare(target.Width, target.Height);
         _hash.Reset();
         _hash.Append(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_copies)));
         _hash.Append(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_meshes)));
@@ -170,7 +170,7 @@ internal sealed class RayTracedView : DisposableObject
             // Each told only once it is done: one that failed leaves nothing to count.
             if (isChanged && canMove)
             {
-                _moving.Draw(_effect, _depth, CollectionsMarshal.AsSpan(_owners), CollectionsMarshal.AsSpan(_copies),
+                _denoised.Draw(_effect, _depth, CollectionsMarshal.AsSpan(_owners), CollectionsMarshal.AsSpan(_copies),
                     camera, exposure);
                 _isMoving = true;
             }
@@ -198,7 +198,7 @@ internal sealed class RayTracedView : DisposableObject
         _isTraced = false;
         _isMoving = false;
         _sent = _beingSent;
-        _moving.EndFrame();
+        _denoised.EndFrame();
         foreach (var posed in _posed.Values)
         {
             posed.HasPose = true;
@@ -225,7 +225,7 @@ internal sealed class RayTracedView : DisposableObject
     public void LetGoOfPicture()
     {
         LetGoOfTargets();
-        _moving.LetGo();
+        _denoised.LetGo();
         foreach (var posed in _posed.Values)
         {
             _device.AddToDeferDisposeQueue(posed);
@@ -244,14 +244,14 @@ internal sealed class RayTracedView : DisposableObject
         base.Dispose(disposeManagedResources);
     }
 
-    private void Add(Entity owner, RayTracingGeometry rays, IBuffer vertices, IBuffer corners, ulong before,
+    private void Add(Entity owner, RayTracingGeometry rays, IBuffer vertices, IBuffer corners, ulong previousVertices,
         in MeshInstance copy, Material material, float culledTurn)
     {
         var isSeeThrough = material?.AlphaMode == AlphaMode.Blend;
         _owners.Add(owner);
         _places.Add(new RayTracingInstance(rays, copy.World, !isSeeThrough && copy.AlphaCutoff <= 0f));
         _copies.Add(copy);
-        _meshes.Add(new RayMesh(vertices.GetDeviceAddress(), corners.GetDeviceAddress(), before,
+        _meshes.Add(new RayMesh(vertices.GetDeviceAddress(), corners.GetDeviceAddress(), previousVertices,
             isSeeThrough ? 1u : 0u, material?.Lighting == LightingModel.PBR ? 1u : 0u, culledTurn));
     }
 
@@ -348,9 +348,9 @@ internal sealed class RayTracedView : DisposableObject
     {
         var frames = _meanFrames + (_isTraced ? 1 : 0);
         var share = 1f;
-        if (_isMoving || _moving.IsKept)
+        if (_isMoving || _denoised.IsKept)
         {
-            _moving.Show(_effect);
+            _denoised.Show(_effect);
             share = _isMoving ? 0f : GetMeanShare(frames);
         }
 

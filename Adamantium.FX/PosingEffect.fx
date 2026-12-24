@@ -13,10 +13,10 @@ static const uint BitangentPlace = TangentPlace + 4;
 
 float* Skinned;
 float* Posed;
-// Where each vertex stood in the pose before, a place alone; written ahead of the new pose.
-float* Before;
+// Where each vertex stood in the previous pose, a place alone; written ahead of the new pose.
+float* PreviousVertices;
 // 0 when there was none: then as in the new one.
-uint HasBefore;
+uint HasPreviousPose;
 uint VertexCount;
 float4x4* Joints;
 uint JointCount;
@@ -40,10 +40,10 @@ void Vertices_CS(uint3 id : SV_DispatchThreadID)
 
     float* from = Skinned + id.x * SkinnedVertexFloats;
     float* to = Posed + id.x * VertexFloats;
-    float* before = Before + id.x * 3;
+    float* previous = PreviousVertices + id.x * 3;
     float4x4 skin = SkinOf(Joints, JointCount, FourAt(from + JointPlace), FourAt(from + WeightPlace));
     float3 posed = mul(float4(ThreeAt(from), 1.0f), skin).xyz;
-    Write(before, HasBefore != 0 ? ThreeAt(to) : posed);
+    Write(previous, HasPreviousPose != 0 ? ThreeAt(to) : posed);
     for (uint place = 0; place < VertexFloats; place++)
     {
         to[place] = from[place];

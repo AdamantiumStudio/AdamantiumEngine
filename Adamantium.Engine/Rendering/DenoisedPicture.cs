@@ -11,9 +11,9 @@ using Adamantium.Mathematics;
 namespace Adamantium.Engine.Rendering;
 
 /// <summary>The picture of a view drawn by rays while something in it moves: a ray for every four pixels, and a
-/// denoiser that clears them by the frames before.</summary>
+/// denoiser that clears them by the previous frames.</summary>
 /// <param name="device">The device it is drawn on.</param>
-internal sealed class MovingPicture(IGraphicsDevice device) : DisposableObject
+internal sealed class DenoisedPicture(IGraphicsDevice device) : DisposableObject
 {
     private const uint PixelsPerRay = 2;
     // A denoiser takes seconds and much memory to make: none is made while a view is being resized.
@@ -21,7 +21,7 @@ internal sealed class MovingPicture(IGraphicsDevice device) : DisposableObject
     // Places enough for every pixel to be gone through near its middle.
     private const int JitterPlaces = 32;
 
-    private readonly PlacesBefore _places = new();
+    private readonly MotionHistory _history = new();
     // Each frame reads the coverage from one and writes it into the other.
     private readonly IRenderTarget[] _coverages = new IRenderTarget[2];
     private readonly IRenderTarget[] _coveredTargets = new IRenderTarget[2];
@@ -79,16 +79,16 @@ internal sealed class MovingPicture(IGraphicsDevice device) : DisposableObject
     public void Draw(RayTracingEffect effect, IRenderTarget depth, ReadOnlySpan<Entity> owners,
         ReadOnlySpan<MeshInstance> copies, Camera camera, float exposure)
     {
-        _places.Take(owners, copies, camera);
-        var startsAnew = !IsKept || !_places.IsAnyKnown;
+        _history.Take(owners, copies, camera);
+        var startsAnew = !IsKept || !_history.IsAnyKnown;
         var jitter = GetPlaceInPixel(_frame);
         _exposure = exposure;
         var (across, down) = (_traced[0].Width, _traced[0].Height);
         effect.RayCount.SetValue(new Vector2<uint>(across, down));
         effect.PixelsPerRay.SetValue(new Vector2F((float)_width / across, (float)_height / down));
         effect.Jitter.SetValue(jitter);
-        effect.WorldsBefore.SetValue(device.UploadFrameData(_places.Worlds));
-        effect.ViewProjectionBefore.SetValue(_places.ViewProjection);
+        effect.PreviousWorlds.SetValue(device.UploadFrameData(_history.PreviousWorlds));
+        effect.PreviousViewProjection.SetValue(_history.PreviousViewProjection);
         effect.Exposure.SetValue(exposure);
         device.DrawInto(_traced, effect.RayTracingGuidedPass);
         Cover(effect, depth, startsAnew);
@@ -123,7 +123,7 @@ internal sealed class MovingPicture(IGraphicsDevice device) : DisposableObject
         _isDrawn = false;
         IsKept = true;
         _frame++;
-        _places.Keep();
+        _history.Keep();
     }
 
     /// <summary>Forgets the picture, for the next to begin with nothing before it.</summary>
@@ -131,7 +131,7 @@ internal sealed class MovingPicture(IGraphicsDevice device) : DisposableObject
     {
         IsKept = false;
         _isDrawn = false;
-        _places.Forget();
+        _history.Forget();
     }
 
     /// <summary>Lets go of everything made for the view once no frame in flight reads it.</summary>
@@ -200,8 +200,8 @@ internal sealed class MovingPicture(IGraphicsDevice device) : DisposableObject
         effect.TracedLight.SetValue(IndexOf(_traced[0]));
         effect.TracedDepth.SetValue(IndexOf(_traced[1]));
         effect.TracedOwnMotion.SetValue(IndexOf(_traced[7]));
-        effect.CoverageBefore.SetValue(IndexOf(_coverages[(_frame + 1) % 2]));
-        effect.HasCoverageBefore.SetValue(startsAnew ? 0u : 1u);
+        effect.PreviousCoverage.SetValue(IndexOf(_coverages[(_frame + 1) % 2]));
+        effect.HasPreviousCoverage.SetValue(startsAnew ? 0u : 1u);
         device.DrawInto(_coveredTargets, effect.RayTracingCoveredPass);
     }
 

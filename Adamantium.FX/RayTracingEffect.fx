@@ -45,17 +45,17 @@ uint FirstDepth;
 uint2 RayCount;
 float2 PixelsPerRay;
 float2 Jitter;
-// Where the copies stood in such a frame before, in the order of Instances, and how it was seen.
-float4x4* WorldsBefore;
-float4x4 ViewProjectionBefore;
+// Where the copies stood in the previous such frame, in the order of Instances, and how it was seen.
+float4x4* PreviousWorlds;
+float4x4 PreviousViewProjection;
 // What the light is given to the denoiser times, to be about as bright as it is shown.
 float Exposure;
-// In meshTextures what the rays left, and how much of each pixel the scene covered in the frame before.
+// In meshTextures what the rays left, and how much of each pixel the scene covered in the previous frame.
 uint TracedLight;
 uint TracedDepth;
 uint TracedOwnMotion;
-uint CoverageBefore;
-uint HasCoverageBefore;
+uint PreviousCoverage;
+uint HasPreviousCoverage;
 // In meshTextures the clean picture, and how much of each pixel the scene covers in it; what its light was taken times,
 // and how much of the mean is shown in its place, up to 1.
 uint Clean;
@@ -542,12 +542,12 @@ float4 Next_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     uint2 pixel = uint2(input.position.xy);
     Chance chance = Chance::At(pixel);
     float2 place = float2(pixel) + float2(chance.Next(), chance.Next());
-    float4 before = meshTextures[NonUniformResourceIndex(Mean)].Load(int3(pixel, 0));
-    return lerp(before, LightAlong(RayThrough(place), chance), 1.0f / (MeanFrames + 1.0f));
+    float4 mean = meshTextures[NonUniformResourceIndex(Mean)].Load(int3(pixel, 0));
+    return lerp(mean, LightAlong(RayThrough(place), chance), 1.0f / (MeanFrames + 1.0f));
 }
 
-// From where a point is on the view to where it was in the frame before, in pixels of the rays.
-float2 MotionOf(float4 now, float4 before)
+// From where a point is on the view to where it was in the previous frame, in pixels of the rays.
+float2 MotionOf(float4 now, float4 previous)
 {
     float2 view = ViewportRect.zw / PixelsPerRay;
     // A flat view shows nothing that lies infinitely far: it has no place there to come from.
@@ -558,24 +558,24 @@ float2 MotionOf(float4 now, float4 before)
 
     // What was behind the eye was nowhere on the view, and nothing comes from farther than that: a target of half
     // floats would not hold it.
-    float2 motion = (before.xy / before.w - now.xy / now.w) * 0.5f * view;
-    return before.w <= 1e-6f ? view * 2.0f : clamp(motion, view * -2.0f, view * 2.0f);
+    float2 motion = (previous.xy / previous.w - now.xy / now.w) * 0.5f * view;
+    return previous.w <= 1e-6f ? view * 2.0f : clamp(motion, view * -2.0f, view * 2.0f);
 }
 
-// The place where a ray met a copy, and the same place as it was in the frame before.
-void PlacesInWorld(RayHit hit, out float3 now, out float3 before)
+// The place where a ray met a copy, and the same place as it was in the previous frame.
+void PlacesInWorld(RayHit hit, out float3 now, out float3 previous)
 {
-    PlacesOnMesh(hit, now, before);
+    PlacesOnMesh(hit, now, previous);
     now = mul(float4(now, 1.0f), Instances[hit.instance].world).xyz;
-    before = mul(float4(before, 1.0f), WorldsBefore[hit.instance]).xyz;
+    previous = mul(float4(previous, 1.0f), PreviousWorlds[hit.instance]).xyz;
 }
 
 float2 MotionOf(RayHit hit)
 {
     float3 now;
-    float3 before;
-    PlacesInWorld(hit, now, before);
-    return MotionOf(mul(float4(now, 1.0f), viewProjection), mul(float4(before, 1.0f), ViewProjectionBefore));
+    float3 previous;
+    PlacesInWorld(hit, now, previous);
+    return MotionOf(mul(float4(now, 1.0f), viewProjection), mul(float4(previous, 1.0f), PreviousViewProjection));
 }
 
 struct GUIDED_PIXEL
@@ -592,25 +592,25 @@ struct GUIDED_PIXEL
     float2 ownMotion : SV_TARGET7;
 };
 
-// The triangle a ray met, as it was in the frame before: moved, turned, bent by a skeleton.
-struct TriangleBefore
+// The triangle a ray met, as it was in the previous frame: moved, turned, bent by a skeleton.
+struct PreviousTriangle
 {
     // Two sides of it now, and the way across them.
     float3 second;
     float3 third;
     float3 across;
-    // What a normal's shares of those three go by in the frame before.
+    // What a normal's shares of those three go by in the previous frame.
     float3 bySecond;
     float3 byThird;
     float3 byAcross;
-    // Along it in the frame before, square to each other and of unit length.
+    // Along it in the previous frame, square to each other and of unit length.
     float3 along;
     float3 aside;
     // How much its smooth normal turns over a length along each.
     float3 bendAlong;
     float3 bendAside;
 
-    float3 NormalBefore(float3 normal)
+    float3 PreviousNormal(float3 normal)
     {
         float3 turned = dot(normal, second) * bySecond + dot(normal, third) * byThird
             + dot(normal, across) * byAcross;
@@ -618,27 +618,27 @@ struct TriangleBefore
         return turned / sqrt(max(dot(turned, turned), 1e-30f));
     }
 
-    static TriangleBefore Of(RayHit hit, float3 normal)
+    static PreviousTriangle Of(RayHit hit, float3 normal)
     {
         MeshInstance copy = Instances[hit.instance];
-        float3x3 before = (float3x3)WorldsBefore[hit.instance];
+        float3x3 previousWorld = (float3x3)PreviousWorlds[hit.instance];
         float3 places[3];
-        float3 placesBefore[3];
+        float3 previousPlaces[3];
         for (uint i = 0; i < 3; i++)
         {
             RayHit corner = hit;
             corner.barycentrics = float2(i == 1 ? 1.0f : 0.0f, i == 2 ? 1.0f : 0.0f);
-            PlacesOnMesh(corner, places[i], placesBefore[i]);
+            PlacesOnMesh(corner, places[i], previousPlaces[i]);
         }
 
-        TriangleBefore made;
+        PreviousTriangle made;
         made.second = copy.Turned(places[1] - places[0]);
         made.third = copy.Turned(places[2] - places[0]);
         made.across = cross(made.second, made.third);
         float areaNow = max(length(made.across), 1e-30f);
         made.across /= areaNow;
-        float3 second = mul(placesBefore[1] - placesBefore[0], before);
-        float3 third = mul(placesBefore[2] - placesBefore[0], before);
+        float3 second = mul(previousPlaces[1] - previousPlaces[0], previousWorld);
+        float3 third = mul(previousPlaces[2] - previousPlaces[0], previousWorld);
         float3 across = cross(second, third);
         float area = max(length(across), 1e-30f);
         across /= area;
@@ -651,9 +651,9 @@ struct TriangleBefore
         made.aside = cross(across, made.along);
 
         RayCorners corners = CornersAt(hit.instance, hit.triangle, hit.barycentrics);
-        float3 first = made.NormalBefore(copy.TurnedNormal(ThreeAt(corners.first + NormalPlace)));
-        float3 toSecond = made.NormalBefore(copy.TurnedNormal(ThreeAt(corners.second + NormalPlace))) - first;
-        float3 toThird = made.NormalBefore(copy.TurnedNormal(ThreeAt(corners.third + NormalPlace))) - first;
+        float3 first = made.PreviousNormal(copy.TurnedNormal(ThreeAt(corners.first + NormalPlace)));
+        float3 toSecond = made.PreviousNormal(copy.TurnedNormal(ThreeAt(corners.second + NormalPlace))) - first;
+        float3 toThird = made.PreviousNormal(copy.TurnedNormal(ThreeAt(corners.third + NormalPlace))) - first;
         // Flat but for the last bits of its normals.
         if (dot(toSecond, toSecond) + dot(toThird, toThird) < 1e-12f)
         {
@@ -663,24 +663,24 @@ struct TriangleBefore
 
         float3 smooth = first + toSecond * corners.shares.y + toThird * corners.shares.z;
         // On the side it is met from, and as for a normal of unit length there.
-        float scale = (dot(smooth, made.NormalBefore(normal)) < 0.0f ? -1.0f : 1.0f) / max(length(smooth), 1e-3f);
+        float scale = (dot(smooth, made.PreviousNormal(normal)) < 0.0f ? -1.0f : 1.0f) / max(length(smooth), 1e-3f);
         made.bendAlong = toSecond * (scale / reach);
         made.bendAside = (toThird * scale - made.bendAlong * dot(third, made.along)) * (reach / area);
         return made;
     }
 };
 
-// The way to the eye from a place in the frame before: xyz is of unit length, w is one over how far the eye is, 0 in a
-// flat view, whose way is the one nearer to toEye.
-float4 ToEyeBefore(float3 place, float3 toEye)
+// The way to the eye from a place in the previous frame: xyz is of unit length, w is one over how far the eye is, 0 in
+// a flat view, whose way is the one nearer to toEye.
+float4 PreviousWayToEye(float3 place, float3 toEye)
 {
     // The eye is what the view has nowhere: it lies on both its middle planes and on the one through itself.
-    float4 across = float4(ViewProjectionBefore[0][0], ViewProjectionBefore[1][0], ViewProjectionBefore[2][0],
-        ViewProjectionBefore[3][0]);
-    float4 down = float4(ViewProjectionBefore[0][1], ViewProjectionBefore[1][1], ViewProjectionBefore[2][1],
-        ViewProjectionBefore[3][1]);
-    float4 far = float4(ViewProjectionBefore[0][3], ViewProjectionBefore[1][3], ViewProjectionBefore[2][3],
-        ViewProjectionBefore[3][3]);
+    float4 across = float4(PreviousViewProjection[0][0], PreviousViewProjection[1][0], PreviousViewProjection[2][0],
+        PreviousViewProjection[3][0]);
+    float4 down = float4(PreviousViewProjection[0][1], PreviousViewProjection[1][1], PreviousViewProjection[2][1],
+        PreviousViewProjection[3][1]);
+    float4 far = float4(PreviousViewProjection[0][3], PreviousViewProjection[1][3], PreviousViewProjection[2][3],
+        PreviousViewProjection[3][3]);
     float whole = dot(across.xyz, cross(down.xyz, far.xyz));
     float3 way = -across.w * cross(down.xyz, far.xyz) - down.w * cross(far.xyz, across.xyz)
         - far.w * cross(across.xyz, down.xyz) - place * whole;
@@ -692,21 +692,21 @@ float4 ToEyeBefore(float3 place, float3 toEye)
 // Tries to find where a surface showed the same as now.
 static const uint MirrorTries = 3;
 
-// From where a surface shows a thing to where it showed it in the frame before, in pixels of the rays: there the way
+// From where a surface shows a thing to where it showed it in the previous frame, in pixels of the rays: there the way
 // to the eye was mirrored into the way to the thing. What it shows lies at seen, or that way, if it is the sky.
 float2 MotionInMirror(RayHit hit, float3 normal, float3 toEye, float3 seen, bool isSky)
 {
     float3 place;
-    float3 placeBefore;
-    PlacesInWorld(hit, place, placeBefore);
-    TriangleBefore surface = TriangleBefore::Of(hit, normal);
-    float3 middle = surface.NormalBefore(normal);
+    float3 previousPlace;
+    PlacesInWorld(hit, place, previousPlace);
+    PreviousTriangle surface = PreviousTriangle::Of(hit, normal);
+    float3 middle = surface.PreviousNormal(normal);
     float2 moved = 0.0f;
     for (uint i = 0; i < MirrorTries; i++)
     {
-        float3 at = placeBefore + surface.along * moved.x + surface.aside * moved.y;
+        float3 at = previousPlace + surface.along * moved.x + surface.aside * moved.y;
         float3 turned = middle + surface.bendAlong * moved.x + surface.bendAside * moved.y;
-        float4 eye = ToEyeBefore(at, toEye);
+        float4 eye = PreviousWayToEye(at, toEye);
         float3 way = isSky ? seen : seen - at;
         float reach = max(length(way), 1e-6f);
         way /= reach;
@@ -741,8 +741,8 @@ float2 MotionInMirror(RayHit hit, float3 normal, float3 toEye, float3 seen, bool
         moved -= float2(off.x * second.y - off.y * first.y, first.x * off.y - second.x * off.x) / whole;
     }
 
-    float3 before = placeBefore + surface.along * moved.x + surface.aside * moved.y;
-    return MotionOf(mul(float4(place, 1.0f), viewProjection), mul(float4(before, 1.0f), ViewProjectionBefore));
+    float3 previous = previousPlace + surface.along * moved.x + surface.aside * moved.y;
+    return MotionOf(mul(float4(place, 1.0f), viewProjection), mul(float4(previous, 1.0f), PreviousViewProjection));
 }
 
 // What a smooth surface shows of what is round it: clean, for a denoiser to keep the edges in the surface.
@@ -765,7 +765,7 @@ MirrorImage ImageIn(TracedSurface surface, RayHit hit, RayDesc ray)
     FirstSurface first = FirstAlong(on);
     bool isSky = first.covered <= 0.0f;
     float3 way = on.Direction;
-    float3 seenBefore = on.Direction;
+    float3 previouslySeen = on.Direction;
     MirrorImage image;
     if (isSky)
     {
@@ -779,16 +779,16 @@ MirrorImage ImageIn(TracedSurface surface, RayHit hit, RayDesc ray)
         image.color = colors.scattered + colors.mirrored + seen.emission * Exposure;
         image.normal = reflect(seen.normal, surface.normal);
         float3 place;
-        float3 placeBefore;
-        PlacesInWorld(hit, place, placeBefore);
+        float3 previousPlace;
+        PlacesInWorld(hit, place, previousPlace);
         float3 seenNow;
-        PlacesInWorld(first.hit, seenNow, seenBefore);
+        PlacesInWorld(first.hit, seenNow, previouslySeen);
         way = seenNow - place;
         way = dot(way, way) > 0.0f ? normalize(way) : on.Direction;
     }
 
     // The normal that sends the ray just there: what stands still is told to.
-    image.motion = MotionInMirror(hit, normalize(way - ray.Direction), -ray.Direction, seenBefore, isSky);
+    image.motion = MotionInMirror(hit, normalize(way - ray.Direction), -ray.Direction, previouslySeen, isSky);
     return image;
 }
 
@@ -822,7 +822,7 @@ GUIDED_PIXEL Guided_PS(FULLSCREEN_PIXEL input)
     if (first.covered <= 0.0f)
     {
         output.depth = 0.0f;
-        output.motion = MotionOf(mul(way, viewProjection), mul(way, ViewProjectionBefore));
+        output.motion = MotionOf(mul(way, viewProjection), mul(way, PreviousViewProjection));
         output.ownMotion = output.motion;
         output.diffuse = 0.0f;
         output.specular = 0.0f;
@@ -931,8 +931,8 @@ float DepthBeside(int2 ray, float2 place)
     return areAll ? max(alone, between) : alone;
 }
 
-// How much of a pixel the scene covers, gathered over the frames from the rays that went through it, and its depth. A
-// frame before counts for no more and no less than the rays round the pixel tell now: what is gone leaves no trail.
+// How much of a pixel the scene covers, gathered over the frames from the rays that went through it, and its depth. The
+// previous frame counts for no more and no less than the rays round the pixel tell now: what is gone leaves no trail.
 [shader("fragment")]
 COVERED_PIXEL Covered_PS(FULLSCREEN_PIXEL input)
 {
@@ -966,12 +966,12 @@ COVERED_PIXEL Covered_PS(FULLSCREEN_PIXEL input)
 
     int3 middle = int3(clamp(nearest, 0, int2(RayCount) - 1), 0);
     float here = light.Load(middle).a;
-    float2 before = (input.position.xy / PixelsPerRay + motion) / float2(RayCount);
+    float2 previousPlace = (input.position.xy / PixelsPerRay + motion) / float2(RayCount);
     COVERED_PIXEL output;
-    if (HasCoverageBefore != 0 && all(before >= 0.0f) && all(before <= 1.0f))
+    if (HasPreviousCoverage != 0 && all(previousPlace >= 0.0f) && all(previousPlace <= 1.0f))
     {
-        float gathered = meshTextures[NonUniformResourceIndex(CoverageBefore)]
-            .SampleLevel(environmentSampler, before, 0.0f).r;
+        float gathered = meshTextures[NonUniformResourceIndex(PreviousCoverage)]
+            .SampleLevel(environmentSampler, previousPlace, 0.0f).r;
         // The nearer the ray went to the pixel's middle, the more it tells of it.
         float2 away = (float2(nearest) + 0.5f - place) * PixelsPerRay;
         output.coverage = lerp(clamp(gathered, least, most), here, 0.2f * exp(-2.0f * dot(away, away)));
