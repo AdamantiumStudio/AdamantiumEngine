@@ -11,7 +11,7 @@ public partial class PhysicsServiceTests
         public void OnStep(StepActions step)
         {
             Steps++;
-            step.ApplyForce(body, -step.Gravity * step.MassOf(body));
+            step.ApplyForce(body, -step.GravityOf(body) * step.MassOf(body));
         }
     }
 }

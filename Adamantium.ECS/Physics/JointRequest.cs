@@ -16,6 +16,9 @@ internal readonly record struct JointRequest
     /// <summary>The body it is held to; none for the world.</summary>
     public BodyId Connected { get; init; }
 
+    /// <summary>The frame of reference its bodies stand in: a joint to the world holds to a point of it.</summary>
+    public ReferenceFrame Frame { get; init; }
+
     /// <summary>The anchor on the owner's body, from its origin in its own axes.</summary>
     public Vector3F Anchor { get; init; }
 

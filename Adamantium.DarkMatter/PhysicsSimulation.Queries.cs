@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Adamantium.DarkMatter.Shapes;
+using Adamantium.DarkMatter.Simulation;
 
 namespace Adamantium.DarkMatter;
 
@@ -18,12 +19,20 @@ public sealed partial class PhysicsSimulation
     {
         ThrowIfDisposed();
         hit = default;
-        if (!QueryWorld.RayCast(origin, direction, maxDistance, out var met, ExceptOf(filter), filter.Layers.Bits,
-                filter.MeetsTriggers))
-            return false;
+        var except = ExceptOf(filter);
+        var isMet = false;
+        foreach (var frame in _frames)
+        {
+            var reach = isMet ? hit.Distance : maxDistance;
+            if (frame.IsRemoved || !QueryWorld.RayCast(frame.FromWorld(origin), frame.FromWorld(direction), reach,
+                    out var met, except, filter.Layers.Bits, filter.MeetsTriggers, frame.Index))
+                continue;
 
-        hit = new RayHit(IdOf(met.Body), met.Part, met.Position, met.Normal, met.Distance);
-        return true;
+            isMet = true;
+            hit = ToRayHit(frame, met);
+        }
+
+        return isMet;
     }
 
     /// <summary>Writes into <paramref name="hits"/> every body the ray meets, or each part of it if the filter asks, nearest first - the nearest as many as fit - and gives how many it wrote.</summary>
@@ -35,15 +44,42 @@ public sealed partial class PhysicsSimulation
             _rayHits = new WorldRayHit[hits.Length];
 
         var met = _rayHits.AsSpan(0, hits.Length);
-        var count = QueryWorld.RayCast(origin, direction, maxDistance, met, ExceptOf(filter), filter.Layers.Bits,
-            filter.MeetsTriggers, filter.MeetsEachPart);
-        for (var index = 0; index < count; index++)
+        var except = ExceptOf(filter);
+        var count = 0;
+        foreach (var frame in _frames)
         {
-            ref var hit = ref met[index];
-            hits[index] = new RayHit(IdOf(hit.Body), hit.Part, hit.Position, hit.Normal, hit.Distance);
+            if (frame.IsRemoved)
+                continue;
+
+            var metInFrame = QueryWorld.RayCast(frame.FromWorld(origin), frame.FromWorld(direction), maxDistance, met,
+                except, filter.Layers.Bits, filter.MeetsTriggers, filter.MeetsEachPart, frame.Index);
+            for (var index = 0; index < metInFrame; index++)
+            {
+                count = InsertByDistance(hits, count, ToRayHit(frame, met[index]));
+            }
         }
 
         return count;
+    }
+
+    private RayHit ToRayHit(SimulatedFrame frame, in WorldRayHit hit) => new(IdOf(hit.Body), hit.Part,
+        frame.ToWorld(hit.Position), frame.ToWorld(hit.Normal), hit.Distance);
+
+    private static int InsertByDistance(Span<RayHit> hits, int count, in RayHit hit)
+    {
+        var at = count;
+        while (at > 0 && hits[at - 1].Distance > hit.Distance)
+        {
+            at--;
+        }
+
+        if (at == hits.Length)
+            return count;
+
+        var others = Math.Min(count, hits.Length - 1);
+        hits[at..others].CopyTo(hits[(at + 1)..]);
+        hits[at] = hit;
+        return others + 1;
     }
 
     /// <summary>The first body <paramref name="shape"/> meets moved by <paramref name="translation"/> without turning,
@@ -53,12 +89,21 @@ public sealed partial class PhysicsSimulation
     {
         ThrowIfDisposed();
         hit = default;
-        if (!QueryWorld.CastShape(shape, pose, translation, out var met, ExceptOf(filter), filter.Layers.Bits,
-                filter.MeetsTriggers))
-            return false;
+        var except = ExceptOf(filter);
+        var isMet = false;
+        foreach (var frame in _frames)
+        {
+            if (frame.IsRemoved || !QueryWorld.CastShape(shape, frame.FromWorld(pose), frame.FromWorld(translation),
+                    out var met, except, filter.Layers.Bits, filter.MeetsTriggers, frame.Index)
+                || isMet && met.Distance >= hit.Distance)
+                continue;
 
-        hit = new ShapeHit(IdOf(met.Body), met.Part, met.Position, met.Normal, met.Distance);
-        return true;
+            isMet = true;
+            hit = new ShapeHit(IdOf(met.Body), met.Part, frame.ToWorld(met.Position), frame.ToWorld(met.Normal),
+                met.Distance);
+        }
+
+        return isMet;
     }
 
     /// <summary>Writes into <paramref name="bodies"/> the bodies that share a point with <paramref name="shape"/>
@@ -67,7 +112,14 @@ public sealed partial class PhysicsSimulation
     {
         ThrowIfDisposed();
         _overlapped.Clear();
-        QueryWorld.Overlap(shape, pose, _overlapped, ExceptOf(filter), filter.Layers.Bits, filter.MeetsTriggers);
+        var except = ExceptOf(filter);
+        foreach (var frame in _frames)
+        {
+            if (!frame.IsRemoved)
+                QueryWorld.Overlap(shape, frame.FromWorld(pose), _overlapped, except, filter.Layers.Bits,
+                    filter.MeetsTriggers, frame.Index);
+        }
+
         var count = Math.Min(bodies.Length, _overlapped.Count);
         for (var index = 0; index < count; index++)
         {

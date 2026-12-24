@@ -77,7 +77,7 @@ internal sealed partial class SimulationStepper
         switch (command.Kind)
         {
             case SimulationCommandKind.SetGravity:
-                _world.Gravity = command.Vector;
+                _world.SetGravity(command.Frame, command.Gravity);
                 break;
             case SimulationCommandKind.SetLayersCollide:
                 _world.SetLayersCollide(command.Layer, command.OtherLayer, command.Collides);

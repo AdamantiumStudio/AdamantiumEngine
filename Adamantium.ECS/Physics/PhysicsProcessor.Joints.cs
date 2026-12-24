@@ -145,6 +145,10 @@ public partial class PhysicsProcessor
                 return null;
             }
 
+            // Until both are in one frame of reference.
+            if (_links[connectedKey].Frame != _links[ownerKey].Frame)
+                return null;
+
             connectedId = _links[connectedKey].Id;
         }
 
@@ -155,6 +159,7 @@ public partial class PhysicsProcessor
             Kind = joint.Kind,
             Owner = ownerLink.Id,
             Connected = connectedId,
+            Frame = ownerLink.Frame?.Frame ?? ReferenceFrame.World,
             Anchor = Vector3F.TransformCoordinate(joint.Anchor, intoOwner) * ownerScale,
             Axis = Vector3F.UnitY,
             CollideConnected = joint.CollideConnected,

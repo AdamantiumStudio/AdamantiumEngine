@@ -18,13 +18,13 @@ internal sealed partial class PhysicsWorld
 
     /// <inheritdoc/>
     public bool RayCast(WorldPosition origin, Vector3F direction, float maxDistance, out WorldRayHit hit,
-        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false)
+        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, int frame = 0)
     {
         hit = default;
         if (!TryStartRay(origin, direction, maxDistance, except, out var way, out var skipped))
             return false;
 
-        var filter = new PartFilter(layers, meetsTriggers);
+        var filter = new PartFilter(layers, meetsTriggers, frame);
         var nearest = maxDistance;
         var found = false;
         foreach (var candidate in _rayCandidates)
@@ -48,12 +48,13 @@ internal sealed partial class PhysicsWorld
 
     /// <inheritdoc/>
     public int RayCast(WorldPosition origin, Vector3F direction, float maxDistance, Span<WorldRayHit> hits,
-        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, bool eachPart = false)
+        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, bool eachPart = false,
+        int frame = 0)
     {
         if (hits.IsEmpty || !TryStartRay(origin, direction, maxDistance, except, out var way, out var skipped))
             return 0;
 
-        var filter = new PartFilter(layers, meetsTriggers);
+        var filter = new PartFilter(layers, meetsTriggers, frame);
         var count = 0;
         var farthest = maxDistance;
         foreach (var candidate in _rayCandidates)
@@ -160,11 +161,11 @@ internal sealed partial class PhysicsWorld
 
     /// <inheritdoc/>
     public void Overlap(CollisionShape shape, in Pose pose, ICollection<BodyHandle> into, BodyHandle except = default,
-        ulong layers = ulong.MaxValue, bool meetsTriggers = false)
+        ulong layers = ulong.MaxValue, bool meetsTriggers = false, int frame = 0)
     {
         ArgumentNullException.ThrowIfNull(shape);
         ArgumentNullException.ThrowIfNull(into);
-        var filter = new PartFilter(layers, meetsTriggers);
+        var filter = new PartFilter(layers, meetsTriggers, frame);
         if (SurfaceCollisionShape.HoldsSurface(shape))
             throw new ArgumentException("A mesh or a height field holds no volume to look for overlaps with.",
                 nameof(shape));
@@ -242,7 +243,7 @@ internal sealed partial class PhysicsWorld
 
     /// <inheritdoc/>
     public bool CastShape(CollisionShape shape, in Pose pose, Vector3F translation, out WorldShapeHit hit,
-        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false)
+        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, int frame = 0)
     {
         ArgumentNullException.ThrowIfNull(shape);
         if (SurfaceCollisionShape.HoldsSurface(shape))
@@ -256,7 +257,7 @@ internal sealed partial class PhysicsWorld
         var cast = new ShapeCast
         {
             Origin = pose.Position, Translation = translation, Nearest = 1, Except = IndexOfExcept(except),
-            Parts = new PartFilter(layers, meetsTriggers)
+            Parts = new PartFilter(layers, meetsTriggers, frame)
         };
         if (shape is CompoundCollisionShape compound)
         {
