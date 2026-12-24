@@ -1,5 +1,6 @@
 using System;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.Vulkan.Core;
@@ -292,7 +293,7 @@ internal abstract class EffectPassShaders : IEffectPassShaders
                 return $"{passName} was compiled without SPIR-V: add Spirv to AdamantiumShaderTargets.";
             }
 
-            var reason = FindMissingFeature(link.Stage) ?? FindUnboundResource(shader);
+            var reason = FindMissingFeature(link.Stage) ?? FindMissingNumbers(shader) ?? FindUnboundResource(shader);
             if (reason != null)
             {
                 return reason;
@@ -317,6 +318,29 @@ internal abstract class EffectPassShaders : IEffectPassShaders
                 or EffectStage.AnyHit or EffectStage.Intersection => GetRayTracingReason(),
             _ => null
         };
+    }
+
+    private string FindMissingNumbers(EffectData.Shader shader) =>
+        !graphicsDevice.Adapter.Supports16BitNumbers && ComputesWith16Bits(shader.Bytecode)
+            ? GetMissingFeatureReason("16-bit numbers", "the shaderFloat16 and shaderInt16 features")
+            : null;
+
+    // A SPIR-V module says what it needs right after its header of five words, an instruction for each capability.
+    private static bool ComputesWith16Bits(byte[] bytecode)
+    {
+        const uint capabilityInstruction = 2u << 16 | 17;
+        const uint float16 = 9;
+        const uint int16 = 22;
+        var words = MemoryMarshal.Cast<byte, uint>(bytecode);
+        for (var index = 5; index + 1 < words.Length && words[index] == capabilityInstruction; index += 2)
+        {
+            if (words[index + 1] is float16 or int16)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private string FindUnboundResource(EffectData.Shader shader)

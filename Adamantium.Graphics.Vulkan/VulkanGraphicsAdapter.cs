@@ -38,6 +38,9 @@ internal sealed class VulkanGraphicsAdapter : GraphicsAdapter
 
     public bool SupportsMaintenance7 { get; private set; }
 
+    /// <summary>Whether a shader may compute with 16-bit numbers, whole and floating-point.</summary>
+    public bool Supports16BitNumbers { get; private set; }
+
     /// <summary>The families of queues the device has.</summary>
     public QueueFamilyContainer FindQueueFamilies()
     {
@@ -213,6 +216,8 @@ internal sealed class VulkanGraphicsAdapter : GraphicsAdapter
         SupportsSwapchainMaintenance1 = maintenance.SwapchainMaintenance1;
         SupportsMaintenance7 = maintenance7.Maintenance7;
         Supports8BitStorage = layout12.StorageBuffer8BitAccess && layout12.ShaderInt8;
+        Supports16BitNumbers =
+            layout12.ShaderFloat16 && features2.Features != null && (bool)features2.Features.ShaderInt16;
         SupportsDescriptorHeap = heapFeatures.DescriptorHeap && HasExtension(Constants.VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME);
 
         Serilog.Log.Logger.Debug("DescriptorHeap supported={Supported}", SupportsDescriptorHeap);

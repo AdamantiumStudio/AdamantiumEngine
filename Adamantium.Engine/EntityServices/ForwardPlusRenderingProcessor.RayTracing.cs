@@ -21,9 +21,9 @@ public partial class ForwardPlusRenderingProcessor
     // ahead of them find.
     private bool tracesRays;
     private bool sendsRaysAhead;
-    // Whether the frame's scene asks for reflections by rays, and whether a surface to mirror is in the view.
+    // Whether the frame's scene asks for reflections by rays, and which of them the surfaces in the view have.
     private bool mirrorsByRays;
-    private bool isMirrorSeen;
+    private ReflectionLevel reflectionsSeen;
     // How many lights of the view prepared last cast shadows.
     private int shadowsCast;
 
@@ -35,10 +35,9 @@ public partial class ForwardPlusRenderingProcessor
     /// <see cref="ViewDisplay.RayTraced"/> has the shadows of those lights either way.</summary>
     public bool CastsShadows { get; set; } = true;
 
-    /// <summary>Whether a scene that asks for reflections by rays (<see cref="SceneEnvironment.HasTracedReflections"/>)
-    /// has them in the view, where the device traces rays; one set to <see cref="ViewDisplay.RayTraced"/> mirrors
-    /// everything either way.</summary>
-    public bool TracesReflections { get; set; } = true;
+    /// <summary>Which of the reflections a scene asks for the view has, where the device traces rays; one set to
+    /// <see cref="ViewDisplay.RayTraced"/> mirrors everything either way.</summary>
+    public ReflectionLevel ReflectionLevel { get; set; } = ReflectionLevel.SharpAndBlurred;
 
     private bool NeedsTracedScene => tracesRays || sendsRaysAhead;
 
@@ -49,7 +48,7 @@ public partial class ForwardPlusRenderingProcessor
         var canTrace = !capturing && GraphicsDevice.MainDevice.IsRayTracingEnabled;
         tracesRays = canTrace && Display == ViewDisplay.RayTraced;
         sendsRaysAhead = canTrace && !tracesRays && (shadowsCast > 0 || mirrorsByRays);
-        isMirrorSeen = false;
+        reflectionsSeen = ReflectionLevel.Off;
         if (NeedsTracedScene)
         {
             tracedScene ??= new TracedScene(GraphicsDevice);
@@ -108,9 +107,9 @@ public partial class ForwardPlusRenderingProcessor
             tracedScene.LetGoOfUnwanted();
         }
 
-        var hasMirrors = mirrorsByRays && isMirrorSeen;
+        var reflections = mirrorsByRays ? reflectionsSeen : ReflectionLevel.Off;
         var hasSeeThrough = IsAnyMetByRays(weightedGroups);
-        sendsRaysAhead = sendsRaysAhead && (hasMirrors || shadowsCast > 0 &&
+        sendsRaysAhead = sendsRaysAhead && (reflections != ReflectionLevel.Off || shadowsCast > 0 &&
             (hasSeeThrough || IsAnyMetByRays(groupsDrawn)));
         if (!sendsRaysAhead)
         {
@@ -121,12 +120,32 @@ public partial class ForwardPlusRenderingProcessor
         tracedLight ??= new TracedLight(GraphicsDevice, effect);
         tracedScene.Pose(paletteAddress);
         tracedScene.Build();
-        tracedLight.Find(Window.Camera, tracedScene, ViewLights.ViewportRect, shadowsCast, hasMirrors, hasSeeThrough);
+        tracedLight.Find(Window.Camera, tracedScene, ViewLights.ViewportRect, shadowsCast, reflections, hasSeeThrough);
     }
 
-    // Whether a surface may be smooth enough somewhere for what it mirrors to be found by rays.
-    private static bool CanMirror(Material material) => material is { Lighting: LightingModel.PBR } &&
-        (material.RoughnessFactor < TracedLight.RoughestMirror || material.MetallicRoughnessTexture != null);
+    // Which reflections a surface of that material may have somewhere: what a smooth one mirrors, or one that is seen
+    // through, is never blurred.
+    private ReflectionLevel ReflectionsOf(Material material)
+    {
+        if (material is not { Lighting: LightingModel.PBR })
+        {
+            return ReflectionLevel.Off;
+        }
+
+        var isBlurred = ReflectionLevel == ReflectionLevel.SharpAndBlurred && material.AlphaMode != AlphaMode.Blend &&
+            material.RoughnessFactor > TracedLight.SharpMirror;
+        var level = isBlurred ? ReflectionLevel.SharpAndBlurred : ReflectionLevel.Sharp;
+        var isSmoothEnough = material.RoughnessFactor < TracedLight.GetRoughestMirror(level) ||
+            material.MetallicRoughnessTexture != null;
+        return isSmoothEnough ? level : ReflectionLevel.Off;
+    }
+
+    // Notes that a surface of that material is in the view.
+    private void SeeReflectionsOf(Material material)
+    {
+        var its = ReflectionsOf(material);
+        reflectionsSeen = its > reflectionsSeen ? its : reflectionsSeen;
+    }
 
     private static bool IsAnyMetByRays(List<MeshDrawGroup> groups)
     {

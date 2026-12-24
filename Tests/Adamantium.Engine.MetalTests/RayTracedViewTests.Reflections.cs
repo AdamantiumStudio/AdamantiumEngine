@@ -142,7 +142,7 @@ public partial class RayTracedViewTests
 
     // A rough surface mirrors the environment map as it did, to the last bit.
     [Test]
-    public void ARoughSurface_IsDrawnAsWithNoRays([Values(0.2f, 0.6f)] float rough)
+    public void ARoughSurface_IsDrawnAsWithNoRays([Values(0.6f, 1f)] float rough)
     {
         AddMirrorWall(new Material
         {
@@ -246,9 +246,9 @@ public partial class RayTracedViewTests
 
         environment.HasTracedReflections = true;
         var with = Draw(MirrorEye, WorldPosition.Zero, "mirrors-on.png");
-        _processor.TracesReflections = false;
+        _processor.ReflectionLevel = ReflectionLevel.Off;
         var viewOff = Draw(MirrorEye, WorldPosition.Zero, "mirrors-view-off.png");
-        _processor.TracesReflections = true;
+        _processor.ReflectionLevel = ReflectionLevel.SharpAndBlurred;
         environment.HasTracedReflections = false;
         var sceneOff = Draw(MirrorEye, WorldPosition.Zero, "mirrors-scene-off.png");
 

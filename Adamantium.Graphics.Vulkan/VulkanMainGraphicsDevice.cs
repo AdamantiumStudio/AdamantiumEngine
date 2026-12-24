@@ -291,6 +291,7 @@ internal sealed class VulkanMainGraphicsDevice : MainGraphicsDevice
             ScalarBlockLayout = true,
             StorageBuffer8BitAccess = true,
             ShaderInt8 = true,
+            ShaderFloat16 = GraphicsAdapter.Supports16BitNumbers,
             RuntimeDescriptorArray = true,
             ShaderSampledImageArrayNonUniformIndexing = true,
             // Every layer of a picture drawn at once, the vertex shader telling each instance its layer.
@@ -380,6 +381,7 @@ internal sealed class VulkanMainGraphicsDevice : MainGraphicsDevice
         MaxDrawIndirectCount = IsMultiDrawIndirectEnabled ? GraphicsAdapter.AdapterProperties.Limits.MaxDrawIndirectCount : 1u;
         // The stroke expander's compute shader dereferences BDA pointers (uint64_t).
         deviceFeatures2.Features.ShaderInt64 = true;
+        deviceFeatures2.Features.ShaderInt16 = GraphicsAdapter.Supports16BitNumbers;
 
         var createInfo = new DeviceCreateInfo();
         createInfo.QueueCreateInfoCount = (uint)queueInfos.Count;

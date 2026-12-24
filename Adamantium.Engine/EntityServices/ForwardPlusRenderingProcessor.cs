@@ -260,7 +260,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         highDynamicRange = environment?.HighDynamicRange == true;
-        mirrorsByRays = TracesReflections && environment?.HasTracedReflections == true;
+        mirrorsByRays = ReflectionLevel != ReflectionLevel.Off && environment?.HasTracedReflections == true;
         exposure = environment?.Exposure ?? 0;
         glow = environment?.Glow ?? 0;
         TakeEnvironmentCaptures();
@@ -793,7 +793,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             return true;
         }
 
-        isMirrorSeen |= isMet && CanMirror(material);
+        if (isMet)
+        {
+            SeeReflectionsOf(material);
+        }
 
         // A blended surface's wire is drawn after it, not faded with it.
         var blended = shaded && material?.AlphaMode == AlphaMode.Blend;
