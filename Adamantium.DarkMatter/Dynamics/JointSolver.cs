@@ -18,7 +18,7 @@ internal sealed class JointSolver
     /// </summary>
     public ReadOnlySpan<Joint> Active => CollectionsMarshal.AsSpan(_active);
 
-    /// <summary>Takes the joints with a moving body.</summary>
+    /// <summary>Takes the joints with a moving body; one of bodies in two frames of reference holds nothing.</summary>
     public void Prepare(BodyState[] bodies, List<Joint> joints)
     {
         _active.Clear();
@@ -26,6 +26,9 @@ internal sealed class JointSolver
         {
             ref var first = ref FirstOf(bodies, joint);
             ref var second = ref bodies[joint.Second];
+            if (joint.First >= 0 && first.Frame != second.Frame)
+                continue;
+
             if ((first.IsDynamic && first.IsAwake) || (second.IsDynamic && second.IsAwake))
                 _active.Add(joint);
         }

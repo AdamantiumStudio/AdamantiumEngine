@@ -20,6 +20,10 @@ public ref struct BodySettings
     /// <summary>The shapes of a body of several, each with the caller's own; copied, the span is not kept.</summary>
     public ReadOnlySpan<BodyPart> Parts { get; init; }
 
+    /// <summary>The frame of reference it is added in, whose axes its place, turn, velocity and spin are told in; the
+    /// world's unless told.</summary>
+    public ReferenceFrame Frame { get; init; }
+
     /// <summary>Where the body's origin stands.</summary>
     public WorldPosition Position { get; init; }
 

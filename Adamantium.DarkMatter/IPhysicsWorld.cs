@@ -15,6 +15,10 @@ internal interface IPhysicsWorld
     /// pulls.</summary>
     Vector3F Gravity { get; set; }
 
+    /// <summary>Has <paramref name="gravity"/> pull the bodies of the frame of reference <paramref name="frame"/>, made
+    /// with it if new; those it pulls otherwise now wake.</summary>
+    void SetGravity(int frame, in GravityField gravity);
+
     /// <summary>How many bodies the world holds.</summary>
     int BodyCount { get; }
 
@@ -82,6 +86,17 @@ internal interface IPhysicsWorld
     /// <summary>Moves <paramref name="body"/>'s origin to <paramref name="pose"/> at once, as a jump, not a motion; it
     /// and the bodies it touches, there or here, wake.</summary>
     void SetPose(BodyHandle body, in Pose pose);
+
+    /// <summary>As <see cref="SetPose(BodyHandle, in Pose)"/>, in the frame of reference <paramref name="frame"/>: put
+    /// in one not its own, it lets go of what it touched and its velocities are turned by <paramref name="turn"/>.
+    /// </summary>
+    void SetPose(BodyHandle body, in Pose pose, int frame, QuaternionF turn);
+
+    /// <summary>The frame of reference <paramref name="body"/> stands in: 0 for the world.</summary>
+    int GetFrame(BodyHandle body);
+
+    /// <summary>The pull of its frame's gravity where <paramref name="body"/>'s center of mass is.</summary>
+    Vector3F GetGravity(BodyHandle body);
 
     /// <summary>Gives <paramref name="body"/>, where it stands, everything <paramref name="description"/> holds but its
     /// pose and velocity - and its shape only when <paramref name="changesShape"/> - as the setters below would, all at
@@ -187,20 +202,21 @@ internal interface IPhysicsWorld
     /// at once. Every query meets only parts on <paramref name="layers"/>, a bit for each: all for the default; and
     /// triggers only when it <paramref name="meetsTriggers"/>.</summary>
     bool RayCast(WorldPosition origin, Vector3F direction, float maxDistance, out WorldRayHit hit,
-        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false);
+        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, int frame = 0);
 
     /// <summary>Writes into <paramref name="hits"/> every body the ray meets within <paramref name="maxDistance"/>, or each part of it for <paramref name="eachPart"/>, nearest first, each where it first meets it - the nearest as many as fit - and gives how many it wrote.</summary>
     int RayCast(WorldPosition origin, Vector3F direction, float maxDistance, Span<WorldRayHit> hits,
-        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, bool eachPart = false);
+        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, bool eachPart = false,
+        int frame = 0);
 
     /// <summary>Adds to <paramref name="into"/> every body but <paramref name="except"/> that shares a point with
     /// <paramref name="shape"/> standing at <paramref name="pose"/>.</summary>
     void Overlap(CollisionShape shape, in Pose pose, ICollection<BodyHandle> into, BodyHandle except = default,
-        ulong layers = ulong.MaxValue, bool meetsTriggers = false);
+        ulong layers = ulong.MaxValue, bool meetsTriggers = false, int frame = 0);
 
     /// <summary>The first body but <paramref name="except"/> <paramref name="shape"/> meets moved by
     /// <paramref name="translation"/> without turning - within half a millimeter - and where it stopped, first within a
     /// millimeter of it; meshes and fields cannot be cast.</summary>
     bool CastShape(CollisionShape shape, in Pose pose, Vector3F translation, out WorldShapeHit hit,
-        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false);
+        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, int frame = 0);
 }

@@ -61,7 +61,7 @@ public class StepHookTests
     {
         using var simulation = new PhysicsSimulation();
         var crate = simulation.AddBody(new BodySettings { Shape = Crate, Mass = 10, CanSleep = false });
-        var hover = new HoverHook(crate, simulation.Gravity);
+        var hover = new HoverHook(crate);
         simulation.AddStepHook(hover);
         simulation.Start();
         var watch = Stopwatch.StartNew();
@@ -87,7 +87,7 @@ public class StepHookTests
     {
         using var simulation = new PhysicsSimulation();
         var crate = simulation.AddBody(new BodySettings { Shape = Crate, Mass = 10 });
-        simulation.AddStepHook(new HoverHook(crate, simulation.Gravity));
+        simulation.AddStepHook(new HoverHook(crate));
         simulation.Step();
 
         simulation.SetKind(crate, BodyKind.Kinematic);

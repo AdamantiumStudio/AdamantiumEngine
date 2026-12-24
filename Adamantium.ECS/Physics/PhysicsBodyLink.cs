@@ -31,6 +31,10 @@ internal sealed class PhysicsBodyLink
     /// <summary>The body in the simulation.</summary>
     public BodyId Id { get; set; }
 
+    /// <summary>The frame of reference the body stands in, which its poses here are told in; null for the world.
+    /// </summary>
+    public PhysicsFrameLink Frame { get; set; }
+
     /// <summary>What the body was made from, to see when it changes.</summary>
     public BodyParts Parts { get; set; }
 
@@ -69,6 +73,7 @@ internal sealed class PhysicsBodyLink
     /// <summary>Whether the log was told the entity's parent got stretched or mirrored, so it is told once.</summary>
     public bool WarnedOfParent { get; set; }
 
-    /// <summary>The parent's world matrix the entity was last stood under; it is stood again when that changes.</summary>
+    /// <summary>How the parent stood in the frame when the entity was last stood under it; it is stood again when that
+    /// changes.</summary>
     public Matrix4x4<double> ParentWorld { get; set; }
 }

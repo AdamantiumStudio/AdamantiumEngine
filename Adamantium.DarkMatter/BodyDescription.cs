@@ -15,6 +15,9 @@ internal sealed class BodyDescription
     /// <see cref="CompoundCollisionShape"/> for a body of many.</summary>
     public CollisionShape Shape { get; set; }
 
+    /// <summary>The frame of reference it stands in: 0 for the world.</summary>
+    public int Frame { get; set; }
+
     /// <summary>Where the body's origin stands.</summary>
     public WorldPosition Position { get; set; }
 

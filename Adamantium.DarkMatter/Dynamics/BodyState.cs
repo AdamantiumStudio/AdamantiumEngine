@@ -8,6 +8,9 @@ internal struct BodyState
     public bool IsUsed;
     public int Generation;
     public BodyKind Kind;
+
+    /// <summary>The frame of reference it stands in: 0 for the world.</summary>
+    public int Frame;
     public int FirstPart;
 
     /// <summary>How far the body reaches from its center of mass.</summary>

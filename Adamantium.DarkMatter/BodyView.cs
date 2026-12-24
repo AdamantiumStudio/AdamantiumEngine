@@ -21,10 +21,10 @@ public readonly struct BodyView
     public Layer Layer => _body.Layer;
 
     /// <summary>Where its origin stands, and how it is turned.</summary>
-    public Pose Pose => _body.Pose;
-    public WorldPosition CenterOfMass => _body.CenterOfMass;
-    public Vector3F LinearVelocity => _body.LinearVelocity;
-    public Vector3F AngularVelocity => _body.AngularVelocity;
+    public Pose Pose => _body.Frame.ToWorld(_body.Pose);
+    public WorldPosition CenterOfMass => _body.Frame.ToWorld(_body.CenterOfMass);
+    public Vector3F LinearVelocity => _body.Frame.ToWorld(_body.LinearVelocity);
+    public Vector3F AngularVelocity => _body.Frame.ToWorld(_body.AngularVelocity);
 
     /// <summary>How fast its center of mass moves, in meters per second.</summary>
     public float Speed => _body.LinearVelocity.Length();

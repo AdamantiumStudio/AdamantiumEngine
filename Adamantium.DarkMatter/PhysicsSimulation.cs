@@ -10,7 +10,8 @@ namespace Adamantium.DarkMatter;
 /// checked when asked and done at the start of the next step, in the order asked; what the caller reads is what the
 /// last step read left, the same for everyone until the next. Stepped by hand - <see cref="Step"/>,
 /// <see cref="Advance"/> - or on a thread of its own once <see cref="Start"/>ed, read then at each
-/// <see cref="Update"/>. Called from one thread.
+/// <see cref="Update"/>. What is asked and read is in the world, wherever a body's <see cref="ReferenceFrame"/> goes;
+/// velocities are against the frame. Called from one thread.
 /// </summary>
 public sealed partial class PhysicsSimulation : IDisposable
 {
@@ -61,8 +62,8 @@ public sealed partial class PhysicsSimulation : IDisposable
     /// <summary>What the last step read did.</summary>
     public StepStatistics LastStep { get; private set; }
 
-    /// <summary>The pull every dynamic body feels, in meters per second squared; a change takes with the next step.
-    /// </summary>
+    /// <summary>The pull every dynamic body of the world feels, in meters per second squared, but those of a frame of
+    /// reference with a gravity of its own (<see cref="AddFrame"/>); a change takes with the next step.</summary>
     public Vector3F Gravity
     {
         get => _gravity;
@@ -71,7 +72,7 @@ public sealed partial class PhysicsSimulation : IDisposable
             ThrowIfDisposed();
             RequireFinite(value, nameof(value));
             _gravity = value;
-            _commands.Add(new SimulationCommand { Kind = SimulationCommandKind.SetGravity, Vector = value });
+            AskGravity(_frames[0], GravityField.Uniform(value));
         }
     }
 

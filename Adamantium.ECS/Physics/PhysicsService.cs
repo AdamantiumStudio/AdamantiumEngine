@@ -193,8 +193,9 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
     public override bool UpdatesWhilePaused => true;
 
     /// <summary>The frame of the game playing: the physics processor brings the bodies up to the scene, the simulation
-    /// steps, the contacts are told, the physics processor stands the entities - then every processor's own frame.
-    /// Paused, only the cameras are told the ground.</summary>
+    /// steps - unless ground is still being made under a body (<see cref="Components.IGravitySource.IsGroundReady"/>)
+    /// -, the contacts are told, the physics processor stands the entities - then every processor's own frame. Paused,
+    /// only the cameras are told the ground.</summary>
     public override void Update(AppTime appTime)
     {
         if (State == GameServiceState.Paused)
@@ -205,18 +206,32 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
 
         if (_simulation != null)
         {
-            FindProcessor()?.BeginFrame();
-            if (_stepsOnOwnThread)
-                _simulation.Update(appTime.FrameTime);
-            else
-                _simulation.Advance(appTime.FrameTime);
-
+            var processor = FindProcessor();
+            processor?.BeginFrame();
+            Step(appTime.FrameTime, processor?.IsGroundReady ?? true);
             TellContacts();
             // Found again: a step hook or a contact's handler may have detached it, or attached another.
             FindProcessor()?.EndFrame();
         }
 
         base.Update(appTime);
+    }
+
+    // Ground still being made is waited for: no time passes for the bodies meanwhile.
+    private void Step(double seconds, bool isGroundReady)
+    {
+        if (!_stepsOnOwnThread)
+        {
+            _simulation.Advance(isGroundReady ? seconds : 0);
+            return;
+        }
+
+        if (isGroundReady)
+            _simulation.Start();
+        else
+            _simulation.Pause();
+
+        _simulation.Update(seconds);
     }
 
     /// <summary>Stops the game's physics too when the service leaves its world while a game plays.</summary>
