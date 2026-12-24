@@ -20,7 +20,7 @@ public partial class RayTracedViewTests
     {
         _universe.EntityWorld.MainScene.Environment.HighDynamicRange = true;
         using var bumps = MakeTexture((column, row) => new Color(100 + 8 * column, 100 + 8 * row, 240, 255));
-        AddSun();
+        CastByRaysAlone(AddSun());
         var capsule = AddCapsule(new Material
         {
             DiffuseColor = new Vector4F(0.8f, 0.5f, 0.2f, 1), Lighting = lighting, RoughnessFactor = 0.5f,

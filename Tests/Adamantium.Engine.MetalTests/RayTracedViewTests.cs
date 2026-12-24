@@ -75,7 +75,7 @@ public partial class RayTracedViewTests : DrawnSceneTests
     {
         // The simple model is lit in linear light only there.
         _universe.EntityWorld.MainScene.Environment.HighDynamicRange = true;
-        AddSun();
+        CastByRaysAlone(AddSun());
         var ball = Add(new SphereShape { Tessellation = 96 }, new Material
         {
             DiffuseColor = new Vector4F(0.8f, 0.5f, 0.2f, 1), Lighting = lighting, RoughnessFactor = 0.4f,
@@ -102,6 +102,7 @@ public partial class RayTracedViewTests : DrawnSceneTests
         lamp.Intensity = 3;
         // Narrow enough for its edge to fall on the ball.
         lamp.OuterSpotAngle = 0.35f;
+        CastByRaysAlone(lamp.Owner);
         Add(new SphereShape { Tessellation = 96 },
             new Material { Lighting = LightingModel.PBR, RoughnessFactor = 0.5f, Faces = MaterialFaces.Front });
 
@@ -132,7 +133,7 @@ public partial class RayTracedViewTests : DrawnSceneTests
         using var bumps = MakeTexture((column, row) => new Color(100 + 8 * column, 100 + 8 * row, 240, 255));
         using var metalRough = MakeTexture((column, row) => new Color(0, 90 + 20 * column, 30 * row, 255));
         _universe.EntityWorld.MainScene.Environment.HighDynamicRange = true;
-        AddSun();
+        CastByRaysAlone(AddSun());
         var ball = Add(new SphereShape { Tessellation = 96 }, new Material
         {
             Lighting = LightingModel.PBR, RoughnessFactor = 1, NormalScale = 1,
@@ -191,7 +192,7 @@ public partial class RayTracedViewTests : DrawnSceneTests
     [Test]
     public void ABox_ShadesTheFloor()
     {
-        AddSun();
+        CastByRaysAlone(AddSun());
         AddBox(new Vector3<double>(6, 0.1, 6), new WorldPosition(0, 1, 0), new Material());
         AddBox(new Vector3<double>(1, 1, 1), new WorldPosition(0, 0, 0), new Material());
         var eye = new WorldPosition(3, -4, -3);
@@ -228,6 +229,8 @@ public partial class RayTracedViewTests : DrawnSceneTests
         AssertStartsAnew(() => material.DiffuseColor = new Vector4F(1, 0, 0, 1), "another color");
         AssertStartsAnew(() => material.Lighting = LightingModel.PBR, "another model");
         AssertStartsAnew(() => sun.GetComponent<Light>().Intensity = 2, "a brighter sun");
+        AssertStartsAnew(() => sun.GetComponent<Light>().IsWithShadows = true, "the sun's shadows on");
+        AssertStartsAnew(() => sun.GetComponent<Light>().IsWithShadows = false, "the sun's shadows off");
         AssertStartsAnew(() => Light(0.6f), "brighter surroundings");
         AssertStartsAnew(() => _output.Camera.Owner.Transform.Position = new WorldPosition(0, 0.1, -3), "the eye went");
         AssertStartsAnew(() => Add(new CubeShape(), new Material()), "another mesh");
@@ -310,6 +313,13 @@ public partial class RayTracedViewTests : DrawnSceneTests
         var covered = PixelsApart(shaded, new byte[shaded.Length], 20);
         Assert.That(covered, Is.GreaterThan(Size * Size / 20), "something is drawn");
         Assert.That(PixelsApart(traced, shaded, 5), Is.LessThan(covered / 25), "all but the edges");
+    }
+
+    // Has the light cast shadows, and the usual frame leave them out: what shades itself by rays shows beside it.
+    private void CastByRaysAlone(Entity light)
+    {
+        light.GetComponent<Light>().IsWithShadows = true;
+        _processor.CastsShadows = false;
     }
 
     private void Light(float intensity)

@@ -210,10 +210,12 @@ TracedSurface SurfaceAt(RayHit hit, float3 way, float leastRough)
     return surface;
 }
 
-// The lights on a surface: one of them, the likelier the more it gives, in place of all, for one ray to it.
+// The lights on a surface: all that cast no shadows, and one of the rest, the likelier the more it gives, in place of
+// them all, for one ray to it.
 float3 LightOn(TracedSurface surface, inout Chance chance)
 {
     float3 inView = mul(float4(surface.position, 1.0f), view).xyz;
+    float3 unshadowed = 0.0f;
     float all = 0.0f;
     float chosen = 0.0f;
     float3 given = 0.0f;
@@ -223,12 +225,20 @@ float3 LightOn(TracedSurface surface, inout Chance chance)
     {
         LightReach reach = Lights[i].ReachAt(inView);
         float3 toLight = mul(float4(reach.toLight, 0.0f), WorldFromView).xyz;
-        if (dot(toLight, surface.outward) <= 0.0f)
+        bool isShadowing = Lights[i].shadowNumber != 0;
+        // Under its triangle a surface is in its own shadow, whatever way its bent normal looks.
+        if (isShadowing && dot(toLight, surface.outward) <= 0.0f)
         {
             continue;
         }
 
         float3 fromIt = surface.Respond(toLight, reach.radiance);
+        if (!isShadowing)
+        {
+            unshadowed += fromIt;
+            continue;
+        }
+
         float strength = MostOf(fromIt);
         if (strength <= 0.0f)
         {
@@ -247,13 +257,13 @@ float3 LightOn(TracedSurface surface, inout Chance chance)
 
     if (chosen <= 0.0f)
     {
-        return 0.0f;
+        return unshadowed;
     }
 
     // To any point of it alike.
     float around = 2.0f * Pi * chance.Next();
     float2 across = sqrt(chance.Next()) * float2(cos(around), sin(around));
-    return given * (all / chosen)
+    return unshadowed + given * (all / chosen)
         * ShareAlong(RayToLight(light, surface.position, inView, toChosen, across), surface.outward);
 }
 

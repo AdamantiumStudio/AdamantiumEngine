@@ -17,7 +17,7 @@ namespace Adamantium.Engine.Rendering;
 /// </summary>
 internal sealed class TracedPasses : DisposableObject
 {
-    /// <summary>As many lights of a view as cast shadows at once.</summary>
+    /// <summary>As many lights of a view as cast shadows in it at once, drawn by the lit passes.</summary>
     public const int MostShadows = 32;
 
     // As the shader's groups are, across and down.

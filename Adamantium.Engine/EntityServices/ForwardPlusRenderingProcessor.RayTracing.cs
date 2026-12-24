@@ -29,7 +29,7 @@ public partial class ForwardPlusRenderingProcessor
     public int RayTracedFrames { get; private set; }
 
     /// <summary>Whether the lights whose shadows are on cast them in the view, where the device traces rays; one set to
-    /// <see cref="ViewDisplay.RayTraced"/> has them anyway.</summary>
+    /// <see cref="ViewDisplay.RayTraced"/> has the shadows of those lights either way.</summary>
     public bool CastsShadows { get; set; } = true;
 
     private bool NeedsTracedScene => tracesRays || drawsShadows;
@@ -61,11 +61,22 @@ public partial class ForwardPlusRenderingProcessor
         }
     }
 
-    // Which of the view's lights that cast shadows the light is, from 1; 0 where it casts none that are seen, or there
-    // are as many before it as can be.
+    // Which of the view's lights that cast shadows the light is, from 1; 0 where it casts none. In the usual frame 0
+    // too where none of its light is seen, or there are as many before it as can be.
     private uint NumberShadows(Light light, Camera camera)
     {
-        if (!light.IsWithShadows || shadowsCast == TracedPasses.MostShadows)
+        if (!light.IsWithShadows)
+        {
+            return 0;
+        }
+
+        // Drawn by rays, a view mirrors what is out of it too, and keeps no shares to have room for.
+        if (Display == ViewDisplay.RayTraced)
+        {
+            return (uint)++shadowsCast;
+        }
+
+        if (shadowsCast == TracedPasses.MostShadows)
         {
             return 0;
         }

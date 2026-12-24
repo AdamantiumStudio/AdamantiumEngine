@@ -143,6 +143,111 @@ public partial class RayTracedViewTests
         Assert.That(PixelsApart(without, with, 60), Is.GreaterThan(Size * Size / 50));
     }
 
+    // Of two lights each keeps to its own: drawn by rays, as in the usual frame.
+    [Test]
+    public void ALightWithItsShadowsOff_CastsNone_DrawnByRays([Values] bool isLampWith, [Values] bool isSunWith)
+    {
+        AddFloor(LightingModel.PBR);
+        AddShadowingLight(LightType.Point, false).IsWithShadows = isLampWith;
+        AddShadowingLight(LightType.Directional, false).IsWithShadows = isSunWith;
+        AddBox(new Vector3<double>(1, 0.1, 1), WorldPosition.Zero, Matt(LightingModel.PBR));
+
+        AssertShadedAlike($"shadows-of-two-{isLampWith}-{isSunWith}");
+    }
+
+    // With no ray to spare none of them is left to chance: the picture has no noise to clear.
+    [Test]
+    public void LightsWithNoShadows_AreAllThereAtOnce()
+    {
+        AddFloor(LightingModel.PBR);
+        // Of two colors: of one, either would do for both.
+        var lamp = AddShadowingLight(LightType.Point, false);
+        lamp.IsWithShadows = false;
+        lamp.Color = new Vector3F(1, 0, 0);
+        var sun = AddShadowingLight(LightType.Directional, false);
+        sun.IsWithShadows = false;
+        sun.Color = new Vector3F(0, 0, 1);
+
+        var early = Draw(ShadowEye, WorldPosition.Zero, "shadows-none-early.png", 4);
+        Assert.That(_processor.RayTracedFrames, Is.InRange(1, 4));
+        var late = Draw(ShadowEye, WorldPosition.Zero, "shadows-none-late.png", ClearFrames);
+
+        Assert.That(PixelsApart(late, new byte[late.Length], 60), Is.GreaterThan(Size * Size / 10), "lit");
+        Assert.That(PixelsApart(early, late, 3), Is.LessThan(Size * Size / 200), "all but the edges");
+    }
+
+    // The denoiser keeps what it drew before: the shadow turned off is not to stay in it.
+    [Test]
+    public void AShadowTurnedOff_LeavesAClearedPicture()
+    {
+        var sun = MakeRoom();
+        StartMoving(EyeInRoom(0));
+        var with = Draw(EyeInRoom(0), WorldPosition.Zero, "shadows-cleared-on.png", ClearFrames);
+
+        sun.IsWithShadows = false;
+        RunFrame();
+        var next = ReadPicture("shadows-cleared-off.png");
+        var without = Draw(EyeInRoom(0), WorldPosition.Zero, "shadows-cleared-exact.png", 1024);
+
+        var shadow = PixelsApart(with, without, 30);
+        Assert.That(shadow, Is.GreaterThan(Size * Size / 50));
+        Assert.That(PixelsApart(next, without, 30), Is.LessThan(shadow / 6), "all but the noise of one frame");
+    }
+
+    // A light with no shadows lights a surface by its bent normal alone, not by its triangles.
+    [Test]
+    public void ACoarseBall_IsLitSmoothly_WhereALightCastsNoShadows()
+    {
+        _universe.EntityWorld.MainScene.Environment.HighDynamicRange = true;
+        AddShadowingLight(LightType.Directional, false).IsWithShadows = false;
+        var material = Matt(LightingModel.PBR);
+        material.Faces = MaterialFaces.Front;
+        Add(new SphereShape { Tessellation = 10 }, material);
+
+        // From the side, where the light ends.
+        AssertLitAlike(new WorldPosition(1.6, 0, -0.4), "shadows-coarse-ball");
+    }
+
+    // A mirror shows the shadow behind the eye, of a lamp whose light is all out of the view.
+    [Test]
+    public void AMirror_ShowsTheShadowBehindTheEye()
+    {
+        AddBox(new Vector3<double>(4, 4, 0.1), new WorldPosition(0, 0, 1), Mirror());
+        AddBox(new Vector3<double>(6, 6, 0.1), new WorldPosition(0, 0, -12), Matt(LightingModel.PBR));
+        AddBox(new Vector3<double>(1.5, 1.5, 0.1), new WorldPosition(0, 0, -11), Matt(LightingModel.PBR));
+        var lamp = AddShadowingLight(LightType.Point, false);
+        lamp.Owner.Transform.Position = new WorldPosition(1, 0, -9);
+        lamp.Range = 4;
+        lamp.Intensity = 60;
+        var eye = new WorldPosition(0, 0, -4);
+
+        var with = Draw(eye, WorldPosition.Zero, "shadows-mirrored.png", 64);
+        lamp.IsWithShadows = false;
+        var without = Draw(eye, WorldPosition.Zero, "shadows-mirrored-off.png", 64);
+
+        Assert.That(PixelsApart(with, without, 30), Is.GreaterThan(Size * Size / 200));
+    }
+
+    // The usual frame has room for so many shadows; a view drawn by rays for those of all.
+    [Test]
+    public void AllLights_CastTheirShadows_DrawnByRays()
+    {
+        AddFloor(LightingModel.PBR);
+        for (var other = 0; other < 40; other++)
+        {
+            var dim = AddShadowingLight(LightType.Directional, false);
+            dim.Intensity = 0;
+        }
+
+        var last = AddShadowingLight(LightType.Directional, false);
+        AddBox(new Vector3<double>(1, 0.1, 1), WorldPosition.Zero, Matt(LightingModel.PBR));
+        var with = Draw(ShadowEye, WorldPosition.Zero, "shadows-traced-last-on.png", ClearFrames);
+        last.IsWithShadows = false;
+        var without = Draw(ShadowEye, WorldPosition.Zero, "shadows-traced-last-off.png", ClearFrames);
+
+        Assert.That(PixelsApart(with, without, 60), Is.GreaterThan(Size * Size / 50));
+    }
+
     // Nothing shades a lone box: where its shadows change the picture, a surface took another's. Its sides that face
     // away from the light are dark, and the picture is drawn with four samples a pixel, so its edges tell.
     [Test]

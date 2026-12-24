@@ -8,7 +8,7 @@ uint2 ShadowSize;
 // How many uints a pixel has.
 uint ShadowStride;
 
-// As many lights of a view as cast shadows at once.
+// As many lights of a view as cast shadows in it at once, drawn by the lit passes.
 static const uint MostShadows = 32;
 static const uint SharesInUint = 4;
 static const uint AllShares = 0xFFFFFFFFu;
