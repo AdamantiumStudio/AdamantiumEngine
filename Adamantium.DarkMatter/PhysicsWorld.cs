@@ -53,7 +53,6 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
     private int _slotCount;
     private int _partCount;
     private int _newSleepers;
-    private Vector3F _gravity;
 
     /// <summary>A world stepped as <paramref name="settings"/> say, or with the defaults.</summary>
     public PhysicsWorld(PhysicsSettings settings = null)
@@ -61,7 +60,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         Settings = settings ?? new PhysicsSettings();
         ValidateSettings(Settings);
         MaxAngularSpeed = 0.25f * MathF.PI * Settings.StepRate * Settings.Substeps;
-        _gravity = Settings.Gravity;
+        _gravityOfFrame = [GravityField.Uniform(Settings.Gravity)];
         _tree = new DynamicAabbTree<int, double>(0.1, Math.Max(0.05, Settings.SpeculativeDistance));
         _previousPoints = new ContactPointState[Settings.MaxContactPointsPerPair];
         _matched = new bool[Settings.MaxContactPointsPerPair];
@@ -69,25 +68,6 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
 
     /// <inheritdoc/>
     public PhysicsSettings Settings { get; }
-
-    /// <inheritdoc/>
-    public Vector3F Gravity
-    {
-        get => _gravity;
-        set
-        {
-            RequireFinite(value, nameof(value));
-            if (value == _gravity)
-                return;
-
-            _gravity = value;
-            for (var index = 0; index < _slotCount; index++)
-            {
-                if (_bodies[index].IsUsed && _bodies[index].IsDynamic && _bodies[index].GravityScale != 0)
-                    WakeIsland(index);
-            }
-        }
-    }
 
     /// <inheritdoc/>
     public int BodyCount { get; private set; }
@@ -121,6 +101,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         state.Generation = generation;
         state.Marks = listed;
         state.Kind = description.Kind;
+        state.Frame = description.Frame;
         state.Shape = description.Shape;
         state.PartTraits = description.PartTraits;
         state.Mass = description.Mass;
@@ -551,13 +532,13 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         }
     }
 
-    // Whether two parts of two bodies make a pair: on layers that collide, and with a dynamic body among them - or a
-    // trigger, which a kinematic body enters too. Two triggers tell nothing of each other.
+    // Whether two parts of two bodies make a pair: in one frame, on layers that collide, and with a dynamic body among
+    // them - or a trigger, which a kinematic body enters too. Two triggers tell nothing of each other.
     private bool ArePaired(int part, int otherPart)
     {
         ref readonly var first = ref _parts[part];
         ref readonly var second = ref _parts[otherPart];
-        if (first.IsTrigger && second.IsTrigger || !PartsCollide(part, otherPart))
+        if (first.Frame != second.Frame || first.IsTrigger && second.IsTrigger || !PartsCollide(part, otherPart))
             return false;
 
         ref readonly var firstBody = ref _bodies[first.Body];
@@ -933,7 +914,8 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
             if (!body.IsUsed || !body.IsDynamic || !body.IsAwake)
                 continue;
 
-            var linear = body.LinearVelocity + (Gravity * body.GravityScale + body.Force * body.InverseMass) * substep;
+            var pull = body.GravityScale != 0 ? MeasureGravity(body) * body.GravityScale : Vector3F.Zero;
+            var linear = body.LinearVelocity + (pull + body.Force * body.InverseMass) * substep;
             var angular = body.AngularVelocity + InertiaMath.Apply(body.WorldInverseInertia, body.Torque) * substep;
             linear *= 1f / (1f + substep * body.LinearDamping);
             angular *= 1f / (1f + substep * body.AngularDamping);
@@ -1187,7 +1169,8 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
             {
                 var other = _parts[otherPart].Body;
                 ref var body = ref _bodies[other];
-                if (other != index && body.IsDynamic && !body.IsAwake && body.IsNew)
+                if (other != index && body.Frame == _bodies[index].Frame && body.IsDynamic && !body.IsAwake
+                    && body.IsNew)
                     WakeIsland(other);
             }
         }
@@ -1410,6 +1393,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         slot.HasOwnLayer = traits.Layer.HasValue;
         slot.Layer = traits.Layer?.Index ?? state.Layer;
         slot.IsTrigger = traits.IsTrigger;
+        slot.Frame = state.Frame;
         slot.IsCentered = pose.Position == Vector3F.Zero;
         slot.HasBodyPose = slot.IsCentered && pose.Rotation == QuaternionF.Identity;
         slot.Next = state.FirstPart;

@@ -5,6 +5,9 @@ internal struct BodyReading
 {
     public int Slot;
     public int Generation;
+
+    /// <summary>The frame of reference it stood in, which the rest is told in.</summary>
+    public int Frame;
     public Pose Pose;
     public WorldPosition CenterOfMass;
     public Vector3F LinearVelocity;

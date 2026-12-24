@@ -8,16 +8,24 @@ namespace Adamantium.DarkMatter.Shapes;
 /// </summary>
 public sealed class TriangleMeshCollisionShape : SurfaceCollisionShape
 {
+    // How near its rim, in meters, a point is on it.
+    private const float OnTheRim = 1e-3f;
+
     private readonly Vector3F[] _vertices;
     private readonly int[] _corners;
     private readonly Vector3F[] _normals;
     private readonly byte[] _activeEdges;
     private readonly TriangleTree _tree;
     private readonly float _boundingRadius;
+    // The edges past which it goes on, each by its two corners.
+    private readonly int[] _openRim = [];
 
     /// <summary>The triangles of <paramref name="vertices"/> listed three by three in <paramref name="indices"/>, each
-    /// wound counterclockwise seen from the side its normal points to; triangles with no area are left out.</summary>
-    public TriangleMeshCollisionShape(IReadOnlyList<Vector3F> vertices, IReadOnlyList<int> indices)
+    /// wound counterclockwise seen from the side its normal points to; triangles with no area are left out. One that
+    /// <paramref name="goesOnPastRim"/> is a piece of a larger surface: the next piece lies past its rim, and a body
+    /// moving over catches on nothing there.</summary>
+    public TriangleMeshCollisionShape(IReadOnlyList<Vector3F> vertices, IReadOnlyList<int> indices,
+        bool goesOnPastRim = false)
     {
         ArgumentNullException.ThrowIfNull(vertices);
         ArgumentNullException.ThrowIfNull(indices);
@@ -78,7 +86,11 @@ public sealed class TriangleMeshCollisionShape : SurfaceCollisionShape
         _corners = [.. corners];
         _normals = [.. normals];
         RequireFiniteReach(nameof(vertices));
-        _activeEdges = FindActiveEdges();
+        GoesOnPastRim = goesOnPastRim;
+        _activeEdges = FindActiveEdges(out var rim);
+        if (goesOnPastRim)
+            _openRim = [.. rim];
+
         _tree = new TriangleTree(_vertices, _corners);
     }
 
@@ -87,6 +99,9 @@ public sealed class TriangleMeshCollisionShape : SurfaceCollisionShape
 
     /// <summary>The triangles kept, three indices of <see cref="Vertices"/> each, wound as given.</summary>
     public IReadOnlyList<int> Indices => _corners;
+
+    /// <summary>Whether it is a piece of a larger surface, the next piece past its rim.</summary>
+    public bool GoesOnPastRim { get; }
 
     public override CollisionShapeKind Kind => CollisionShapeKind.TriangleMesh;
 
@@ -137,6 +152,20 @@ public sealed class TriangleMeshCollisionShape : SurfaceCollisionShape
 
     internal override int GetActiveEdges(int triangle) => _activeEdges[triangle];
 
+    internal override bool GoesOnPast(Vector3F point)
+    {
+        for (var index = 0; index < _openRim.Length; index += 2)
+        {
+            var start = _vertices[_openRim[index]];
+            var along = _vertices[_openRim[index + 1]] - start;
+            var at = Math.Clamp(Vector3F.Dot(point - start, along) / along.LengthSquared(), 0, 1);
+            if ((start + along * at - point).LengthSquared() <= OnTheRim * OnTheRim)
+                return true;
+        }
+
+        return false;
+    }
+
     internal override Vector3F GetTriangleNormal(int triangle, Vector3F first, Vector3F second, Vector3F third) =>
         _normals[triangle];
 
@@ -151,10 +180,11 @@ public sealed class TriangleMeshCollisionShape : SurfaceCollisionShape
         return weldedOf[index];
     }
 
-    // An edge one triangle has alone, or more than two share, is the surface's rim: a body catches on it. One two
-    // share is as convex and as sharp as the turn between them.
-    private byte[] FindActiveEdges()
+    // An edge one triangle has alone is the surface's rim: a body catches on it, unless the surface goes on past it. So
+    // it does on one more than two share; one two share is as convex and as sharp as the turn between them.
+    private byte[] FindActiveEdges(out List<int> rim)
     {
+        rim = [];
         var active = new byte[_normals.Length];
         var firstOwners = new Dictionary<MeshEdge, int>(_corners.Length);
         var owners = new int[_corners.Length];
@@ -187,9 +217,16 @@ public sealed class TriangleMeshCollisionShape : SurfaceCollisionShape
         {
             var triangle = edge / 3;
             var other = owners[edge];
+            if (other == -1)
+            {
+                rim.Add(_corners[edge]);
+                rim.Add(_corners[NextCorner(edge)]);
+            }
+
             var isActive = other < 0
-                           || IsEdgeActive(_normals[triangle], _normals[other / 3],
-                               _vertices[_corners[NextCorner(edge)]] - _vertices[_corners[edge]]);
+                ? other != -1 || !GoesOnPastRim
+                : IsEdgeActive(_normals[triangle], _normals[other / 3],
+                    _vertices[_corners[NextCorner(edge)]] - _vertices[_corners[edge]]);
             if (isActive)
                 active[triangle] |= (byte)(1 << (edge % 3));
         }

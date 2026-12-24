@@ -93,6 +93,13 @@ internal readonly struct ColliderShape
                     Vector3F.Zero, QuaternionF.Identity);
                 return true;
             }
+            case MeshCollider { Shape: { } ready } meshCollider:
+            {
+                shape = new ColliderShape(
+                    carriedShapes.Take(ready, meshCollider.Carry * Matrix4x4.CreateScale<float>(scale), taken),
+                    Vector3F.Zero, QuaternionF.Identity);
+                return true;
+            }
             case MeshCollider meshCollider:
             {
                 if (meshCollider.Source is not { } mesh)
@@ -181,6 +188,9 @@ internal readonly struct ColliderShape
                     throw new ArgumentException("The hull collider holds no hull: its entity has no mesh.");
 
                 shape = carriedShapes.Take(hull, carry, CollisionShape.DefaultConvexRadius, taken);
+                return true;
+            case MeshCollider { Shape: { } ready } meshCollider:
+                shape = carriedShapes.Take(ready, meshCollider.Carry * carry, taken);
                 return true;
             case MeshCollider meshCollider:
                 if (meshCollider.Source is not { } mesh)

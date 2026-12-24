@@ -34,6 +34,9 @@ internal struct PartState
 
     /// <summary>Whether the part only tells what enters and leaves it.</summary>
     public bool IsTrigger;
+
+    /// <summary>The frame of reference its body stands in.</summary>
+    public int Frame;
     public int Proxy;
     public int Next;
 }

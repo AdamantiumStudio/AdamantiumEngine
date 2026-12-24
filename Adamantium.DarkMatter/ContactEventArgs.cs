@@ -1,3 +1,5 @@
+using Adamantium.DarkMatter.Simulation;
+
 namespace Adamantium.DarkMatter;
 
 /// <summary>What is told of two parts of two bodies that began or stopped touching: a trigger entered or left among
@@ -20,6 +22,13 @@ public readonly struct ContactEventArgs
         Point = told.Point;
         Normal = told.Normal;
         ApproachSpeed = told.ApproachSpeed;
+    }
+
+    private ContactEventArgs(in ContactEventArgs told, SimulatedFrame frame)
+    {
+        this = told;
+        Point = frame.ToWorld(told.Point);
+        Normal = frame.ToWorld(told.Normal);
     }
 
     public BodyId First { get; }
@@ -54,6 +63,10 @@ public readonly struct ContactEventArgs
     /// <summary>How hard they met: how fast they closed along the normal as they began to touch, in meters per second -
     /// a sound's loudness, a hit's damage; zero for a trigger and for an end.</summary>
     public float ApproachSpeed { get; }
+
+    /// <summary>The same touch, told in <paramref name="frame"/>, as the world has it.</summary>
+    internal ContactEventArgs In(SimulatedFrame frame) =>
+        frame.Index == 0 || Change != ContactChange.Began ? this : new ContactEventArgs(this, frame);
 
     /// <summary>Whether <paramref name="body"/> is one of the two, and which is the other.</summary>
     public bool Involves(BodyId body, out BodyId other)

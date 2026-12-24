@@ -31,6 +31,9 @@ public readonly ref struct BodyBuilder
     /// <summary>The shapes of a body of several, copied when added; the span is not kept past that.</summary>
     public BodyBuilder WithParts(ReadOnlySpan<BodyPart> parts) => With(_settings with { Parts = parts });
 
+    /// <summary>In a frame of reference, whose axes its place, turn, velocity and spin are told in.</summary>
+    public BodyBuilder In(ReferenceFrame frame) => With(_settings with { Frame = frame });
+
     /// <summary>Where its origin stands.</summary>
     public BodyBuilder At(WorldPosition position) => With(_settings with { Position = position });
 

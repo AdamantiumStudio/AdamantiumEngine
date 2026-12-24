@@ -6,7 +6,8 @@ namespace Adamantium.DarkMatter;
 /// <summary>What an <see cref="IStepHook"/> reads of the bodies and does to them in the step about to be solved: their
 /// state as the steps left it so far, and pushes felt in this step alone. A push reaches only a body that can take it -
 /// a force, a torque or an impulse a dynamic one, a velocity one that moves - as the simulation's own actions do. A body
-/// the simulation does not hold now is refused; <see cref="Contains"/> tells.</summary>
+/// the simulation does not hold now is refused; <see cref="Contains"/> tells. All that is told of a body in a
+/// <see cref="ReferenceFrame"/>, and to it, is in the frame's own axes, from the frame's origin.</summary>
 public readonly ref struct StepActions
 {
     private readonly SimulationStepper _stepper;
@@ -16,8 +17,9 @@ public readonly ref struct StepActions
     /// <summary>How long the step is, in seconds.</summary>
     public float StepSeconds => _stepper.World.StepSeconds;
 
-    /// <summary>The pull every dynamic body feels, in meters per second squared.</summary>
-    public Vector3F Gravity => _stepper.World.Gravity;
+    /// <summary>The pull of gravity where <paramref name="body"/>'s center of mass is, in meters per second squared.
+    /// </summary>
+    public Vector3F GravityOf(BodyId body) => _stepper.World.GetGravity(_stepper.FindHandle(body));
 
     /// <summary>Whether the simulation holds <paramref name="body"/> in this step.</summary>
     public bool Contains(BodyId body) => _stepper.HasBody(body);
@@ -80,13 +82,15 @@ public readonly ref struct StepActions
 
     /// <summary>Where a ray from <paramref name="origin"/> along <paramref name="direction"/> first meets a body within
     /// <paramref name="maxDistance"/> meters, as the bodies stand for the step about to be solved - what a wheel looks
-    /// down for. A ray starting inside a body meets it at once.</summary>
+    /// down for. A ray starting inside a body meets it at once. It goes in the frame of reference of the body the
+    /// filter passes by, or in the world.</summary>
     public bool RayCast(WorldPosition origin, Vector3F direction, float maxDistance, out RayHit hit,
         in QueryFilter filter = default)
     {
         hit = default;
-        if (!_stepper.World.RayCast(origin, direction, maxDistance, out var met, ExceptOf(filter), filter.Layers.Bits,
-                filter.MeetsTriggers))
+        var except = ExceptOf(filter);
+        if (!_stepper.World.RayCast(origin, direction, maxDistance, out var met, except, filter.Layers.Bits,
+                filter.MeetsTriggers, FrameOf(except)))
             return false;
 
         hit = new RayHit(_stepper.IdOf(met.Body), met.Part, met.Position, met.Normal, met.Distance);
@@ -95,13 +99,15 @@ public readonly ref struct StepActions
 
     /// <summary>The first body <paramref name="shape"/> meets moved by <paramref name="translation"/> without turning,
     /// and where it stops, as the bodies stand for the step about to be solved - a wheel swept down along its
-    /// suspension. Meshes and height fields are met; they cannot be cast.</summary>
+    /// suspension. Meshes and height fields are met; they cannot be cast. It goes in the frame of reference of the body
+    /// the filter passes by, or in the world.</summary>
     public bool CastShape(CollisionShape shape, in Pose pose, Vector3F translation, out ShapeHit hit,
         in QueryFilter filter = default)
     {
         hit = default;
-        if (!_stepper.World.CastShape(shape, pose, translation, out var met, ExceptOf(filter), filter.Layers.Bits,
-                filter.MeetsTriggers))
+        var except = ExceptOf(filter);
+        if (!_stepper.World.CastShape(shape, pose, translation, out var met, except, filter.Layers.Bits,
+                filter.MeetsTriggers, FrameOf(except)))
             return false;
 
         hit = new ShapeHit(_stepper.IdOf(met.Body), met.Part, met.Position, met.Normal, met.Distance);
@@ -116,6 +122,8 @@ public readonly ref struct StepActions
 
     private BodyHandle ExceptOf(in QueryFilter filter) =>
         filter.Except.IsNone || !_stepper.HasBody(filter.Except) ? default : _stepper.FindHandle(filter.Except);
+
+    private int FrameOf(BodyHandle body) => body.IsValid ? _stepper.World.GetFrame(body) : 0;
 
     private bool FindDynamic(BodyId body, out BodyHandle handle)
     {

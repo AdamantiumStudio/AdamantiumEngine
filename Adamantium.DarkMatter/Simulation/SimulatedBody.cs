@@ -26,6 +26,11 @@ internal sealed class SimulatedBody
     /// <summary>Where it stands in the simulation's list of bodies alive.</summary>
     public int ListIndex;
 
+    /// <summary>The frame of reference it stood in after the last run read, which what is read of it is told in; and
+    /// the one it will be in once the commands sent are done, which the actions asked of it are told in.</summary>
+    public SimulatedFrame Frame;
+    public SimulatedFrame FrameAsked;
+
     /// <summary>Where its origin stood after the last run read and after the one before: it is drawn between.</summary>
     public Pose Pose;
     public Pose PreviousPose;

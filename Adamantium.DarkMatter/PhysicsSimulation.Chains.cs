@@ -54,7 +54,11 @@ public sealed partial class PhysicsSimulation
     {
         var id = _liveBodies[index];
         view = default;
-        if (!conditions.IsWithin(_centers[id.Index]))
+        var center = _centers[id.Index];
+        if (_frames.Count > 1)
+            center = _bodySlots[id.Index].Frame.ToWorld(center);
+
+        if (!conditions.IsWithin(center))
             return false;
 
         var body = _bodySlots[id.Index];
