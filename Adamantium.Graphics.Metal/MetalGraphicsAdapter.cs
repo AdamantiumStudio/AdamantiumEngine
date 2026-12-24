@@ -31,6 +31,7 @@ internal sealed class MetalGraphicsAdapter : GraphicsAdapter
         SupportsMeshShaders = true;
         SupportsTaskShaders = true;
         SupportsRayTracing = device.SupportsRaytracing && device.SupportsRaytracingFromRender;
+        SupportsDenoising = TemporalDenoisedScalerDescriptor.SupportsMetal4FX(device);
         Supports8BitStorage = true;
         SupportsYCbCrConversion = true;
         DeviceUuid = CreateUuid(device.RegistryID);

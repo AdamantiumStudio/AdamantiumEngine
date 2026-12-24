@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Metal;
@@ -10,6 +13,8 @@ namespace Adamantium.Graphics.Metal;
 internal sealed class MetalMainGraphicsDevice : MainGraphicsDevice
 {
     private readonly HashSet<(string Effect, string Parameter)> _reportedUnbound = [];
+    // One for the device itself and one for each work in the background.
+    private readonly CountdownEvent _users = new(1);
 
     public MetalMainGraphicsDevice(Device device, GraphicsSettings settings) : base(settings)
     {
@@ -126,6 +131,28 @@ internal sealed class MetalMainGraphicsDevice : MainGraphicsDevice
         return library;
     }
 
+    /// <summary>Runs <paramref name="work"/> too long for a frame on another thread; the device waits for it before it
+    /// goes.</summary>
+    public void RunInBackground(Action work)
+    {
+        _users.AddCount();
+        Task.Run(() =>
+        {
+            try
+            {
+                work();
+            }
+            catch (Exception exception)
+            {
+                Log.Logger.Error(exception, "Work of the Metal device in the background failed");
+            }
+            finally
+            {
+                _users.Signal();
+            }
+        });
+    }
+
     public override void WaitIdle()
     {
         Queue.Wait(Queue.Last);
@@ -178,6 +205,9 @@ internal sealed class MetalMainGraphicsDevice : MainGraphicsDevice
         StandIns.Dispose();
         Samplers.Dispose();
         KnownStates.Dispose();
+        _users.Signal();
+        _users.Wait();
+        _users.Dispose();
         Compiler.Dispose();
         WaitIdle();
         Releases.Dispose();

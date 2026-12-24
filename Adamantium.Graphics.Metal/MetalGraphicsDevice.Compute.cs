@@ -111,6 +111,14 @@ internal sealed partial class MetalGraphicsDevice
         return Commands.OpenCompute();
     }
 
+    /// <summary>Records what <paramref name="scaler"/> does, after what was recorded; the rendering open is suspended.
+    /// </summary>
+    public void Denoise(TemporalDenoisedScaler scaler)
+    {
+        OpenTransfers();
+        Commands.Denoise(scaler);
+    }
+
     private DynamicBufferPool TakeAsidePages()
     {
         for (var i = 0; i < _spareAsidePages.Count; i++)

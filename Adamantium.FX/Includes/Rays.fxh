@@ -8,6 +8,8 @@ struct RayMesh
 {
     float* vertices;
     uint* indices;
+    // Where the vertices of a mesh its joints bend stood in the pose before; none for any other mesh.
+    float* before;
     // Not 0: seen through by its alpha, not cut out by it.
     uint isSeeThrough;
     // Not 0: lit by the PBR model, else by the simple one.
@@ -73,6 +75,21 @@ RayCorners CornersAt(uint instance, uint triangle, float2 barycentrics)
     corners.third = vertices + indices[2] * VertexFloats;
     corners.shares = float3(1.0f - barycentrics.x - barycentrics.y, barycentrics);
     return corners;
+}
+
+// The place on a copy's mesh where a ray met it, and the same place as it was in the pose before.
+void PlacesOnMesh(RayHit hit, out float3 now, out float3 before)
+{
+    now = CornersAt(hit.instance, hit.triangle, hit.barycentrics).ThreeOf(0);
+    RayMesh mesh = RayMeshes[hit.instance];
+    before = now;
+    if (mesh.before != nullptr)
+    {
+        uint* indices = mesh.indices + hit.triangle * 3;
+        before = ThreeAt(mesh.before + indices[0] * 3) * (1.0f - hit.barycentrics.x - hit.barycentrics.y)
+            + ThreeAt(mesh.before + indices[1] * 3) * hit.barycentrics.x
+            + ThreeAt(mesh.before + indices[2] * 3) * hit.barycentrics.y;
+    }
 }
 
 // The alpha of a copy's color where a ray meets it.

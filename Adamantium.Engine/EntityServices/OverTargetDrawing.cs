@@ -1,5 +1,7 @@
+using System;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
+using Adamantium.Mathematics;
 
 namespace Adamantium.Engine.EntityServices;
 
@@ -7,6 +9,27 @@ namespace Adamantium.Engine.EntityServices;
 /// drawing alike.</summary>
 public static class OverTargetDrawing
 {
+    /// <summary>Draws <paramref name="pass"/> over the whole of <paramref name="targets"/>, all of one size, in place
+    /// of what they hold.</summary>
+    internal static void DrawInto(this IGraphicsDevice device, ReadOnlySpan<IRenderTarget> targets, IEffectPass pass)
+    {
+        var channels = device.ColorComponentFlags;
+        device.BeginRendering(new RenderingDescription { Colors = targets, ColorLoad = LoadAction.DontCare });
+        try
+        {
+            var (width, height) = (targets[0].Width, targets[0].Height);
+            device.ColorComponentFlags = ColorWriteMask.All;
+            device.SetViewports(new Viewport<float>(0, 0, width, height, 0, 1));
+            device.SetScissors(new Rectangle<int>(0, 0, (int)width, (int)height));
+            device.DrawOverTarget(pass, ColorBlendEquations.Opaque);
+        }
+        finally
+        {
+            device.ColorComponentFlags = channels;
+            device.EndRendering();
+        }
+    }
+
     /// <summary>Draws one triangle over the whole target; the device's drawing state is as it was after.</summary>
     /// <param name="device">The device drawing into the target.</param>
     /// <param name="pass">What draws it.</param>

@@ -81,6 +81,17 @@ internal sealed class MetalCommands : IDisposable
         return _compute;
     }
 
+    /// <summary>Records what <paramref name="scaler"/> does, after all recorded before; what is recorded next waits for
+    /// it as for any other work.</summary>
+    public void Denoise(TemporalDenoisedScaler scaler)
+    {
+        // It opens encoders of its own, which wait for nothing: the wait is asked for from this side.
+        OpenCompute().BarrierAfterStages(Computing | Drawing, Computing | Drawing, VisibilityOptions.Device);
+        CloseEncoder();
+        using var pool = AutoreleasePool.Create();
+        scaler.EncodeToCommandBuffer(_commands);
+    }
+
     /// <summary>Ends the encoder open, if one is.</summary>
     public void CloseEncoder()
     {

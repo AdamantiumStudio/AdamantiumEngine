@@ -115,6 +115,16 @@ internal sealed partial class MetalGraphicsDevice : DisposableObject, IGraphicsD
         return new MetalRayTracingSceneImplementation(this);
     }
 
+    public IDenoiserImplementation CreateDenoiserImplementation(in DenoiserDescription description)
+    {
+        if (!MainDevice.GraphicsAdapter.SupportsDenoising)
+        {
+            throw new NotSupportedException("This graphics card has no denoiser; SupportsDenoising says so.");
+        }
+
+        return new MetalDenoiserImplementation(this, description);
+    }
+
     private void RequireRays()
     {
         if (!MainDevice.IsRayTracingEnabled)

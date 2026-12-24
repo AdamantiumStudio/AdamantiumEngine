@@ -30,6 +30,8 @@ internal sealed class PosedGeometry : DisposableObject
             BufferUsageFlags.StorageBuffer, BufferMemoryUsage.GpuOnly));
         try
         {
+            Before = ToDispose(Buffer.New<Vector3F>(device, skinned.VertexBuffer.ElementCount,
+                BufferUsageFlags.StorageBuffer, BufferMemoryUsage.GpuOnly));
             Rays = ToDispose(RayTracingGeometry.NewMovable(device, skinned.VertexBuffer, skinned.RayCorners,
                 "Posed mesh"));
         }
@@ -42,6 +44,9 @@ internal sealed class PosedGeometry : DisposableObject
 
     /// <summary>Its vertices, <see cref="MeshVertex"/>.</summary>
     public IBuffer Vertices { get; }
+
+    /// <summary>Where each vertex stood in the pose before the present one, a place alone.</summary>
+    public IBuffer Before { get; }
 
     /// <summary>The corners of its triangles, three to each.</summary>
     public IBuffer Corners => _skinned.RayCorners;
@@ -56,6 +61,9 @@ internal sealed class PosedGeometry : DisposableObject
     /// <summary>Whether the frame being drawn has a copy of it.</summary>
     public bool IsWanted { get; set; }
 
+    /// <summary>Whether a frame drawn to its end has posed it: the next pose has one before it.</summary>
+    public bool HasPose { get; set; }
+
     /// <summary>Puts it where its joints carry it, for what the frame records after.</summary>
     /// <param name="effect">What poses it.</param>
     /// <param name="palettes">The address of the frame's palettes.</param>
@@ -64,15 +72,21 @@ internal sealed class PosedGeometry : DisposableObject
         var count = (uint)Vertices.ElementCount;
         effect.Skinned.SetValue(_skinned.VertexBuffer.GetDeviceAddress());
         effect.Posed.SetValue(Vertices.GetDeviceAddress());
+        effect.Before.SetValue(Before.GetDeviceAddress());
+        effect.HasBefore.SetValue(HasPose ? 1u : 0u);
         effect.VertexCount.SetValue(count);
         effect.Joints.SetValue(palettes + FirstJoint * (ulong)Unsafe.SizeOf<Matrix4x4F>());
         effect.JointCount.SetValue(JointCount);
         effect.PosingVerticesPass.Apply();
         // A frame in flight may still read them.
         _device.BufferBarrier(Vertices, PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
+            PipelineStages.ComputeShader, MemoryAccess.ShaderRead | MemoryAccess.ShaderWrite);
+        _device.BufferBarrier(Before, PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
         _device.Dispatch((count + GroupVertices - 1) / GroupVertices);
         _device.BufferBarrier(Vertices, PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+            PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
+        _device.BufferBarrier(Before, PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
             PipelineStages.FragmentShader, MemoryAccess.ShaderRead);
         Rays.Move(Vertices, Corners);
     }
