@@ -141,23 +141,6 @@ public abstract class Handles
         return ScreenSpace.Facing(camera);
     }
 
-    protected static QuaternionF RotationBetween(Vector3F from, Vector3F to)
-    {
-        var cosine = Vector3F.Dot(from, to);
-        if (cosine > 0.99999f)
-        {
-            return QuaternionF.Identity;
-        }
-
-        var axis = Vector3F.Cross(from, to);
-        if (axis.LengthSquared() < 1e-10f)
-        {
-            axis = Math.Abs(from.X) < 0.9f ? Vector3F.Cross(from, Vector3F.UnitX) : Vector3F.Cross(from, Vector3F.UnitY);
-        }
-
-        return Quaternion.CreateFromAxisAngle<float>(Vector3F.Normalize(axis), (float)Math.Acos(Math.Clamp(cosine, -1f, 1f)));
-    }
-
     protected static void PlaceAt(Entity part, WorldPosition worldPoint, float points, CameraBase camera)
     {
         var metadata = part.Transform.GetMetadata(camera);

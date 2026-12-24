@@ -705,17 +705,25 @@ namespace Adamantium.ECS.Components
             return IsAtLookedAt(WorldPosition + ForwardOf(Rotation) * depth, depth) ? LookAtObject : null;
         }
 
-        /// <summary>Takes the camera, with its flights and turns under way, along with a thing whose middle went <paramref name="from"/> here <paramref name="to"/> there as it made <paramref name="turn"/>.</summary>
+        /// <summary>Takes the camera, with its flights and turns under way, along with a thing whose middle went
+        /// <paramref name="from"/> here <paramref name="to"/> there as it made <paramref name="turn"/>. One hung on an
+        /// entity stands where that takes it: only what it remembers of the world goes along, so the steadied view of a
+        /// car on a planet that flies is of the car's way over the planet.</summary>
         public void Carry(WorldPosition from, WorldPosition to, Quaternion<double> turn)
         {
-            // What it is hung on carries it.
-            if (Owner is not { Owner: null } entity)
+            if (Owner is not { } entity)
                 return;
 
             WorldPosition Carried(WorldPosition point) =>
                 to + (turn.IsIdentity ? point - from : Vector3<double>.Transform(point - from, turn));
 
-            entity.Transform.Position = Carried(entity.Transform.Position);
+            if (entity.Owner == null)
+                entity.Transform.Position = Carried(entity.Transform.Position);
+
+            steadyCenter = steadyCenter is { } steadied ? Carried(steadied) : null;
+            subjectWas = subjectWas is { } was ? Carried(was) : null;
+            travelFrom = Carried(travelFrom);
+            lastStanding = Carried(lastStanding);
             startingOffset = Carried(startingOffset);
             endingPosition = Carried(endingPosition);
             turnPivot = Carried(turnPivot);
@@ -731,6 +739,14 @@ namespace Adamantium.ECS.Components
             Vector3F TurnedUp(Vector3F up) =>
                 Vector3<double>.Normalize(Vector3<double>.Transform(up.As<double>(), turn)).As<float>();
 
+            steadyTurn = steadyTurn is { } steadyView ? Turned(steadyView) : null;
+            travelViewFrom = Turned(travelViewFrom);
+            lastView = Turned(lastView);
+            _zenith = _zenith is { } zenith ? TurnedUp(zenith) : null;
+            // One in its subject's axes turns with that.
+            if (Type == CameraType.ThirdPersonLocked || Type == CameraType.FirstPerson && Subject != null)
+                return;
+
             var holdsVertical = Same(Rotation, _verticalFor);
             Rotation = Turned(Rotation);
             startingRotation = Turned(startingRotation);
@@ -741,7 +757,6 @@ namespace Adamantium.ECS.Components
             turnTo = Turned(turnTo);
             rotationBeforeIsometric = Turned(rotationBeforeIsometric);
             isometricRotation = Turned(isometricRotation);
-            _zenith = _zenith is { } zenith ? TurnedUp(zenith) : null;
             if (holdsVertical)
                 SetVertical(TurnedUp(_vertical));
         }

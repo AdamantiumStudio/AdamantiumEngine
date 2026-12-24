@@ -21,12 +21,15 @@ public partial class PhysicsProcessor
     private readonly HashSet<UInt128> _toldOfUnevenSource = [];
     // Whether a frame came, went, moved or was changed since the look before.
     private bool _framesChanged;
+    // Whether the entities went with a frame that moved, since that look.
+    private bool _framesCarried;
 
     internal bool IsGroundReady => _frames.TrueForAll(static frame => frame.Source.IsGroundReady);
 
     private void FollowFrames()
     {
-        _framesChanged = false;
+        _framesChanged = _framesCarried;
+        _framesCarried = false;
         foreach (var source in _scene.Components.Of<IGravitySource>())
         {
             if (source.IsEnabled)
@@ -88,14 +91,90 @@ public partial class PhysicsProcessor
         if (!isMoved)
             return;
 
-        link.Position = position;
-        link.Rotation = rotation;
-        link.FromWorld = Matrix4x4.CreateTranslation(-translation)
-                         * Matrix4x4.CreateFromQuaternion(Quaternion<double>.Conjugate(rotation));
+        link.Stand(position, rotation);
         if (isNew)
             link.FromWorldAsPlaced = link.FromWorld;
         else
             _simulation.MoveFrame(link.Frame, position, rotation);
+    }
+
+    /// <summary>The entities stood by their frames where those are now, as the steps left them in them: a source moved
+    /// ahead of the physics leaves none behind for the rest of the frame.</summary>
+    internal void CarryEntities()
+    {
+        var isMoved = false;
+        foreach (var frame in _frames)
+        {
+            isMoved |= MoveAhead(frame);
+        }
+
+        if (!isMoved)
+            return;
+
+        _framesCarried = true;
+        foreach (var link in _movers)
+        {
+            if (!link.IsGone && link.Frame != null && !IsCarriedByAnother(link))
+                CarryEntity(link);
+        }
+
+        foreach (var frame in _frames)
+        {
+            frame.FromWorldAsPlaced = frame.FromWorld;
+        }
+    }
+
+    private bool MoveAhead(PhysicsFrameLink frame)
+    {
+        var world = frame.Entity.Transform.GetWorldMatrix();
+        if (!IsTurnAndEvenScale(world) || !world.DecomposeUniformScale(out _, out var rotation, out var translation))
+            return false;
+
+        var position = new WorldPosition(translation);
+        if (frame.Position == position && frame.Rotation == rotation)
+            return false;
+
+        frame.Stand(position, rotation);
+        _simulation.MoveFrame(frame.Frame, position, rotation);
+        return true;
+    }
+
+    private bool IsCarriedByAnother(PhysicsBodyLink link)
+    {
+        for (var above = link.Entity.Owner; above != null; above = above.Owner)
+        {
+            if (above == link.Frame.Entity || _keys.TryGetValue(above, out var key)
+                && _links[key].Kind != BodyKind.Static)
+                return true;
+        }
+
+        return false;
+    }
+
+    // One set by hand since goes along from where it was set, and is still seen as set by hand.
+    private void CarryEntity(PhysicsBodyLink link)
+    {
+        var parentWorld = StandInFrame(link.Entity.Owner, link.Frame, true);
+        if (!IsTurnAndEvenScale(parentWorld))
+            return;
+
+        var transform = link.Entity.Transform;
+        var (written, turned) = (link.WrittenPosition, link.WrittenRotation);
+        var isSetByHand = transform.Position != written || transform.Rotation != turned;
+        var pose = link.PlacedPose;
+        if (isSetByHand)
+        {
+            var stood = StandInFrame(link.Entity, link.Frame, false);
+            if (!TurnAndScaleOf(stood).Decompose(out _, out QuaternionF rotation, out _))
+                return;
+
+            pose = new Pose(new WorldPosition(stood.TranslationVector), rotation);
+        }
+
+        link.ParentWorld = parentWorld;
+        PlaceEntity(link, true, parentWorld, pose);
+        if (isSetByHand)
+            (link.WrittenPosition, link.WrittenRotation) = (written, turned);
     }
 
     // Its bodies are the world's, where they stand; those that do not move are laid out anew there.

@@ -101,7 +101,7 @@ public class SpotLightHandles : Handles
 
     private static QuaternionF OrientationOf(Light light)
     {
-        return RotationBetween(Vector3F.Down, light.Direction);
+        return Quaternion.CreateBetween<float>(Vector3F.Down, light.Direction);
     }
 
     private static Vector3F[] SidesOf(QuaternionF orientation)
