@@ -17,8 +17,10 @@ namespace Adamantium.Graphics.Fonts;
 /// <param name="Shift">A move after the transform, in sizes of each glyph: (0, -1) raises every glyph by its own
 /// height.</param>
 /// <param name="Clip">What the range is cut by, or null. Of the effects over a glyph, the last that cuts it does.</param>
+/// <param name="Paint">What the caller fills the range with itself, over <paramref name="Color"/>, as
+/// <see cref="TextAttributes.Paint"/> fills a stretch: its glyphs are drawn here in the color alone. Null for none.</param>
 public readonly record struct GlyphEffect(int Start, int Length, Matrix3x3F Transform, bool AroundGlyph, Vector4F? Color,
-    Vector2F Shift = default, GlyphClip? Clip = null)
+    Vector2F Shift = default, GlyphClip? Clip = null, object Paint = null)
 {
     /// <summary>The character after the last one of the range.</summary>
     public int End => Start + Length;
