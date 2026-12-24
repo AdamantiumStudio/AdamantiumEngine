@@ -7,15 +7,12 @@
 #include "Includes/ClusteredLights.fxh"
 #include "Includes/SimpleLighting.fxh"
 #include "Includes/PBRLighting.fxh"
-#include "Includes/CubeSampling.fxh"
 #include "Includes/FullscreenTriangle.fxh"
 #include "Includes/Rays.fxh"
+#include "Includes/TracedLighting.fxh"
 
-// How many times a path goes on in another direction, and how many surfaces it meets at most, passed through or not.
+// How many times a path goes on in another direction.
 static const uint MostBounces = 4;
-static const uint MostSurfaces = 24;
-// As far as a light with no place shines from.
-static const float Farthest = 1e20f;
 // How rough a surface is taken for at least, once the path was scattered: a sharp highlight that way is found by one
 // path in thousands, and is a bright speck and not a highlight.
 static const float LeastRoughScattered = 0.5f;
@@ -27,9 +24,6 @@ static const float RoughOfMirror = 0.01f;
 // A surface smoother than that shows what is round it clear enough for its edges to be told apart.
 static const float RoughOfImage = 0.2f;
 
-float4x4 WorldFromView;
-// The depths the view is cut at, near and far.
-float2 ClipDepths;
 // What is round the scene, how bright, and from the world to its turn.
 TextureCube<float4> Sky;
 float3 SkyLight;
@@ -45,7 +39,7 @@ uint FirstDepth;
 uint2 RayCount;
 float2 PixelsPerRay;
 float2 Jitter;
-// Where the copies stood in the previous such frame, in the order of Instances, and how it was seen.
+// Where the copies stood in the previous such frame, in the order of RayCopies, and how it was seen.
 float4x4* PreviousWorlds;
 float4x4 PreviousViewProjection;
 // What the light is given to the denoiser times, to be about as bright as it is shown.
@@ -163,42 +157,6 @@ float4 TexelAt(uint map, float2 uv, float4 none)
     return map == NoMap ? none : meshTextures[NonUniformResourceIndex(map)].SampleLevel(sampleType, uv, 0.0f);
 }
 
-float MostOf(float3 light)
-{
-    return max(light.x, max(light.y, light.z));
-}
-
-// How far off a surface a ray starts not to meet the surface itself: what its place may be out by, rounded.
-float LeaveOf(RayHit hit)
-{
-    float3 at = abs(hit.position);
-    float3 origin = abs(Instances[hit.instance].world[3].xyz);
-    return 4e-6f * (MostOf(at) + MostOf(origin));
-}
-
-// How far the plane of a triangle's corner, square to the normal there, stands over a point of it, that share of the
-// way.
-float3 RiseOver(float* corner, float share, MeshInstance copy, float3 position, float3 outward)
-{
-    float3 at = copy.Placed(float4(ThreeAt(corner), 1.0f)).xyz;
-    float3 normal = copy.TurnedNormal(ThreeAt(corner + NormalPlace));
-    normal = dot(normal, outward) < 0.0f ? -normal : normal;
-    return -share * min(dot(position - at, normal), 0.0f) * normal;
-}
-
-// Where the smooth surface the flat triangle stands for would be: over it, as far as the normals at its corners tell
-// (Hanika, "Hacking the Shadow Terminator", Ray Tracing Gems II, 2021). The triangles beside it cast no edges on it
-// from there.
-float3 RoundedPlace(RayHit hit, float3 outward)
-{
-    MeshInstance copy = Instances[hit.instance];
-    RayCorners corners = CornersAt(hit.instance, hit.triangle, hit.barycentrics);
-    return hit.position
-        + RiseOver(corners.first, corners.shares.x, copy, hit.position, outward)
-        + RiseOver(corners.second, corners.shares.y, copy, hit.position, outward)
-        + RiseOver(corners.third, corners.shares.z, copy, hit.position, outward);
-}
-
 // The normal the light falls by: the mesh's on the side seen, bent by the normal map as NormalAt bends it.
 float3 NormalOf(RayHit hit, MeshInstance copy, float3 toEye)
 {
@@ -234,7 +192,7 @@ float3 NormalOf(RayHit hit, MeshInstance copy, float3 toEye)
 
 TracedSurface SurfaceAt(RayHit hit, float3 way, float leastRough)
 {
-    MeshInstance copy = Instances[hit.instance];
+    MeshInstance copy = RayCopies[hit.instance];
     TracedSurface surface;
     surface.toEye = -way;
     surface.outward = dot(hit.across, way) > 0.0f ? -hit.across : hit.across;
@@ -259,11 +217,8 @@ float3 LightOn(TracedSurface surface, inout Chance chance)
     float all = 0.0f;
     float chosen = 0.0f;
     float3 given = 0.0f;
-    RayDesc ray;
-    ray.Origin = surface.position;
-    ray.Direction = surface.outward;
-    ray.TMin = 0.0f;
-    ray.TMax = Farthest;
+    float3 toChosen = 0.0f;
+    ClusterLight light = (ClusterLight)0;
     for (uint i = 0; i < LightCount; i++)
     {
         LightReach reach = Lights[i].ReachAt(inView);
@@ -285,14 +240,21 @@ float3 LightOn(TracedSurface surface, inout Chance chance)
         {
             chosen = strength;
             given = fromIt;
-            ray.Direction = toLight;
-            ray.TMax = Lights[i].kind == LightKind.Directional
-                ? Farthest
-                : distance(Lights[i].positionRange.xyz, inView);
+            toChosen = toLight;
+            light = Lights[i];
         }
     }
 
-    return chosen > 0.0f ? given * (all / chosen) * ShareThrough(ray) : 0.0f;
+    if (chosen <= 0.0f)
+    {
+        return 0.0f;
+    }
+
+    // To any point of it alike.
+    float around = 2.0f * Pi * chance.Next();
+    float2 across = sqrt(chance.Next()) * float2(cos(around), sin(around));
+    return given * (all / chosen)
+        * ShareAlong(RayToLight(light, surface.position, inView, toChosen, across), surface.outward);
 }
 
 // A direction round the normal, the likelier the squarer; density is how likely.
@@ -373,17 +335,6 @@ float3 SkyAlong(float3 way, float density)
     return Sky.SampleLevel(environmentSampler, direction, CubeLevelOf(Sky, density)).rgb * SkyLight;
 }
 
-// Whether the ray met a side of the surface that is not drawn, and goes through it.
-bool IsCulled(RayHit hit, float3 way)
-{
-    return RayMeshes[hit.instance].culledTurn * dot(hit.across, way) > 0.0f;
-}
-
-void PassThrough(inout RayDesc ray, RayHit hit)
-{
-    ray.TMin = hit.distance + LeaveOf(hit);
-}
-
 // The light that comes back along a ray, and 1 for the alpha; nothing at all where it passes everything, for what is
 // drawn behind to show.
 float4 LightAlong(RayDesc ray, inout Chance chance)
@@ -437,21 +388,6 @@ float4 LightAlong(RayDesc ray, inout Chance chance)
     }
 
     return isMet ? float4(light, 1.0f) : 0.0f;
-}
-
-// The ray of the view through a place on the target, from where the view is cut nearest to where it is farthest.
-RayDesc RayThrough(float2 pixel)
-{
-    float2 clip = ((pixel - ViewportRect.xy) / ViewportRect.zw * 2.0f - 1.0f) * InverseScale;
-    float3 from = float3(clip * (ClipDepths.x * ClusterW.x + ClusterW.y), ClipDepths.x);
-    float3 way = float3(clip * ClusterW.x, 1.0f);
-    float longer = length(way);
-    RayDesc ray;
-    ray.Origin = mul(float4(from, 1.0f), WorldFromView).xyz;
-    ray.Direction = mul(float4(way / longer, 0.0f), WorldFromView).xyz;
-    ray.TMin = 0.0f;
-    ray.TMax = min((ClipDepths.y - ClipDepths.x) * longer, Farthest);
-    return ray;
 }
 
 // What the eye sees first along a ray: the nearest surface that hides all behind it, or the nearest of all where there
@@ -509,12 +445,6 @@ FirstSurface FirstAlong(RayDesc ray)
     return first;
 }
 
-float DepthOf(RayHit hit)
-{
-    float4 at = OnScreen(float4(hit.position, 1.0f));
-    return at.z / at.w;
-}
-
 struct FIRST_PIXEL
 {
     float4 mean : SV_TARGET0;
@@ -566,7 +496,7 @@ float2 MotionOf(float4 now, float4 previous)
 void PlacesInWorld(RayHit hit, out float3 now, out float3 previous)
 {
     PlacesOnMesh(hit, now, previous);
-    now = mul(float4(now, 1.0f), Instances[hit.instance].world).xyz;
+    now = mul(float4(now, 1.0f), RayCopies[hit.instance].world).xyz;
     previous = mul(float4(previous, 1.0f), PreviousWorlds[hit.instance]).xyz;
 }
 
@@ -620,7 +550,7 @@ struct PreviousTriangle
 
     static PreviousTriangle Of(RayHit hit, float3 normal)
     {
-        MeshInstance copy = Instances[hit.instance];
+        MeshInstance copy = RayCopies[hit.instance];
         float3x3 previousWorld = (float3x3)PreviousWorlds[hit.instance];
         float3 places[3];
         float3 previousPlaces[3];

@@ -53,7 +53,12 @@ struct ClusterLight
     float4 colorCosOuter;       // rgb color times intensity, w cosine of the outer half-angle
     float4 directionCosInner;   // xyz where it shines, w cosine of the inner half-angle
     LightKind kind;
-    uint3 reserved;
+    // Which it is of the view's lights that cast shadows, from 1; 0 for one that casts none.
+    uint shadowNumber;
+    // The radius of what gives the light, in meters; of a directional light the tangent of half the angle it is seen
+    // across.
+    float sourceSize;
+    uint reserved;
 
     // What the light sends to a position: a directional light the same everywhere; a point or spot light fading out
     // towards its range and, for a spot, its cone.
@@ -88,6 +93,22 @@ interface ILightResponse
     float3 Respond(float3 toLight, float3 radiance);
 }
 
+// What is left of a light where it falls, whatever stands in its way.
+interface ILightPath
+{
+    // Of what a light gives a surface at a position in view space, as much as comes through to it.
+    float3 LetThrough(float3 given, ClusterLight light, LightReach reach, float3 position);
+}
+
+// Nothing stands in the way of any light.
+struct ClearPath : ILightPath
+{
+    float3 LetThrough(float3 given, ClusterLight light, LightReach reach, float3 position)
+    {
+        return given;
+    }
+};
+
 uint ClusterAt(float2 pixel, float depth)
 {
     float2 place = saturate((pixel - ViewportRect.xy) / ViewportRect.zw);
@@ -98,23 +119,29 @@ uint ClusterAt(float2 pixel, float depth)
     return x + y * ClusterX + z * ClusterX * ClusterY;
 }
 
-// The light of every light that reaches a pixel at a position in view space: the directional ones, then the pixel's
-// cluster's.
-float3 DirectLight<T : ILightResponse>(T surface, float3 position, float2 pixel)
+// How many lights reach a cluster: the directional ones, then its own.
+uint LightsOf(uint cluster)
+{
+    return DirectionalCount + ClusterCounts[cluster];
+}
+
+ClusterLight LightOf(uint cluster, uint number)
+{
+    return Lights[number < DirectionalCount ? number
+        : ClusterLights[cluster * MaxLightsPerCluster + number - DirectionalCount]];
+}
+
+// The light of every light that reaches a pixel at a position in view space, along the paths given.
+float3 DirectLight<T : ILightResponse, P : ILightPath>(T surface, float3 position, float2 pixel, P path)
 {
     float3 lit = 0.0f;
-    for (uint i = 0; i < DirectionalCount; i++)
-    {
-        LightReach reach = Lights[i].ReachAt(position);
-        lit += surface.Respond(reach.toLight, reach.radiance);
-    }
-
     uint cluster = ClusterAt(pixel, position.z);
-    uint count = ClusterCounts[cluster];
-    for (uint k = 0; k < count; k++)
+    uint count = LightsOf(cluster);
+    for (uint i = 0; i < count; i++)
     {
-        LightReach reach = Lights[ClusterLights[cluster * MaxLightsPerCluster + k]].ReachAt(position);
-        lit += surface.Respond(reach.toLight, reach.radiance);
+        ClusterLight light = LightOf(cluster, i);
+        LightReach reach = light.ReachAt(position);
+        lit += path.LetThrough(surface.Respond(reach.toLight, reach.radiance), light, reach, position);
     }
 
     return lit;

@@ -267,8 +267,8 @@ float3 NormalAt(LIT_PIXEL input, MeshInstance copy)
     return BendByTexture(n, ddy(input.viewPosition), ddx(input.viewPosition), ddy(input.uv), ddx(input.uv), bent);
 }
 
-// A PBR pixel lit, in linear light, its alpha with it.
-float4 LitPBR(LIT_PIXEL input, float4 base)
+// A PBR pixel lit, in linear light, by what comes to it along the paths given; its alpha with it.
+float4 LitPBR<P : ILightPath>(LIT_PIXEL input, float4 base, P path)
 {
     MeshInstance copy = Instances[input.instance];
     float4 metalRough = MapOf(copy.maps.x, input, float4(1.0f, 1.0f, 1.0f, 1.0f));
@@ -280,6 +280,6 @@ float4 LitPBR(LIT_PIXEL input, float4 base)
     surface.n = NormalAt(input, copy);
     surface.toEye = ToEyeFrom(input.viewPosition);
     float3 lit = EnvironmentLight(surface, input.viewPosition, occlusion)
-                 + DirectLight(surface, input.viewPosition, input.position.xy);
+                 + DirectLight(surface, input.viewPosition, input.position.xy, path);
     return float4(lit + EmissionOf(input), base.a);
 }

@@ -220,7 +220,8 @@ public static class SceneCapture
             {
                 Type = light.Type, Color = light.Color, Intensity = light.Intensity, Range = light.Range,
                 InnerSpotAngle = Degrees(light.InnerSpotAngle), OuterSpotAngle = Degrees(light.OuterSpotAngle),
-                Shadows = light.IsWithShadows
+                Shadows = light.IsWithShadows, SourceRadius = light.SourceRadius,
+                SourceAngle = Degrees(light.SourceAngle)
             };
         }
         else if (entity.GetComponent<Camera>() is { } camera)

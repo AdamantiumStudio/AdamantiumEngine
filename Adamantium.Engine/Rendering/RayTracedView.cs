@@ -1,23 +1,20 @@
 using System;
-using System.Collections.Generic;
 using System.IO.Hashing;
 using System.Runtime.InteropServices;
 using Adamantium.Core;
-using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.EntityServices;
 using Adamantium.FX;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
-using Adamantium.Graphics.Core.Models;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 
 namespace Adamantium.Engine.Rendering;
 
-/// <summary>One view of a scene drawn by rays: the copies they meet, and the mean of the frames drawn since what is
-/// sent to the card last changed.</summary>
+/// <summary>One view of a scene drawn by rays: the mean of the frames drawn since what is sent to the card last
+/// changed.</summary>
 internal sealed class RayTracedView : DisposableObject
 {
     /// <summary>The frames after which one more adds nothing to be seen: no ray is sent then until something changes.
@@ -26,15 +23,7 @@ internal sealed class RayTracedView : DisposableObject
 
     private readonly IGraphicsDevice _device;
     private readonly RayTracingEffect _effect;
-    private readonly RayTracingScene _scene;
-    // Of each copy, in the order of the copies.
-    private readonly List<Entity> _owners = [];
-    private readonly List<RayTracingInstance> _places = [];
-    private readonly List<MeshInstance> _copies = [];
-    private readonly List<RayMesh> _meshes = [];
-    private readonly PosingEffect _posing;
-    // Each kept while every frame has a copy of it.
-    private readonly Dictionary<(Skin Skin, RenderGeometry Mesh), PosedGeometry> _posed = [];
+    private readonly TracedScene _scene;
     // Each frame reads the mean from one and writes it into the other.
     private readonly IRenderTarget[] _means = new IRenderTarget[2];
     private readonly IRenderTarget[] _firstTargets = new IRenderTarget[2];
@@ -52,57 +41,21 @@ internal sealed class RayTracedView : DisposableObject
     private bool _isTraced;
     private bool _isMoving;
 
-    public RayTracedView(IGraphicsDevice device)
+    /// <param name="device">The device it is drawn on.</param>
+    /// <param name="scene">What its rays meet; it stays the caller's.</param>
+    public RayTracedView(IGraphicsDevice device, TracedScene scene)
     {
         _device = device;
+        _scene = scene;
         _denoised = ToDispose(new DenoisedPicture(device));
         _effect = ToDispose(new RayTracingEffect(device));
-        _posing = ToDispose(new PosingEffect(device));
-        _scene = ToDispose(RayTracingScene.New(device, "Scene for rays"));
     }
 
     /// <summary>How many frames the picture is the mean of, 1 while something moves; the one being drawn counts once
     /// <see cref="EndFrame"/> is called.</summary>
     public int Frames => _denoised.IsKept ? Math.Max(_meanFrames, 1) : _meanFrames;
 
-    /// <summary>Adds a copy of a mesh to this frame's scene, in the camera's view or out of it.</summary>
-    /// <param name="owner">Whose copy it is, the same from frame to frame.</param>
-    /// <param name="geometry">Its mesh, made ready by <see cref="RenderGeometry.PrepareRays"/>.</param>
-    /// <param name="copy">The copy as the usual passes draw it.</param>
-    /// <param name="material">What it is made of; null for the engine's own.</param>
-    /// <param name="culledTurn">As <see cref="RayMesh.CulledTurn"/>.</param>
-    public void Add(Entity owner, RenderGeometry geometry, in MeshInstance copy, Material material, float culledTurn)
-    {
-        Add(owner, geometry.Rays, geometry.VertexBuffer, geometry.RayCorners, 0, copy, material, culledTurn);
-    }
-
-    /// <summary>Adds a copy of a mesh as <see cref="Add(Entity, RenderGeometry, in MeshInstance, Material, float)"/>
-    /// does, where its joints carry it.</summary>
-    /// <param name="owner">Whose copy it is, the same from frame to frame.</param>
-    /// <param name="geometry">Its mesh as it was bound, made ready by <see cref="RenderGeometry.PrepareRayCorners"/>.
-    /// </param>
-    /// <param name="skin">What it bends with.</param>
-    /// <param name="copy">The copy as the usual passes draw it, its joints with it.</param>
-    /// <param name="material">What it is made of; null for the engine's own.</param>
-    /// <param name="culledTurn">As <see cref="RayMesh.CulledTurn"/>.</param>
-    public void AddSkinned(Entity owner, RenderGeometry geometry, Skin skin, in MeshInstance copy, Material material,
-        float culledTurn)
-    {
-        if (!_posed.TryGetValue((skin, geometry), out var posed))
-        {
-            posed = new PosedGeometry(_device, geometry);
-            _posed.Add((skin, geometry), posed);
-        }
-
-        posed.FirstJoint = copy.PaletteFirst;
-        posed.JointCount = copy.PaletteCount;
-        posed.IsWanted = true;
-        Add(owner, posed.Rays, posed.Vertices, posed.Corners, posed.PreviousVertices.GetDeviceAddress(), copy,
-            material, culledTurn);
-    }
-
-    /// <summary>Draws the copies added over the target being drawn into, with their depth. Gives the draw calls made.
-    /// </summary>
+    /// <summary>Draws the scene over the target being drawn into, with its depth. Gives the draw calls made.</summary>
     /// <param name="palettes">The joints of the frame's skins.</param>
     /// <param name="paletteAddress">The same joints on the card.</param>
     /// <param name="camera">The camera the copies stand against.</param>
@@ -118,8 +71,8 @@ internal sealed class RayTracedView : DisposableObject
     {
         _isTraced = false;
         _isMoving = false;
-        LetGoOfUnwanted();
-        if (_copies.Count == 0)
+        _scene.LetGoOfUnwanted();
+        if (_scene.Copies.IsEmpty)
         {
             _meanFrames = 0;
             _sent = default;
@@ -131,13 +84,7 @@ internal sealed class RayTracedView : DisposableObject
         EnsureTargets(target.Width, target.Height);
         var canMove = _denoised.Prepare(target.Width, target.Height);
         _hash.Reset();
-        _hash.Append(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_copies)));
-        _hash.Append(MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(_meshes)));
-        foreach (var posed in _posed.Values)
-        {
-            _hash.Append(MemoryMarshal.AsBytes(palettes.Slice((int)posed.FirstJoint, (int)posed.JointCount)));
-        }
-
+        _scene.AddTo(_hash, palettes);
         _hash.Append(MemoryMarshal.AsBytes(sentLights));
         _hash.Append(MemoryMarshal.AsBytes<Matrix4x4F>([camera.ViewMatrix, camera.ViewProjectionMatrix, skyFromWorld]));
         _hash.Append(MemoryMarshal.AsBytes<Vector4F>([lights.ViewportRect, new Vector4F(skyLight, 0f)]));
@@ -157,21 +104,17 @@ internal sealed class RayTracedView : DisposableObject
             _effect.Sky.SetResource(sky);
             _effect.SkyLight.SetValue(skyLight);
             _effect.SkyFromWorld.SetValue(skyFromWorld);
-            // They stand as they did in every other frame: a joint moved is a change.
+            // The skinned stand as they did in every other frame: a joint moved is a change.
             if (isChanged)
             {
-                foreach (var posed in _posed.Values)
-                {
-                    posed.Pose(_posing, paletteAddress);
-                }
+                _scene.Pose(paletteAddress);
             }
 
             SendCopies();
             // Each told only once it is done: one that failed leaves nothing to count.
             if (isChanged && canMove)
             {
-                _denoised.Draw(_effect, _depth, CollectionsMarshal.AsSpan(_owners), CollectionsMarshal.AsSpan(_copies),
-                    camera, exposure);
+                _denoised.Draw(_effect, _depth, _scene.Owners, _scene.Copies, camera, exposure);
                 _isMoving = true;
             }
             else
@@ -199,39 +142,15 @@ internal sealed class RayTracedView : DisposableObject
         _isMoving = false;
         _sent = _beingSent;
         _denoised.EndFrame();
-        foreach (var posed in _posed.Values)
-        {
-            posed.HasPose = true;
-        }
-
+        _scene.KeepPoses();
         return _meanFrames < MostFrames;
     }
 
-    /// <summary>Forgets the copies added, for the next frame to add its own.</summary>
-    public void ForgetCopies()
-    {
-        _owners.Clear();
-        _places.Clear();
-        _copies.Clear();
-        _meshes.Clear();
-        foreach (var posed in _posed.Values)
-        {
-            posed.IsWanted = false;
-        }
-    }
-
-    /// <summary>Lets go of the picture and of the meshes posed for it once no frame in flight reads them: the view is
-    /// drawn another way. Before a frame adds its copies only.</summary>
+    /// <summary>Lets go of the picture once no frame in flight reads it: the view is drawn another way.</summary>
     public void LetGoOfPicture()
     {
         LetGoOfTargets();
         _denoised.LetGo();
-        foreach (var posed in _posed.Values)
-        {
-            _device.AddToDeferDisposeQueue(posed);
-        }
-
-        _posed.Clear();
     }
 
     protected override void Dispose(bool disposeManagedResources)
@@ -242,29 +161,6 @@ internal sealed class RayTracedView : DisposableObject
         }
 
         base.Dispose(disposeManagedResources);
-    }
-
-    private void Add(Entity owner, RayTracingGeometry rays, IBuffer vertices, IBuffer corners, ulong previousVertices,
-        in MeshInstance copy, Material material, float culledTurn)
-    {
-        var isSeeThrough = material?.AlphaMode == AlphaMode.Blend;
-        _owners.Add(owner);
-        _places.Add(new RayTracingInstance(rays, copy.World, !isSeeThrough && copy.AlphaCutoff <= 0f));
-        _copies.Add(copy);
-        _meshes.Add(new RayMesh(vertices.GetDeviceAddress(), corners.GetDeviceAddress(), previousVertices,
-            isSeeThrough ? 1u : 0u, material?.Lighting == LightingModel.PBR ? 1u : 0u, culledTurn));
-    }
-
-    private void LetGoOfUnwanted()
-    {
-        foreach (var (place, posed) in _posed)
-        {
-            if (!posed.IsWanted)
-            {
-                _posed.Remove(place);
-                _device.AddToDeferDisposeQueue(posed);
-            }
-        }
     }
 
     private void LetGoOfTargets()
@@ -289,11 +185,7 @@ internal sealed class RayTracedView : DisposableObject
 
     private void SetView(Camera camera, in ViewLights lights)
     {
-        var projection = camera.ProjectionMatrix;
-        // Where the depth is 1 and 0, it being reversed; a projection with no far plane reaches as far as there is.
-        var near = (projection.M44 - projection.M43) / (projection.M33 - projection.M34);
-        var far = projection.M33 != 0f ? -projection.M43 / projection.M33 : float.MaxValue;
-        _effect.ClipDepths.SetValue(new Vector2F(near, far));
+        _effect.ClipDepths.SetValue(camera.GetClipDepths());
         _effect.View.SetValue(camera.ViewMatrix);
         _effect.ViewProjection.SetValue(camera.ViewProjectionMatrix);
         _effect.WorldFromView.SetValue(Matrix4x4F.Invert(camera.ViewMatrix));
@@ -306,11 +198,10 @@ internal sealed class RayTracedView : DisposableObject
 
     private void SendCopies()
     {
-        // Before anything is uploaded: it goes ahead of the pass that traces it.
-        _scene.Build(CollectionsMarshal.AsSpan(_places));
-        _effect.RayScene.SetResource(_scene);
-        _effect.Instances.SetValue(_device.UploadFrameData<MeshInstance>(CollectionsMarshal.AsSpan(_copies)));
-        _effect.RayMeshes.SetValue(_device.UploadFrameData<RayMesh>(CollectionsMarshal.AsSpan(_meshes)));
+        _scene.Build();
+        _effect.RayScene.SetResource(_scene.Structure);
+        _effect.RayCopies.SetValue(_scene.CopiesAddress);
+        _effect.RayMeshes.SetValue(_scene.MeshesAddress);
         _effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
         _effect.EnvironmentSampler.SetResource(SamplerStates.LinearClampToEdge);
         _effect.Seed.SetValue(_seed++);

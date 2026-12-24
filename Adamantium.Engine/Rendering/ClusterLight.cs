@@ -29,7 +29,13 @@ public struct ClusterLight
 
     /// <summary>What kind of light it is: <see cref="Point"/>, <see cref="Spot"/> or <see cref="Directional"/>.</summary>
     public uint Kind;
-    public uint Reserved0;
-    public uint Reserved1;
-    public uint Reserved2;
+
+    /// <summary>Which it is of the view's lights that cast shadows, from 1; 0 for one that casts none.</summary>
+    public uint ShadowNumber;
+
+    /// <summary>The radius of what gives the light, in meters; of a directional light the tangent of half the angle it
+    /// is seen across. 0 for a sharp shadow.</summary>
+    public float SourceSize;
+
+    public uint Reserved;
 }

@@ -1,5 +1,4 @@
-// Rays through the scene's copies: sending one, and what it met. Included after MeshPixel.fxh, whose copies these are:
-// the scene is built of them in the order of Instances.
+// Rays through the scene's copies: sending one, and what it met. Included after MeshPixel.fxh, whose copies these are.
 
 #include "MeshVertices.fxh"
 
@@ -20,7 +19,8 @@ struct RayMesh
 };
 
 RaytracingAccelerationStructure RayScene;
-// One for each copy, in the order of Instances.
+// The copies the scene is built of, in its order - those out of the view too -, and the mesh of each.
+MeshInstance* RayCopies;
 RayMesh* RayMeshes;
 
 // What a ray met, in the space the copies are placed in.
@@ -28,7 +28,7 @@ struct RayHit
 {
     // How far along the ray, in lengths of its direction.
     float distance;
-    // The copy's place in Instances.
+    // The copy's place in RayCopies.
     uint instance;
     // Of the mesh's triangles, in the order of its indices.
     uint triangle;
@@ -95,7 +95,7 @@ void PlacesOnMesh(RayHit hit, out float3 now, out float3 previous)
 // The alpha of a copy's color where a ray meets it.
 float AlphaAt(uint instance, uint triangle, float2 barycentrics)
 {
-    MeshInstance copy = Instances[instance];
+    MeshInstance copy = RayCopies[instance];
     if (copy.slots.z == NoMap)
     {
         return copy.albedo.a;
@@ -108,7 +108,7 @@ float AlphaAt(uint instance, uint triangle, float2 barycentrics)
 // Whether the texel of a masked copy a ray meets is there, as CutOut decides for a pixel.
 bool IsThere(uint instance, uint triangle, float2 barycentrics)
 {
-    float cutoff = Instances[instance].alphaCutoff;
+    float cutoff = RayCopies[instance].alphaCutoff;
     return cutoff <= 0.0f || AlphaAt(instance, triangle, barycentrics) >= cutoff;
 }
 
@@ -136,7 +136,7 @@ bool FindNearest(RayDesc ray, out RayHit hit)
     hit.instance = query.CommittedInstanceID();
     hit.triangle = query.CommittedPrimitiveIndex();
     hit.barycentrics = query.CommittedTriangleBarycentrics();
-    MeshInstance copy = Instances[hit.instance];
+    MeshInstance copy = RayCopies[hit.instance];
     RayCorners corners = CornersAt(hit.instance, hit.triangle, hit.barycentrics);
     // From the triangle and not along the ray: nearer to where it is.
     hit.position = copy.Placed(float4(corners.ThreeOf(0), 1.0f)).xyz;

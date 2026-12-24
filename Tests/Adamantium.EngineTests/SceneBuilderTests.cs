@@ -62,7 +62,7 @@ public class SceneBuilderTests
         {
             Uid = 10, Name = "Lamp", Type = LightType.Spot, Parent = 1, Position = new Vector3<double>(0, 3, 0),
             Color = new Vector3F(1, 0.5f, 0.25f), Intensity = 3, Range = 15, InnerSpotAngle = 20, OuterSpotAngle = 35,
-            Shadows = true
+            Shadows = true, SourceRadius = 0.2f, SourceAngle = 2
         });
         scene.Cameras.Add(new SceneCamera
         {
@@ -400,6 +400,8 @@ public class SceneBuilderTests
             Assert.That((lamp.Intensity, lamp.Range, lamp.Shadows), Is.EqualTo((3f, 15f, true)));
             Assert.That(lamp.InnerSpotAngle, Is.EqualTo(20).Within(1e-4));
             Assert.That(lamp.OuterSpotAngle, Is.EqualTo(35).Within(1e-4));
+            Assert.That(lamp.SourceRadius, Is.EqualTo(0.2f));
+            Assert.That(lamp.SourceAngle, Is.EqualTo(2).Within(1e-4));
 
             var intro = back.Cameras.Single();
             Assert.That((intro.Uid, intro.Name, intro.Type), Is.EqualTo(((UInt128)20, "Intro", CameraType.ThirdPersonFree)));

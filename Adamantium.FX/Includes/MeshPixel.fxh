@@ -174,22 +174,32 @@ LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, 
     return output;
 }
 
-[shader("vertex")]
-LIT_PIXEL Lit_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
+LIT_PIXEL LitVertexOf(MESH_VERTEX input, uint instanceId)
 {
     return LitOf(InstanceOf(instanceId), InstanceBase + instanceId, float4(input.position.xyz, 1.0f), input.normal,
         input.tan, input.uv0);
 }
 
 // The vertex goes where its joints carry it first, then the copy places it.
-[shader("vertex")]
-LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
+LIT_PIXEL LitVertexOf(SKINNED_VERTEX input, uint instanceId)
 {
     MeshInstance instance = InstanceOf(instanceId);
     float4x4 skin = SkinOf(Palettes + instance.slots.x, instance.slots.y, input.jointIndices,
         input.jointWeights);
     return LitOf(instance, InstanceBase + instanceId, mul(float4(input.position.xyz, 1.0f), skin),
         TurnNormal(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0);
+}
+
+[shader("vertex")]
+LIT_PIXEL Lit_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
+{
+    return LitVertexOf(input, instanceId);
+}
+
+[shader("vertex")]
+LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
+{
+    return LitVertexOf(input, instanceId);
 }
 
 struct DEPTH_PIXEL

@@ -1,7 +1,7 @@
 // Clustered forward shading. AssignLights lists, per cluster, the point and spot lights that reach it; the lit passes
 // shade a pixel with its own cluster's list - the ForwardPlus technique by the simple lighting model
 // (Includes/SimpleLighting.fxh), the PBR technique by the PBR one (Includes/PBRLighting.fxh). The see-through layers'
-// composite serves both.
+// composite serves both. TracedForwardPlusEffect.fx has the lit passes with shadows.
 
 #include "Includes/MeshPixel.fxh"
 #include "Includes/Meshlets.fxh"
@@ -66,68 +66,21 @@ void Depth_PS()
 {
 }
 
-[shader("fragment")]
-float4 LitColored_PS(LIT_PIXEL input) : SV_TARGET
+// A pixel as the lit passes shade it: no light has anything in its way.
+struct SHADED_PIXEL
 {
-    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy);
-    return float4(lit + EmissionOf(input), 1.0f);
-}
+    LIT_PIXEL lit;
 
-[shader("fragment")]
-float4 LitTextured_PS(LIT_PIXEL input) : SV_TARGET
-{
-    float4 surface = SurfaceOf(input);
-    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
-    return float4(lit + EmissionOf(input), 1.0f);
-}
+    ClearPath PathOfLight()
+    {
+        return ClearPath();
+    }
+};
 
-[shader("fragment")]
-float4 LitMaskedTextured_PS(LIT_PIXEL input) : SV_TARGET
-{
-    // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
-    float4 surface = SurfaceOf(input);
-    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
-    CutOut(input, surface.a);
-    return float4(lit + EmissionOf(input), 1.0f);
-}
+typealias SEE_THROUGH_PIXEL = SHADED_PIXEL;
 
-[shader("fragment")]
-WEIGHTED_PIXEL LitWeightedColored_PS(LIT_PIXEL input)
-{
-    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy);
-    return Weighted(lit + EmissionOf(input), input.albedo.a, input.viewPosition.z);
-}
-
-[shader("fragment")]
-WEIGHTED_PIXEL LitWeightedTextured_PS(LIT_PIXEL input)
-{
-    float4 surface = SurfaceOf(input);
-    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
-    return Weighted(lit + EmissionOf(input), surface.a * input.albedo.a, input.viewPosition.z);
-}
-
-[shader("fragment")]
-float4 PBROpaque_PS(LIT_PIXEL input) : SV_TARGET
-{
-    return float4(ToTargetColorSpace(LitPBR(input, BaseColorOf(input)).rgb), 1.0f);
-}
-
-[shader("fragment")]
-float4 PBRMasked_PS(LIT_PIXEL input) : SV_TARGET
-{
-    // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
-    float4 base = BaseColorOf(input);
-    float3 lit = LitPBR(input, base).rgb;
-    clip(base.a - input.alphaCutoff);
-    return float4(ToTargetColorSpace(lit), 1.0f);
-}
-
-[shader("fragment")]
-WEIGHTED_PIXEL PBRWeighted_PS(LIT_PIXEL input)
-{
-    float4 lit = LitPBR(input, BaseColorOf(input));
-    return Weighted(ToTargetColorSpace(lit.rgb), lit.a, input.viewPosition.z);
-}
+#include "Includes/LitPasses.fxh"
+#include "Includes/SeeThroughPasses.fxh"
 
 // The see-through layers' average color, weighted, laid over the scene as much as they cover it.
 [shader("fragment")]

@@ -17,14 +17,14 @@ struct BlinnPhong : ILightResponse
 };
 
 // A simple surface, its color in linear light, lit at a position in view space by the ambient light and every light that
-// reaches it: its color taken as the frame takes it, so lit in linear light for a linear frame, in sRGB for one the
-// screen shows.
-float3 Shade(float3 surface, float3 position, float3 normal, float2 pixel)
+// reaches it along the paths given: its color taken as the frame takes it, so lit in linear light for a linear frame,
+// in sRGB for one the screen shows.
+float3 Shade<P : ILightPath>(float3 surface, float3 position, float3 normal, float2 pixel, P path)
 {
     float3 toEye = ToEyeFrom(position);
     BlinnPhong response;
     response.surface = ToTargetColorSpace(surface);
     response.toEye = toEye;
     response.n = FacingNormal(normal, toEye, position);
-    return response.surface * Ambient + DirectLight(response, position, pixel);
+    return response.surface * Ambient + DirectLight(response, position, pixel, path);
 }

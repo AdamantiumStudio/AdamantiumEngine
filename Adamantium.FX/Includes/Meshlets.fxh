@@ -166,6 +166,20 @@ float3 ColorOf(uint meshlet)
     return lerp(float3(1.0f, 1.0f, 1.0f), pure, 0.7f) * (meshlet % 2 == 0 ? 0.95f : 0.7f);
 }
 
+// A vertex of the meshlet a mesh shader's group draws.
+LIT_PIXEL LitVertexOf(Meshlet meshlet, MeshletPayload given, uint group, uint vertex)
+{
+    float* data = VertexOf(meshlet, vertex);
+    LIT_PIXEL lit = LitOf(Instances[given.instance], given.instance, float4(ThreeAt(data), 1.0f),
+        ThreeAt(data + NormalPlace), FourAt(data + TangentPlace), TwoAt(data + TexturePlace));
+    if (ColorsMeshlets != 0)
+    {
+        lit.albedo.rgb = ColorOf(given.meshlets[group]);
+    }
+
+    return lit;
+}
+
 [shader("mesh")]
 [outputtopology("triangle")]
 [numthreads(MeshletVertexLimit, 1, 1)]
@@ -176,15 +190,7 @@ void Lit_MS(uint thread : SV_GroupThreadID, uint3 group : SV_GroupID, in payload
     SetMeshOutputCounts(meshlet.vertexCount, meshlet.triangleCount);
     if (thread < meshlet.vertexCount)
     {
-        float* data = VertexOf(meshlet, thread);
-        LIT_PIXEL vertex = LitOf(Instances[given.instance], given.instance, float4(ThreeAt(data), 1.0f),
-            ThreeAt(data + NormalPlace), FourAt(data + TangentPlace), TwoAt(data + TexturePlace));
-        if (ColorsMeshlets != 0)
-        {
-            vertex.albedo.rgb = ColorOf(given.meshlets[group.x]);
-        }
-
-        vertices[thread] = vertex;
+        vertices[thread] = LitVertexOf(meshlet, given, group.x, thread);
     }
 
     for (uint triangle = thread; triangle < meshlet.triangleCount; triangle += MeshletVertexLimit)

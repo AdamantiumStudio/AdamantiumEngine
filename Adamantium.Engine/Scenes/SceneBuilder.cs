@@ -427,6 +427,8 @@ public sealed partial class SceneBuilder
         light.InnerSpotAngle = float.DegreesToRadians(entry.InnerSpotAngle);
         light.OuterSpotAngle = float.DegreesToRadians(entry.OuterSpotAngle);
         light.IsWithShadows = entry.Shadows;
+        light.SourceRadius = entry.SourceRadius;
+        light.SourceAngle = float.DegreesToRadians(entry.SourceAngle);
     }
 
     private static Entity MakeCamera(SceneCamera entry)
