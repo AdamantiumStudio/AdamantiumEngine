@@ -3,7 +3,7 @@ using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.Apple.Foundation;
 
-/// <summary>Files' URLs to and from paths.</summary>
+/// <summary>Addresses, and files' URLs to and from paths.</summary>
 public static unsafe class NSURL
 {
     private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSURL");
@@ -22,13 +22,16 @@ public static unsafe class NSURL
     /// <summary>The NSURL of the file at <paramref name="path"/>, autoreleased.</summary>
     public static IntPtr Create(string path) => SendWithText(FileUrlSelector, path);
 
+    /// <summary>The NSURL of <paramref name="address"/>, autoreleased; null when it is no address.</summary>
+    public static IntPtr Parse(string address) => SendWithText(UrlWithStringSelector, address);
+
     /// <summary>The path of an NSURL of a file.</summary>
     public static string PathOf(IntPtr url) => url == IntPtr.Zero ? null : NSString.ToManaged(NSObject.Send(url, PathSelector));
 
     /// <summary>The path of a file's URL, one that names the file by its number too; null for another URL.</summary>
     public static string ToPath(string url)
     {
-        var parsed = SendWithText(UrlWithStringSelector, url);
+        var parsed = Parse(url);
         var file = parsed == IntPtr.Zero ? IntPtr.Zero : NSObject.Send(parsed, FilePathUrlSelector);
         return file == IntPtr.Zero ? null : NSString.ToManaged(NSObject.Send(file, PathSelector));
     }

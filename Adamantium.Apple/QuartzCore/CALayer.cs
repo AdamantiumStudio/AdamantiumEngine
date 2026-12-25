@@ -19,6 +19,15 @@ public static unsafe class CALayer
     public static void SetContentsScale(IntPtr layer, double scale) =>
         ((delegate* unmanaged<IntPtr, IntPtr, double, void>)ObjCRuntime.MessageSend)(layer, SetContentsScaleSelector, scale);
 
+    private static readonly IntPtr SetContentsGravitySelector = ObjCRuntime.RegisterSelector("setContentsGravity:");
+
+    // The value of kCAGravityTopLeft.
+    private static readonly IntPtr TopLeft = NSString.Create("topLeft");
+
+    /// <summary>Has contents of another size than the layer stay as they are in its top left corner, not stretched.
+    /// </summary>
+    public static void PinContentsToTopLeft(IntPtr layer) => NSObject.Send(layer, SetContentsGravitySelector, TopLeft);
+
     /// <summary>Sets the layer's own rectangle, in points. A view that hosts a layer sets it.</summary>
     public static void SetBounds(IntPtr layer, CGRect bounds) =>
         ((delegate* unmanaged<IntPtr, IntPtr, CGRect, void>)ObjCRuntime.MessageSend)(layer, SetBoundsSelector, bounds);

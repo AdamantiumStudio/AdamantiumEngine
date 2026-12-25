@@ -36,6 +36,12 @@ internal sealed partial class MetalGraphicsDevice
 
         // First: one that Metal refuses leaves nothing half recorded.
         var pipeline = _shaders.GetComputePipeline();
+        if (groupCountX == 0 || groupCountY == 0 || groupCountZ == 0)
+        {
+            // Nothing to do on Vulkan, an error in Metal.
+            return;
+        }
+
         FollowTextureTable();
         var compute = OpenTransfers();
         compute.SetComputePipelineState(pipeline);

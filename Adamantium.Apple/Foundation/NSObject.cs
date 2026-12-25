@@ -11,6 +11,9 @@ public static unsafe class NSObject
     private static readonly IntPtr NewSelector = ObjCRuntime.RegisterSelector("new");
     private static readonly IntPtr RetainSelector = ObjCRuntime.RegisterSelector("retain");
     private static readonly IntPtr ReleaseSelector = ObjCRuntime.RegisterSelector("release");
+    private static readonly IntPtr AutoreleaseSelector = ObjCRuntime.RegisterSelector("autorelease");
+    private static readonly IntPtr PerformAfterSelector =
+        ObjCRuntime.RegisterSelector("performSelector:withObject:afterDelay:");
 
     /// <summary>[class alloc]: an instance not initialized yet.</summary>
     public static IntPtr Alloc(IntPtr objCClass) => Send(objCClass, AllocSelector);
@@ -30,6 +33,15 @@ public static unsafe class NSObject
         if (instance != IntPtr.Zero)
             ((delegate* unmanaged<IntPtr, IntPtr, void>)ObjCRuntime.MessageSend)(instance, ReleaseSelector);
     }
+
+    /// <summary>[instance autorelease]: released with the pool in effect; answers the instance.</summary>
+    public static IntPtr Autorelease(IntPtr instance) => Send(instance, AutoreleaseSelector);
+
+    /// <summary>Sends <paramref name="selector"/>, a method of one object, to <paramref name="receiver"/> from the
+    /// calling thread's run loop, once it is done with what it does now.</summary>
+    public static void PerformLater(IntPtr receiver, string selector) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, double, void>)ObjCRuntime.MessageSend)(receiver,
+            PerformAfterSelector, ObjCRuntime.RegisterSelector(selector), IntPtr.Zero, 0);
 
     /// <summary>A message with no arguments that answers an object.</summary>
     public static IntPtr Send(IntPtr receiver, IntPtr selector) =>

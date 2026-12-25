@@ -1,0 +1,102 @@
+using System;
+using Adamantium.Apple.CoreGraphics;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
+
+namespace Adamantium.IOS.UIKit;
+
+/// <summary>A view: measured in points from its top left corner, shown by a layer of its own.</summary>
+public static unsafe class UIView
+{
+    private const nint LightStyle = 1;
+    private const nint DarkStyle = 2;
+
+    internal static readonly IntPtr Class = UIKitFramework.GetClass("UIView");
+
+    private static readonly IntPtr InitWithFrameSelector = ObjCRuntime.RegisterSelector("initWithFrame:");
+    private static readonly IntPtr LayerSelector = ObjCRuntime.RegisterSelector("layer");
+    private static readonly IntPtr BoundsSelector = ObjCRuntime.RegisterSelector("bounds");
+    private static readonly IntPtr FrameSelector = ObjCRuntime.RegisterSelector("frame");
+    private static readonly IntPtr SetFrameSelector = ObjCRuntime.RegisterSelector("setFrame:");
+    private static readonly IntPtr WindowSelector = ObjCRuntime.RegisterSelector("window");
+    private static readonly IntPtr AddSubviewSelector = ObjCRuntime.RegisterSelector("addSubview:");
+    private static readonly IntPtr AddGestureRecognizerSelector = ObjCRuntime.RegisterSelector("addGestureRecognizer:");
+    private static readonly IntPtr SafeAreaInsetsSelector = ObjCRuntime.RegisterSelector("safeAreaInsets");
+    private static readonly IntPtr SetNeedsLayoutSelector = ObjCRuntime.RegisterSelector("setNeedsLayout");
+    private static readonly IntPtr SetContentScaleSelector = ObjCRuntime.RegisterSelector("setContentScaleFactor:");
+    private static readonly IntPtr SetMultipleTouchSelector =
+        ObjCRuntime.RegisterSelector("setMultipleTouchEnabled:");
+    private static readonly IntPtr SetInteractionSelector = ObjCRuntime.RegisterSelector("setUserInteractionEnabled:");
+    private static readonly IntPtr SetBackgroundColorSelector = ObjCRuntime.RegisterSelector("setBackgroundColor:");
+    private static readonly IntPtr SetStyleSelector = ObjCRuntime.RegisterSelector("setOverrideUserInterfaceStyle:");
+    private static readonly IntPtr ConvertRectFromSelector =
+        ObjCRuntime.RegisterSelector("convertRect:fromCoordinateSpace:");
+
+    /// <summary>A new view of <paramref name="viewClass"/> (UIView or a subclass) with <paramref name="frame"/>, owned
+    /// by the caller.</summary>
+    public static IntPtr Create(IntPtr viewClass, CGRect frame) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, CGRect, IntPtr>)ObjCRuntime.MessageSend)(NSObject.Alloc(viewClass),
+            InitWithFrameSelector, frame);
+
+    /// <summary>The layer that shows the view: of the class its class answers to layerClass with.</summary>
+    public static IntPtr LayerOf(IntPtr view) => NSObject.Send(view, LayerSelector);
+
+    /// <summary>The view's own rectangle.</summary>
+    public static CGRect BoundsOf(IntPtr view) => SendForRectangle(view, BoundsSelector);
+
+    /// <summary>Where the view is in the one it is on.</summary>
+    public static CGRect FrameOf(IntPtr view) => SendForRectangle(view, FrameSelector);
+
+    /// <summary>Places the view in the one it is on.</summary>
+    public static void SetFrame(IntPtr view, CGRect frame) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, CGRect, void>)ObjCRuntime.MessageSend)(view, SetFrameSelector, frame);
+
+    /// <summary>The window the view is in; null for one in none.</summary>
+    public static IntPtr WindowOf(IntPtr view) => NSObject.Send(view, WindowSelector);
+
+    /// <summary>Puts <paramref name="subview"/>, which the view retains, on top of what is on it.</summary>
+    public static void AddSubview(IntPtr view, IntPtr subview) => NSObject.Send(view, AddSubviewSelector, subview);
+
+    /// <summary>Has <paramref name="recognizer"/> (<see cref="UIGestureRecognizer"/>), which the view retains, look for
+    /// its gesture on the view.</summary>
+    public static void AddGestureRecognizer(IntPtr view, IntPtr recognizer) =>
+        NSObject.Send(view, AddGestureRecognizerSelector, recognizer);
+
+    /// <summary>How far in from its edges the view is clear of the system's own: the status bar, the window's buttons,
+    /// the line that leads home.</summary>
+    public static UIEdgeInsets SafeAreaInsetsOf(IntPtr view) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, UIEdgeInsets>)ObjCRuntime.MessageSend)(view, SafeAreaInsetsSelector);
+
+    /// <summary>Has the view laid out again (layoutSubviews) before the next frame.</summary>
+    public static void SetNeedsLayout(IntPtr view) => NSObject.Send(view, SetNeedsLayoutSelector);
+
+    /// <summary>Sets the pixels per point the view draws at.</summary>
+    public static void SetContentScale(IntPtr view, double scale) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, double, void>)ObjCRuntime.MessageSend)(view, SetContentScaleSelector,
+            scale);
+
+    /// <summary>Has the view told of every finger, not of the first alone.</summary>
+    public static void TakeManyTouches(IntPtr view) => NSObject.Send(view, SetMultipleTouchSelector, true);
+
+    /// <summary>Has the fingers on the view go to what is under it, or no longer.</summary>
+    public static void SetIgnoresTouches(IntPtr view, bool ignores) =>
+        NSObject.Send(view, SetInteractionSelector, !ignores);
+
+    /// <summary>Fills the view with a color (<see cref="UIColor"/>).</summary>
+    public static void SetBackgroundColor(IntPtr view, IntPtr color) =>
+        NSObject.Send(view, SetBackgroundColorSelector, color);
+
+    /// <summary>Has what UIKit shows on the view and around it, as the status bar, suit a dark background or a light
+    /// one, whatever the system's own appearance.</summary>
+    public static void SetDark(IntPtr view, bool isDark) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, nint, void>)ObjCRuntime.MessageSend)(view, SetStyleSelector,
+            isDark ? DarkStyle : LightStyle);
+
+    /// <summary>A rectangle of <paramref name="screen"/> as the view measures.</summary>
+    public static CGRect ConvertFromScreen(IntPtr view, CGRect rectangle, IntPtr screen) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, CGRect, IntPtr, CGRect>)ObjCRuntime.MessageSend)(view,
+            ConvertRectFromSelector, rectangle, screen);
+
+    private static CGRect SendForRectangle(IntPtr view, IntPtr selector) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, CGRect>)ObjCRuntime.MessageSend)(view, selector);
+}

@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Adamantium.Fonts.Tables;
@@ -6,11 +7,12 @@ internal sealed class EmbeddedColorBitmapTable : ColorBitmapTable
 {
     private const int SizeRecordLength = 48;
 
-    private readonly byte[] images;
+    private readonly ArraySegment<byte> images;
     private readonly int[] sizes;
     private readonly int[] strikes;
 
-    private EmbeddedColorBitmapTable(byte[] locations, byte[] images, int[] strikes, int[] sizes) : base(locations)
+    private EmbeddedColorBitmapTable(ArraySegment<byte> locations, ArraySegment<byte> images, int[] strikes,
+        int[] sizes) : base(locations)
     {
         this.images = images;
         this.strikes = strikes;
@@ -19,15 +21,15 @@ internal sealed class EmbeddedColorBitmapTable : ColorBitmapTable
 
     public override IReadOnlyList<int> Sizes => sizes;
 
-    public static EmbeddedColorBitmapTable Create(byte[] locations, byte[] images)
+    public static EmbeddedColorBitmapTable Create(ArraySegment<byte> locations, ArraySegment<byte> images)
     {
-        if (locations == null || images == null || locations.Length < 8)
+        if (images.Count == 0 || locations.Count < 8)
         {
             return null;
         }
 
         var count = (int)(locations[4] << 24 | locations[5] << 16 | locations[6] << 8 | locations[7]);
-        if (count <= 0 || 8L + (long)count * SizeRecordLength > locations.Length)
+        if (count <= 0 || 8L + (long)count * SizeRecordLength > locations.Count)
         {
             return null;
         }
@@ -38,7 +40,7 @@ internal sealed class EmbeddedColorBitmapTable : ColorBitmapTable
         {
             var at = 8 + i * SizeRecordLength;
             strikes[i] = at;
-            sizes[i] = System.Math.Max(locations[at + 44], locations[at + 45]);
+            sizes[i] = Math.Max(locations[at + 44], locations[at + 45]);
         }
 
         return new EmbeddedColorBitmapTable(locations, images, strikes, sizes);
@@ -58,7 +60,7 @@ internal sealed class EmbeddedColorBitmapTable : ColorBitmapTable
         for (var i = 0; i < subtables; i++)
         {
             var entry = list + i * 8;
-            if (entry + 8 > Data.Length)
+            if (entry + 8 > Data.Count)
             {
                 return null;
             }
@@ -79,7 +81,7 @@ internal sealed class EmbeddedColorBitmapTable : ColorBitmapTable
 
     private ColorBitmap ReadSubtable(int at, uint glyphIndex, ushort first, ushort last, int pixelsPerEm)
     {
-        if (at + 8 > Data.Length)
+        if (at + 8 > Data.Count)
         {
             return null;
         }
@@ -204,18 +206,19 @@ internal sealed class EmbeddedColorBitmapTable : ColorBitmapTable
         return -1;
     }
 
-    private ColorBitmap ReadImage(int format, long at, long length, int bigMetrics, int pixelsPerEm)
+    private ColorBitmap ReadImage(int format, long offset, long length, int bigMetrics, int pixelsPerEm)
     {
-        if (at < 0 || length < 12 || at + length > images.Length)
+        if (offset < 0 || length < 12 || offset + length > images.Count)
         {
             return null;
         }
 
+        var at = (int)offset;
         int height;
         int width;
         int left;
         int top;
-        long png;
+        int png;
         switch (format)
         {
             case 17:
@@ -244,7 +247,7 @@ internal sealed class EmbeddedColorBitmapTable : ColorBitmapTable
         }
 
         var dataLength = (long)(images[png - 4] << 24 | images[png - 3] << 16 | images[png - 2] << 8 | images[png - 1]);
-        var image = Slice(images, png, System.Math.Min(dataLength, at + length - png));
+        var image = Slice(images, png, Math.Min(dataLength, at + length - png));
         return IsPng(image) ? new ColorBitmap(image, pixelsPerEm, left, top, width, height) : null;
     }
 }

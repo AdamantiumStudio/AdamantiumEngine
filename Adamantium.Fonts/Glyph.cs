@@ -22,12 +22,14 @@ namespace Adamantium.Fonts
 
         private readonly object lockObject = new object();
 
-        private HashSet<UInt32> uniqueUnicodes;
+        // Made when first needed: a font has tens of thousands of glyphs, and a text draws a few of them.
         private List<UInt32> unicodes;
         private List<Outline> outlines;
+        private List<CompositeGlyphComponent> compositeGlyphComponents;
+        private List<char> relatedCharacters;
+        private Dictionary<uint, SampledOutline[]> sampledOutlinesCache;
         private bool isSplitOnSegments;
         private List<LineSegment2D> mergedOutlinesSegments;
-        private readonly Dictionary<uint, SampledOutline[]> sampledOutlinesCache;
         private IGlyphOutlineSource outlineSource;
         private bool isLoadingOutlines;
         private bool isInvalid;
@@ -35,12 +37,15 @@ namespace Adamantium.Fonts
         private Rectangle<int> boundingRectangle;
         private byte[] instructions;
 
+        private Dictionary<uint, SampledOutline[]> SampledOutlines =>
+            LazyInitializer.EnsureInitialized(ref sampledOutlinesCache);
+
         internal IReadOnlyCollection<Outline> Outlines
         {
             get
             {
                 EnsureOutlines();
-                return outlines.AsReadOnly();
+                return outlines == null ? [] : outlines.AsReadOnly();
             }
         }
 
@@ -52,8 +57,8 @@ namespace Adamantium.Fonts
         
         public Vector2<double> CenterToBaseLineMultiplier { get; private set; }
         public bool IsEmpty { get; }
-        public uint Unicode => unicodes.FirstOrDefault();
-        public IReadOnlyCollection<UInt32> Unicodes => unicodes.AsReadOnly();
+        public uint Unicode => Unicodes.FirstOrDefault();
+        public IReadOnlyCollection<UInt32> Unicodes => unicodes == null ? [] : unicodes.AsReadOnly();
         public string Name { get; internal set; }
         internal UInt32 SID { get; set; }
         /// <summary>True when the glyph's data could not be read; it then has no outlines.</summary>
@@ -94,14 +99,16 @@ namespace Adamantium.Fonts
         }
 
         public GlyphClassDefinition ClassDefinition { get; internal set; }
-        internal List<CompositeGlyphComponent> CompositeGlyphComponents;
+
+        internal List<CompositeGlyphComponent> CompositeGlyphComponents =>
+            LazyInitializer.EnsureInitialized(ref compositeGlyphComponents);
 
         public bool HasOutlines
         {
             get
             {
                 EnsureOutlines();
-                return outlines.Count > 0;
+                return outlines is { Count: > 0 };
             }
         }
 
@@ -114,7 +121,7 @@ namespace Adamantium.Fonts
             }
         }
         
-        public List<char> RelatedCharacters { get; }
+        public List<char> RelatedCharacters => LazyInitializer.EnsureInitialized(ref relatedCharacters);
         
         internal static Glyph EmptyGlyph(uint index)
         {
@@ -125,13 +132,7 @@ namespace Adamantium.Fonts
         {
             Index = index;
             Name = String.Empty;
-            outlines = new List<Outline>();
-            sampledOutlinesCache = new Dictionary<uint, SampledOutline[]>();
-            unicodes = new List<uint>();
-            uniqueUnicodes = new HashSet<uint>();
-            CompositeGlyphComponents = new List<CompositeGlyphComponent>();
             OutlineType = outlineType;
-            RelatedCharacters = new List<char>();
         }
 
         private Glyph(uint index, bool isEmpty, OutlineType outlineType) : this(index, outlineType)
@@ -233,10 +234,10 @@ namespace Adamantium.Fonts
                     SplitOnSegments();
                 }
 
-                if (!sampledOutlinesCache.TryGetValue(rate, out var sampledOutlines))
+                if (!SampledOutlines.TryGetValue(rate, out var sampledOutlines))
                 {
                     sampledOutlines = this.GenerateOutlines(rate);
-                    sampledOutlinesCache[rate] = sampledOutlines;
+                    SampledOutlines[rate] = sampledOutlines;
                 }
                 var points = RemoveSelfIntersections(sampledOutlines);
 
@@ -376,6 +377,7 @@ namespace Adamantium.Fonts
 
         internal void AddOutline(Outline outline)
         {
+            outlines ??= [];
             outlines.Add(outline);
         }
 
@@ -383,6 +385,7 @@ namespace Adamantium.Fonts
         /// (TrueType numbers them in 16 bits), or than the font's <paramref name="budget"/> leaves.</exception>
         internal void AddComponentOutlines(Func<uint, Glyph> glyphAt, FontWorkBudget budget)
         {
+            outlines ??= [];
             var points = 0;
             foreach (var component in CompositeGlyphComponents)
             {
@@ -440,7 +443,7 @@ namespace Adamantium.Fonts
         public SampledOutline[] TransformOutlines(Matrix3x2<double> matrix, byte rate)
         {
             var transformedOutlines = new List<SampledOutline>();
-            if (sampledOutlinesCache.TryGetValue(rate, out var outlines))
+            if (SampledOutlines.TryGetValue(rate, out var outlines))
             {
                 foreach (var outline in outlines)
                 {
@@ -487,7 +490,7 @@ namespace Adamantium.Fonts
 
         internal void SetOutlinesForRate(byte rate, SampledOutline[] outlines)
         {
-            sampledOutlinesCache[rate] = outlines;
+            SampledOutlines[rate] = outlines;
         }
         
         private Vector2<double>[] TransformPoints(IEnumerable<Vector2<double>> points, Matrix3x2<double> matrix)
@@ -516,9 +519,11 @@ namespace Adamantium.Fonts
 
         internal void SetUnicodes(IEnumerable<UInt32> unicodeSet)
         {
+            unicodes ??= [];
+            var known = new HashSet<uint>(unicodes);
             foreach (var unicode in unicodeSet)
             {
-                if (uniqueUnicodes.Add(unicode))
+                if (known.Add(unicode))
                 {
                     unicodes.Add(unicode);
                 }
@@ -588,7 +593,7 @@ namespace Adamantium.Fonts
                 }
                 catch (Exception)
                 {
-                    outlines.Clear();
+                    outlines = [];
                     boundingRectangle = default;
                     isInvalid = true;
                 }

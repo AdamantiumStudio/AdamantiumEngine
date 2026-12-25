@@ -353,10 +353,12 @@ namespace Adamantium.Graphics.Fonts
             var deepest = textureDataArray.Max(x => x.DepthLayer);
             while (_layers.Count <= deepest)
             {
-                if (!_layers.TryAdd(out _))
+                if (!_layers.TryAdd(out var layer))
                 {
                     break;
                 }
+
+                Clear(layer);
             }
 
             var regions = new List<TextureRegionUpdate>(textureDataArray.Count);
@@ -383,6 +385,16 @@ namespace Adamantium.Graphics.Fonts
             {
                 GlyphIntegrityProbe.LeaveUpload(this);
             }
+        }
+
+        // A new texture holds what its memory last did, and a letter's edge is sampled past its cell, where no glyph
+        // may lie: anything but zeros there is drawn as a stray dash beside the letter.
+        private void Clear(uint layer)
+        {
+            var width = Atlas.Description.Width;
+            var height = Atlas.Description.Height;
+            GraphicsDevice.UpdateTextureRegions(Atlas,
+                [new TextureRegionUpdate(layer, 0, 0, 0, width, height, new byte[width * height * 4])]);
         }
 
         public RectangleF GetUVCoordinatesForGlyph(IFont font, Glyph glyph)

@@ -35,9 +35,9 @@ namespace Adamantium.Fonts.Parsers
 
         private CFFFont cffFont;
 
-        private byte[] bitmapLocations;
+        private ArraySegment<byte> bitmapLocations;
 
-        private byte[] bitmapImages;
+        private ArraySegment<byte> bitmapImages;
 
         private Font bitmapFont;
 
@@ -84,6 +84,9 @@ namespace Adamantium.Fonts.Parsers
         /// <summary>A font program embedded in a document (PDF FontFile2): only head and the outline tables must be
         /// there, since the document maps characters and gives names and metrics itself.</summary>
         internal bool IsEmbeddedProgram { get; init; }
+
+        /// <summary>The fonts of a collection to read, by their numbers in it; all of them when empty.</summary>
+        internal IReadOnlyList<int> CollectionIndexes { get; init; } = [];
 
         protected override bool ReadsTable(string name) => !IsEmbeddedProgram || name is TableNames.head or
             TableNames.maxp or TableNames.loca or TableNames.glyf or TableNames.hhea or TableNames.hmtx or
@@ -175,19 +178,20 @@ namespace Adamantium.Fonts.Parsers
                     break;
                 case TableNames.CBLC:
                     ForgetOtherFontsBitmaps();
-                    bitmapLocations = ReadTableBytes(entry);
+                    bitmapLocations = SliceTable(entry);
                     CurrentFont.ColorBitmaps ??= EmbeddedColorBitmapTable.Create(bitmapLocations, bitmapImages);
                     break;
                 case TableNames.CBDT:
                     ForgetOtherFontsBitmaps();
-                    bitmapImages = ReadTableBytes(entry);
+                    bitmapImages = SliceTable(entry);
                     CurrentFont.ColorBitmaps ??= EmbeddedColorBitmapTable.Create(bitmapLocations, bitmapImages);
                     break;
                 case TableNames.SVG:
-                    CurrentFont.SvgDocuments = SvgDocumentTable.Create(ReadTableBytes(entry));
+                    CurrentFont.SvgDocuments = SvgDocumentTable.Create(SliceTable(entry));
                     break;
                 case TableNames.sbix:
-                    CurrentFont.ColorBitmaps ??= StandardBitmapTable.Create(ReadTableBytes(entry), (int)Typeface.GlyphCount);
+                    CurrentFont.ColorBitmaps ??=
+                        StandardBitmapTable.Create(SliceTable(entry), (int)Typeface.GlyphCount);
                     break;
                 case TableNames.CFF:
                 case TableNames.CFF2:
@@ -205,27 +209,16 @@ namespace Adamantium.Fonts.Parsers
             }
 
             bitmapFont = CurrentFont;
-            bitmapLocations = null;
-            bitmapImages = null;
+            bitmapLocations = default;
+            bitmapImages = default;
         }
 
-        private byte[] ReadTableBytes(TableEntry entry)
+        // The table where it lies in the file; empty when the file ends before it does.
+        private ArraySegment<byte> SliceTable(TableEntry entry)
         {
-            var data = new byte[entry.Length];
-            FontReader.Position = entry.Offset;
-            var read = 0;
-            while (read < data.Length)
-            {
-                var chunk = FontReader.Read(data, read, data.Length - read);
-                if (chunk == 0)
-                {
-                    return null;
-                }
-
-                read += chunk;
-            }
-
-            return data;
+            return (long)entry.Offset + entry.Length <= FontReader.Length && FontReader.TryGetBuffer(out var file)
+                ? file.Slice((int)entry.Offset, (int)entry.Length)
+                : default;
         }
 
         private void IsOTFCollection()
@@ -251,9 +244,14 @@ namespace Adamantium.Fonts.Parsers
 
         private void ReadTableDirectories()
         {
-            foreach (var offset in ttcHeader.TableDirectoryOffsets)
+            for (var i = 0; i < ttcHeader.TableDirectoryOffsets.Length; i++)
             {
-                FontReader.Position = offset;
+                if (CollectionIndexes.Count > 0 && !CollectionIndexes.Contains(i))
+                {
+                    continue;
+                }
+
+                FontReader.Position = ttcHeader.TableDirectoryOffsets[i];
                 ReadTableDirectory();
             }
         }
