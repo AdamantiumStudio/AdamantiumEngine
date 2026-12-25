@@ -85,6 +85,11 @@ internal sealed class VulkanMainGraphicsDevice : MainGraphicsDevice
 
     public override ulong MemoryBlockBytes => MemoryAllocator.BytesInBlocks;
 
+    public ulong DeviceMemoryBytes =>
+        ReadDeviceMemory(false) ?? MemoryBlockBytes + (ulong)long.Max(0, ImageBytes) + (ulong)long.Max(0, StagingBytes);
+
+    public ulong DeviceMemoryBudgetBytes => ReadDeviceMemory(true) ?? 0;
+
     public Device LogicalDevice { get; private set; }
 
     /// <summary>Allocates GPU memory, the one way every buffer and image of the device takes it - refused with
@@ -488,6 +493,30 @@ internal sealed class VulkanMainGraphicsDevice : MainGraphicsDevice
     public override void WaitIdle() => DeviceWaitIdle();
 
     public override void ReportLost() => ReportLost(DescribeFault);
+
+    private ulong? ReadDeviceMemory(bool budget)
+    {
+        if (!IsExtensionEnabled(Constants.VK_EXT_MEMORY_BUDGET_EXTENSION_NAME))
+        {
+            return null;
+        }
+
+        var budgets = new PhysicalDeviceMemoryBudgetPropertiesEXT();
+        var properties = new PhysicalDeviceMemoryProperties2 { PNext = budgets };
+        GraphicsAdapter.Adapter.GetPhysicalDeviceMemoryProperties2(ref properties);
+        var heaps = properties.MemoryProperties.MemoryHeaps.Span;
+        var read = (budget ? budgets.HeapBudget : budgets.HeapUsage).Span;
+        var bytes = 0UL;
+        for (var heap = 0; heap < heaps.Length && heap < read.Length; heap++)
+        {
+            if (heaps[heap].Flags.HasFlag(MemoryHeapFlagBits.DeviceLocalBit))
+            {
+                bytes += read[heap];
+            }
+        }
+
+        return bytes;
+    }
 
     private Result WaitIdleHoldingQueuesFrom(int index)
     {
