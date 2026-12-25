@@ -261,43 +261,43 @@ public sealed partial class AudioPlayer
         if (keepsPlaying)
             unplaced[_shuffled[playingAt]]--;
 
-        var kept = new List<AudioTrack>(tracks.Count);
-        var keptAt = -1;
+        var order = new List<AudioTrack>(tracks.Count);
+        var currentAt = -1;
         for (var at = 0; at < _shuffled.Count; at++)
         {
             var track = _shuffled[at];
             if (at == _currentAt)
-                keptAt = kept.Count;
+                currentAt = order.Count;
 
             if (at == playingAt && keepsPlaying)
             {
-                kept.Add(track);
+                order.Add(track);
             }
             else if (unplaced.GetValueOrDefault(track) > 0)
             {
-                kept.Add(track);
+                order.Add(track);
                 unplaced[track]--;
             }
         }
 
-        if (keptAt < 0 && _currentAt >= 0)
-            keptAt = kept.Count;
+        if (currentAt < 0 && _currentAt >= 0)
+            currentAt = order.Count;
 
         if (playingAt >= 0 && !keepsPlaying)
             _isCurrentTakenOff = true;
 
-        var after = _isCurrentTakenOff ? Math.Max(keptAt, 0) : keptAt + 1;
+        var after = _isCurrentTakenOff ? Math.Max(currentAt, 0) : currentAt + 1;
         foreach (var track in tracks)
         {
             if (unplaced.GetValueOrDefault(track) == 0)
                 continue;
 
-            kept.Insert(_random.Next(after, kept.Count + 1), track);
+            order.Insert(_random.Next(after, order.Count + 1), track);
             unplaced[track]--;
         }
 
-        _shuffled = kept;
-        _currentAt = keptAt;
+        _shuffled = order;
+        _currentAt = currentAt;
     }
 
     private void FollowCurrent(NotifyCollectionChangedEventArgs e)

@@ -313,7 +313,8 @@ internal class VulkanSwapChainPresenter : SwapChainGraphicsPresenter
             // Resize recreates the swapchain, so this reports the first build and then stays quiet.
             _presentInfoReported = true;
             var modes = compatibleModes == null ? "none" : string.Join(", ", compatibleModes);
-            Log.Logger.Debug("[Swapchain] scaling offered={Scaling}, chosen={Chosen}, switchable present modes for {Mode}: {Modes}",
+            Log.Logger.Debug(
+                "[Swapchain] scaling offered={Scaling}, used={UsedScaling}, switchable present modes for {Mode}: {Modes}",
                 scaling.SupportedPresentScaling, oneToOne ? "OneToOne+topLeft" : "Stretch", presentMode, modes);
         }
 

@@ -185,17 +185,17 @@ internal sealed class ShapePlan
     // Whether HarfBuzz's shaper for the script places marks in a font that positions none: the default, Arabic and Hebrew
     // shapers do; those for Thai and Lao, Hangul, Khmer, Myanmar, the Indic scripts and the Universal Shaping Engine do
     // not - but a font that took 'DFLT' or 'latn' for those scripts (Myanmar's 'mymr' too) has the default shaper.
-    private static bool PlacesMarks(string script, string chosenScript)
+    private static bool PlacesMarks(string script, string fontScript)
     {
         if (script is "Thai" or "Laoo" or "Hang" or "Khmr")
         {
             return false;
         }
 
-        var plain = chosenScript is "DFLT" or "latn";
+        var plain = fontScript is "DFLT" or "latn";
         if (script == "Mymr")
         {
-            return plain || chosenScript == "mymr";
+            return plain || fontScript == "mymr";
         }
 
         return plain || script == null || (!IndicScripts.Contains(script) && !UniversalScripts.Contains(script));

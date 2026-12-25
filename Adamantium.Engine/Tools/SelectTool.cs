@@ -12,8 +12,8 @@ using Adamantium.Multiverse.Input;
 namespace Adamantium.Engine.Tools;
 
 /// <summary>
-/// Selects what a click lands on, as <see cref="ToolsService.ChosenAt"/> chooses it - a model whole first, its parts once
-/// something of it is selected, an icon's entity as it is - with Shift held adding it to the selection, with Control
+/// Selects what a click lands on, as <see cref="ToolsService.GetClickTarget"/> gives it - a model whole first, its parts
+/// once something of it is selected, an icon's entity as it is - with Shift held adding it to the selection, with Control
 /// taking it out; a marked entity or a spawn point shown by its icon (<see cref="EntityIcons.IsMarked"/>,
 /// <see cref="EntityIcons.IconOf"/>) - clicked by the icon or its own form - is also dragged in the plane facing the eye,
 /// one with meshes of its own and no icon is not. A drag from nothing draws a frame across the screen that selects, CAD style, what lies wholly

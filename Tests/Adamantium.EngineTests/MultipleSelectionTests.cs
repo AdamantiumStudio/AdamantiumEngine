@@ -159,7 +159,7 @@ public class MultipleSelectionTests
         Assert.Multiple(() =>
         {
             Assert.That(icons.IconOf(pivot), Is.Not.Null);
-            Assert.That(tools.ChosenAt(ray), Is.SameAs(pivot));
+            Assert.That(tools.GetClickTarget(ray), Is.SameAs(pivot));
             Assert.That(tools.PickEntity(ray).Entity, Is.SameAs(pivot));
         });
     }

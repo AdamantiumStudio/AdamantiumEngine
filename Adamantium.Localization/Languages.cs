@@ -223,13 +223,14 @@ public static class Languages
         }
     }
 
-    internal static bool TryTranslate(Type table, string language, string key, object choice, out string value)
+    internal static bool TryTranslate(Type table, string language, string key, object caseValue,
+        out string value)
     {
         lock (Gate)
         {
             if (TryFindTranslation(table, language, out var strings) &&
                 (strings.TryGetValue(key, out value) ||
-                 CaseOf(strings, language, key, choice) is { } chosen && strings.TryGetValue($"{key}.{chosen}", out value) ||
+                 CaseOf(strings, language, key, caseValue) is { } name && strings.TryGetValue($"{key}.{name}", out value) ||
                  strings.TryGetValue($"{key}.{PhraseCases.Other}", out value)))
             {
                 return true;
@@ -241,9 +242,9 @@ public static class Languages
     }
 
     // Select is asked first: a phrase chosen by a value may have a case named Count.
-    private static string CaseOf(IReadOnlyDictionary<string, string> strings, string language, string key, object choice) =>
-        strings.ContainsKey($"{key}.{SelectedBy}") ? PhraseCases.Of(choice)
-        : strings.ContainsKey($"{key}.{CountedBy}") ? PluralRules.FormOf(language, choice).ToString()
+    private static string CaseOf(IReadOnlyDictionary<string, string> strings, string language, string key, object value) =>
+        strings.ContainsKey($"{key}.{SelectedBy}") ? PhraseCases.Of(value)
+        : strings.ContainsKey($"{key}.{CountedBy}") ? PluralRules.FormOf(language, value).ToString()
         : null;
 
     // How a translation's dictionary says what chooses a string's case: by a number, or by a value.

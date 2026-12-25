@@ -46,14 +46,14 @@ public sealed class SceneSnapshot
     }
 
     /// <summary>Leaves the scene as it stands and stops recording: what changed since the state was taken, with how it
-    /// stood then and how it stands now, either of which <see cref="KeptChanges"/> puts back.</summary>
-    public KeptChanges KeepChanges()
+    /// stood then and how it stands now, either of which <see cref="RecordedChanges"/> puts back.</summary>
+    public RecordedChanges KeepChanges()
     {
         var changes = Scene.Changes;
         changes.Stop();
-        var kept = new KeptChanges(_state, SceneState.Take(Scene), [.. changes.Changed], [.. changes.Added],
+        var recorded = new RecordedChanges(_state, SceneState.Take(Scene), [.. changes.Changed], [.. changes.Added],
             [.. changes.Removed]);
         changes.Clear();
-        return kept;
+        return recorded;
     }
 }

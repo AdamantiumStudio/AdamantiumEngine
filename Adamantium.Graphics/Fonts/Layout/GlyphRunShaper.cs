@@ -12,7 +12,7 @@ namespace Adamantium.Graphics.Fonts.Layout;
 
 internal sealed class GlyphRunShaper
 {
-    private const int MostKept = 16384;
+    private const int MaxReusedItems = 16384;
 
     private static readonly char[] LineEnds = ['\r', '\n', LineSeparator, ParagraphSeparator];
 
@@ -35,7 +35,7 @@ internal sealed class GlyphRunShaper
     {
         _pending = false;
         _pieceSegments = null;
-        var items = text.Length > MostKept ? new List<ShapedItem>(text.Length) : _items;
+        var items = text.Length > MaxReusedItems ? new List<ShapedItem>(text.Length) : _items;
         items.Clear();
         items.EnsureCapacity(text.Length);
         ShapeInto(items, text, attributed, runs, fontSize, split, vertical, options, paragraphs, graphemes, 0,

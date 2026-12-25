@@ -53,7 +53,7 @@ internal sealed class RayTracedView : DisposableObject
 
     /// <summary>How many frames the picture is the mean of, 1 while something moves; the one being drawn counts once
     /// <see cref="EndFrame"/> is called.</summary>
-    public int Frames => _denoised.IsKept ? Math.Max(_meanFrames, 1) : _meanFrames;
+    public int Frames => _denoised.IsComplete ? Math.Max(_meanFrames, 1) : _meanFrames;
 
     /// <summary>Draws the scene over the target being drawn into, with its depth. Gives the draw calls made.</summary>
     /// <param name="palettes">The joints of the frame's skins.</param>
@@ -239,7 +239,7 @@ internal sealed class RayTracedView : DisposableObject
     {
         var frames = _meanFrames + (_isTraced ? 1 : 0);
         var share = 1f;
-        if (_isMoving || _denoised.IsKept)
+        if (_isMoving || _denoised.IsComplete)
         {
             _denoised.Show(_effect);
             share = _isMoving ? 0f : GetMeanShare(frames);

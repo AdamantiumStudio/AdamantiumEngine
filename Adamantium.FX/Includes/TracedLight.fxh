@@ -24,7 +24,7 @@ uint* FoundAt(uint2 pixel, uint layer)
 }
 
 // How many uints of a pixel are shares.
-uint SharesKept()
+uint ShareCount()
 {
     return FoundStride - (RoughestMirror > 0.0f ? 2 : 1);
 }
@@ -66,7 +66,7 @@ void Keep(uint2 id, uint layer, RayDesc ray, RayHit hit, float turn)
 
     uint* found = FoundAt(id, layer);
     found[0] = asuint(EvenDepth(mul(float4(hit.position, 1.0f), view).z));
-    for (uint i = 0; i < SharesKept(); i++)
+    for (uint i = 0; i < ShareCount(); i++)
     {
         found[1 + i] = shares[i];
     }
@@ -105,7 +105,7 @@ void FindLightOf(uint2 id)
         found[0] = asuint(NoSurface);
         for (uint i = 1; i < FoundStride; i++)
         {
-            found[i] = i <= SharesKept() ? AllShares : NoImage;
+            found[i] = i <= ShareCount() ? AllShares : NoImage;
         }
     }
 

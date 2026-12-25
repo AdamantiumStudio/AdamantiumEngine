@@ -203,14 +203,14 @@ public class AssetService : DisposableObject, IAssetService
         ArgumentNullException.ThrowIfNull(assetType);
         ArgumentNullException.ThrowIfNull(assetName);
 
-        if (options is not AssetLoadOptions { AllowDuplication: false } keptLoad)
+        if (options is not AssetLoadOptions { AllowDuplication: false } sharedLoad)
         {
             return Task.Run(() => Read(assetType, assetName, options));
         }
 
-        var key = new AssetKey(assetType, assetName, keptLoad.Variant);
+        var key = new AssetKey(assetType, assetName, sharedLoad.Variant);
         // The file to watch, found before the lock: resolvers look on disk. An embedded asset has none.
-        var file = keptLoad.WatchesFile && !IsEmbedded(assetName) ? Find(PathOf(assetName, keptLoad)) : null;
+        var file = sharedLoad.WatchesFile && !IsEmbedded(assetName) ? Find(PathOf(assetName, sharedLoad)) : null;
         lock (sync)
         {
             // Watched from now on even when kept already by a load that did not ask to be.

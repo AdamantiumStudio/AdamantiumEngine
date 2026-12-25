@@ -39,7 +39,7 @@ internal struct Bus
     public RecordedFrames Recorded;
 
     /// <summary>It or a parent keeps its frames: what plays through it is mixed however quiet it is heard.</summary>
-    public bool IsKept;
+    public bool KeepsFrames;
 
     /// <summary>What works on its sound before its volume, or null.</summary>
     public IBusProcessor Processor;
