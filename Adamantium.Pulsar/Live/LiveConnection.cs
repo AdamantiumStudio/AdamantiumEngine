@@ -9,7 +9,7 @@ internal sealed class LiveConnection : IDisposable
     // Once connected, as long as a station may say nothing before it is a drop.
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
-    private static readonly HttpClient Client = new(new SocketsHttpHandler { ConnectTimeout = ConnectTimeout })
+    private static readonly HttpClient Client = new(CreateHandler())
     {
         Timeout = Timeout.InfiniteTimeSpan,
         DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("Adamantium.Pulsar", "1") } },
@@ -78,6 +78,10 @@ internal sealed class LiveConnection : IDisposable
         Sound.Dispose();
         _response.Dispose();
     }
+
+    private static HttpMessageHandler CreateHandler() => OperatingSystem.IsBrowser()
+        ? new HttpClientHandler()
+        : new SocketsHttpHandler { ConnectTimeout = ConnectTimeout };
 
     // What a station sends is said by its type; one that says none, or what any stream is, is found by its bytes.
     private static void CheckPlayable(string type)

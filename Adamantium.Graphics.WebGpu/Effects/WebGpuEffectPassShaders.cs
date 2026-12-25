@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
+using System.Threading.Tasks;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core;
 using Adamantium.WebGpu;
@@ -17,7 +18,7 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
     private readonly EffectData _data;
     private readonly string _name;
     private readonly List<GpuShaderModule> _modules = [];
-    private readonly List<(WebGpuPipelineState State, GpuRenderPipeline Pipeline)> _pipelines = [];
+    private readonly List<WebGpuPassPipeline> _pipelines = [];
     private GpuShaderModule _vertex;
     private GpuShaderModule _compute;
     private GpuComputePipeline _computePipeline;
@@ -91,22 +92,38 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
         CreateLayout(stages.Values);
     }
 
-    /// <summary>The pipeline drawing with these shaders in <paramref name="state"/>, made the first time.</summary>
+    /// <summary>The pipeline drawing with these shaders in <paramref name="state"/>, made the first time, for which the
+    /// card waits.</summary>
     public GpuRenderPipeline PipelineOf(in WebGpuPipelineState state)
     {
-        foreach (ref readonly var made in CollectionsMarshal.AsSpan(_pipelines))
+        var known = Find(state);
+        if (known?.Handle != null)
         {
-            if (made.State.Matches(state))
-            {
-                return made.Pipeline;
-            }
+            return known.Handle;
         }
 
-        // A pass without a pixel shader still draws into targets, whose colors it leaves alone.
-        var pipeline = _main.Device.CreateRenderPipeline(state.ToDescriptor(_name, _layout, _vertex,
-            PixelModule ?? _main.DepthClear.PixelModule, _outputs));
-        _pipelines.Add((state, pipeline));
-        return pipeline;
+        // Described first: a state WebGPU has no words for is told to who draws, and leaves nothing behind.
+        var descriptor = Describe(state);
+        known ??= Add(state);
+        known.Handle = _main.Device.CreateRenderPipeline(descriptor);
+        return known.Handle;
+    }
+
+    /// <summary>The pipeline drawing with these shaders in <paramref name="state"/>, or null while the browser makes it
+    /// beside the others.</summary>
+    public GpuRenderPipeline FindPipeline(in WebGpuPipelineState state)
+    {
+        if (Find(state) is { } known)
+        {
+            return known.Handle;
+        }
+
+        var descriptor = Describe(state);
+
+        // The calls before it are made now: an error of theirs is not the pipeline's.
+        _main.Gpu.Flush();
+        _ = MakeAsync(Add(state), descriptor);
+        return null;
     }
 
     /// <summary>The pipeline running its compute shader, made the first time.</summary>
@@ -127,9 +144,9 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
     {
         _computePipeline?.Dispose();
         _computePipeline = null;
-        foreach (var (_, pipeline) in _pipelines)
+        foreach (var pipeline in _pipelines)
         {
-            pipeline.Dispose();
+            pipeline.Handle?.Dispose();
         }
 
         foreach (var group in Groups)
@@ -147,6 +164,55 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
         Groups = [];
         _layout?.Dispose();
         _layout = null;
+    }
+
+    private WebGpuPassPipeline Find(in WebGpuPipelineState state)
+    {
+        foreach (var known in _pipelines)
+        {
+            if (known.State.Matches(state))
+            {
+                return known;
+            }
+        }
+
+        return null;
+    }
+
+    private WebGpuPassPipeline Add(in WebGpuPipelineState state)
+    {
+        var added = new WebGpuPassPipeline(state);
+        _pipelines.Add(added);
+        return added;
+    }
+
+    private GpuRenderPipelineDescriptor Describe(in WebGpuPipelineState state)
+    {
+        // A pass without a pixel shader still draws into targets, whose colors it leaves alone.
+        var pixel = PixelModule ?? _main.DepthClear.PixelModule;
+        return state.ToDescriptor(_name, _layout, _vertex, pixel, _outputs);
+    }
+
+    private async Task MakeAsync(WebGpuPassPipeline wanted, GpuRenderPipelineDescriptor descriptor)
+    {
+        GpuRenderPipeline made = null;
+        try
+        {
+            made = await _main.Device.CreateRenderPipelineAsync(descriptor);
+        }
+        catch (JSException)
+        {
+            // Made below as any other, it fails again, and the device tells what is wrong.
+        }
+
+        // Meanwhile the shaders may have gone, or a draw that could not wait has had it made.
+        if (!_pipelines.Contains(wanted) || wanted.Handle != null)
+        {
+            made?.Dispose();
+            return;
+        }
+
+        wanted.Handle = made ?? _main.Device.CreateRenderPipeline(descriptor);
     }
 
     private void CreateLayout(IEnumerable<(WebGpuBinding Binding, GpuShaderStage Stages)> declared)
