@@ -29,6 +29,14 @@ public static unsafe class UIView
     private static readonly IntPtr SetInteractionSelector = ObjCRuntime.RegisterSelector("setUserInteractionEnabled:");
     private static readonly IntPtr SetBackgroundColorSelector = ObjCRuntime.RegisterSelector("setBackgroundColor:");
     private static readonly IntPtr SetStyleSelector = ObjCRuntime.RegisterSelector("setOverrideUserInterfaceStyle:");
+    private static readonly IntPtr SetClipsSelector = ObjCRuntime.RegisterSelector("setClipsToBounds:");
+    private static readonly IntPtr BeginAnimationsSelector = ObjCRuntime.RegisterSelector("beginAnimations:context:");
+    private static readonly IntPtr SetAnimationDurationSelector =
+        ObjCRuntime.RegisterSelector("setAnimationDuration:");
+    private static readonly IntPtr SetAnimationCurveSelector = ObjCRuntime.RegisterSelector("setAnimationCurve:");
+    private static readonly IntPtr SetAnimationFromCurrentSelector =
+        ObjCRuntime.RegisterSelector("setAnimationBeginsFromCurrentState:");
+    private static readonly IntPtr CommitAnimationsSelector = ObjCRuntime.RegisterSelector("commitAnimations");
     private static readonly IntPtr ConvertRectFromSelector =
         ObjCRuntime.RegisterSelector("convertRect:fromCoordinateSpace:");
 
@@ -50,6 +58,25 @@ public static unsafe class UIView
     /// <summary>Places the view in the one it is on.</summary>
     public static void SetFrame(IntPtr view, CGRect frame) =>
         ((delegate* unmanaged<IntPtr, IntPtr, CGRect, void>)ObjCRuntime.MessageSend)(view, SetFrameSelector, frame);
+
+    /// <summary>Moves the view to <paramref name="frame"/> in <paramref name="seconds"/>, from where it shows now, along
+    /// <paramref name="curve"/> (UIViewAnimationCurve, the keyboard's own among them).</summary>
+    public static void AnimateFrame(IntPtr view, CGRect frame, double seconds, nint curve)
+    {
+        // Not animateWithDuration:, which takes a block that captures: ObjCBlock makes none.
+        ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void>)ObjCRuntime.MessageSend)(Class,
+            BeginAnimationsSelector, IntPtr.Zero, IntPtr.Zero);
+        ((delegate* unmanaged<IntPtr, IntPtr, double, void>)ObjCRuntime.MessageSend)(Class,
+            SetAnimationDurationSelector, seconds);
+        ((delegate* unmanaged<IntPtr, IntPtr, nint, void>)ObjCRuntime.MessageSend)(Class, SetAnimationCurveSelector,
+            curve);
+        NSObject.Send(Class, SetAnimationFromCurrentSelector, true);
+        SetFrame(view, frame);
+        NSObject.Send(Class, CommitAnimationsSelector);
+    }
+
+    /// <summary>Has the view show nothing of what is on it outside its own rectangle.</summary>
+    public static void SetClipsToBounds(IntPtr view, bool clips) => NSObject.Send(view, SetClipsSelector, clips);
 
     /// <summary>The window the view is in; null for one in none.</summary>
     public static IntPtr WindowOf(IntPtr view) => NSObject.Send(view, WindowSelector);

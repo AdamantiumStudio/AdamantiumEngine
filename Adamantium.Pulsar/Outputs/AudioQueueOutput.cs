@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Adamantium.Apple.AudioToolbox;
+using Adamantium.IOS.AVFAudio;
 
 namespace Adamantium.Pulsar.Outputs;
 
@@ -66,8 +67,24 @@ internal sealed unsafe class AudioQueueOutput(AudioFormat format, TimeSpan buffe
         }
     }
 
+    // In silent mode iOS mutes an application in the system's default category. Another category is the application's
+    // own and is let be.
+    private static void BeHeardInSilentMode()
+    {
+        if (AVAudioSession.Category == AVAudioSession.SoloAmbient &&
+            !AVAudioSession.SetCategory(AVAudioSession.Playback))
+        {
+            Trace.TraceWarning("The system does not take the application's sound for playback: silent mode mutes it.");
+        }
+    }
+
     private void Open(IntPtr self, IntPtr mode, long periodFrames)
     {
+        if (OperatingSystem.IsIOS())
+        {
+            BeHeardInSilentMode();
+        }
+
         var description = AudioStreamDescription.Float(Format.SampleRate, Format.Channels);
         Check(AudioQueue.CreateOutput(description, &OnPlayed, self, AudioQueue.CurrentRunLoop(), mode, 0, out _queue),
             "open a queue");

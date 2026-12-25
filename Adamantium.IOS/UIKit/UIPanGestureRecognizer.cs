@@ -21,7 +21,12 @@ public static unsafe class UIPanGestureRecognizer
         ((delegate* unmanaged<IntPtr, IntPtr, nint, void>)ObjCRuntime.MessageSend)(recognizer, SetScrollTypesSelector,
             (nint)types);
 
-    /// <summary>How far it went on <paramref name="view"/> since this was last asked, in points.</summary>
+    /// <summary>How far it went on <paramref name="view"/> since it began, in points.</summary>
+    public static CGPoint TranslationIn(IntPtr recognizer, IntPtr view) =>
+        SendForPoint(recognizer, TranslationSelector, view);
+
+    /// <summary>How far it went on <paramref name="view"/> since this was last asked, in points. UIKit forgets with it
+    /// how fast the pan goes (<see cref="VelocityIn"/>).</summary>
     public static CGPoint TakeTranslation(IntPtr recognizer, IntPtr view)
     {
         var translation = SendForPoint(recognizer, TranslationSelector, view);
