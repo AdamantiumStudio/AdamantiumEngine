@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
 using Adamantium.Mathematics;
 using Adamantium.Metal;
 using NUnit.Framework;

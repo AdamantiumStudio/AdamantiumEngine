@@ -1,15 +1,15 @@
 using System;
-using Adamantium.MacOS.CoreGraphics;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.CoreGraphics;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
 /// <summary>Menus of the menu bar. An item sends its action to whatever in the application answers it.</summary>
 public static unsafe class NSMenu
 {
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSMenu");
-    private static readonly IntPtr ItemClass = ObjCFrameworks.GetClass("NSMenuItem");
+    private static readonly IntPtr Class = AppKitFramework.GetClass("NSMenu");
+    private static readonly IntPtr ItemClass = AppKitFramework.GetClass("NSMenuItem");
     private static readonly IntPtr InitWithTitleSelector = ObjCRuntime.RegisterSelector("initWithTitle:");
     private static readonly IntPtr InitItemSelector = ObjCRuntime.RegisterSelector("initWithTitle:action:keyEquivalent:");
     private static readonly IntPtr SeparatorSelector = ObjCRuntime.RegisterSelector("separatorItem");

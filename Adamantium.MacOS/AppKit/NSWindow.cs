@@ -1,7 +1,7 @@
 using System;
-using Adamantium.MacOS.CoreGraphics;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.CoreGraphics;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
@@ -13,7 +13,7 @@ public static unsafe class NSWindow
     private const ulong FullScreenPrimary = 1 << 7;
     private const ulong FullScreenNone = 1 << 9;
 
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSWindow");
+    private static readonly IntPtr Class = AppKitFramework.GetClass("NSWindow");
     private static readonly IntPtr InitSelector =
         ObjCRuntime.RegisterSelector("initWithContentRect:styleMask:backing:defer:");
     private static readonly IntPtr SetReleasedWhenClosedSelector = ObjCRuntime.RegisterSelector("setReleasedWhenClosed:");

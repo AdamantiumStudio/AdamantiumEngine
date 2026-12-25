@@ -30,7 +30,8 @@ drawn by one renderer in one process.
 | `Adamantium.MVVM` | View models with validation, sync and async commands |
 | `Adamantium.Localization` | String tables from `.alang` language files, the application's language, plural rules |
 | `Adamantium.Win32` | Windows, messages, system metrics, cursors, Shell dialogs |
-| `Adamantium.MacOS` | Application, windows and cursors through a native app wrapper (not yet verified, see below) |
+| `Adamantium.Apple` | What macOS and iOS share: the Objective-C runtime, Foundation, Core Graphics, CAMetalLayer, audio, gamepads |
+| `Adamantium.MacOS` | What only the Mac has: AppKit and Carbon - the application, windows, cursors, menus, keyboard layouts |
 | `Adamantium.Wayland` | Wayland client bindings: the protocols generated from their XML, over libwayland-client |
 | `Adamantium.DBus` | A D-Bus client: the session bus, method calls and signals, served objects |
 | `Adamantium.XInput` | XInput gamepads |
@@ -46,8 +47,7 @@ All packages share one version and are released together.
 ## Requirements
 
 - **.NET 11.**
-- **Windows 10 or 11, x64.** macOS and Linux are planned; the macOS code exists but has not been built and run
-  recently, so it is not claimed.
+- **Windows 10 or 11, x64.** macOS and Linux are planned.
 - **A GPU and driver with Vulkan 1.4** and the `shaderInt64`, `shaderDrawParameters` and `samplerAnisotropy` features,
   buffer device addresses and descriptor indexing - for descriptor sets, update after bind of sampled images. Neither of
   the newer extensions is needed from the driver: without `VK_EXT_descriptor_heap` the engine binds through descriptor
