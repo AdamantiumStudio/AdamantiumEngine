@@ -58,8 +58,8 @@ public class ControlsPlaceTests
             Assert.That(first.GetComponent<ControlsPlace>().Key, Is.EqualTo("Game.SpeedPlate"));
             Assert.That(first.Name, Is.EqualTo("SpeedPlate"), "named by the plate, without its namespace");
             Assert.That(ControlsPlace.MakeUnder(part, "Game.Plates+Inner").Name, Is.EqualTo("Inner"));
-            Assert.That(first.GetComponent<ControlsPlace>().IsKept, Is.True, "stood where the edits keep it");
-            Assert.That(ControlsPlace.MakeUnder(part, "Game.Made").GetComponent<ControlsPlace>().IsKept, Is.False);
+            Assert.That(first.GetComponent<ControlsPlace>().IsSaved, Is.True, "stood where the edits keep it");
+            Assert.That(ControlsPlace.MakeUnder(part, "Game.Made").GetComponent<ControlsPlace>().IsSaved, Is.False);
             Assert.That(ControlsPlace.Find(part, "Game.SpeedPlate"), Is.SameAs(first));
             Assert.That(ControlsPlace.Find(part, "Game.Missing"), Is.Null);
             Assert.That(ControlsPlace.EditsOf(first),
@@ -74,8 +74,8 @@ public class ControlsPlaceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(tools.ChosenAt(PickRay.FromCamera(camera, new Vector2F(110, 110))), Is.SameAs(plate));
-            Assert.That(tools.ChosenAt(PickRay.FromCamera(camera, new Vector2F(300, 300))), Is.Null);
+            Assert.That(tools.GetClickTarget(PickRay.FromCamera(camera, new Vector2F(110, 110))), Is.SameAs(plate));
+            Assert.That(tools.GetClickTarget(PickRay.FromCamera(camera, new Vector2F(300, 300))), Is.Null);
         });
     }
 

@@ -432,12 +432,12 @@ public sealed class ContentBuilder
         var reason = GetImportReason(assetFull, sourceFull, written, length, Hash, importerName, importer.Revision,
             asset.Parameters,
             defaultsByImporter.GetValueOrDefault(importerName), asked == null ? log : _ => { }, out var hadThumbnail,
-            out var parameters, out var keptAsItIs);
+            out var parameters, out var newerVersionError);
         if (asked != null)
         {
-            if (keptAsItIs != null)
+            if (newerVersionError != null)
             {
-                throw new InvalidDataException(keptAsItIs.Replace("; import its source again", string.Empty) +
+                throw new InvalidDataException(newerVersionError.Replace("; import its source again", string.Empty) +
                                                "; a newer engine wrote it, and this one does not write over it");
             }
 
@@ -510,10 +510,10 @@ public sealed class ContentBuilder
         long sourceLength, Func<string> sourceHash, string importerName, int importerRevision,
         IReadOnlyDictionary<string, string> manifestParameters, IReadOnlyDictionary<string, string> defaults,
         Action<string> log, out bool hadThumbnail, out IReadOnlyDictionary<string, string> parameters,
-        out string keptAsItIs)
+        out string newerVersionError)
     {
         hadThumbnail = false;
-        keptAsItIs = null;
+        newerVersionError = null;
         var givenByManifest = manifestParameters is { Count: > 0 };
         parameters = givenByManifest ? manifestParameters : defaults ?? new Dictionary<string, string>();
         if (!File.Exists(assetFull))
@@ -529,7 +529,7 @@ public sealed class ContentBuilder
         catch (AssetFormatException exception) when (exception.WrittenVersion != null)
         {
             log($"{sourceFull} : warning ACB009: {exception.Message}");
-            keptAsItIs = exception.WrittenVersion > AssetFile.FormatVersion ? exception.Message : null;
+            newerVersionError = exception.WrittenVersion > AssetFile.FormatVersion ? exception.Message : null;
             return null;
         }
         catch (AssetFormatException)

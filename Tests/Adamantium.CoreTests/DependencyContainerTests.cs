@@ -189,7 +189,7 @@ namespace Adamantium.CoreTests
         {
             var container = new AdamantiumDependencyContainer();
             var registry = (IContainerRegistry)container;
-            registry.RegisterInstance<KeptContainer>(new KeptContainer { Resolver = container });
+            registry.RegisterInstance<ContainerHolder>(new ContainerHolder { Resolver = container });
             registry.RegisterSingleton<SelfAsking>();
 
             var failure = Failure(() => container.Resolve<SelfAsking>());

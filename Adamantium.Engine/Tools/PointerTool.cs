@@ -155,7 +155,7 @@ public abstract class PointerTool : ToolsProcessor
 
         var hit = PickHandles(ray, PickAperture * camera.PixelsPerPoint, out var owner);
         Highlight(owner, hit.Entity);
-        var under = hit.IsHit ? null : Tools.ChosenAt(ray, removing: Modifier(Keys.Control));
+        var under = hit.IsHit ? null : Tools.GetClickTarget(ray, removing: Modifier(Keys.Control));
         Tools.Hovered = under;
 
         if (!input.IsMouseButtonPressed(MouseButton.Left))

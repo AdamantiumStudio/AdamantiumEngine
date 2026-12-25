@@ -18,7 +18,7 @@ internal sealed class ManifoldBuffer
     /// <summary>The most points it holds before <see cref="ReduceTo"/>.</summary>
     public const int PointCapacity = ClipCapacity;
 
-    private readonly float[] _nearestChosen = new float[ClipCapacity];
+    private readonly float[] _nearestDistances = new float[ClipCapacity];
 
     public Vector3F Normal;
 
@@ -83,7 +83,7 @@ internal sealed class ManifoldBuffer
 
         for (var index = 0; index < Count; index++)
         {
-            _nearestChosen[index] = float.MaxValue;
+            _nearestDistances[index] = float.MaxValue;
         }
 
         var deepest = FindDeepest();
@@ -102,12 +102,12 @@ internal sealed class ManifoldBuffer
             for (var index = kept; index < Count; index++)
             {
                 var distance = (Positions[index] - Positions[kept - 1]).LengthSquared();
-                if (distance < _nearestChosen[index])
-                    _nearestChosen[index] = distance;
+                if (distance < _nearestDistances[index])
+                    _nearestDistances[index] = distance;
 
-                if (_nearestChosen[index] > farthestDistance)
+                if (_nearestDistances[index] > farthestDistance)
                 {
-                    farthestDistance = _nearestChosen[index];
+                    farthestDistance = _nearestDistances[index];
                     farthest = index;
                 }
             }
@@ -131,8 +131,8 @@ internal sealed class ManifoldBuffer
         Separations[first] = Separations[second];
         Separations[second] = separation;
 
-        var nearest = _nearestChosen[first];
-        _nearestChosen[first] = _nearestChosen[second];
-        _nearestChosen[second] = nearest;
+        var nearest = _nearestDistances[first];
+        _nearestDistances[first] = _nearestDistances[second];
+        _nearestDistances[second] = nearest;
     }
 }

@@ -93,9 +93,9 @@ float3 LightOn(TracedSurface surface, inout Chance chance)
     float3 inView = mul(float4(surface.position, 1.0f), view).xyz;
     float3 unshadowed = 0.0f;
     float all = 0.0f;
-    float chosen = 0.0f;
+    float pickedStrength = 0.0f;
     float3 given = 0.0f;
-    float3 toChosen = 0.0f;
+    float3 toPicked = 0.0f;
     ClusterLight light = (ClusterLight)0;
     for (uint i = 0; i < LightCount; i++)
     {
@@ -124,14 +124,14 @@ float3 LightOn(TracedSurface surface, inout Chance chance)
         all += strength;
         if (chance.Next() * all < strength)
         {
-            chosen = strength;
+            pickedStrength = strength;
             given = fromIt;
-            toChosen = toLight;
+            toPicked = toLight;
             light = Lights[i];
         }
     }
 
-    if (chosen <= 0.0f)
+    if (pickedStrength <= 0.0f)
     {
         return unshadowed;
     }
@@ -139,8 +139,8 @@ float3 LightOn(TracedSurface surface, inout Chance chance)
     // To any point of it alike.
     float around = 2.0f * Pi * chance.Next();
     float2 across = sqrt(chance.Next()) * float2(cos(around), sin(around));
-    return unshadowed + given * (all / chosen)
-        * ShareAlong(RayToLight(light, surface.position, inView, toChosen, across), surface.outward);
+    return unshadowed + given * (all / pickedStrength)
+        * ShareAlong(RayToLight(light, surface.position, inView, toPicked, across), surface.outward);
 }
 
 // A direction round the normal, the likelier the squarer; density is how likely.

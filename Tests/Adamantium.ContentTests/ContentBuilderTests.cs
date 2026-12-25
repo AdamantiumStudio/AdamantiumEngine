@@ -305,8 +305,8 @@ public class ContentBuilderTests
             Assert.That(builder.GetImporterName("notes.txt"), Is.Null);
             Assert.That(settings.Select(setting => setting.Name), Is.EqualTo((string[])["Scale", "UpAxis", "Normals", "Animations"]));
             Assert.That(settings.Select(setting => setting.Kind), Is.EqualTo((ImportSettingKind[])
-                [ImportSettingKind.Number, ImportSettingKind.Choice, ImportSettingKind.Choice, ImportSettingKind.Toggle]));
-            Assert.That(settings[1].Choices.Select(choice => choice.Value), Is.EqualTo((string[])["File", "Y", "Z"]));
+                [ImportSettingKind.Number, ImportSettingKind.List, ImportSettingKind.List, ImportSettingKind.Toggle]));
+            Assert.That(settings[1].Values.Select(each => each.Value), Is.EqualTo((string[])["File", "Y", "Z"]));
             Assert.That(builder.GetSettings("Nothing"), Is.Empty);
         });
     }

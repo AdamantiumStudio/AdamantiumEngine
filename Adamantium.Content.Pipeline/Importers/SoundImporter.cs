@@ -22,7 +22,7 @@ public sealed class SoundImporter : IContentImporter
 
     private static readonly IReadOnlyList<ImportSetting> SoundSettings =
     [
-        new(StreamingSetting, ImportSettingKind.Choice, WhenLong, "Read while it plays",
+        new(StreamingSetting, ImportSettingKind.List, WhenLong, "Read while it plays",
             [new(WhenLong, "Long sounds"), new(Always, "Always"), new(Never, "Never, kept in memory")])
     ];
 
@@ -30,7 +30,7 @@ public sealed class SoundImporter : IContentImporter
 
     public object Import(string sourcePath, ContentBuildContext context)
     {
-        var streaming = ImportSettingReader.ReadChoice(sourcePath, context, StreamingSetting, WhenLong, Always, Never);
+        var streaming = ImportSettingReader.ReadOneOf(sourcePath, context, StreamingSetting, WhenLong, Always, Never);
         var file = File.ReadAllBytes(sourcePath);
         using var decoder = SoundFile.Open(new MemoryStream(file, writable: false));
         var duration = decoder.Format.DurationOf(CountFrames(decoder));

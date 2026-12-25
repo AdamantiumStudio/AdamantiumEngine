@@ -17,9 +17,9 @@ namespace Adamantium.Engine.Compiler.Models.Converters;
 /// its tessellations, materials, textures, cameras and lights.</summary>
 public class PrcConverter : ConverterBase
 {
-    private const string ViewsKeptAsCameras = "the views of the file are kept as their cameras, named after them; which " +
-                                              "annotations, linked items and filters a view shows is left out - the scene " +
-                                              "data has no views";
+    private const string ViewsAsCameras = "the views of the file are kept as their cameras, named after them; which " +
+                                          "annotations, linked items and filters a view shows is left out - the scene " +
+                                          "data has no views";
 
     private const int MaximumNodeAppearances = 1_000_000;
     private const int MaximumPrototypeChain = 64;
@@ -316,7 +316,7 @@ public class PrcConverter : ConverterBase
     {
         if (occurrence.Views.Count > 0)
         {
-            Remark(ViewsKeptAsCameras);
+            Remark(ViewsAsCameras);
         }
 
         if (occurrence.DisplayFilters.Count(filter => filter.IsActive) > 1)
@@ -481,8 +481,9 @@ public class PrcConverter : ConverterBase
         return found;
     }
 
-    private void AddPart(SceneData.Model model, PrcFileStructure structure, PrcPartDefinition part, PrcStyleChoice style,
-        List<PrcPendingNode> children, PrcPendingNode owner, Matrix4x4F world, PrcFilterPass passed)
+    private void AddPart(SceneData.Model model, PrcFileStructure structure, PrcPartDefinition part,
+        PrcStyleReference style, List<PrcPendingNode> children, PrcPendingNode owner, Matrix4x4F world,
+        PrcFilterPass passed)
     {
         var name = string.IsNullOrEmpty(part.Name) ? model.Name : part.Name;
         var redefinition = FindRedefinition(owner, structure, part.UniqueId);
@@ -499,7 +500,7 @@ public class PrcConverter : ConverterBase
 
         if (part.Views.Count > 0)
         {
-            Remark(ViewsKeptAsCameras);
+            Remark(ViewsAsCameras);
         }
 
         AddViews(part.Views, structure, owner, model, world);
@@ -549,7 +550,7 @@ public class PrcConverter : ConverterBase
     }
 
     private void AddItemMeshes(SceneData.Model model, PrcFileStructure structure, PrcRepresentationItem item, string name,
-        PrcStyleChoice style)
+        PrcStyleReference style)
     {
         if (item.Type == PrcTypes.PointSet && item.Points.Count > 0)
         {
@@ -628,8 +629,8 @@ public class PrcConverter : ConverterBase
         }
     }
 
-    private void AddMarkups(SceneData.Model model, PrcFileStructure structure, PrcMarkupData data, PrcStyleChoice style, string id,
-        PrcPendingNode owner, PrcFilterPass passed)
+    private void AddMarkups(SceneData.Model model, PrcFileStructure structure, PrcMarkupData data,
+        PrcStyleReference style, string id, PrcPendingNode owner, PrcFilterPass passed)
     {
         if (data == null || data.Markups.Count + data.Leaders.Count == 0)
         {
@@ -661,7 +662,7 @@ public class PrcConverter : ConverterBase
     }
 
     private void AddMarkupMeshes(SceneData.Model model, PrcFileStructure structure, PrcMarkupTessellation markup,
-        PrcStyleChoice style, string name)
+        PrcStyleReference style, string name)
     {
         if ((markup.Behavior & 0x01) != 0)
         {
@@ -942,7 +943,7 @@ public class PrcConverter : ConverterBase
         model.Position = translation;
     }
 
-    private PrcStyleChoice ChooseStyle(PrcFileStructure structure, PrcGraphics graphics, PrcStyleChoice inherited,
+    private PrcStyleReference ChooseStyle(PrcFileStructure structure, PrcGraphics graphics, PrcStyleReference inherited,
         PrcRedefinition redefinition)
     {
         if (redefinition != null && redefinition.Reference.Graphics.StyleIndex >= 0)
@@ -950,7 +951,7 @@ public class PrcConverter : ConverterBase
             var index = redefinition.Reference.Graphics.StyleIndex;
             if (index < redefinition.Structure.Styles.Count)
             {
-                return new PrcStyleChoice(redefinition.Structure, index);
+                return new PrcStyleReference(redefinition.Structure, index);
             }
 
             Tell($"a redefinition by reference gives style {index}, which the globals of file structure {redefinition.Structure.Index} " +
@@ -958,11 +959,11 @@ public class PrcConverter : ConverterBase
         }
 
         return graphics.StyleIndex >= 0 && graphics.StyleIndex < structure.Styles.Count
-            ? new PrcStyleChoice(structure, graphics.StyleIndex)
+            ? new PrcStyleReference(structure, graphics.StyleIndex)
             : inherited;
     }
 
-    private string GetFaceMaterial(PrcFileStructure structure, PrcFaceTessellation face, PrcStyleChoice style)
+    private string GetFaceMaterial(PrcFileStructure structure, PrcFaceTessellation face, PrcStyleReference style)
     {
         if (face.LineAttributes.Length > 1)
         {
@@ -974,14 +975,14 @@ public class PrcConverter : ConverterBase
             var index = (int)face.LineAttributes[0] - 1;
             if (index >= 0 && index < structure.Styles.Count)
             {
-                return GetMaterial(new PrcStyleChoice(structure, index));
+                return GetMaterial(new PrcStyleReference(structure, index));
             }
         }
 
         return GetMaterial(style);
     }
 
-    private string GetMaterial(PrcStyleChoice style)
+    private string GetMaterial(PrcStyleReference style)
     {
         if (style == null)
         {
@@ -1254,7 +1255,7 @@ public class PrcConverter : ConverterBase
         return id;
     }
 
-    private Color GetStyleColor(PrcStyleChoice style)
+    private Color GetStyleColor(PrcStyleReference style)
     {
         if (style == null)
         {

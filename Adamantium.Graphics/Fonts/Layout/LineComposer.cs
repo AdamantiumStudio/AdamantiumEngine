@@ -2896,24 +2896,24 @@ internal sealed class LineComposer
 
             paragraph.Add((ComposerItem.Penalty(0, ParagraphComposer.Forced, false), -1, false, false));
             var limit = options.HyphenLimit;
-            List<(ComposerItem Item, int Next, bool Cut, bool Automatic)> chosen;
+            List<(ComposerItem Item, int Next, bool Cut, bool Automatic)> entries;
             int[] breaks;
             for (var pass = 0;; pass++)
             {
                 var exactIndices = Enumerable.Range(0, paragraph.Count).Where(e => !paragraph[e].Automatic).ToList();
-                var chosenIndices = exactIndices;
-                chosen = exactIndices.Select(e => paragraph[e]).ToList();
-                breaks = ParagraphComposer.Break(chosen.Select(entry => entry.Item).ToList(), widths, 100, limit);
+                var entryIndices = exactIndices;
+                entries = exactIndices.Select(e => paragraph[e]).ToList();
+                breaks = ParagraphComposer.Break(entries.Select(entry => entry.Item).ToList(), widths, 100, limit);
                 if (breaks == null)
                 {
-                    chosen = paragraph;
-                    chosenIndices = Enumerable.Range(0, paragraph.Count).ToList();
+                    entries = paragraph;
+                    entryIndices = Enumerable.Range(0, paragraph.Count).ToList();
                     var all = paragraph.Select(entry => entry.Item).ToList();
                     breaks = ParagraphComposer.Break(all, widths, 200, limit)
                              ?? ParagraphComposer.BreakAnyway(all, widths, 2 * fontSize, limit);
                 }
 
-                if (tabs.Count == 0 || pass == 2 || !MeasureTabs(chosenIndices, breaks))
+                if (tabs.Count == 0 || pass == 2 || !MeasureTabs(entryIndices, breaks))
                 {
                     break;
                 }
@@ -2923,7 +2923,7 @@ internal sealed class LineComposer
 
             for (var k = 0; k < breaks.Length - 1; k++)
             {
-                var entry = chosen[breaks[k]];
+                var entry = entries[breaks[k]];
                 composedStarts.Add(entry.Next);
                 if (entry.Cut)
                 {
@@ -2934,9 +2934,9 @@ internal sealed class LineComposer
             // A tab is as wide as the room to its stop from where it stands on its line, which only the breaks tell: each
             // is measured on the line it fell on, and the spaces before the last tab of a justified line take no stretch,
             // as justification widens only what follows it. Whether anything changed, for the paragraph to be broken again.
-            bool MeasureTabs(List<int> chosenIndices, int[] found)
+            bool MeasureTabs(List<int> entryIndices, int[] found)
             {
-                var breakAt = new HashSet<int>(found.Take(found.Length - 1).Select(b => chosenIndices[b]));
+                var breakAt = new HashSet<int>(found.Take(found.Length - 1).Select(b => entryIndices[b]));
                 var changed = false;
                 var line = composedLines;
                 var x = LineIndent(line);

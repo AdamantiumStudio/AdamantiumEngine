@@ -8,7 +8,7 @@ namespace Adamantium.Engine.Scenes;
 
 /// <summary>What changed in a scene between two moments - its environment, the entities changed, joined and
 /// taken out - with how the scene stood at each, either put back on it. On the world's thread.</summary>
-public sealed class KeptChanges
+public sealed class RecordedChanges
 {
     private readonly SceneState _before;
     private readonly SceneState _after;
@@ -16,7 +16,7 @@ public sealed class KeptChanges
     private readonly Entity[] _added;
     private readonly Entity[] _removed;
 
-    internal KeptChanges(SceneState before, SceneState after, Entity[] changed, Entity[] added, Entity[] removed)
+    internal RecordedChanges(SceneState before, SceneState after, Entity[] changed, Entity[] added, Entity[] removed)
     {
         _before = before;
         _after = after;

@@ -133,7 +133,7 @@ void KeepMirror(uint2 pixel)
     }
 
     float order = ((pixel.x ^ pixel.y) & 2) == 0 ? 1.0f : -1.0f;
-    uint kept = 0;
+    uint picked = 0;
     float depth = NoSurface;
     float facing = 0.0f;
     for (uint i = 0; i < 4; i++)
@@ -149,14 +149,14 @@ void KeepMirror(uint2 pixel)
         if (depth == NoSurface || order * (depth - its) > same ||
             (abs(depth - its) <= same && there.facing > facing + 0.2f))
         {
-            kept = i;
+            picked = i;
             depth = its;
             facing = there.facing;
         }
     }
 
     uint place = pixel.y / 2 * MirrorsSize.x + pixel.x / 2;
-    FoundMirror mirror = foundMirrors[PlaceInGroup(pixel + CornerOf(kept))];
+    FoundMirror mirror = foundMirrors[PlaceInGroup(pixel + CornerOf(picked))];
     MirroredPixel own;
     own.depth = mirror.depth;
     own.way = mirror.way;
@@ -166,7 +166,7 @@ void KeepMirror(uint2 pixel)
     SpreadMirrors[place].x = asuint(mirror.position.z);
     MirroredPixels[place] = own;
     MirrorSurfaces[place].outward = mirror.outward;
-    MirrorSurfaces[place].roughAndCorner = RoughAndCorner(mirror.rough, kept);
+    MirrorSurfaces[place].roughAndCorner = RoughAndCorner(mirror.rough, picked);
 }
 
 bool IsInMirrors(int2 pixel)

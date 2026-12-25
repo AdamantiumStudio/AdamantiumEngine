@@ -105,9 +105,9 @@ public class ToolsService : EntityService, INotifyUniverse, ITopLayer
 
     /// <summary>What a click along <paramref name="ray"/> selects - or, <paramref name="removing"/>, takes out: what the
     /// editor shows over the scene, as an icon, as it is - drawn in front, it stands for that one entity; else a part of
-    /// the scene's form as the selection chooses it (<see cref="Selection.ChosenByClick"/>,
-    /// <see cref="Selection.ChosenToRemove"/>). Null for nothing.</summary>
-    public Entity ChosenAt(in PickRay ray, bool removing = false)
+    /// the scene's form as the selection chooses it (<see cref="Selection.GetClickTarget"/>,
+    /// <see cref="Selection.GetDeselectTarget"/>). Null for nothing.</summary>
+    public Entity GetClickTarget(in PickRay ray, bool removing = false)
     {
         var shown = PickShown(ray);
         if (shown.IsHit)
@@ -127,7 +127,7 @@ public class ToolsService : EntityService, INotifyUniverse, ITopLayer
             return null;
         }
 
-        return removing ? Selection.ChosenToRemove(form.Entity) : Selection.ChosenByClick(form.Entity);
+        return removing ? Selection.GetDeselectTarget(form.Entity) : Selection.GetClickTarget(form.Entity);
     }
 
     private PickHit PickForm(in PickRay ray) => Picking.PickMeshes(Scene.Index, ray, withDisabled: true);
@@ -149,19 +149,19 @@ public class ToolsService : EntityService, INotifyUniverse, ITopLayer
 
     /// <summary>What <paramref name="frame"/> on <paramref name="camera"/>'s output selects - or,
     /// <paramref name="removing"/>, takes out - as a click on each would: the parts of the scene with a form it takes,
-    /// each as <see cref="ChosenAt"/> chooses it, and what the editor shows over the scene as it is; each once, into
-    /// <paramref name="into"/>.</summary>
+    /// each as <see cref="GetClickTarget"/> gives it, and what the editor shows over the scene as it is; each once,
+    /// into <paramref name="into"/>.</summary>
     public void ChooseIn(CameraBase camera, in ScreenFrame frame, List<Entity> into, bool removing = false)
     {
         framedParts.Clear();
         FrameForm(camera, in frame, framedParts);
         foreach (var part in framedParts)
         {
-            var chosen = removing ? Selection.ChosenToRemove(part) : Selection.ChosenByClick(part);
+            var target = removing ? Selection.GetDeselectTarget(part) : Selection.GetClickTarget(part);
             // A generated part with nothing lasting over it chooses nothing.
-            if (chosen != null && !into.Contains(chosen))
+            if (target != null && !into.Contains(target))
             {
-                into.Add(chosen);
+                into.Add(target);
             }
         }
 

@@ -8,7 +8,7 @@ namespace Adamantium.Pulsar.Decoding;
 internal sealed class BitReader(Stream stream)
 {
     // More than any frame of a file that is not damaged.
-    private const int MostKept = 1 << 24;
+    private const int MaxBuffered = 1 << 24;
 
     private byte[] _buffer = new byte[1 << 16];
     // Of the buffer's first byte in the stream.
@@ -157,7 +157,7 @@ internal sealed class BitReader(Stream stream)
         }
         else if (_buffer.Length - _length < bytes)
         {
-            if (_buffer.Length == MostKept)
+            if (_buffer.Length == MaxBuffered)
             {
                 throw new InvalidDataException("The sound file is damaged: a frame of it has no end.");
             }

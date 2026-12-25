@@ -77,8 +77,8 @@ public sealed class PdfGraphicsStateParameters
         return new PdfGraphicsStateParameters
         {
             LineWidth = Number(dictionary[PdfGraphicsKeys.LineWidth], document, 0, double.MaxValue),
-            LineCap = Choice(dictionary[PdfGraphicsKeys.LineCap], document),
-            LineJoin = Choice(dictionary[PdfGraphicsKeys.LineJoin], document),
+            LineCap = LineStyle(dictionary[PdfGraphicsKeys.LineCap], document),
+            LineJoin = LineStyle(dictionary[PdfGraphicsKeys.LineJoin], document),
             MiterLimit = Number(dictionary[PdfGraphicsKeys.MiterLimit], document, 1, double.MaxValue),
             Dash = dash,
             RenderingIntent = PdfValues.Name(dictionary[PdfGraphicsKeys.RenderingIntent], document),
@@ -140,7 +140,7 @@ public sealed class PdfGraphicsStateParameters
         resolver.Resolve(value) is PdfInteger or PdfReal ? System.Math.Clamp(PdfValues.Number(value, resolver), min, max)
             : null;
 
-    private static int? Choice(PdfObject value, IPdfObjectResolver resolver) =>
+    private static int? LineStyle(PdfObject value, IPdfObjectResolver resolver) =>
         resolver.Resolve(value) is PdfInteger or PdfReal ? System.Math.Clamp(PdfValues.Integer(value, resolver), 0, 2)
             : null;
 
