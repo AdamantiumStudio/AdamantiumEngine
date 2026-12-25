@@ -14,9 +14,10 @@ internal sealed class GlyphRunShaper
 {
     private const int MostKept = 16384;
 
-    private static readonly char[] LineEnds = ['\n', LineSeparator, ParagraphSeparator];
+    private static readonly char[] LineEnds = ['\r', '\n', LineSeparator, ParagraphSeparator];
 
-    private static readonly char[] LineEndsAndObjects = ['\n', LineSeparator, ParagraphSeparator, ObjectReplacement];
+    private static readonly char[] LineEndsAndObjects =
+        ['\r', '\n', LineSeparator, ParagraphSeparator, ObjectReplacement];
 
     private readonly IFont _font;
     private readonly Dictionary<(IFont Font, int Codepoint), bool> _verticalForms = new();
@@ -181,6 +182,7 @@ internal sealed class GlyphRunShaper
                     break;
                 }
 
+                // A carriage return is no glyph: the line feed after it ends the line.
                 var newlineAttributes = AttributesAt(newline);
                 if (text[newline] == ObjectReplacement)
                 {
@@ -192,7 +194,7 @@ internal sealed class GlyphRunShaper
                         Raise(newlineAttributes, font, newlineAttributes.FontSize ?? fontSize, fontSize, objectSize.Height),
                         newlineAttributes, font, newlineAttributes.FontSize ?? fontSize, upright: verticalLine));
                 }
-                else
+                else if (text[newline] != '\r')
                 {
                     items.Add(new ShapedItem(font.GetGlyphByCharacter('\n'), '\n', newline, 0, 0, 0, newlineAttributes,
                         font, newlineAttributes?.FontSize ?? fontSize));
