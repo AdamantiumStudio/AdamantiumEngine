@@ -634,11 +634,16 @@ public class ToolsOverlayProcessor : RenderingProcessor
 
     private Mesh RibbonOf(Mesh lines)
     {
-        if (!ribbons.TryGetValue(lines, out var ribbon) || !ReferenceEquals(ribbon.Points, lines.Points)
-            || !ReferenceEquals(ribbon.Indices, lines.Indices))
+        if (!ribbons.TryGetValue(lines, out var ribbon))
         {
             ribbon = new Ribbon(lines.Points, lines.Indices, LineRibbon.Build(lines));
             ribbons[lines] = ribbon;
+        }
+        else if (!ReferenceEquals(ribbon.Points, lines.Points) || !ReferenceEquals(ribbon.Indices, lines.Indices))
+        {
+            // In place: a line that changes every frame holds one geometry, and not one for each frame of late.
+            ribbon.Mesh.ReplaceWith(LineRibbon.Build(lines));
+            ribbons[lines] = ribbon with { Points = lines.Points, Indices = lines.Indices };
         }
 
         return ribbon.Mesh;
