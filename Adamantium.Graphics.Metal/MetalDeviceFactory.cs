@@ -10,7 +10,7 @@ internal sealed class MetalDeviceFactory : IGraphicsDeviceFactory
     public IMainGraphicsDevice CreateMainDevice(GraphicsSettings settings, string name, bool enableDebug)
     {
         var device = MetalNative.CreateSystemDefaultDevice() ??
-                     throw new NotSupportedException("This Mac has no graphics card for Metal.");
+                     throw new NotSupportedException("This device has no graphics card for Metal.");
         if (!device.SupportsFamily(GPUFamily.Metal4))
         {
             using (device)

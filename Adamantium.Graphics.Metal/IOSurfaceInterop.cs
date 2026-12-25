@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Adamantium.Graphics.Metal;
 
-/// <summary>The functions of macOS's IOSurface framework that tell what a surface holds.</summary>
+/// <summary>The functions of Apple's IOSurface framework that tell what a surface holds.</summary>
 internal static partial class IOSurfaceInterop
 {
     /// <summary>'BGRA': 8 bits a channel.</summary>

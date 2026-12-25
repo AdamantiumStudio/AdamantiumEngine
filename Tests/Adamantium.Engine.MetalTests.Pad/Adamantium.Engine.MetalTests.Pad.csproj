@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- An application for the iPad: the engine's Metal back end draws a triangle there every frame, once it has drawn
+       the pictures the tests compare. In no solution: it needs a Mac with Xcode and the ios workload, and to be put on
+       an iPad, a signing certificate with a profile for the ApplicationId below.
+       dotnet build Tests/Adamantium.Engine.MetalTests.Pad -c Release
+       xcrun devicectl device install app, with the device and the .app -->
+  <PropertyGroup>
+    <TargetFramework>net11.0-ios</TargetFramework>
+    <RuntimeIdentifier>ios-arm64</RuntimeIdentifier>
+    <SupportedOSPlatformVersion>26.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <LangVersion>latest</LangVersion>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+    <!-- What is ours is not trimmed, see below; the rest is not ours to correct. -->
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <ApplicationId>com.adamantiumstudio.metaltests</ApplicationId>
+    <ApplicationTitle>Adamantium</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>1.0</ApplicationDisplayVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\Adamantium.Multiverse\Adamantium.Multiverse.csproj" />
+    <ProjectReference Include="..\Adamantium.Engine.WebGpuTests.Scene\Adamantium.Engine.WebGpuTests.Scene.csproj" />
+  </ItemGroup>
+
+  <!-- Vulkan does not run here, and its bindings compiled ahead take 700 MB: a method for each pair of its
+       structures. -->
+  <ItemGroup>
+    <PublishReadyToRunExclude Include="Adamantium.Vulkan.dll" />
+  </ItemGroup>
+
+  <!-- A project reference does not resolve runtimes/ - only a package does -, so the library for iOS is named here. -->
+  <ItemGroup Condition="'$(UseVulkanSource)' == 'true'">
+    <NativeReference Kind="Dynamic"
+      Include="$(AdamantiumVulkanDir)Adamantium.Vulkan.Spirv\runtimes\ios-arm64\native\libspirv-cross-c-shared.dylib" />
+  </ItemGroup>
+
+  <!-- The bindings' projects copy the libraries of the machine that builds, a Mac's here, beside whatever refers to
+       them. -->
+  <Target Name="LeaveOutMacLibraries" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+        Condition="$([System.String]::Copy('%(FullPath)').Contains('osx-arm64'))" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The engine finds effects, components and vertex layouts by reflection: only what is not ours is trimmed. -->
+  <Target Name="KeepOurAssemblies" AfterTargets="ComputeResolvedFilesToPublishList">
+    <ItemGroup>
+      <TrimmerRootAssembly Include="@(ResolvedFileToPublish->'%(Filename)')"
+        Condition="$([System.String]::Copy('%(Filename)%(Extension)').StartsWith('Adamantium.'))
+                   and '%(Extension)' == '.dll'" />
+    </ItemGroup>
+  </Target>
+
+</Project>

@@ -209,8 +209,15 @@ internal sealed class MetalLayerPresenter : SwapChainGraphicsPresenter
         CoreGraphicsInterop.Release(space);
     }
 
-    /// <summary>Waits for the display unless told not to: Metal has nothing between, as Vulkan's mailbox is.</summary>
-    private void SetPolicy() => _layer.DisplaySyncEnabled = Description.PresentPolicy != PresentPolicy.Immediate;
+    /// <summary>Waits for the display unless told not to: Metal has nothing between, as Vulkan's mailbox is. Only a Mac
+    /// may be told: an iPad always waits.</summary>
+    private void SetPolicy()
+    {
+        if (OperatingSystem.IsMacOS())
+        {
+            _layer.DisplaySyncEnabled = Description.PresentPolicy != PresentPolicy.Immediate;
+        }
+    }
 
     private void LetGoOfImages()
     {

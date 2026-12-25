@@ -16,8 +16,13 @@ public sealed class VulkanBackend : IGraphicsBackend
 
     public string Name => "Vulkan";
 
-    public bool RunsOnThisPlatform =>
+    public bool RunsOnThisPlatform => IsPlatformSupported;
+
+    // Not virtual, so that trimming sees it is false in a browser and leaves most of the bindings out.
+    private static bool IsPlatformSupported =>
         OperatingSystem.IsWindows() || OperatingSystem.IsLinux() || OperatingSystem.IsMacOS();
 
-    public IGraphicsDeviceFactory CreateDeviceFactory() => new VulkanDeviceFactory(_settings);
+    public IGraphicsDeviceFactory CreateDeviceFactory() => IsPlatformSupported
+        ? new VulkanDeviceFactory(_settings)
+        : throw new PlatformNotSupportedException("The Vulkan back end needs Windows, Linux or macOS.");
 }
