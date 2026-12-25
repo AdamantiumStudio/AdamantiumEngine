@@ -21,7 +21,7 @@ public static class AudioOutput
             return new PulseOutput(AudioFormat.Default, buffer);
         }
 
-        return OperatingSystem.IsMacOS()
+        return OperatingSystem.IsMacOS() || OperatingSystem.IsIOS()
             ? new AudioQueueOutput(AudioFormat.Default, buffer)
             : throw new PlatformNotSupportedException("Pulsar plays to no device of this system yet.");
     }

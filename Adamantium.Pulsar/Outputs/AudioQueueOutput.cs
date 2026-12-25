@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Adamantium.Apple.AudioToolbox;
+using Adamantium.IOS.AVFAudio;
 
 namespace Adamantium.Pulsar.Outputs;
 
-/// <summary>The default output device of macOS: buffers queued with the system, each rendered anew once it was played. The
-/// queue follows the default device by itself.</summary>
+/// <summary>The default output device of macOS and iOS: buffers queued with the system, each rendered anew once it was
+/// played. The queue follows the default device by itself.</summary>
 internal sealed unsafe class AudioQueueOutput(AudioFormat format, TimeSpan buffer) : DeviceOutput(format, buffer)
 {
     private static readonly TimeSpan Period = TimeSpan.FromMilliseconds(10);
@@ -66,8 +67,24 @@ internal sealed unsafe class AudioQueueOutput(AudioFormat format, TimeSpan buffe
         }
     }
 
+    // In silent mode iOS mutes an application in the system's default category. Another category is the application's
+    // own and is let be.
+    private static void BeHeardInSilentMode()
+    {
+        if (AVAudioSession.Category == AVAudioSession.SoloAmbient &&
+            !AVAudioSession.SetCategory(AVAudioSession.Playback))
+        {
+            Trace.TraceWarning("The system does not take the application's sound for playback: silent mode mutes it.");
+        }
+    }
+
     private void Open(IntPtr self, IntPtr mode, long periodFrames)
     {
+        if (OperatingSystem.IsIOS())
+        {
+            BeHeardInSilentMode();
+        }
+
         var description = AudioStreamDescription.Float(Format.SampleRate, Format.Channels);
         Check(AudioQueue.CreateOutput(description, &OnPlayed, self, AudioQueue.CurrentRunLoop(), mode, 0, out _queue),
             "open a queue");

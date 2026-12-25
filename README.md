@@ -23,7 +23,7 @@ drawn by one renderer in one process.
 | `Adamantium.Engine.Compiler` | Imports 3D models: Collada, Wavefront OBJ, 3DS |
 | `Adamantium.ECS` | Entities and components: cameras, colliders, animation, meshes |
 | `Adamantium.DarkMatter` | The physics engine: rigid bodies, contacts with friction, sleeping, ray and overlap queries; stands on its own, without entities |
-| `Adamantium.Pulsar` | The audio engine, begun: voices mixed through buses and placed in space, WAV and FLAC files of up to eight channels, whole or streamed, output to the default device of Windows, Linux and macOS, or by the clock without one; stands on its own, without entities |
+| `Adamantium.Pulsar` | The audio engine, begun: voices mixed through buses and placed in space, WAV and FLAC files of up to eight channels, whole or streamed, output to the default device of Windows, Linux, macOS and iOS, or by the clock without one; stands on its own, without entities |
 | `Adamantium.Multiverse` | Universes, the outputs they render to, windowing platforms, input |
 | `Adamantium.Engine` | Forward+ rendering, scene managers, cameras, selection, editing tools |
 | `Adamantium.ProceduralGeometry` | Rectangles, ellipses, arcs, polygons, lines, cubes, spheres, cylinders, cones, capsules, grids |
@@ -32,6 +32,7 @@ drawn by one renderer in one process.
 | `Adamantium.Win32` | Windows, messages, system metrics, cursors, Shell dialogs |
 | `Adamantium.Apple` | What macOS and iOS share: the Objective-C runtime, Foundation, Core Graphics, CAMetalLayer, audio, gamepads |
 | `Adamantium.MacOS` | What only the Mac has: AppKit and Carbon - the application, windows, cursors, menus, keyboard layouts |
+| `Adamantium.IOS` | What only the iPad has: UIKit - the application, its scene, windows, touches, gestures, keys, text input |
 | `Adamantium.Wayland` | Wayland client bindings: the protocols generated from their XML, over libwayland-client |
 | `Adamantium.DBus` | A D-Bus client: the session bus, method calls and signals, served objects |
 | `Adamantium.XInput` | XInput gamepads |

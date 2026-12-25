@@ -1,7 +1,12 @@
+using System;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using Adamantium.Fonts;
+using Adamantium.Graphics;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Fonts;
+using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using NUnit.Framework;
 
@@ -46,6 +51,61 @@ public class FontAtlasStoreTests
         Assert.That(atlas.LayerCount, Is.GreaterThan(FontAtlas.InitialLayerCount), "600 glyphs need more than two layers");
         Assert.That(atlas.LayerCapacity, Is.GreaterThanOrEqualTo(atlas.LayerCount));
         Assert.That(glyphs.All(p => atlas.GetGlyphData(p.font, p.g) != null), "every glyph has its cell");
+    }
+
+    // A letter's edge is sampled past its cell, and the memory of a texture given back, white here, may be the next's.
+    [Test]
+    public void WhereNoGlyphLies_TheAtlasIsEmpty()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        LeaveWhiteMemory();
+        FontAtlasStore.SynchronousFill = true;
+        var layout = Layout("SourceSans3-Regular.ttf", "a");
+        var atlas = layout.EnsureAtlas(device);
+        var glyph = layout.GetTextData().Single();
+
+        atlas.RequestAsync([(glyph.Font, glyph.Glyph)]);
+
+        var cell = atlas.GetGlyphData(glyph.Font, glyph.Glyph);
+        using var image = atlas.Atlas.ToImage();
+        var stride = image.Description.Width * 4;
+        var row = new byte[stride];
+        for (var y = 0; y < image.Description.Height; y++)
+        {
+            Marshal.Copy(image.DataPointer + (nint)(y * stride), row, 0, row.Length);
+            var from = y < cell.FullGlyphSize.Height ? (int)cell.FullGlyphSize.Width * 4 : 0;
+            Assert.That(row.AsSpan(from).IndexOfAnyExcept((byte)0), Is.EqualTo(-1), $"row {y}");
+        }
+    }
+
+    private static void LeaveWhiteMemory()
+    {
+        const uint size = 1024;
+        var device = GpuFixture.Main.ResourceLoaderDevice;
+        var white = new byte[size * size * 4];
+        Array.Fill(white, byte.MaxValue);
+        using (var texture = Texture.New(device, new TextureDescription
+        {
+            Width = size,
+            Height = size,
+            Depth = 1,
+            ArrayLayers = FontAtlas.InitialLayerCount,
+            MipLevels = 1,
+            Samples = MSAALevel.None,
+            Format = PixelFormat.R8G8B8A8_UNORM,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource,
+            Dimension = TextureDimension.Texture2D
+        }))
+        {
+            device.UpdateTextureRegions(texture, Enumerable.Range(0, (int)FontAtlas.InitialLayerCount)
+                .Select(layer => new TextureRegionUpdate((uint)layer, 0, 0, 0, size, size, white)).ToList());
+            GpuFixture.Main.DeviceWaitIdle();
+        }
+
+        GpuFixture.Main.DeviceWaitIdle();
     }
 
     // The atlas holds every font: two typefaces bring glyphs of the same indices, which the probe would take for one

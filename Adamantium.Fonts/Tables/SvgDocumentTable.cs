@@ -13,33 +13,33 @@ internal sealed class SvgDocumentTable
     private const int RecordLength = 12;
     private const int MaxDocumentSize = 16 * 1024 * 1024;
 
-    private readonly byte[] data;
+    private readonly ArraySegment<byte> data;
     private readonly int list;
     private readonly int count;
     private readonly Dictionary<int, SvgDocument> documents = new();
 
-    private SvgDocumentTable(byte[] data, int list, int count)
+    private SvgDocumentTable(ArraySegment<byte> data, int list, int count)
     {
         this.data = data;
         this.list = list;
         this.count = count;
     }
 
-    public static SvgDocumentTable Create(byte[] data)
+    public static SvgDocumentTable Create(ArraySegment<byte> data)
     {
-        if (data == null || data.Length < 6)
+        if (data.Count < 6)
         {
             return null;
         }
 
         var list = data[2] << 24 | data[3] << 16 | data[4] << 8 | data[5];
-        if (list <= 0 || list + 2 > data.Length)
+        if (list <= 0 || list + 2 > data.Count)
         {
             return null;
         }
 
         var count = data[list] << 8 | data[list + 1];
-        return list + 2 + count * RecordLength <= data.Length ? new SvgDocumentTable(data, list, count) : null;
+        return list + 2 + count * RecordLength <= data.Count ? new SvgDocumentTable(data, list, count) : null;
     }
 
     public SvgDocument GetDocument(uint glyphIndex)
@@ -80,20 +80,20 @@ internal sealed class SvgDocumentTable
 
             var offset = list + (data[record + 4] << 24 | data[record + 5] << 16 | data[record + 6] << 8 | data[record + 7]);
             var length = data[record + 8] << 24 | data[record + 9] << 16 | data[record + 10] << 8 | data[record + 11];
-            var document = offset >= list && length > 0 && (long)offset + length <= data.Length
-                ? Parse(data, offset, length)
+            var document = offset >= list && length > 0 && (long)offset + length <= data.Count
+                ? Parse(data.Slice(offset, length))
                 : null;
             documents[index] = document;
             return document;
         }
     }
 
-    private static SvgDocument Parse(byte[] data, int offset, int length)
+    private static SvgDocument Parse(ArraySegment<byte> document)
     {
         try
         {
-            Stream stream = new MemoryStream(data, offset, length, false);
-            if (length > 2 && data[offset] == 0x1F && data[offset + 1] == 0x8B)
+            Stream stream = new MemoryStream(document.Array, document.Offset, document.Count, false);
+            if (document.Count > 2 && document[0] == 0x1F && document[1] == 0x8B)
             {
                 stream = Decompress(stream);
                 if (stream == null)
