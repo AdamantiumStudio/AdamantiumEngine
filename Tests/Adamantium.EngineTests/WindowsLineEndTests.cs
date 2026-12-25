@@ -39,6 +39,6 @@ public class WindowsLineEndTests
     }
 
     private static object[] Shown(TextLayout layout) =>
-        [.. layout.GetTextData().Where(glyph => glyph.Symbol is not ('\n' or (char)0x2060))
+        [.. layout.GetTextData().Where(glyph => glyph.Symbol is not (' ' or '\n'))
             .Select(glyph => (object)(glyph.Symbol, glyph.LineIndex, glyph.Rect))];
 }

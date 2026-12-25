@@ -182,7 +182,6 @@ internal sealed class GlyphRunShaper
                     break;
                 }
 
-                // A carriage return is no glyph: the line feed after it ends the line.
                 var newlineAttributes = AttributesAt(newline);
                 if (text[newline] == ObjectReplacement)
                 {
@@ -194,7 +193,13 @@ internal sealed class GlyphRunShaper
                         Raise(newlineAttributes, font, newlineAttributes.FontSize ?? fontSize, fontSize, objectSize.Height),
                         newlineAttributes, font, newlineAttributes.FontSize ?? fontSize, upright: verticalLine));
                 }
-                else if (text[newline] != '\r')
+                else if (text[newline] == '\r')
+                {
+                    // The first half of a line end of Windows: a space of no width, as the line feed after it ends the line.
+                    items.Add(new ShapedItem(font.GetGlyphByCharacter(' '), ' ', newline, 0, 0, 0, newlineAttributes,
+                        font, newlineAttributes?.FontSize ?? fontSize));
+                }
+                else
                 {
                     items.Add(new ShapedItem(font.GetGlyphByCharacter('\n'), '\n', newline, 0, 0, 0, newlineAttributes,
                         font, newlineAttributes?.FontSize ?? fontSize));
