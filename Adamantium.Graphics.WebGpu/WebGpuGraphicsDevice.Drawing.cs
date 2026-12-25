@@ -266,11 +266,19 @@ internal sealed partial class WebGpuGraphicsDevice
         var state = StateOf();
         if (!ReferenceEquals(_drawnShaders, _shaders) || state != _drawnState)
         {
-            _pass.SetPipeline(_shaders.PipelineOf(state));
+            var pipeline = CanLeaveOut() ? _shaders.FindPipeline(state) : _shaders.PipelineOf(state);
+            if (pipeline == null)
+            {
+                _leftOut = true;
+                return false;
+            }
+
+            _pass.SetPipeline(pipeline);
             _drawnShaders = _shaders;
             _drawnState = state;
         }
 
+        _hasDrawn |= _drawsOnCanvas;
         SetGroupsAndBuffers();
         if (StencilTestEnabled && _drawnStencilReference != StencilReference)
         {
@@ -279,6 +287,13 @@ internal sealed partial class WebGpuGraphicsDevice
         }
 
         return true;
+    }
+
+    private bool CanLeaveOut()
+    {
+        // The canvas alone is drawn anew each frame: what goes into a texture may be drawn once, and what is marked in
+        // the stencil goes with what is drawn by it. A canvas just emptied has no frame to show in the meantime.
+        return _drawsOnCanvas && !StencilTestEnabled && Presenter is WebGpuCanvasPresenter { IsEmptied: false };
     }
 
     private bool SetClip()

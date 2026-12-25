@@ -60,6 +60,8 @@ internal sealed partial class MetalGraphicsDevice
 
     public bool FrameWithheld { get; private set; }
 
+    public bool IsFrameIncomplete => false;
+
     /// <summary>What is uploaded from now: the pages of the frame, or of the work aside being recorded.</summary>
     public DynamicBufferPool Pages => _aside != null ? _asidePages : (_recorded ?? TakeFrames()[CurrentFrame]).Pages;
 

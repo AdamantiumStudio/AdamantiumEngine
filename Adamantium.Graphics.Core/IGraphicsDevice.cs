@@ -388,6 +388,11 @@ public interface IGraphicsDevice: IDrawableDevice, IDynamicStateDevice, IDisposa
     /// one at once where nobody will ask for it - a one-shot render into a texture.</summary>
     bool FrameWithheld { get; }
 
+    /// <summary>Whether draws were left out of this frame as their shaders are still being made, which a browser does
+    /// beside the drawing: set by EndDraw. It is held back for a moment, then shown as it is; draw the next one until
+    /// it is whole.</summary>
+    bool IsFrameIncomplete { get; }
+
     IMainGraphicsDevice MainDevice { get; }
 
     TextEdgeSettings TextEdges => MainDevice.Settings.TextEdges;

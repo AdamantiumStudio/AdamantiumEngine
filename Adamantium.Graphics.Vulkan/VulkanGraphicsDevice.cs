@@ -1679,6 +1679,8 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public bool FrameWithheld { get; private set; }
 
+    public bool IsFrameIncomplete => false;
+
     public void EndDraw()
     {
         RefuseWhileIssuingAside(nameof(EndDraw));
