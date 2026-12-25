@@ -97,7 +97,9 @@ internal partial class VulkanGraphicsDevice
             ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal, PipelineStageFlagBits2.AllTransferBit,
             ShaderReaders, 0, 1);
         target.Layout = TextureLayout.ShaderRead;
-        RecordImageMemoryBarrier(commands, source, AccessFlagBits2.TransferReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
+        // Drawn on again as it was - loaded, blended over - so read as well as written.
+        RecordImageMemoryBarrier(commands, source, AccessFlagBits2.TransferReadBit,
+            AccessFlagBits2.ColorAttachmentReadBit | AccessFlagBits2.ColorAttachmentWriteBit,
             ImageLayout.TransferSrcOptimal, ImageLayout.ColorAttachmentOptimal, PipelineStageFlagBits2.AllTransferBit,
             PipelineStageFlagBits2.ColorAttachmentOutputBit, 0, ~0U);
     }
