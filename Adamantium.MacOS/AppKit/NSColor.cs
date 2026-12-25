@@ -1,13 +1,13 @@
 using System;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
 /// <summary>AppKit's colors.</summary>
 public static class NSColor
 {
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSColor");
+    private static readonly IntPtr Class = AppKitFramework.GetClass("NSColor");
     private static readonly IntPtr ClearColorSelector = ObjCRuntime.RegisterSelector("clearColor");
 
     /// <summary>No color at all: a window of it shows only what is drawn in it.</summary>

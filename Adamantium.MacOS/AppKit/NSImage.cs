@@ -1,14 +1,14 @@
 using System;
-using Adamantium.MacOS.CoreGraphics;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.CoreGraphics;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
 /// <summary>AppKit images, made from Core Graphics ones.</summary>
 public static unsafe class NSImage
 {
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSImage");
+    private static readonly IntPtr Class = AppKitFramework.GetClass("NSImage");
     private static readonly IntPtr InitWithCGImageSelector = ObjCRuntime.RegisterSelector("initWithCGImage:size:");
 
     private static readonly IntPtr CopySelector = ObjCRuntime.RegisterSelector("copy");

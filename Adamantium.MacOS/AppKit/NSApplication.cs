@@ -1,6 +1,6 @@
 using System;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
@@ -11,7 +11,7 @@ public static unsafe class NSApplication
     /// <summary>NSApplicationActivationPolicyRegular: a Dock icon and a menu bar.</summary>
     public const nint RegularActivationPolicy = 0;
 
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSApplication");
+    private static readonly IntPtr Class = AppKitFramework.GetClass("NSApplication");
     private static readonly IntPtr SharedApplicationSelector = ObjCRuntime.RegisterSelector("sharedApplication");
     private static readonly IntPtr SetActivationPolicySelector = ObjCRuntime.RegisterSelector("setActivationPolicy:");
     private static readonly IntPtr FinishLaunchingSelector = ObjCRuntime.RegisterSelector("finishLaunching");

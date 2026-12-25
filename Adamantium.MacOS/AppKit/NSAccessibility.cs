@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.InteropServices;
-using Adamantium.MacOS.Foundation;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
@@ -41,11 +42,11 @@ public static class NSAccessibility
     /// <summary>An element went.</summary>
     public const string ElementDestroyed = "AXUIElementDestroyed";
 
-    private static readonly IntPtr AppKit = NativeLibrary.Load("/System/Library/Frameworks/AppKit.framework/AppKit");
     private static readonly IntPtr WorkspaceClass = GetWorkspaceClass();
-    private static readonly IntPtr SharedWorkspaceSelector = ObjectiveC.ObjCRuntime.RegisterSelector("sharedWorkspace");
-    private static readonly IntPtr VoiceOverEnabledSelector = ObjectiveC.ObjCRuntime.RegisterSelector("isVoiceOverEnabled");
-    private static readonly IntPtr SwitchControlEnabledSelector = ObjectiveC.ObjCRuntime.RegisterSelector("isSwitchControlEnabled");
+    private static readonly IntPtr SharedWorkspaceSelector = ObjCRuntime.RegisterSelector("sharedWorkspace");
+    private static readonly IntPtr VoiceOverEnabledSelector = ObjCRuntime.RegisterSelector("isVoiceOverEnabled");
+    private static readonly IntPtr SwitchControlEnabledSelector =
+        ObjCRuntime.RegisterSelector("isSwitchControlEnabled");
 
     /// <summary>Whether VoiceOver, Zoom or Switch Control is on now - what waits to be told of changes before it asks.
     /// Any thread.</summary>
@@ -67,8 +68,8 @@ public static class NSAccessibility
 
     private static IntPtr GetWorkspaceClass()
     {
-        GC.KeepAlive(AppKit);
-        return ObjectiveC.ObjCRuntime.GetClass("NSWorkspace");
+        GC.KeepAlive(AppKitFramework.Library);
+        return ObjCRuntime.GetClass("NSWorkspace");
     }
 
     /// <summary>Tells the Mac's accessibility <paramref name="notification"/> of <paramref name="element"/>.</summary>
