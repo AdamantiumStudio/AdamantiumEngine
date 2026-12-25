@@ -96,8 +96,17 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
     /// card waits.</summary>
     public GpuRenderPipeline PipelineOf(in WebGpuPipelineState state)
     {
-        var known = Find(state) ?? Add(state);
-        return known.Handle ??= _main.Device.CreateRenderPipeline(Describe(state));
+        var known = Find(state);
+        if (known?.Handle != null)
+        {
+            return known.Handle;
+        }
+
+        // Described first: a state WebGPU has no words for is told to who draws, and leaves nothing behind.
+        var descriptor = Describe(state);
+        known ??= Add(state);
+        known.Handle = _main.Device.CreateRenderPipeline(descriptor);
+        return known.Handle;
     }
 
     /// <summary>The pipeline drawing with these shaders in <paramref name="state"/>, or null while the browser makes it
@@ -109,8 +118,10 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
             return known.Handle;
         }
 
-        // Described first: a state WebGPU has no words for is told to who draws.
         var descriptor = Describe(state);
+
+        // The calls before it are made now: an error of theirs is not the pipeline's.
+        _main.Gpu.Flush();
         _ = MakeAsync(Add(state), descriptor);
         return null;
     }

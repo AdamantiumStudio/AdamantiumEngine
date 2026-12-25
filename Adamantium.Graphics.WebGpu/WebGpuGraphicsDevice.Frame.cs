@@ -20,6 +20,7 @@ internal sealed partial class WebGpuGraphicsDevice
     private DynamicBufferPool _constantPages;
     private bool _withheld;
     private bool _leftOut;
+    private bool _hasDrawn;
     private long _incompleteSince;
 
     public string LastFrameError { get; private set; }
@@ -58,6 +59,7 @@ internal sealed partial class WebGpuGraphicsDevice
         LastFrameError = null;
         _withheld = false;
         _leftOut = false;
+        _hasDrawn = false;
         FrameWithheld = false;
         IsFrameIncomplete = false;
         if (MainDevice.IsLost)
@@ -92,6 +94,10 @@ internal sealed partial class WebGpuGraphicsDevice
         if (!FrameWithheld)
         {
             HasSwapchainImage = Presenter?.AcquireNextImage() ?? true;
+            if (Presenter is WebGpuCanvasPresenter canvas)
+            {
+                canvas.HoldsDrawing = _hasDrawn && !_leftOut;
+            }
         }
 
         EndPass();

@@ -31,6 +31,7 @@ public class InTheBrowserTests
         "MemoryRefused_IsTold_AndTheNextIsGiven",
         "ResourcesLeft_GoWithTheirDevice",
         "ACanvas_ShowsEachFrame_AlsoOnceItHasAnotherSize",
+        "ADrawOnACanvasJustResized_IsInItsFirstFrame",
         "ADrawOnACanvas_WaitsForItsShaders_WhileTheFrameBeforeStays",
         "ACanvasSeenThrough_HasTheAlphaDrawn",
         "ACanvasThePageLacks_IsRefused",

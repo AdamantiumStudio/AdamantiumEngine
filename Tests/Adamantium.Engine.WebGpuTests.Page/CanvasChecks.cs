@@ -16,6 +16,8 @@ internal sealed partial class CanvasChecks(IMainGraphicsDevice main)
     private const int Handle = 7;
     private const long MostGarbage = 600;
 
+    private static readonly Corner[] Whole = [new(-1, -1, 0.5f), new(3, -1, 0.5f), new(-1, 3, 0.5f)];
+
     private readonly IGraphicsDevice _device = main.CreateRenderDevice();
 
     public async Task ACanvas_ShowsEachFrame_AlsoOnceItHasAnotherSize()
@@ -32,18 +34,39 @@ internal sealed partial class CanvasChecks(IMainGraphicsDevice main)
         ExpectShown(presenter, new Color(0, 0, 255, 255), "another size");
     }
 
+    public async Task ADrawOnACanvasJustResized_IsInItsFirstFrame()
+    {
+        SizeCanvas(64, 64);
+        using var presenter = _device.CreatePresenter(
+            PresentationParameters.SwapchainParameters(64, 64, Handle, MSAALevel.None), "canvas");
+        using var effect = new SceneEffect(_device);
+        using var corners = Buffer.Vertex.New(_device, Whole);
+        do
+        {
+            await Task.Delay(5);
+            Draw(presenter, default, () => Cover(effect, corners, 64, 64));
+        }
+        while (_device.IsFrameIncomplete);
+
+        SizeCanvas(96, 32);
+        presenter.Resize(96, 32);
+        Draw(presenter, default, () => Cover(effect, corners, 96, 32, isBlended: true));
+
+        Expect(!_device.IsFrameIncomplete, "nothing is left out");
+        ExpectSeen(new Color(0, 255, 0, 255), "the draw");
+    }
+
     public async Task ADrawOnACanvas_WaitsForItsShaders_WhileTheFrameBeforeStays()
     {
         SizeCanvas(64, 64);
         using var presenter = _device.CreatePresenter(
             PresentationParameters.SwapchainParameters(64, 64, Handle, MSAALevel.None), "canvas");
         using var effect = new SceneEffect(_device);
-        Corner[] whole = [new(-1, -1, 0.5f), new(3, -1, 0.5f), new(-1, 3, 0.5f)];
-        using var corners = Buffer.Vertex.New(_device, whole);
+        using var corners = Buffer.Vertex.New(_device, Whole);
         var red = new Color(255, 0, 0, 255);
         ExpectShown(presenter, red, "nothing drawn over it");
 
-        Draw(presenter, default, Cover);
+        Draw(presenter, default, () => Cover(effect, corners, 64, 64));
         Expect(_device.IsFrameIncomplete, "the first draw waits for its shaders");
         Expect(_device.FrameWithheld && !_device.CanPresent, "a frame that lacks a draw is held back");
         ExpectSeen(red, "the frame before");
@@ -53,24 +76,10 @@ internal sealed partial class CanvasChecks(IMainGraphicsDevice main)
         {
             Expect(waiting.Elapsed < TimeSpan.FromSeconds(20), "the shaders are made");
             await Task.Delay(5);
-            Draw(presenter, default, Cover);
+            Draw(presenter, default, () => Cover(effect, corners, 64, 64));
         }
 
         ExpectSeen(new Color(0, 255, 0, 255), "the draw, its shaders made");
-
-        void Cover()
-        {
-            _device.SetViewports(new Viewport<float>(0, 0, 64, 64, 0, 1));
-            _device.SetScissors(new Rectangle<int>(0, 0, 64, 64));
-            _device.CullMode = CullMode.None;
-            _device.ColorBlendEnabled = false;
-            _device.VertexType = typeof(Corner);
-            _device.PrimitiveTopology = PrimitiveType.TriangleList;
-            effect.World.SetValue(_device.ToClipSpace(Matrix4x4<float>.Identity));
-            effect.Tint.SetValue(new Vector4<float>(0, 1, 0, 1));
-            effect.SceneColoredPass.Apply();
-            _device.Draw(corners, 3);
-        }
     }
 
     public Task ACanvasSeenThrough_HasTheAlphaDrawn()
@@ -115,6 +124,21 @@ internal sealed partial class CanvasChecks(IMainGraphicsDevice main)
         return left <= MostGarbage
             ? Task.CompletedTask
             : throw new InvalidOperationException($"{left} bytes a frame, {MostGarbage} at most.");
+    }
+
+    private void Cover(SceneEffect effect, IBuffer corners, int width, int height, bool isBlended = false)
+    {
+        _device.SetViewports(new Viewport<float>(0, 0, width, height, 0, 1));
+        _device.SetScissors(new Rectangle<int>(0, 0, width, height));
+        _device.CullMode = CullMode.None;
+        _device.ColorBlendEnabled = isBlended;
+        _device.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
+        _device.VertexType = typeof(Corner);
+        _device.PrimitiveTopology = PrimitiveType.TriangleList;
+        effect.World.SetValue(_device.ToClipSpace(Matrix4x4<float>.Identity));
+        effect.Tint.SetValue(new Vector4<float>(0, 1, 0, 1));
+        effect.SceneColoredPass.Apply();
+        _device.Draw(corners, 3);
     }
 
     private void ExpectShown(GraphicsPresenter presenter, Color color, string what)

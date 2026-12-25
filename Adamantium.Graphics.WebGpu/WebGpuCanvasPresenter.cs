@@ -28,6 +28,12 @@ internal sealed class WebGpuCanvasPresenter : SwapChainGraphicsPresenter
 
     public override WebGpuGraphicsDevice GraphicsDevice => _device;
 
+    /// <summary>Whether the canvas has lost what was drawn on it, as one does that is sized or set up anew.</summary>
+    public bool IsEmptied { get; private set; }
+
+    /// <summary>Whether something is drawn on the canvas over its background, nothing left out.</summary>
+    public bool HoldsDrawing { get; set; }
+
     public override ITexture GetImageByIndex(uint index) => _shown;
 
     public override ITexture GetCurrentImage() => _shown;
@@ -39,6 +45,7 @@ internal sealed class WebGpuCanvasPresenter : SwapChainGraphicsPresenter
         _shown.WebGpu.ReplaceImage(image);
         _image?.Dispose();
         _image = image;
+        IsEmptied = false;
         return base.AcquireNextImage();
     }
 
@@ -83,6 +90,8 @@ internal sealed class WebGpuCanvasPresenter : SwapChainGraphicsPresenter
             throw new NotSupportedException($"A canvas shows no {SurfaceFormat}.");
         }
 
+        IsEmptied |= HoldsDrawing;
+        HoldsDrawing = false;
         LetGoOfImage();
         ComposesWithAlpha = Description.TransparentComposition;
         _context.Configure(new GpuCanvasConfiguration

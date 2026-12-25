@@ -193,7 +193,7 @@ internal sealed partial class WebGpuGraphicsDevice
 
         Open(formats, DepthOf(depthLoad, clearDepth, clearStencil), (uint)_targets[0].MSAALevel,
             new Size<uint>(_targets[0].Width, _targets[0].Height));
-        _drawsOnCanvas = Presenter is WebGpuCanvasPresenter && ReferenceEquals(_targets[0], Presenter.RenderTarget);
+        _drawsOnCanvas = ReferenceEquals(_targets[0], Presenter?.RenderTarget);
     }
 
     private void OpenLevel(LoadAction load, Color clearColor)

@@ -278,6 +278,7 @@ internal sealed partial class WebGpuGraphicsDevice
             _drawnState = state;
         }
 
+        _hasDrawn |= _drawsOnCanvas;
         SetGroupsAndBuffers();
         if (StencilTestEnabled && _drawnStencilReference != StencilReference)
         {
@@ -291,8 +292,8 @@ internal sealed partial class WebGpuGraphicsDevice
     private bool CanLeaveOut()
     {
         // The canvas alone is drawn anew each frame: what goes into a texture may be drawn once, and what is marked in
-        // the stencil goes with what is drawn by it.
-        return _drawsOnCanvas && !StencilTestEnabled;
+        // the stencil goes with what is drawn by it. A canvas just emptied has no frame to show in the meantime.
+        return _drawsOnCanvas && !StencilTestEnabled && Presenter is WebGpuCanvasPresenter { IsEmptied: false };
     }
 
     private bool SetClip()
