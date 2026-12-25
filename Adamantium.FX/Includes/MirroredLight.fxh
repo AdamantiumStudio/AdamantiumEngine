@@ -1,4 +1,4 @@
-// What a smooth surface mirrors, as rays find it: the copies they meet lit as the lit passes light them, with sharp
+// What surfaces mirror, as rays find it: the copies they meet lit as the lit passes light them, with sharp
 // shadows, and the environment map where they meet nothing or meet a mirror again. Included after TracedLighting.fxh.
 
 // As many lights of a view as cast shadows in it at once, and as many as cast them on one place in a mirror: more shine
@@ -7,11 +7,18 @@ static const uint MostShadows = 32;
 
 // Surfaces from that roughness on mirror the environment map alone; 0 where none is to be mirrored by rays.
 float RoughestMirror;
+// The same of see-through ones: what they mirror is not blurred, and is not to look sharp where they are rough.
+float RoughestClearMirror;
 
 // How much of what a surface mirrors is what rays find, less towards the roughest.
 float ShareOfRays(float rough)
 {
-    return RoughestMirror > 0.0f ? 1.0f - smoothstep(0.7f * RoughestMirror, RoughestMirror, rough) : 0.0f;
+    return RoughestMirror > 0.0f ? 1.0f - smoothstep(0.75f * RoughestMirror, RoughestMirror, rough) : 0.0f;
+}
+
+float ShareOfClearRays(float rough)
+{
+    return RoughestMirror > 0.0f ? 1.0f - smoothstep(0.7f * RoughestClearMirror, RoughestClearMirror, rough) : 0.0f;
 }
 
 // The light of the scene's lights on a surface met anywhere, in view space at a place. In the view its cluster's lights
@@ -75,8 +82,9 @@ float3 LightFrom(TracedSurface surface)
     return FromTargetColorSpace(simple.surface * Ambient + DirectLightOn(simple, surface, inView) + surface.emission);
 }
 
-// The light that comes back along a mirrored ray from a place, a surface of that roughness at a depth of the view.
-float3 LightMirrored(float3 position, float3 way, float3 inView, float rough)
+// The light of what a mirrored ray from a place meets, a surface of that roughness at a depth of the view. cover: how
+// much of the environment that hides; away: how far off it is, in the mean.
+float3 LightMet(float3 position, float3 way, float3 inView, float rough, out float cover, out float away)
 {
     RayDesc ray;
     ray.Origin = position;
@@ -85,6 +93,7 @@ float3 LightMirrored(float3 position, float3 way, float3 inView, float rough)
     ray.TMax = Farthest;
     float3 light = 0.0f;
     float through = 1.0f;
+    away = 0.0f;
     for (uint i = 0; i < MostSurfaces; i++)
     {
         RayHit hit;
@@ -97,16 +106,30 @@ float3 LightMirrored(float3 position, float3 way, float3 inView, float rough)
         {
             TracedSurface met = SurfaceAt(hit, way, 0.0f, PixelAcross(inView.z + hit.distance));
             float share = RayMeshes[hit.instance].isSeeThrough == 0 ? 1.0f : saturate(met.base.a);
+            // Seen in a rough surface a highlight is as wide as both make it, not a spark that few of the rays meet.
+            met.rough = min(length(float2(met.rough, rough)), 1.0f);
             light += through * share * LightFrom(met);
+            away += through * share * distance(hit.position, position);
             through *= 1.0f - share;
             if (through <= 1e-3f)
             {
-                return light;
+                break;
             }
         }
 
         PassThrough(ray, hit);
     }
 
-    return light + through * EnvironmentSpecular(mul(float4(way, 0.0f), view).xyz, inView, rough);
+    cover = 1.0f - through;
+    away = cover > 0.0f ? away / cover : Farthest;
+    return light;
+}
+
+// The light that comes back along a mirrored ray, from what it meets or, where it meets nothing, the environment.
+float3 LightMirrored(float3 position, float3 way, float3 inView, float rough)
+{
+    float cover;
+    float away;
+    float3 light = LightMet(position, way, inView, rough, cover, away);
+    return light + (1.0f - cover) * EnvironmentSpecular(mul(float4(way, 0.0f), view).xyz, inView, rough);
 }

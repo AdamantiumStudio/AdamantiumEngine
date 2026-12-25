@@ -2,7 +2,7 @@
 // shade a pixel with its own cluster's list - the ForwardPlus technique by the simple lighting model
 // (Includes/SimpleLighting.fxh), the PBR technique by the PBR one (Includes/PBRLighting.fxh). The see-through layers'
 // composite serves both. FindLight goes ahead of the lit passes of a view with shadows or reflections and finds them by
-// rays, where the card traces them; the lit passes send none.
+// rays, where the card traces them; the lit passes send none. The six passes after it blur what rough surfaces mirror.
 
 #include "Includes/MeshPixel.fxh"
 #include "Includes/Meshlets.fxh"
@@ -11,7 +11,9 @@
 #include "Includes/PBRLighting.fxh"
 #include "Includes/Rays.fxh"
 #include "Includes/TracedLighting.fxh"
+#include "Includes/PixelPacking.fxh"
 #include "Includes/MirroredLight.fxh"
+#include "Includes/BlurredMirrors.fxh"
 #include "Includes/TracedLight.fxh"
 #include "Includes/FullscreenTriangle.fxh"
 
@@ -164,6 +166,36 @@ technique ForwardPlus
     pass FindLight
     {
         ComputeShader = FindLight_CS;
+    }
+
+    pass SendMirroredRays
+    {
+        ComputeShader = SendMirroredRays_CS;
+    }
+
+    pass MeanNear
+    {
+        ComputeShader = MeanNear_CS;
+    }
+
+    pass MeanWide
+    {
+        ComputeShader = MeanWide_CS;
+    }
+
+    pass SpreadMirrors
+    {
+        ComputeShader = SpreadMirrors_CS;
+    }
+
+    pass EvenMirrors
+    {
+        ComputeShader = EvenMirrors_CS;
+    }
+
+    pass SmoothMirrors
+    {
+        ComputeShader = SmoothMirrors_CS;
     }
 
     pass Depth

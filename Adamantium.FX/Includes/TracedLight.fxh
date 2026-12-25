@@ -1,11 +1,12 @@
 // The light of a view found by rays ahead of its lit passes: how much of each light comes to the surface seen through
 // the middle of each pixel, and to the see-through ones before it, and what each mirrors; and how the lit passes read
-// that. Included after MirroredLight.fxh.
+// that. Included after BlurredMirrors.fxh.
 
 // For each pixel of the view, a row after another: how far the surface is, as EvenDepth tells it, NoSurface where there
 // is none; the shares of the lights that cast shadows by their numbers, a byte each, four to a uint; and last, in a
-// view that has mirrors, what it mirrors, packed, NoImage where no ray was sent for that. After those of the surfaces
-// that hide what is behind them, those of the see-through ones nearest to the eye, a layer after another.
+// view that has mirrors, what it mirrors, packed, NoImage where no ray was sent for that or it is only to be seen
+// blurred. After those of the surfaces that hide what is behind them, those of the see-through ones nearest to the eye,
+// a layer after another.
 // Null for a surface that has none found for it.
 uint* Found;
 uint2 FoundSize;
@@ -16,8 +17,6 @@ uint SeeThroughLayers;
 
 static const uint SharesInUint = 4;
 static const uint AllShares = 0xFFFFFFFFu;
-static const float NoSurface = 1e30f;
-static const uint NoImage = 0xFFFFFFFFu;
 
 uint* FoundAt(uint2 pixel, uint layer)
 {
@@ -34,35 +33,6 @@ uint SharesKept()
 bool HasShares(ClusterLight light)
 {
     return light.shadowNumber != 0 && light.shadowNumber <= MostShadows;
-}
-
-// Light in 32 bits: 9 for each color and 5 for the exponent they share, as in the format E5B9G9R9.
-uint Packed(float3 light)
-{
-    // Below the brightest, whose bits are NoImage's.
-    light = clamp(light, 0.0f, 65000.0f);
-    float exponent = max(floor(log2(max(MostOf(light), 1e-10f))), -16.0f) + 16.0f;
-    float step = exp2(exponent - 24.0f);
-    if (MostOf(light) / step >= 511.5f)
-    {
-        exponent += 1.0f;
-        step *= 2.0f;
-    }
-
-    uint3 parts = (uint3)(light / step + 0.5f);
-    return parts.x | parts.y << 9 | parts.z << 18 | (uint)exponent << 27;
-}
-
-float3 Unpacked(uint packed)
-{
-    return float3(packed & 0x1FF, packed >> 9 & 0x1FF, packed >> 18 & 0x1FF) * exp2((float)(packed >> 27) - 24.0f);
-}
-
-// A number for a depth in view space that a flat surface changes evenly across the view. Not the depth on the target:
-// in a flat view that is too coarse to tell two sides of an edge apart.
-float EvenDepth(float depth)
-{
-    return ClusterW.x != 0.0f ? 1.0f / (depth * ClusterW.x + ClusterW.y) : depth;
 }
 
 // Keeps what comes to the surface met and what it mirrors. turn: how far the shadow rays of the pixel are turned.
@@ -107,25 +77,31 @@ void Keep(uint2 id, uint layer, RayDesc ray, RayHit hit, float turn)
     }
 
     TracedSurface surface = SurfaceAt(hit, ray.Direction, 0.0f, PixelAcross(inView.z));
-    if (ShareOfRays(surface.rough) > 0.0f)
-    {
-        float3 way = KeepOut(reflect(ray.Direction, surface.normal), outward);
-        found[FoundStride - 1] = Packed(LightMirrored(position, way, inView, surface.rough));
-    }
-}
-
-[shader("compute")]
-[numthreads(8, 8, 1)]
-void FindLight_CS(uint3 id : SV_DispatchThreadID)
-{
-    if (any(id.xy >= FoundSize))
+    bool isSolid = layer == 0;
+    if ((isSolid ? ShareOfRays(surface.rough) : ShareOfClearRays(surface.rough)) <= 0.0f)
     {
         return;
     }
 
+    float3 way = KeepOut(reflect(ray.Direction, surface.normal), outward);
+    if (isSolid && surface.rough > SharpMirror)
+    {
+        NoteMirror(id, asfloat(found[0]), position, outward, way, surface.rough, -dot(outward, ray.Direction));
+        if (surface.rough >= BlurredMirror)
+        {
+            return;
+        }
+    }
+
+    found[FoundStride - 1] = Packed(LightMirrored(position, way, inView, surface.rough));
+}
+
+// Finds the light of a pixel of the view.
+void FindLightOf(uint2 id)
+{
     for (uint layer = 0; layer <= SeeThroughLayers; layer++)
     {
-        uint* found = FoundAt(id.xy, layer);
+        uint* found = FoundAt(id, layer);
         found[0] = asuint(NoSurface);
         for (uint i = 1; i < FoundStride; i++)
         {
@@ -133,7 +109,7 @@ void FindLight_CS(uint3 id : SV_DispatchThreadID)
         }
     }
 
-    float2 pixel = ViewportRect.xy + id.xy + 0.5f;
+    float2 pixel = ViewportRect.xy + id + 0.5f;
     float turn = Interleaved(pixel);
     RayDesc ray = RayThrough(pixel);
     uint layers = 0;
@@ -148,7 +124,7 @@ void FindLight_CS(uint3 id : SV_DispatchThreadID)
         bool isSolid = RayMeshes[hit.instance].isSeeThrough == 0;
         if (!IsCulled(hit, ray.Direction) && (isSolid || layers < SeeThroughLayers))
         {
-            Keep(id.xy, isSolid ? 0 : ++layers, ray, hit, turn);
+            Keep(id, isSolid ? 0 : ++layers, ray, hit, turn);
             if (isSolid)
             {
                 return;
@@ -159,11 +135,33 @@ void FindLight_CS(uint3 id : SV_DispatchThreadID)
     }
 }
 
+[shader("compute")]
+[numthreads(8, 8, 1)]
+void FindLight_CS(uint3 id : SV_DispatchThreadID)
+{
+    NoteNoMirror(id.xy);
+    if (all(id.xy < FoundSize))
+    {
+        FindLightOf(id.xy);
+    }
+
+    GroupMemoryBarrierWithGroupSync();
+    if (RoughestMirror > SharpMirror)
+    {
+        KeepMirror(id.xy);
+    }
+}
+
 // The lights that cast shadows come to a pixel as far as the rays found, and it mirrors what they found; with nothing
 // found all the light comes, and the environment is mirrored alone.
 struct TracedLight : ILightPath
 {
     uint* found;
+    bool isSolid;
+    // Where in the view the pixel is, how far the surface there, as EvenDepth tells it, and how that changes.
+    float2 pixel;
+    float depth;
+    float2 slope;
 
     bool IsClear()
     {
@@ -184,14 +182,21 @@ struct TracedLight : ILightPath
 
     float3 Mirrored(float3 image, float3 way, float3 position, float rough)
     {
-        float share = Found == nullptr ? 0.0f : ShareOfRays(rough);
+        float share = Found == nullptr ? 0.0f : isSolid ? ShareOfRays(rough) : ShareOfClearRays(rough);
         if (share <= 0.0f)
         {
             return image;
         }
 
         uint packed = found[FoundStride - 1];
-        return packed == NoImage ? image : lerp(image, Unpacked(packed), share);
+        float3 mirrored = packed == NoImage ? image : Unpacked(packed);
+        if (isSolid && rough > SharpMirror)
+        {
+            float3 blurred = BlurredAt(pixel, depth, slope, way, mirrored);
+            mirrored = lerp(mirrored, blurred, smoothstep(SharpMirror, BlurredMirror, rough));
+        }
+
+        return lerp(image, mirrored, share);
     }
 
     // What was found for the surface drawn at a pixel, in the layers from one to another. At an edge it may be another
@@ -201,14 +206,18 @@ struct TracedLight : ILightPath
     {
         TracedLight path;
         path.found = Found;
+        path.isSolid = first == 0;
+        path.pixel = lit.position.xy - ViewportRect.xy;
         if (Found == nullptr)
         {
             return path;
         }
 
-        int2 pixel = clamp(int2(lit.position.xy - ViewportRect.xy), 0, int2(FoundSize) - 1);
+        int2 pixel = clamp(int2(path.pixel), 0, int2(FoundSize) - 1);
         float depth = EvenDepth(lit.viewPosition.z);
         float2 slope = float2(ddx(depth), ddy(depth));
+        path.depth = depth;
+        path.slope = slope;
         // The same but for rounding, of a triangle's corners to parts of a pixel too.
         float same = 1e-5f * abs(depth) + 0.01f * (abs(slope.x) + abs(slope.y));
         path.found = FoundAt(pixel, first);

@@ -11,9 +11,9 @@ using NUnit.Framework;
 namespace Adamantium.Engine.GraphicsTests;
 
 /// <summary>Whether a pass runs is the device's to say: hull and domain shaders need the tessellationShader feature,
-/// task and mesh shaders VK_EXT_mesh_shader - each enabled when the device has it - and ray-tracing shaders a
-/// ray-tracing pipeline, which effects do not create yet. A pass the device cannot run refuses when it is applied,
-/// saying what it needs; the effect's other passes run.</summary>
+/// task and mesh shaders VK_EXT_mesh_shader, 16-bit numbers shaderFloat16 and shaderInt16 - each enabled when the
+/// device has it - and ray-tracing shaders a ray-tracing pipeline, which effects do not create yet. A pass the device
+/// cannot run refuses when it is applied, saying what it needs; the effect's other passes run.</summary>
 [TestFixture]
 public class EffectStageSupportTests
 {
@@ -87,6 +87,8 @@ public class EffectStageSupportTests
         technique Reversed { pass { PixelShader = PS; VertexShader = VS; } }
         technique Tessellated { pass { VertexShader = PatchVS; HullShader = HS; DomainShader = DS; PixelShader = PS; } }
         technique Meshed { pass { TaskShader = TS; MeshShader = MS; PixelShader = PS; } }
+        float4 Packed(float4 position : SV_Position) : SV_Target { return f16tof32(f32tof16(position.x)); }
+        technique Packing { pass { VertexShader = VS; PixelShader = Packed; } }
         technique Traced { pass { RayGenerationShader = RG; MissShader = Miss; HitGroup Triangles { ClosestHit = Hit; } } }
         """;
 
@@ -144,7 +146,11 @@ public class EffectStageSupportTests
                 ? Is.EqualTo("applied")
                 : Does.Contain("VK_EXT_mesh_shader"));
             Assert.That(applied["Traced"], Does.Contain("ray-tracing pipeline"));
-            Assert.That(applied.Keys.Order(), Is.EqualTo(new[] { "Meshed", "Plain", "Reversed", "Tessellated", "Traced" }));
+            Assert.That(applied["Packing"], GpuFixture.Main.GraphicsAdapter.Supports16BitNumbers
+                ? Is.EqualTo("applied")
+                : Does.Contain("shaderFloat16"));
+            Assert.That(applied.Keys.Order(),
+                Is.EqualTo(new[] { "Meshed", "Packing", "Plain", "Reversed", "Tessellated", "Traced" }));
         });
     }
 
