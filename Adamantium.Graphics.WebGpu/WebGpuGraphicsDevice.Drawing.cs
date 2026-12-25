@@ -288,9 +288,12 @@ internal sealed partial class WebGpuGraphicsDevice
         return true;
     }
 
-    // The canvas alone is drawn anew each frame: what goes into a texture may be drawn once, and what is marked in the
-    // stencil goes with what is drawn by it.
-    private bool CanLeaveOut() => _drawsOnCanvas && !StencilTestEnabled;
+    private bool CanLeaveOut()
+    {
+        // The canvas alone is drawn anew each frame: what goes into a texture may be drawn once, and what is marked in
+        // the stencil goes with what is drawn by it.
+        return _drawsOnCanvas && !StencilTestEnabled;
+    }
 
     private bool SetClip()
     {

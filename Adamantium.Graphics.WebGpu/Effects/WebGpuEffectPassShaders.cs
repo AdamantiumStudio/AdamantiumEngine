@@ -175,9 +175,12 @@ internal sealed class WebGpuEffectPassShaders : IEffectPassShaders
         return added;
     }
 
-    // A pass without a pixel shader still draws into targets, whose colors it leaves alone.
-    private GpuRenderPipelineDescriptor Describe(in WebGpuPipelineState state) =>
-        state.ToDescriptor(_name, _layout, _vertex, PixelModule ?? _main.DepthClear.PixelModule, _outputs);
+    private GpuRenderPipelineDescriptor Describe(in WebGpuPipelineState state)
+    {
+        // A pass without a pixel shader still draws into targets, whose colors it leaves alone.
+        var pixel = PixelModule ?? _main.DepthClear.PixelModule;
+        return state.ToDescriptor(_name, _layout, _vertex, pixel, _outputs);
+    }
 
     private async Task MakeAsync(WebGpuPassPipeline wanted, GpuRenderPipelineDescriptor descriptor)
     {

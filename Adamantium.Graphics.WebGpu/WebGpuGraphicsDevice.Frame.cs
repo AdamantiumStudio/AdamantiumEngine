@@ -143,7 +143,6 @@ internal sealed partial class WebGpuGraphicsDevice
 
     public bool SurfaceComposesWithAlpha(PresentationParameters parameters) => true;
 
-    // Most pipelines are ready in a moment, a cached one at once: till then nothing on the screen goes and comes back.
     private bool HoldsIncomplete()
     {
         if (!IsFrameIncomplete)
@@ -157,6 +156,7 @@ internal sealed partial class WebGpuGraphicsDevice
             _incompleteSince = Stopwatch.GetTimestamp();
         }
 
+        // Most pipelines are ready in a moment, a cached one at once: till then nothing on the screen goes and returns.
         return Stopwatch.GetElapsedTime(_incompleteSince) < LongestHold;
     }
 
