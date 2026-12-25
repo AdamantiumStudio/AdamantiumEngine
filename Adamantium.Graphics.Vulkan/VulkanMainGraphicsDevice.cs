@@ -146,10 +146,20 @@ internal sealed class VulkanMainGraphicsDevice : MainGraphicsDevice
     {
         EnableDynamicRendering = true;
         VulkanInstance = VulkanInstance.Create(name, enableDebug, vulkanSettings);
-        GraphicsAdapter = VulkanInstance.MainGraphicsAdapter;
-        QueueFamilyContainer = GraphicsAdapter.FindQueueFamilies();
         BuffersCount = settings.FramesInFlight;
-        CreateLogicalDevice();
+        try
+        {
+            GraphicsAdapter = VulkanInstance.MainGraphicsAdapter;
+            QueueFamilyContainer = GraphicsAdapter.FindQueueFamilies();
+            CreateLogicalDevice();
+        }
+        catch
+        {
+            // Nobody will have this device to dispose: a card without what was asked leaves no instance behind.
+            VulkanInstance.Dispose();
+            throw;
+        }
+
         unsafe
         {
             if (LogicalDevice != null)
