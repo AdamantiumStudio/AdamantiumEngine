@@ -14,6 +14,10 @@ internal partial class VulkanGraphicsDevice
     /// queues ran in between counts too. 0 when the device cannot time.</summary>
     public double LastGpuFrameMs { get; private set; }
 
+    public ulong DeviceMemoryBytes => MainDevice.DeviceMemoryBytes;
+
+    public ulong DeviceMemoryBudgetBytes => MainDevice.DeviceMemoryBudgetBytes;
+
     private void StartGpuTimer(CommandBuffer commandBuffer)
     {
         if (_gpuTimestamps == null && (_gpuTimestampsFailed || !CreateGpuTimestamps())) return;

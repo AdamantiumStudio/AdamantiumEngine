@@ -52,6 +52,10 @@ internal sealed partial class MetalGraphicsDevice
 
     public double LastGpuFrameMs { get; private set; }
 
+    public ulong DeviceMemoryBytes => MainDevice.Device.CurrentAllocatedSize;
+
+    public ulong DeviceMemoryBudgetBytes => MainDevice.Device.RecommendedMaxWorkingSetSize;
+
     public double LastFenceWaitMs { get; private set; }
 
     public bool CanPresent { get; private set; }

@@ -284,6 +284,10 @@ public interface IGraphicsDevice: IDrawableDevice, IDynamicStateDevice, IDisposa
     /// queues ran in between counts too. 0 when the device cannot time.</summary>
     double LastGpuFrameMs { get; }
 
+    ulong DeviceMemoryBytes { get; }
+
+    ulong DeviceMemoryBudgetBytes { get; }
+
     double LastFenceWaitMs { get; }
 
     /// <summary>Sends the draws that follow into a secondary command buffer for this frame slot instead of the frame's

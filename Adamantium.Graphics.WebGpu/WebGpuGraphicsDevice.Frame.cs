@@ -37,6 +37,10 @@ internal sealed partial class WebGpuGraphicsDevice
 
     public double LastGpuFrameMs => 0;
 
+    public ulong DeviceMemoryBytes => MainDevice.DeviceMemory.Size + (ulong)long.Max(0, MainDevice.ImageBytes);
+
+    public ulong DeviceMemoryBudgetBytes => 0;
+
     public double LastFenceWaitMs => 0;
 
     public bool CanPresent { get; private set; }

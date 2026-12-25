@@ -68,6 +68,7 @@ public sealed class VulkanSettings
 
         settings.OptionalDeviceExtensions.AddRange(
         [
+            Constants.VK_EXT_MEMORY_BUDGET_EXTENSION_NAME,
             Constants.VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME,
             Constants.VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME,
             Constants.VK_KHR_EXTERNAL_SEMAPHORE_WIN32_EXTENSION_NAME,
