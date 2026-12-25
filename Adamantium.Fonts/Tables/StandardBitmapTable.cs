@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace Adamantium.Fonts.Tables;
@@ -10,7 +11,7 @@ internal sealed class StandardBitmapTable : ColorBitmapTable
     private readonly int[] sizes;
     private readonly int[] strikes;
 
-    private StandardBitmapTable(byte[] data, int glyphCount, int[] strikes, int[] sizes) : base(data)
+    private StandardBitmapTable(ArraySegment<byte> data, int glyphCount, int[] strikes, int[] sizes) : base(data)
     {
         this.glyphCount = glyphCount;
         this.strikes = strikes;
@@ -19,15 +20,15 @@ internal sealed class StandardBitmapTable : ColorBitmapTable
 
     public override IReadOnlyList<int> Sizes => sizes;
 
-    public static StandardBitmapTable Create(byte[] data, int glyphCount)
+    public static StandardBitmapTable Create(ArraySegment<byte> data, int glyphCount)
     {
-        if (data == null || data.Length < 8 || glyphCount <= 0)
+        if (data.Count < 8 || glyphCount <= 0)
         {
             return null;
         }
 
         var count = (int)(data[4] << 24 | data[5] << 16 | data[6] << 8 | data[7]);
-        if (count <= 0 || 8L + count * 4L > data.Length)
+        if (count <= 0 || 8L + count * 4L > data.Count)
         {
             return null;
         }
@@ -37,7 +38,7 @@ internal sealed class StandardBitmapTable : ColorBitmapTable
         for (var i = 0; i < count; i++)
         {
             var at = data[8 + i * 4] << 24 | data[9 + i * 4] << 16 | data[10 + i * 4] << 8 | data[11 + i * 4];
-            if (at < 0 || at + 4L + (glyphCount + 1) * 4L > data.Length || (data[at] << 8 | data[at + 1]) == 0)
+            if (at < 0 || at + 4L + (glyphCount + 1) * 4L > data.Count || (data[at] << 8 | data[at + 1]) == 0)
             {
                 continue;
             }

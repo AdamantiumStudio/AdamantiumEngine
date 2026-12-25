@@ -35,6 +35,30 @@ public sealed class ObjCClassBuilder
         return this;
     }
 
+    /// <summary>The same for a method of the class itself, not of its instances.</summary>
+    public ObjCClassBuilder AddClassMethod(string selector, IntPtr implementation, string types)
+    {
+        if (!ObjCRuntime.AddMethod(ObjCRuntime.GetClassOf(_class), ObjCRuntime.RegisterSelector(selector),
+                implementation, types))
+        {
+            throw new InvalidOperationException($"The class method {selector} was not added");
+        }
+
+        return this;
+    }
+
+    /// <summary>Adds an integer every instance has of its own, 0 at first; read and set through
+    /// <see cref="ObjCInteger"/>.</summary>
+    public ObjCClassBuilder AddInteger(string name)
+    {
+        if (!ObjCRuntime.AddInstanceVariable(_class, name, (nuint)IntPtr.Size, (byte)Math.Log2(IntPtr.Size), "q"))
+        {
+            throw new InvalidOperationException($"The integer {name} was not added");
+        }
+
+        return this;
+    }
+
     /// <summary>Declares that the class conforms to <paramref name="protocol"/>.</summary>
     public ObjCClassBuilder AddProtocol(string protocol)
     {

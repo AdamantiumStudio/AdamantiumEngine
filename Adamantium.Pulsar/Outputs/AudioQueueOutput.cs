@@ -4,8 +4,8 @@ using Adamantium.Apple.AudioToolbox;
 
 namespace Adamantium.Pulsar.Outputs;
 
-/// <summary>The default output device of macOS: buffers queued with the system, each rendered anew once it was played. The
-/// queue follows the default device by itself.</summary>
+/// <summary>The default output device of macOS and iOS: buffers queued with the system, each rendered anew once it was
+/// played. The queue follows the default device by itself.</summary>
 internal sealed unsafe class AudioQueueOutput(AudioFormat format, TimeSpan buffer) : DeviceOutput(format, buffer)
 {
     private static readonly TimeSpan Period = TimeSpan.FromMilliseconds(10);

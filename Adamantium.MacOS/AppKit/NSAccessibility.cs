@@ -7,7 +7,7 @@ namespace Adamantium.MacOS.AppKit;
 
 /// <summary>What an application tells the Mac's accessibility - VoiceOver, Zoom, Voice Control - of what changed in its
 /// elements: AppKit's notifications by their names. Main thread only.</summary>
-public static class NSAccessibility
+public static unsafe class NSAccessibility
 {
     /// <summary>Another element has the keyboard.</summary>
     public const string FocusedElementChanged = "AXFocusedUIElementChanged";
@@ -41,6 +41,14 @@ public static class NSAccessibility
 
     /// <summary>An element went.</summary>
     public const string ElementDestroyed = "AXUIElementDestroyed";
+
+    // Looked up, not imported: an application for an iPad carries this library along, and the .NET SDK links every
+    // framework an import names, which iPadOS has not got.
+    private static readonly IntPtr PostNotificationFunction =
+        NativeLibrary.GetExport(AppKitFramework.Library, "NSAccessibilityPostNotification");
+    private static readonly IntPtr ZoomEnabledFunction = NativeLibrary.GetExport(
+        NativeLibrary.Load("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"),
+        "UAZoomEnabled");
 
     private static readonly IntPtr WorkspaceClass = GetWorkspaceClass();
     private static readonly IntPtr SharedWorkspaceSelector = ObjCRuntime.RegisterSelector("sharedWorkspace");
@@ -89,10 +97,8 @@ public static class NSAccessibility
         }
     }
 
-    [DllImport("/System/Library/Frameworks/AppKit.framework/AppKit", EntryPoint = "NSAccessibilityPostNotification")]
-    private static extern void Post(IntPtr element, IntPtr notification);
+    private static void Post(IntPtr element, IntPtr notification) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, void>)PostNotificationFunction)(element, notification);
 
-    [DllImport("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", EntryPoint = "UAZoomEnabled")]
-    [return: MarshalAs(UnmanagedType.U1)]
-    private static extern bool ZoomEnabled();
+    private static bool ZoomEnabled() => ((delegate* unmanaged<byte>)ZoomEnabledFunction)() != 0;
 }

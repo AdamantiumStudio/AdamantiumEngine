@@ -130,7 +130,29 @@ internal static class FontFaceReader
         return ranges;
     }
 
-    private static FontFace ReadFace(Stream stream, long offset, string path, int index)
+    /// <summary>For each font of the file, the number of the first one that draws with the same glyphs: its own when no
+    /// font before it does.</summary>
+    public static int[] ReadGlyphOwners(Stream stream)
+    {
+        if (ReadTag(stream, 0) != "ttcf")
+        {
+            return [0];
+        }
+
+        var owners = new int[(int)ReadUInt32(stream, 8)];
+        var known = new Dictionary<long, int>();
+        for (var i = 0; i < owners.Length; i++)
+        {
+            var tables = ReadTables(stream, ReadUInt32(stream, 12 + 4 * i));
+            var hasOutlines = tables.TryGetValue("glyf", out var outlines) ||
+                              tables.TryGetValue("CFF ", out outlines) || tables.TryGetValue("CFF2", out outlines);
+            owners[i] = hasOutlines && !known.TryAdd(outlines, i) ? known[outlines] : i;
+        }
+
+        return owners;
+    }
+
+    private static Dictionary<string, long> ReadTables(Stream stream, long offset)
     {
         var tables = new Dictionary<string, long>();
         var count = ReadUInt16(stream, offset + 4);
@@ -140,6 +162,12 @@ internal static class FontFaceReader
             tables[ReadTag(stream, record)] = ReadUInt32(stream, record + 8);
         }
 
+        return tables;
+    }
+
+    private static FontFace ReadFace(Stream stream, long offset, string path, int index)
+    {
+        var tables = ReadTables(stream, offset);
         if (!tables.TryGetValue("name", out var name))
         {
             return null;

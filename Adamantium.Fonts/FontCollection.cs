@@ -128,10 +128,11 @@ public sealed class FontCollection
         return FontMatcher.Match(FacesOf(family), weight, style, stretch);
     }
 
-    /// <summary>Loads a face: its typeface is parsed once and shared.</summary>
+    /// <summary>Loads a face: it is parsed once and shared, without the faces of its file that have other glyphs.
+    /// </summary>
     public static IFont Load(FontFace face)
     {
-        return FontOf(TypefaceStore.GetTypeface(face.Path), face);
+        return TypefaceStore.GetFont(face);
     }
 
     /// <summary>Loads a face at a weight, width and style: a variable face sets its 'wght' and 'wdth' axes to them, and
@@ -143,31 +144,25 @@ public sealed class FontCollection
     }
 
     /// <summary>The face at a weight and width, as <see cref="Load(FontFace, FontWeight, FontStretch, FontStyle)"/> gives it, when
-    /// its file is already parsed; otherwise false, and the file is parsed on a worker
+    /// it is already parsed; otherwise false, and it is parsed on a worker
     /// (<see cref="TypefaceStore.LoadInBackground"/>), which raises <see cref="TypefaceStore.Loaded"/> when done. Never
     /// waits.</summary>
     public static bool TryLoad(FontFace face, FontWeight weight, FontStretch stretch, out IFont font) =>
         TryLoad(face, weight, stretch, FontStyle.Normal, out font);
 
     /// <summary>The face at a weight, width and style, as <see cref="Load(FontFace, FontWeight, FontStretch, FontStyle)"/>
-    /// gives it, when its file is already parsed; otherwise false, as <see cref="TryLoad(FontFace, FontWeight, FontStretch, out IFont)"/>.</summary>
+    /// gives it, when it is already parsed; otherwise false, as
+    /// <see cref="TryLoad(FontFace, FontWeight, FontStretch, out IFont)"/>.</summary>
     public static bool TryLoad(FontFace face, FontWeight weight, FontStretch stretch, FontStyle style, out IFont font)
     {
-        if (!TypefaceStore.TryGetTypeface(face.Path, out var typeface))
+        if (!TypefaceStore.TryGetFont(face, out font))
         {
-            TypefaceStore.LoadInBackground(face.Path);
-            font = null;
+            TypefaceStore.LoadInBackground(face);
             return false;
         }
 
-        font = Vary(FontOf(typeface, face), face, weight, stretch, style);
+        font = Vary(font, face, weight, stretch, style);
         return true;
-    }
-
-    private static IFont FontOf(Typeface typeface, FontFace face)
-    {
-        var index = Math.Min(face.CollectionIndex, typeface.Fonts.Count - 1);
-        return typeface.Fonts[index];
     }
 
     private static IFont Vary(IFont font, FontFace face, FontWeight weight, FontStretch stretch, FontStyle style)
@@ -194,6 +189,10 @@ public sealed class FontCollection
         {
             yield return Environment.GetFolderPath(Environment.SpecialFolder.Fonts);
             yield return Path.Combine(local, "Microsoft", "Windows", "Fonts");
+        }
+        else if (OperatingSystem.IsIOS())
+        {
+            yield return "/System/Library/Fonts";
         }
         else if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
         {

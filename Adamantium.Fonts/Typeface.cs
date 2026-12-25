@@ -260,12 +260,12 @@ namespace Adamantium.Fonts
         }
 
         /// <summary>The system font of a family ("Segoe UI"), an older family name ("Segoe UI Semibold") or a full
-        /// name ("Segoe UI Bold"), in its regular face when the name is a family; null when there is none. The typeface
-        /// of a file is parsed once and shared (<see cref="TypefaceStore"/>).</summary>
+        /// name ("Segoe UI Bold"), in its regular face when the name is a family; null when there is none. A face is
+        /// parsed once and shared (<see cref="TypefaceStore"/>).</summary>
         public static Typeface LoadSystemFont(string fontName)
         {
             var face = FontCollection.System.Match(fontName);
-            return face == null ? null : TypefaceStore.GetTypeface(face.Path);
+            return face == null ? null : TypefaceStore.GetTypeface(face);
         }
         
         public static Typeface GetFontName(string path)
@@ -346,7 +346,13 @@ namespace Adamantium.Fonts
             return await Task.Run(() => LoadFont(fontData, sampleResolution));
         }
 
-        public static Typeface LoadFont(FontStreamReader fontStream, byte sampleResolution)
+        public static Typeface LoadFont(FontStreamReader fontStream, byte sampleResolution) =>
+            LoadFont(fontStream, sampleResolution, []);
+
+        /// <summary>The fonts of a collection by their numbers in it, all when empty: the others, tens of thousands of
+        /// glyphs each in an East Asian one, are not read.</summary>
+        internal static Typeface LoadFont(FontStreamReader fontStream, byte sampleResolution,
+            IReadOnlyList<int> collectionIndexes)
         {
             var reader = new FontTypeReader(fontStream, Encoding.UTF8, true);
             var fontType = reader.GetFontType();
@@ -358,7 +364,10 @@ namespace Adamantium.Fonts
             {
                 case FontType.Ttf:
                 case FontType.Otf:
-                    parser = new OpenTypeParser(fontStream, sampleResolution);
+                    parser = new OpenTypeParser(fontStream, sampleResolution)
+                    {
+                        CollectionIndexes = collectionIndexes
+                    };
                     break;
                 case FontType.Woff:
                     parser = new WoffParser(fontStream, sampleResolution);
