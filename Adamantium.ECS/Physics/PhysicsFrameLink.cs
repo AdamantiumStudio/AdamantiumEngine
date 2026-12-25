@@ -28,12 +28,12 @@ internal sealed class PhysicsFrameLink
     /// <summary>Its entity's scale: the entities under it stand in it by their own transforms and this.</summary>
     public Matrix4x4<double> Scale { get; set; }
 
-    public WorldPosition Position { get; set; }
+    public WorldPosition Position { get; private set; }
 
-    public Quaternion<double> Rotation { get; set; }
+    public Quaternion<double> Rotation { get; private set; }
 
     /// <summary>The world as it stands in the frame now.</summary>
-    public Matrix4x4<double> FromWorld { get; set; }
+    public Matrix4x4<double> FromWorld { get; private set; }
 
     /// <summary>The world as it stood in the frame when the entities were last stood: where one is set by hand since is
     /// told against that.</summary>
@@ -41,4 +41,14 @@ internal sealed class PhysicsFrameLink
 
     /// <summary>The number of the last look over the scene's gravity sources that found this one.</summary>
     public long SeenInLook { get; set; }
+
+    /// <summary>Has it stand at <paramref name="position"/> in the world, turned by
+    /// <paramref name="rotation"/>.</summary>
+    public void Stand(WorldPosition position, Quaternion<double> rotation)
+    {
+        Position = position;
+        Rotation = rotation;
+        FromWorld = Matrix4x4.CreateTranslation(-position.ToVector())
+                    * Matrix4x4.CreateFromQuaternion(Quaternion<double>.Conjugate(rotation));
+    }
 }

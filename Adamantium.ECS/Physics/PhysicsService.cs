@@ -217,6 +217,13 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
         base.Update(appTime);
     }
 
+    /// <inheritdoc/>
+    public void FollowGravitySources()
+    {
+        if (_simulation != null)
+            FindProcessor()?.CarryEntities();
+    }
+
     // Ground still being made is waited for: no time passes for the bodies meanwhile.
     private void Step(double seconds, bool isGroundReady)
     {

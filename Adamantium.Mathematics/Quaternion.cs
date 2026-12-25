@@ -20,6 +20,20 @@ public static class Quaternion
         return new Quaternion<T>(normalized.X * sin, normalized.Y * sin, normalized.Z * sin, cos);
     }
 
+    /// <summary>The shortest rotation that turns <paramref name="from"/> to <paramref name="to"/>, both of length one;
+    /// one of about half a turn for opposite ones.</summary>
+    public static Quaternion<T> CreateBetween<T>(Vector3<T> from, Vector3<T> to) where T : unmanaged,
+        IFloatingPointIeee754<T>
+    {
+        var cosine = Vector3<T>.Dot(from, to);
+        if (cosine > T.CreateTruncating(-0.99999))
+            return Quaternion<T>.Normalize(new Quaternion<T>(Vector3<T>.Cross(from, to), T.One + cosine));
+
+        // Nearly opposite: half a turn about any axis across the first, then what little is left.
+        var aside = T.Abs(from.X) < T.CreateTruncating(0.9) ? Vector3<T>.UnitX : Vector3<T>.UnitY;
+        return CreateBetween(-from, to) * CreateFromAxisAngle(Vector3<T>.Cross(from, aside), T.Pi);
+    }
+
     /// <summary>The rotation the upper 3x3 part of <paramref name="matrix"/> describes, which must be a pure
     /// rotation.</summary>
     public static Quaternion<T> CreateFromRotationMatrix<T>(Matrix4x4<T> matrix) where T : unmanaged, IFloatingPointIeee754<T> =>

@@ -40,6 +40,45 @@ public partial class PhysicsServiceTests
         });
     }
 
+    // Whatever looks at the box between the globe's move and the physics' frame finds it on the globe, not a frame's
+    // way behind; one set by hand in that frame is where it was set, on the globe too.
+    [Test]
+    public void ABoxOnAGlobeMovedAheadOfThePhysics_IsFoundOnIt()
+    {
+        UseSteppedPhysics();
+        var globe = AddGlobe(1);
+        AddGlobeGround(globe, Vector3<double>.UnitX);
+        var box = AddBox("Box", new WorldPosition(StandOver(globe, Vector3<double>.UnitX, GlobeRadius + 0.5)), 0.5);
+        Play();
+        Fly(globe, 1);
+        var stood = StandFrom(globe, box);
+        var strayed = 0.0;
+        for (var frame = 0; frame < 30; frame++)
+        {
+            globe.Transform.Position += new Vector3<double>(2.5e6, 300, 0);
+            globe.Transform.Rotation = Quaternion.CreateFromAxisAngle(SpinAxis, 0.3) * globe.Transform.Rotation;
+            _physics.FollowGravitySources();
+            strayed = Math.Max(strayed, (StandFrom(globe, box) - stood).Length());
+            Frame(FrameSeconds);
+            strayed = Math.Max(strayed, (StandFrom(globe, box) - stood).Length());
+        }
+
+        var speed = _physics.GetLinearVelocity(box).Length();
+        box.Transform.Position = new WorldPosition(StandOver(globe, Vector3<double>.UnitX, GlobeRadius + 50));
+        globe.Transform.Position += new Vector3<double>(2.5e6, 300, 0);
+        _physics.FollowGravitySources();
+        Frame(FrameSeconds);
+
+        TestContext.Out.WriteLine($"strayed {strayed:E2} m, goes at {speed:E2} m/s");
+        Assert.Multiple(() =>
+        {
+            Assert.That(strayed, Is.LessThan(1e-3));
+            Assert.That(speed, Is.LessThan(0.01f), "at rest all along");
+            Assert.That(StandFrom(globe, box).Length(), Is.EqualTo(GlobeRadius + 50).Within(0.05),
+                "where it was set by hand");
+        });
+    }
+
     // A box under the globe in the tree does not have its transform touched while the globe carries it.
     [Test]
     public void AChildRestingOnAFlyingGlobe_KeepsItsPlaceUnderIt()

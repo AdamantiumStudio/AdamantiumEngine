@@ -35,6 +35,12 @@ public interface IPhysicsService : IGameService
     /// <summary>Whether the physics moves <paramref name="entity"/> in the game playing.</summary>
     bool Moves(Entity entity);
 
+    /// <summary>Stands what the physics moves in reach of a gravity source
+    /// (<see cref="ECS.Components.IGravitySource"/>) by it where it is now: for what moves the sources ahead of the
+    /// physics' own update, so the rest of the frame does not see them apart. Nothing while no game plays or no source
+    /// moved.</summary>
+    void FollowGravitySources();
+
     /// <summary><paramref name="entity"/>'s body as a chain of its actions and readings.</summary>
     EntityBodyActions Body(Entity entity) => new(this, entity);
 
