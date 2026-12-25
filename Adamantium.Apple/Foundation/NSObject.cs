@@ -34,6 +34,13 @@ public static unsafe class NSObject
             ((delegate* unmanaged<IntPtr, IntPtr, void>)ObjCRuntime.MessageSend)(instance, ReleaseSelector);
     }
 
+    /// <summary>Ends a dealloc of <paramref name="instance"/>'s class, made right under NSObject: frees it.</summary>
+    public static void PassOnDeallocate(IntPtr instance, IntPtr selector)
+    {
+        var super = new ObjCSuper { Receiver = instance, Superclass = ObjCRuntime.GetClass("NSObject") };
+        ((delegate* unmanaged<ObjCSuper*, IntPtr, void>)ObjCRuntime.MessageSendSuper)(&super, selector);
+    }
+
     /// <summary>[instance autorelease]: released with the pool in effect; answers the instance.</summary>
     public static IntPtr Autorelease(IntPtr instance) => Send(instance, AutoreleaseSelector);
 

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using NUnit.Framework;
 
@@ -63,6 +64,28 @@ public class AudioPlayerStationTests
         // Stopped, its song is over by the time it plays again.
         _player.Stop();
         Assert.That(_player.StreamTitle, Is.Null);
+    }
+
+    // The song goes before the player says it stopped: the lock screen, told of it then, is told that nothing plays.
+    [Test]
+    public void ClosedWhileAStationPlays_TheSystemIsNotToldThatItPlays()
+    {
+        using var station = new StationServer(ReadMp3());
+        _player.Tracks.Add(new AudioTrack(station.Address));
+        _player.PlayOrPause();
+        RenderInTimeUntil(() => _player.IsPlaying && _player.StreamTitle != null);
+        var rate = -1.0;
+        _player.PropertyChanged += ReadRate;
+
+        _player.Close();
+
+        Assert.That(rate, Is.Zero);
+
+        void ReadRate(object sender, PropertyChangedEventArgs e)
+        {
+            if (e.PropertyName == nameof(AudioPlayer.StreamTitle))
+                rate = _player.DescribeNowPlaying().Rate;
+        }
     }
 
     // Stopped and played by hand, a station the list went on to is the one chosen: not answering, it is said, and the

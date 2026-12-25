@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.Versioning;
 using Adamantium.Apple.CoreGraphics;
 using Adamantium.Apple.Foundation;
 using Adamantium.Apple.ObjectiveC;
@@ -22,6 +23,8 @@ public static unsafe class UIView
     private static readonly IntPtr AddSubviewSelector = ObjCRuntime.RegisterSelector("addSubview:");
     private static readonly IntPtr AddGestureRecognizerSelector = ObjCRuntime.RegisterSelector("addGestureRecognizer:");
     private static readonly IntPtr SafeAreaInsetsSelector = ObjCRuntime.RegisterSelector("safeAreaInsets");
+    private static readonly IntPtr InsetsForRegionSelector =
+        ObjCRuntime.RegisterSelector("edgeInsetsForLayoutRegion:");
     private static readonly IntPtr SetNeedsLayoutSelector = ObjCRuntime.RegisterSelector("setNeedsLayout");
     private static readonly IntPtr SetContentScaleSelector = ObjCRuntime.RegisterSelector("setContentScaleFactor:");
     private static readonly IntPtr SetMultipleTouchSelector =
@@ -93,6 +96,13 @@ public static unsafe class UIView
     /// the line that leads home.</summary>
     public static UIEdgeInsets SafeAreaInsetsOf(IntPtr view) =>
         ((delegate* unmanaged<IntPtr, IntPtr, UIEdgeInsets>)ObjCRuntime.MessageSend)(view, SafeAreaInsetsSelector);
+
+    /// <summary>How far in from its edges <paramref name="region"/> of the view lies, one of
+    /// <see cref="UIViewLayoutRegion"/>.</summary>
+    [SupportedOSPlatform("ios26.0")]
+    public static UIEdgeInsets InsetsOf(IntPtr view, IntPtr region) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, UIEdgeInsets>)ObjCRuntime.MessageSend)(view,
+            InsetsForRegionSelector, region);
 
     /// <summary>Has the view laid out again (layoutSubviews) before the next frame.</summary>
     public static void SetNeedsLayout(IntPtr view) => NSObject.Send(view, SetNeedsLayoutSelector);
