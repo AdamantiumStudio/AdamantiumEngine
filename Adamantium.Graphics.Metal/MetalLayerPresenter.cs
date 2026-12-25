@@ -1,9 +1,9 @@
 using System;
+using Adamantium.Apple.CoreGraphics;
+using Adamantium.Apple.QuartzCore;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
-using Adamantium.MacOS.CoreGraphics;
-using Adamantium.MacOS.QuartzCore;
 using Adamantium.Mathematics;
 using Adamantium.Metal;
 using QuantumBinding.Utils;

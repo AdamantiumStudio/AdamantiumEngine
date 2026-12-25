@@ -1,14 +1,14 @@
 using System;
-using Adamantium.MacOS.CoreGraphics;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.CoreGraphics;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
 /// <summary>A display: its frame in points, its scale and how many frames a second it shows.</summary>
 public static unsafe class NSScreen
 {
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSScreen");
+    private static readonly IntPtr Class = AppKitFramework.GetClass("NSScreen");
     private static readonly IntPtr MainScreenSelector = ObjCRuntime.RegisterSelector("mainScreen");
     private static readonly IntPtr FrameSelector = ObjCRuntime.RegisterSelector("frame");
     private static readonly IntPtr VisibleFrameSelector = ObjCRuntime.RegisterSelector("visibleFrame");

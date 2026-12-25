@@ -1,7 +1,7 @@
 using System;
-using Adamantium.MacOS.CoreGraphics;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.CoreGraphics;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
@@ -9,7 +9,7 @@ namespace Adamantium.MacOS.AppKit;
 /// event to wake the event loop with.</summary>
 public static unsafe class NSEvent
 {
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSEvent");
+    private static readonly IntPtr Class = AppKitFramework.GetClass("NSEvent");
     private static readonly IntPtr TypeSelector = ObjCRuntime.RegisterSelector("type");
     private static readonly IntPtr SubtypeSelector = ObjCRuntime.RegisterSelector("subtype");
     private static readonly IntPtr WindowSelector = ObjCRuntime.RegisterSelector("window");

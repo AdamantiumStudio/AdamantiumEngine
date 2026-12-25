@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using Adamantium.MacOS.AudioToolbox;
+using Adamantium.Apple.AudioToolbox;
 
 namespace Adamantium.Pulsar.Outputs;
 

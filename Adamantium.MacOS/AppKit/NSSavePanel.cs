@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
@@ -14,8 +14,8 @@ public static unsafe class NSSavePanel
     private static readonly IntPtr TypesFramework = NativeLibrary.Load(
         "/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers");
 
-    private static readonly IntPtr SaveClass = ObjCFrameworks.GetClass("NSSavePanel");
-    private static readonly IntPtr OpenClass = ObjCFrameworks.GetClass("NSOpenPanel");
+    private static readonly IntPtr SaveClass = AppKitFramework.GetClass("NSSavePanel");
+    private static readonly IntPtr OpenClass = AppKitFramework.GetClass("NSOpenPanel");
     private static readonly IntPtr SavePanelSelector = ObjCRuntime.RegisterSelector("savePanel");
     private static readonly IntPtr OpenPanelSelector = ObjCRuntime.RegisterSelector("openPanel");
     private static readonly IntPtr SetMessageSelector = ObjCRuntime.RegisterSelector("setMessage:");

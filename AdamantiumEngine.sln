@@ -27,6 +27,8 @@ Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Adamantium.Imaging", "Adama
 EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Adamantium.Engine.Compiler", "Adamantium.Engine.Compiler\Adamantium.Engine.Compiler.csproj", "{7745D669-6AE3-4BBD-8A3F-200D5918056C}"
 EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Adamantium.Apple", "Adamantium.Apple\Adamantium.Apple.csproj", "{4964C523-0EF7-410B-954D-AD53EFFD02C0}"
+EndProject
 Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Adamantium.MacOS", "Adamantium.MacOS\Adamantium.MacOS.csproj", "{9E5450F1-EBD3-4CFB-846C-B2FB0E11FCD0}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Solution Items", "Solution Items", "{A2ED49F9-8458-4DB5-8F9B-CEC7D3FC3358}"
@@ -255,6 +257,18 @@ Global
 		{9E5450F1-EBD3-4CFB-846C-B2FB0E11FCD0}.Release|x64.Build.0 = Release|Any CPU
 		{9E5450F1-EBD3-4CFB-846C-B2FB0E11FCD0}.Release|x86.ActiveCfg = Release|Any CPU
 		{9E5450F1-EBD3-4CFB-846C-B2FB0E11FCD0}.Release|x86.Build.0 = Release|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Debug|x64.Build.0 = Debug|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Debug|x86.Build.0 = Debug|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Release|x64.ActiveCfg = Release|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Release|x64.Build.0 = Release|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Release|x86.ActiveCfg = Release|Any CPU
+		{4964C523-0EF7-410B-954D-AD53EFFD02C0}.Release|x86.Build.0 = Release|Any CPU
 		{FE62CA11-1BD3-4C88-B0F4-7C0A1F593F0E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{FE62CA11-1BD3-4C88-B0F4-7C0A1F593F0E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{FE62CA11-1BD3-4C88-B0F4-7C0A1F593F0E}.Debug|x64.ActiveCfg = Debug|Any CPU
