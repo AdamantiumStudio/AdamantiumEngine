@@ -44,6 +44,36 @@ public class DecorationLineTests
         Assert.That(overline.Height, Is.EqualTo(Rect(layout, TextAdornmentKind.Underline).Height).Within(1e-3));
     }
 
+    // The space a line is broken at hangs past its last word: the line under the text ends with the word.
+    [Test]
+    public void AnUnderline_LeavesOutTheSpaceItsLineIsBrokenAt()
+    {
+        var typeface = Typeface.LoadFont(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fonts",
+            "SourceSans3-Regular.ttf"));
+        var layout = new TextLayout(typeface, typeface.Fonts[0]) { Fallback = null };
+        var attributed = new AttributedText("Lined text ");
+        attributed.Apply(0, 11, new TextAttributes
+        {
+            Decorations = TextDecorations.Underline, Background = new Color(255, 255, 0, 255),
+        });
+        layout.ProcessText(attributed, FontSize, new Size<double>(60, double.NaN), TextWrapping.WrapByWords,
+            TextTrimming.None, HorizontalTextAlignment.Left, VerticalTextAlignment.Top);
+        Assume.That(layout.LineCount, Is.EqualTo(2));
+        var word = layout.GetRangeRects(0, 5).Single();
+        var withSpace = layout.GetRangeRects(0, 6).Single();
+        var last = layout.GetRangeRects(6, 11).Single();
+        var lines = layout.GetAdornments().Where(a => a.Kind == TextAdornmentKind.Underline).ToList();
+        var ground = layout.GetAdornments().First(a => a.Kind == TextAdornmentKind.Background);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(withSpace.Right, Is.GreaterThan(word.Right + 1), "the space has a width");
+            Assert.That(lines[0].Rect.Right, Is.EqualTo(word.Right).Within(0.01));
+            Assert.That(lines[1].Rect.Right, Is.EqualTo(last.Right).Within(0.01), "a space of its own at the text's end");
+            Assert.That(ground.Rect.Right, Is.EqualTo(withSpace.Right).Within(0.01), "the ground is under all of it");
+        });
+    }
+
     [Test]
     public void ALine_TakesItsThicknessOffsetColorAndDashes()
     {
