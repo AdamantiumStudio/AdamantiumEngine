@@ -90,6 +90,7 @@ public abstract class PointerTool : ToolsProcessor
                 EndEdit();
             }
 
+            EndGesture();
             Highlight(null, null);
             return;
         }
@@ -343,6 +344,11 @@ public abstract class PointerTool : ToolsProcessor
     /// <summary>Carries on a gesture of the tool's own each frame, before anything else the pointer does; true while it
     /// lasts.</summary>
     protected virtual bool ContinueGesture(InputWormhole input, Camera camera) => false;
+
+    /// <summary>Ends a gesture of the tool's own where it last was: the pointer is over no output any more.</summary>
+    protected virtual void EndGesture()
+    {
+    }
 
     /// <summary>Whether the key is held on the output taking the keyboard: Shift adds a click's entity to the selection,
     /// Control takes it out.</summary>

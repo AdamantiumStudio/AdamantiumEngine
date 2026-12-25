@@ -16,9 +16,10 @@ namespace Adamantium.Engine.Tools;
 /// once something of it is selected, an icon's entity as it is - with Shift held adding it to the selection, with Control
 /// taking it out; a marked entity or a spawn point shown by its icon (<see cref="EntityIcons.IsMarked"/>,
 /// <see cref="EntityIcons.IconOf"/>) - clicked by the icon or its own form - is also dragged in the plane facing the eye,
-/// one with meshes of its own and no icon is not. A drag from nothing draws a frame across the screen that selects, CAD style, what lies wholly
-/// inside it when drawn to the right and whatever it touches when drawn to the left (<see cref="ScreenFrame"/>), each as
-/// a click on it would choose it (<see cref="ToolsService.ChooseIn"/>); a click on nothing selects nothing.
+/// one with meshes of its own and no icon is not. A drag from nothing, or from an entity the press does not drag - its
+/// click waits for the release - draws a frame across the screen that selects, CAD style, what lies wholly inside it
+/// when drawn to the right and whatever it touches when drawn to the left (<see cref="ScreenFrame"/>), each as a click
+/// on it would choose it (<see cref="ToolsService.ChooseIn"/>); a click on nothing selects nothing.
 /// </summary>
 public class SelectTool : PointerTool
 {
@@ -55,14 +56,14 @@ public class SelectTool : PointerTool
     protected override Handles DragsClicked(Entity entity) =>
         EntityIcons.IsMarked(entity) && Find<EntityIcons>()?.IconOf(entity) != null ? mover : null;
 
-    /// <summary>Whether a press on an entity waits for the release to click it, and draws a frame instead once the
-    /// pointer moves away: for a tool whose click cannot be taken back.</summary>
+    /// <summary>Whether a press on an entity it would drag waits for the release to click it too, and draws a frame
+    /// instead once the pointer moves away: for a tool whose click cannot be taken back.</summary>
     protected virtual bool ClicksOnRelease => false;
 
     protected override bool PressedOnNothing(InputWormhole input, Camera camera) => BeginGesture(input, camera, null);
 
     protected override bool PressedOn(Entity entity, InputWormhole input, Camera camera) =>
-        ClicksOnRelease && BeginGesture(input, camera, entity);
+        (ClicksOnRelease || DragsClicked(entity) == null) && BeginGesture(input, camera, entity);
 
     private bool BeginGesture(InputWormhole input, Camera camera, Entity entity)
     {
@@ -90,12 +91,24 @@ public class SelectTool : PointerTool
             return false;
         }
 
-        frameTo = input.RelativePosition;
-        framing |= Vector2F.Distance(frameTo, frameFrom) > FrameSlop * camera.PixelsPerPoint;
         if (input.IsMouseButtonDown(MouseButton.Left))
         {
+            // Only while held: read once a frame, the pointer has moved on by the frame the button is seen let go in.
+            frameTo = input.RelativePosition;
+            framing |= Vector2F.Distance(frameTo, frameFrom) > FrameSlop * camera.PixelsPerPoint;
             Tools.TakePointer();
             return true;
+        }
+
+        EndGesture();
+        return true;
+    }
+
+    protected override void EndGesture()
+    {
+        if (!pressed)
+        {
+            return;
         }
 
         pressed = false;
@@ -103,7 +116,11 @@ public class SelectTool : PointerTool
         {
             if (pressedOn != null)
             {
-                Clicked(pressedOn);
+                // Gone from the scene since the press - deleted with a key - it is no click.
+                if (pressedOn.Scene == Tools.Scene)
+                {
+                    Clicked(pressedOn);
+                }
             }
             else if (!Modifier(Keys.Shift) && !Modifier(Keys.Control))
             {
@@ -111,16 +128,14 @@ public class SelectTool : PointerTool
             }
 
             pressedOn = null;
-            return true;
+            return;
         }
 
         pressedOn = null;
-
         framing = false;
         framed.Clear();
-        Tools.ChooseIn(camera, new ScreenFrame(frameFrom, frameTo), framed, removing: Modifier(Keys.Control));
+        Tools.ChooseIn(frameCamera, new ScreenFrame(frameFrom, frameTo), framed, removing: Modifier(Keys.Control));
         Framed(framed);
-        return true;
     }
 
     /// <summary>What a frame drawn across the screen took: selects it - with Shift adding it to the selection, with

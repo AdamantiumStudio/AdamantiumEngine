@@ -241,6 +241,108 @@ public class MultipleSelectionTests
         Assert.That(selection.Items, Is.EquivalentTo(new[] { left, right }));
     }
 
+    // Whatever fills the view - a planet's ground - is under every press: a frame starts on it all the same, and a click
+    // on it selects it once let go.
+    [Test]
+    public void AFrameWithTheSelectTool_StartsOnAnEntityToo_AndAClickSelectsItOnceLetGo()
+    {
+        tools.Tool = new SelectTool();
+        Frame();
+
+        output.Pointer = PixelOf(left.Transform.Position);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        var whilePressed = new List<Entity>(selection.Items);
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+        var clicked = new List<Entity>(selection.Items);
+
+        // Pressed on the right one and drawn to the left past the other: a frame, taking whatever it touches.
+        output.Pointer = PixelOf(right.Transform.Position);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        output.Pointer = PixelOf(left.Transform.Position) - new Vector2F(120);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(whilePressed, Is.Empty, "a click waits for the release");
+            Assert.That(clicked, Is.EqualTo(new[] { left }));
+            Assert.That(selection.Items, Is.EquivalentTo(new[] { left, right }));
+        });
+    }
+
+    // The pointer is read once a frame: let go and moved on before the next, a click is still a click where it was held.
+    [Test]
+    public void AClickWithTheSelectTool_StaysAClick_WhenThePointerMovesOnAsItIsLetGo()
+    {
+        tools.Tool = new SelectTool();
+        Frame();
+
+        output.Pointer = PixelOf(left.Transform.Position);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        output.Pointer = PixelOf(left.Transform.Position) + new Vector2F(60);
+        Frame();
+
+        Assert.That(selection.Items, Is.EqualTo(new[] { left }));
+    }
+
+    // Drawn out past the view's edge and let go there, a frame takes what it held - at once, and not when the pointer
+    // comes back over the view.
+    [Test]
+    public void AFrameLetGoOutsideTheView_TakesWhatItHeld_AtOnce()
+    {
+        tools.Tool = new SelectTool();
+        Frame();
+
+        output.Pointer = PixelOf(left.Transform.Position) - new Vector2F(120);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        output.Pointer = PixelOf(right.Transform.Position) + new Vector2F(120);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        output.PointerOver = false;
+        Frame();
+        var atOnce = new List<Entity>(selection.Items);
+
+        output.PointerOver = true;
+        output.Pointer = new Vector2F(5);
+        Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(atOnce, Is.EquivalentTo(new[] { left, right }));
+            Assert.That(selection.Items, Is.EquivalentTo(new[] { left, right }), "nothing is left to end later");
+        });
+    }
+
+    // A click waits for the release: what was pressed may be gone from the world by then - deleted with a key.
+    [Test]
+    public void AClickWithTheSelectTool_SelectsNothing_WhenWhatWasPressedIsRemovedBeforeItIsLetGo()
+    {
+        tools.Tool = new SelectTool();
+        Frame();
+
+        output.Pointer = PixelOf(left.Transform.Position);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        universe.EntityWorld.EntityManager.RemoveEntity(left);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+
+        Assert.That(selection.Items, Is.Empty);
+    }
+
     // A tool built on the select tool - one that deletes - is handed what a click or a frame takes, and selects none of
     // it; its click waits for the release, so a frame can start on an entity.
     [Test]
