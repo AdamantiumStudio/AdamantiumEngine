@@ -22,6 +22,7 @@ internal sealed partial class WebGpuGraphicsDevice
     private GpuRenderPassEncoder _pass;
     private WebGpuTargetLayout _targetLayout;
     private Size<uint> _passSize;
+    private bool _drawsOnCanvas;
 
     public bool HasDepthAttachment => _depth != null;
 
@@ -192,6 +193,7 @@ internal sealed partial class WebGpuGraphicsDevice
 
         Open(formats, DepthOf(depthLoad, clearDepth, clearStencil), (uint)_targets[0].MSAALevel,
             new Size<uint>(_targets[0].Width, _targets[0].Height));
+        _drawsOnCanvas = Presenter is WebGpuCanvasPresenter && ReferenceEquals(_targets[0], Presenter.RenderTarget);
     }
 
     private void OpenLevel(LoadAction load, Color clearColor)
@@ -205,6 +207,7 @@ internal sealed partial class WebGpuGraphicsDevice
         };
         Open(formats, null, 1, new Size<uint>(Math.Max(1u, _levelTexture.Width >> (int)_level),
             Math.Max(1u, _levelTexture.Height >> (int)_level)));
+        _drawsOnCanvas = false;
     }
 
     private GpuRenderPassDepthStencilAttachment DepthOf(LoadAction load, float clearDepth, uint clearStencil)
