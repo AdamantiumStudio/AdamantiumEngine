@@ -29,12 +29,18 @@ public sealed class GraphicsDeviceFactoryBuilder
     /// <summary>Adds WebGPU, for a browser, after the back ends already given; see <see cref="BuildAsync"/>.</summary>
     public GraphicsDeviceFactoryBuilder WithWebGpuBackend() => With(new WebGpuBackend());
 
-    /// <summary>Adds this platform's back ends as they are: WebGPU in a browser, Metal on an iPad, Vulkan everywhere
-    /// else.</summary>
+    /// <summary>Adds <paramref name="backend"/>, as it is, after the back ends already given.</summary>
+    public GraphicsDeviceFactoryBuilder WithBackend(GraphicsBackendKind backend) => backend switch
+    {
+        GraphicsBackendKind.Vulkan => WithVulkanBackend(),
+        GraphicsBackendKind.Metal => WithMetalBackend(),
+        GraphicsBackendKind.WebGpu => WithWebGpuBackend(),
+        _ => throw new ArgumentOutOfRangeException(nameof(backend), backend, "No such graphics back end")
+    };
+
+    /// <summary>Adds every back end as it is, the preferred first: a platform takes the first that runs on it.</summary>
     public GraphicsDeviceFactoryBuilder WithPlatformBackends() =>
-        OperatingSystem.IsBrowser() ? WithWebGpuBackend()
-        : OperatingSystem.IsIOS() ? WithMetalBackend()
-        : WithVulkanBackend();
+        WithVulkanBackend().WithMetalBackend().WithWebGpuBackend();
 
     /// <summary>The device factory of the first back end given that runs on this platform. In a browser it makes devices
     /// once its <see cref="IGraphicsDeviceFactory.OpenAsync"/> has ended.</summary>

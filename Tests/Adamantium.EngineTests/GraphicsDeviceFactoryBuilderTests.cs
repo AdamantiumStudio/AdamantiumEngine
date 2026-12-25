@@ -53,6 +53,21 @@ public class GraphicsDeviceFactoryBuilderTests
     }
 
     [Test]
+    public void ABackEndByItsKind_IsTheOneNamed()
+    {
+        var builder = GraphicsDeviceFactory.Create().WithBackend(GraphicsBackendKind.WebGpu);
+
+        var error = Assert.Throws<NotSupportedException>(() => builder.Build(), "WebGPU runs in a browser alone");
+
+        Assert.That(error.Message, Does.EndWith(": WebGPU"));
+    }
+
+    [Test]
+    public void AKindOfNoBackEnd_IsRefused() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            GraphicsDeviceFactory.Create().WithBackend((GraphicsBackendKind)7));
+
+    [Test]
     public void WithoutBackEnds_NothingIsBuilt()
     {
         var error = Assert.Throws<NotSupportedException>(() => GraphicsDeviceFactory.Create().Build());

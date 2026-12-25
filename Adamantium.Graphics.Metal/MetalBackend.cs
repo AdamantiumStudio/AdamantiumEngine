@@ -11,11 +11,14 @@ public sealed class MetalBackend : IGraphicsBackend
 
     public string Name => "Metal";
 
-    public bool RunsOnThisPlatform =>
+    public bool RunsOnThisPlatform => IsPlatformSupported;
+
+    // Not virtual, so that trimming sees it is false in a browser and leaves the bindings out.
+    private static bool IsPlatformSupported =>
         (OperatingSystem.IsMacOSVersionAtLeast(FirstVersion) || OperatingSystem.IsIOSVersionAtLeast(FirstVersion)) &&
         MetalDeviceFactory.HasCard();
 
-    public IGraphicsDeviceFactory CreateDeviceFactory() => RunsOnThisPlatform
+    public IGraphicsDeviceFactory CreateDeviceFactory() => IsPlatformSupported
         ? new MetalDeviceFactory()
         : throw new PlatformNotSupportedException(
             $"The Metal back end needs macOS or iOS {FirstVersion} or later and a graphics card with Metal 4.");

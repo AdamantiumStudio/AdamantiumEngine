@@ -2,8 +2,9 @@
 
 - A builder of the device factory from the back ends the application draws with, the preferred first, in
   Adamantium.Multiverse: `GraphicsDeviceFactory.Create().WithVulkanBackend().Build()` takes the first back end that runs
-  on this platform. `WithPlatformBackends()` gives the platform's back ends when the application names none;
-  `UniverseBuilder` and `GraphicsDeviceService(isInDebug, settings)` use it. Each back end is an `IGraphicsBackend`
+  on this platform, and `WithBackend(GraphicsBackendKind)` adds one by its kind, as a setting names it.
+  `WithPlatformBackends()` gives every back end, Vulkan first, when the application names none; `UniverseBuilder` and
+  `GraphicsDeviceService(isInDebug, settings)` use it. Each back end is an `IGraphicsBackend`
   (Adamantium.Graphics.Core); Vulkan's is `VulkanBackend`.
 - `IGraphicsDevice.EnsureShadersCompiled()` and `IGraphicsDevice.ShaderCompileResultsVersion`: the application's
   shaders compiled before anything is shown, and the version of the shader compile results, asked of the device.
