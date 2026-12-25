@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Adamantium.Localization;
 
@@ -9,6 +10,7 @@ namespace Adamantium.Localization;
 public static class Languages
 {
     private static readonly object Gate = new();
+    private static readonly OSPlatform Browser = OSPlatform.Create("BROWSER");
     // What an assembly gave is held weakly: code that is unloaded - a game's, a plugin's - takes its tables with it.
     private static readonly List<WeakReference<LocalizedStrings>> Tables = [];
     private static readonly List<(WeakReference<Assembly> Assembly, string Language)> Declared = [];
@@ -88,6 +90,15 @@ public static class Languages
             }
 
             var culture = new CultureInfo(language);
+            if (culture.IsNeutralCulture && RuntimeInformation.IsOSPlatform(Browser))
+            {
+                // What .NET ships for browsers does not know the country a language alone stands for: its week would be
+                // the world's, Monday first, in English too.
+                var home = CultureInfo.CreateSpecificCulture(language).DateTimeFormat;
+                culture.DateTimeFormat.FirstDayOfWeek = home.FirstDayOfWeek;
+                culture.DateTimeFormat.CalendarWeekRule = home.CalendarWeekRule;
+            }
+
             if (Formats.TryGetValue(language, out var format))
             {
                 format.ApplyTo(culture);
