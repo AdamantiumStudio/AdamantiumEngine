@@ -126,16 +126,14 @@ public class FontRenderer : GraphicsResource
         GraphicsDevice.DepthCompareFunction = depthCompare;
 
         var fg = foreground.ToVector4();
-        // The fade goes in raised to 2.2 so the pixel shader's gamma boost hands it back linear; the color's own alpha stays
-        // under the boost.
-        fg.W *= MathF.Pow(opacity, 2.2f);
+        fg.W *= opacity;
 
         effectSampler.SetResource(samplerState);
         effectTexture.SetResource(atlas.Atlas);
         effectMatrixTransform.SetValue(GraphicsDevice.ToClipSpace(mvp));
         effectUVCornerCoords.SetValue(UVCornerCoords);
         effectForegroundColor.SetValue(fg);
-        effectGlyphFade.SetValue(MathF.Pow(opacity, 2.2f));
+        effectGlyphFade.SetValue(opacity);
         effectFontSize.SetValue(fontSize);
         effectFontSizeThreshold.SetValue(FontSizeThreshold);
         effectFontWeight.SetValue(FontWeight);
