@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Adamantium.Core;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
@@ -24,6 +25,28 @@ public class CameraLockedOrbitTests
         camera.SetThirdPersonCamera(subject, new Vector3F(-10, 0, 0), CameraType.ThirdPersonLocked, distanceToObject: 8);
         camera.Update(new AppTime());
         return (world.MainScene, subject, camera);
+    }
+
+    // Far from the world's origin - on a planet round its sun - the ground under it is told from where it stands, a
+    // little differently each frame, no finer than places are told apart there; lifted onto it, it stands still.
+    [Test]
+    public void LiftedOntoGroundToldAlmostTheSameEachFrame_FarFromTheWorldsOrigin_ItStandsStill()
+    {
+        var (_, subject, camera) = Behind();
+        subject.Transform.Position = new WorldPosition(6.9e9, 2e6, 1.7e9);
+        camera.Update(new AppTime());
+        var ground = camera.Owner.Transform.WorldPosition.Y - 1;
+        var places = new HashSet<WorldPosition>();
+        for (var frame = 0; frame < 24; frame++)
+        {
+            var at = camera.Owner.Transform.WorldPosition;
+            camera.TellGround(new WorldPosition(at.X, ground + (frame % 3 - 1) * 2e-6, at.Z));
+            camera.Update(new AppTime { FrameTime = 0.016 });
+            if (frame >= 3)
+                places.Add(camera.Owner.Transform.Position);
+        }
+
+        Assert.That(places, Has.Count.EqualTo(1), "places it stood at");
     }
 
     // Told the ground stands over where it orbits, it is lifted straight up onto the ground, still looking at the car;

@@ -37,6 +37,7 @@ namespace Adamantium.ECS.Components
 
         // The highest ground told since the last update, and the ground it stands over this one: that and Ground's.
         private WorldPosition? groundTold;
+        private const double PlacePrecision = 1.0 / (1L << 49);
         private WorldPosition? standingGround;
         private double sightTold = double.PositiveInfinity;
         private double _sight = double.PositiveInfinity;
@@ -998,8 +999,10 @@ namespace Adamantium.ECS.Components
                 SwingBack(appTime.FrameTime);
                 StandLockedUpright();
                 var back = OrbitBack(out var rotMatrix);
+                var stood = Owner.Transform.Position;
                 PlaceInOrbit(back);
                 back = LiftOrbitOverGround(back);
+                StayWhereStood(stood);
 
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
                     Vector3F.Zero,
@@ -1031,8 +1034,10 @@ namespace Adamantium.ECS.Components
             FollowSubjectSteadily(null);
             StandLockedUpright();
             var back = OrbitBack(out var rotMatrix);
+            var stood = Owner.Transform.Position;
             PlaceInOrbit(back);
             back = LiftOrbitOverGround(back);
+            StayWhereStood(stood);
             if (Type == CameraType.ThirdPersonLocked && !traveling)
             {
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
@@ -1168,6 +1173,18 @@ namespace Adamantium.ECS.Components
                     Vector3F.TransformNormal(back.As<float>(), HostTurnBack()).As<double>(), scaled.Transform.GetWorldMatrix())
                 : back;
             return Vector3<double>.Normalize(back) * fromHost.Length() - up * under;
+        }
+
+        private void StayWhereStood(WorldPosition stood)
+        {
+            var fromOrigin = Owner.Transform.WorldPosition.ToVector().Length();
+            if ((Owner.Transform.Position - stood).Length() > fromOrigin * PlacePrecision)
+            {
+                return;
+            }
+
+            Owner.Transform.Position = stood;
+            placedInOrbit = stood;
         }
 
         private QuaternionF SteadySubjectTurn() => steadyTurn ?? LevelSubjectTurn();
