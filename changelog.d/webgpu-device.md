@@ -5,9 +5,9 @@
   frames shown on a canvas of the page, named by the number in its `data-adamantium-canvas`. Buffers made for
   `StorageBuffer` lie in one buffer of the card, and their device address is the offset there, as the effects compiled
   to WGSL read them.
-- `GraphicsDeviceFactoryBuilder.WithWebGpuBackend()`. `WithPlatformBackends()` takes WebGPU in a browser and Vulkan
-  everywhere else. A browser gives its graphics card later: `IGraphicsDeviceFactory.OpenAsync()` ends once it has, and
-  `BuildAsync()` gives a factory opened already.
+- `GraphicsDeviceFactoryBuilder.WithWebGpuBackend()`, which `WithPlatformBackends()` takes in a browser. A browser gives
+  its graphics card later: `IGraphicsDeviceFactory.OpenAsync()` ends once it has, and `BuildAsync()` gives a factory
+  opened already.
 - `Adamantium.FX` is built for `net11.0-browser` too, where the text's effect is in WGSL; the others stay with Vulkan.
   Its `Includes/TargetModel.fxh`, taken from the UI, is what an effect writes once for both: pointers and colors in four
   bytes.

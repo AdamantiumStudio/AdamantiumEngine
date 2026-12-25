@@ -137,7 +137,8 @@ jobs:
             logs+=("$log")
           }
           for p in Tests/*/*.csproj; do
-            case "$p" in *GraphicsTests*|*UniverseHost.Tests*) continue ;; esac
+            # MetalTests.Pad is an application for the iPad: it needs the ios workload.
+            case "$p" in *GraphicsTests*|*UniverseHost.Tests*|*MetalTests.Pad*) continue ;; esac
             # A test that hangs is stopped after 10 minutes; the blame sequence, uploaded below, says which it was.
             run "$RUNNER_TEMP/$(basename "$p" .csproj).log" \
               dotnet test "$p" -c Release --no-build --blame-hang-timeout 10m --blame-hang-dump-type none

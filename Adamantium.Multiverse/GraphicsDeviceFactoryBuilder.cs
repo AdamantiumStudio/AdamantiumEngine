@@ -23,15 +23,18 @@ public sealed class GraphicsDeviceFactoryBuilder
         return With(new VulkanBackend(settings));
     }
 
-    /// <summary>Adds Metal, for a Mac with Metal 4, after the back ends already given.</summary>
+    /// <summary>Adds Metal, for a Mac or an iPad with Metal 4, after the back ends already given.</summary>
     public GraphicsDeviceFactoryBuilder WithMetalBackend() => With(new MetalBackend());
 
     /// <summary>Adds WebGPU, for a browser, after the back ends already given; see <see cref="BuildAsync"/>.</summary>
     public GraphicsDeviceFactoryBuilder WithWebGpuBackend() => With(new WebGpuBackend());
 
-    /// <summary>Adds this platform's back ends as they are: WebGPU in a browser, Vulkan everywhere else.</summary>
+    /// <summary>Adds this platform's back ends as they are: WebGPU in a browser, Metal on an iPad, Vulkan everywhere
+    /// else.</summary>
     public GraphicsDeviceFactoryBuilder WithPlatformBackends() =>
-        OperatingSystem.IsBrowser() ? WithWebGpuBackend() : WithVulkanBackend();
+        OperatingSystem.IsBrowser() ? WithWebGpuBackend()
+        : OperatingSystem.IsIOS() ? WithMetalBackend()
+        : WithVulkanBackend();
 
     /// <summary>The device factory of the first back end given that runs on this platform. In a browser it makes devices
     /// once its <see cref="IGraphicsDeviceFactory.OpenAsync"/> has ended.</summary>

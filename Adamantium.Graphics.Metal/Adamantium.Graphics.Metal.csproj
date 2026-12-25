@@ -9,8 +9,8 @@
 		<OutputType>Library</OutputType>
 		<IsTrimmable>true</IsTrimmable>
 		<IsPackable>true</IsPackable>
-		<Description>The Metal 4 back end of the Adamantium engine, for applications on macOS: graphics device, memory, texture and buffer implementations.</Description>
-		<PackageTags>adamantium;engine;metal;macos;graphics;rendering</PackageTags>
+		<Description>The Metal 4 back end of the Adamantium engine, for applications on macOS and iOS: graphics device, memory, texture and buffer implementations.</Description>
+		<PackageTags>adamantium;engine;metal;macos;ios;graphics;rendering</PackageTags>
 	</PropertyGroup>
 
 	<ItemGroup>
