@@ -9,6 +9,8 @@ namespace Adamantium.Graphics.Vulkan;
 /// <summary>A graphics card as Vulkan gives it: its physical device, and what only Vulkan has.</summary>
 internal sealed class VulkanGraphicsAdapter : GraphicsAdapter
 {
+    private const uint AmdVendor = 0x1002;
+
     private readonly object _dmaBufImportsLock = new();
     private readonly Dictionary<DmaBufImportQuery, DmaBufImport> _dmaBufImports = new();
 
@@ -21,6 +23,8 @@ internal sealed class VulkanGraphicsAdapter : GraphicsAdapter
     public PhysicalDevice Adapter { get; }
 
     public PhysicalDeviceProperties AdapterProperties { get; private set; }
+
+    public bool IsAmd => AdapterProperties.VendorID == AmdVendor;
 
     public PhysicalDeviceDescriptorHeapPropertiesEXT DeviceHeapProperties { get; private set; }
 

@@ -48,6 +48,19 @@ public class GamepadHubTests
     }
 
     [Test]
+    public void Listeners_EachEndTheirOwnListening()
+    {
+        var before = hub.IsListenedTo;
+        hub.Listen();
+        hub.Listen();
+        hub.StopListening();
+        var withOneLeft = hub.IsListenedTo;
+        hub.StopListening();
+
+        Assert.That((before, withOneLeft, hub.IsListenedTo), Is.EqualTo((false, true, false)));
+    }
+
+    [Test]
     public void AButton_IsPressedOnce_HeldWhileDown_AndReleasedOnce()
     {
         var gamepad = new FakeGamepad();

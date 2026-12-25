@@ -635,6 +635,12 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
         {
             imageInfo.PNext = imagePNext;
         }
+        else if (Device.Adapter.IsAmd && description.MipLevels > 1 && description.Usage.HasFlag(TextureUsage.ColorTarget))
+        {
+            // Its driver compresses the small levels together, and drawing into one spoils another; a texture whose
+            // views may be of another format is not compressed.
+            imageInfo.Flags |= ImageCreateFlagBits.MutableFormatBit;
+        }
 
         var result = device.CreateImage(imageInfo, null, out var image);
         if (result != Result.Success)

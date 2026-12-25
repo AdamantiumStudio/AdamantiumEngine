@@ -35,6 +35,7 @@ internal sealed unsafe class GameInputGamepad : EngineGamepad
     private readonly GameInputContextT context;
     private readonly string name;
     private readonly GamepadFace face;
+    private readonly GamepadModel model;
     private readonly GamepadButton supportedButtons;
     private GameInputDeviceT device;
     private float lowFrequency;
@@ -51,6 +52,7 @@ internal sealed unsafe class GameInputGamepad : EngineGamepad
         name = wrapper.DeviceName() ?? string.Empty;
         wrapper.DeviceInfo(out var info);
         face = ToFace(info.ALabel);
+        model = GamepadModels.Of(info.VendorId, info.ProductId);
         supportedButtons = ToEngine(info.SupportedButtons) | ToEngine(info.SupportedSystemButtons);
     }
 
@@ -59,6 +61,8 @@ internal sealed unsafe class GameInputGamepad : EngineGamepad
     public override string Name => name;
 
     public override GamepadFace Face => face;
+
+    public override GamepadModel Model => model;
 
     public override GamepadButton SupportedButtons => supportedButtons;
 

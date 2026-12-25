@@ -34,6 +34,7 @@ public class GamepadHub
     private readonly GamepadButton[] pressed = new GamepadButton[SlotCount];
     private readonly GamepadButton[] released = new GamepadButton[SlotCount];
     private readonly long[] greetedAt = new long[SlotCount];
+    private int listeners;
 
     public GamepadHub(IGamepadBackend backend, IEventAggregator events, TimeProvider clock = null)
     {
@@ -44,6 +45,16 @@ public class GamepadHub
 
     /// <summary>Whether any slot is taken.</summary>
     internal bool HasGamepads => Array.Exists(slots, gamepad => gamepad != null);
+
+    /// <summary>Whether someone besides the outputs reads the gamepads.</summary>
+    internal bool IsListenedTo => Volatile.Read(ref listeners) > 0;
+
+    /// <summary>Has the gamepads read though no output with the keyboard reads them, for a page that shows what is
+    /// pressed; each call is ended by its <see cref="StopListening"/>. From any thread.</summary>
+    public void Listen() => Interlocked.Increment(ref listeners);
+
+    /// <summary>Ends a <see cref="Listen"/>.</summary>
+    public void StopListening() => Interlocked.Decrement(ref listeners);
 
     /// <summary>The gamepad in <paramref name="slot"/>, or null when the slot is free.</summary>
     public Gamepad GetGamepad(int slot)

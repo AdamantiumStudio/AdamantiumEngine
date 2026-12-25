@@ -25,6 +25,10 @@ public static class EvdevMapping
     public const ushort AxisHatX = 0x10;
     public const ushort AxisHatY = 0x11;
 
+    /// <summary>The paddles under the hands of an Elite.</summary>
+    public const GamepadButton Paddles =
+        GamepadButton.Paddle1 | GamepadButton.Paddle2 | GamepadButton.Paddle3 | GamepadButton.Paddle4;
+
     /// <summary>The engine button of a key code; none for a code the layout does not name.</summary>
     public static GamepadButton Button(ushort code) => code switch
     {
@@ -43,6 +47,11 @@ public static class EvdevMapping
         0x221 => GamepadButton.DpadDown,
         0x222 => GamepadButton.DpadLeft,
         0x223 => GamepadButton.DpadRight,
+        // BTN_GRIPR, BTN_GRIPR2, BTN_GRIPL, BTN_GRIPL2, and what kernels before them called the same paddles.
+        0x225 or 0x2c4 => GamepadButton.Paddle1,
+        0x227 or 0x2c5 => GamepadButton.Paddle2,
+        0x224 or 0x2c6 => GamepadButton.Paddle3,
+        0x226 or 0x2c7 => GamepadButton.Paddle4,
         _ => GamepadButton.None,
     };
 

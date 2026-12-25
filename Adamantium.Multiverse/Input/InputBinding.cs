@@ -165,7 +165,15 @@ public sealed class InputBinding
 
     internal void CollectControls(List<InputControl> used)
     {
-        used.AddRange(controls);
+        foreach (var control in controls)
+        {
+            // A part on nothing takes nothing from the maps below.
+            if (control.Kind != InputControlKind.None)
+            {
+                used.Add(control);
+            }
+        }
+
         used.AddRange(modifiers);
     }
 }

@@ -320,7 +320,7 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
             throw new NotSupportedException(failure);
 
         world.ForceUpdate();
-        if (FindSceneCamera(world.MainScene, _output.OwnCamera) is { } camera)
+        if (world.MainScene.FindGameCamera(own => own == _output.OwnCamera) is { } camera)
             _universe.LookThrough(camera);
         else if (_launch.View is { } view)
             _universe.LookFrom(view);
@@ -351,27 +351,6 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
         }
 
         return null;
-    }
-
-    private static Camera FindSceneCamera(Scene scene, Camera outputCamera)
-    {
-        var pending = new Stack<Entity>();
-        PushReversed(pending, scene.RootEntities);
-        while (pending.TryPop(out var entity))
-        {
-            if (entity.GetComponent<Camera>() is { } camera && camera != outputCamera)
-                return camera;
-
-            PushReversed(pending, entity.Dependencies);
-        }
-
-        return null;
-    }
-
-    private static void PushReversed(Stack<Entity> pending, IReadOnlyList<Entity> entities)
-    {
-        for (var index = entities.Count - 1; index >= 0; index--)
-            pending.Push(entities[index]);
     }
 
     private void OnShuttingDown(object sender, EventArgs e)
