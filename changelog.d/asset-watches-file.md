@@ -10,4 +10,4 @@
 ### Changed
 
 - A click or a frame on a generated entity (`Entity.IsTransient`), such as a piece of terrain, selects the nearest
-  lasting entity it stands under (`Selection.ChosenByClick`), never the piece itself.
+  lasting entity it stands under (`Selection.GetClickTarget`), never the piece itself.

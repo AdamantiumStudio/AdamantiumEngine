@@ -206,8 +206,8 @@ internal sealed class J2kTile
             segment.Passes += count;
             if (keep)
             {
-                segment.KeptPasses += count;
-                block.KeptPasses += count;
+                segment.DecodedPasses += count;
+                block.DecodedPasses += count;
             }
 
             contributions.Add((segment, length));
@@ -285,7 +285,7 @@ internal sealed class J2kTile
                     {
                         foreach (var block in part.Blocks)
                         {
-                            if (block.KeptPasses > 0)
+                            if (block.DecodedPasses > 0)
                             {
                                 blocks.Add((block, part.Band, component));
                             }

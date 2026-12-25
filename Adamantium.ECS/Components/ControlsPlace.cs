@@ -13,9 +13,9 @@ public partial class ControlsPlace : Component
     /// <summary>Which plate stands here: one place for each plate of the entity above.</summary>
     [Bindable] private string key;
 
-    /// <summary>Whether its model's edits keep it: one only made where the game's code puts its plate goes with that code.
+    /// <summary>Whether its model's edits hold it: one only made where the game's code puts its plate goes with that code.
     /// </summary>
-    [Bindable] private bool isKept;
+    [Bindable] private bool isSaved;
 
     /// <summary>The place of the plate <paramref name="plate"/> under <paramref name="owner"/>; null for none yet.</summary>
     public static Entity Find(Entity owner, string plate)
@@ -51,7 +51,7 @@ public partial class ControlsPlace : Component
         var entity = Find(owner, plate) ?? MakeUnder(owner, plate);
         entity.Transform.Position = new WorldPosition(edits.Position.As<double>());
         entity.Transform.Rotation = edits.Rotation.As<double>();
-        entity.GetComponent<ControlsPlace>().IsKept = true;
+        entity.GetComponent<ControlsPlace>().IsSaved = true;
         return entity;
     }
 

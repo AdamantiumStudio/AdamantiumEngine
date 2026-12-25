@@ -9,6 +9,6 @@ public enum ImportSettingKind
     /// <summary>A number, written in the invariant culture.</summary>
     Number,
 
-    /// <summary>One of the setting's <see cref="ImportSetting.Choices"/>, by its value.</summary>
-    Choice
+    /// <summary>One of the setting's <see cref="ImportSetting.Values"/>.</summary>
+    List
 }

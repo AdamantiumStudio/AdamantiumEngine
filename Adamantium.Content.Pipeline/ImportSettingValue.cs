@@ -1,9 +1,9 @@
 namespace Adamantium.Content.Pipeline;
 
-/// <summary>One of the values a <see cref="ImportSettingKind.Choice"/> setting takes.</summary>
-public sealed class ImportSettingChoice
+/// <summary>One of the values a <see cref="ImportSettingKind.List"/> setting takes.</summary>
+public sealed class ImportSettingValue
 {
-    public ImportSettingChoice(string value, string label)
+    public ImportSettingValue(string value, string label)
     {
         Value = value;
         Label = label;

@@ -323,7 +323,8 @@ public class LanguageTableGeneratorTests
             Assert.That(Call(table, "Files", 1.5), Is.EqualTo("1,5 файла"));
             Assert.That(Call(table, "Rows", 5), Is.EqualTo("5 строк"), "counted here, though the base says it once");
             Assert.That(project.Source, Does.Contain("public static class Files"));
-            Assert.That(project.Source, Does.Contain("global::Adamantium.Localization.PluralRules.FormOf(\"ru\", choice) switch"));
+            Assert.That(project.Source,
+                Does.Contain("global::Adamantium.Localization.PluralRules.FormOf(\"ru\", caseValue) switch"));
         });
     }
 
@@ -397,7 +398,8 @@ public class LanguageTableGeneratorTests
             Languages.Current = "ru";
             Assert.That(Call(table, "Actions", false), Is.EqualTo("Действия выключены"));
             Assert.That(Call(table, "Terms", true), Is.EqualTo("приняты"));
-            Assert.That(project.Source, Does.Contain("global::Adamantium.Localization.PhraseCases.Of(choice) switch"));
+            Assert.That(project.Source,
+                Does.Contain("global::Adamantium.Localization.PhraseCases.Of(caseValue) switch"));
         });
     }
 

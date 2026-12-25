@@ -13,7 +13,7 @@ namespace Adamantium.Engine.Scenes;
 internal static class SceneComponents
 {
     // Whether each engine type is kept by type: an engine type never unloads, so what it is is remembered.
-    private static readonly ConcurrentDictionary<Type, bool> EngineTypesKept = new();
+    private static readonly ConcurrentDictionary<Type, bool> SavedEngineTypes = new();
     private static readonly Func<Type, bool> IsMarkedAndUnsectioned = IsInspectorComponentWithoutSection;
 
     /// <summary>Whether the scene keeps a component of <paramref name="type"/> by its type: one of the game's, or one of
@@ -26,7 +26,7 @@ internal static class SceneComponents
         if (typeof(GameComponent).IsAssignableFrom(type))
             return true;
 
-        return !type.Assembly.IsCollectible && EngineTypesKept.GetOrAdd(type, IsMarkedAndUnsectioned);
+        return !type.Assembly.IsCollectible && SavedEngineTypes.GetOrAdd(type, IsMarkedAndUnsectioned);
     }
 
     /// <summary>Whether <paramref name="entity"/> has a component the scene keeps by type, or keeps entries of ones not

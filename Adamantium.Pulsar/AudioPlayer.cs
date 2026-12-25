@@ -31,12 +31,12 @@ public sealed partial class AudioPlayer : IDisposable
     private AudioPlayback _playback;
     private AudioTrack _passedOnTo;
     private int _currentAt = -1;
-    private int _chosenAt = -1;
+    private int _requestedAt = -1;
     private bool _isCurrentTakenOff;
     private AudioTrack _played;
     private AudioTrack _open;
     private AudioPlaybackProblem _toldProblem;
-    private bool _playsChosen;
+    private bool _playsRequested;
     private volatile bool _isDisposed;
 
     /// <summary>To the default device of the system, through a playback of its own: made at once, so the first play is
@@ -309,10 +309,10 @@ public sealed partial class AudioPlayer : IDisposable
         TellTitles();
         IsLive = value is { IsLive: true };
         _passedOnTo = null;
-        _currentAt = _chosenAt >= 0 ? _chosenAt : IndexOf(GetOrder(), value);
+        _currentAt = _requestedAt >= 0 ? _requestedAt : IndexOf(GetOrder(), value);
         _isCurrentTakenOff = false;
-        var plays = _playsChosen || IsPlaybackPlaying();
-        _playsChosen = false;
+        var plays = _playsRequested || IsPlaybackPlaying();
+        _playsRequested = false;
         if (Open(value) && plays)
             TryPlay();
 
@@ -341,16 +341,16 @@ public sealed partial class AudioPlayer : IDisposable
             return IsCurrentOpen();
         }
 
-        _playsChosen = plays;
-        _chosenAt = at;
+        _playsRequested = plays;
+        _requestedAt = at;
         try
         {
             CurrentTrack = track;
         }
         finally
         {
-            _playsChosen = false;
-            _chosenAt = -1;
+            _playsRequested = false;
+            _requestedAt = -1;
         }
 
         return IsCurrentOpen();

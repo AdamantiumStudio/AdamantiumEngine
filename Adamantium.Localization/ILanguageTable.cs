@@ -21,7 +21,7 @@ public interface ILanguageTable
 
     /// <summary>The string <paramref name="key"/> in <paramref name="language"/>, one of <see cref="Languages"/>, as
     /// written: a string with placeholders keeps its indexes. A string written in cases is in the case
-    /// <paramref name="choice"/> takes in that language; one with one text ignores it. The base language's where that
-    /// language lacks it; null for a key the table does not have.</summary>
-    string Find(string key, string language, object choice);
+    /// <paramref name="caseValue"/> takes in that language; one with one text ignores it. The base language's where
+    /// that language lacks it; null for a key the table does not have.</summary>
+    string Find(string key, string language, object caseValue);
 }

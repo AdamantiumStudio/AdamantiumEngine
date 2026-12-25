@@ -14,8 +14,8 @@
 
 ### Changed
 
-- `SceneSnapshot` and `KeptChanges` put the scene's `Environment` back with its entities: the time, exposure and glow a
-  game changed go back when it stops.
+- `SceneSnapshot` and `RecordedChanges` put the scene's `Environment` back with its entities: the time, exposure and
+  glow a game changed go back when it stops.
 
 ### Fixed
 

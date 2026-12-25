@@ -37,7 +37,7 @@ internal sealed class J2kCodeBlock
     public int Passes { get; set; }
 
     /// <summary>The passes of the resolutions and layers being decoded.</summary>
-    public int KeptPasses { get; set; }
+    public int DecodedPasses { get; set; }
 
     public List<J2kSegment> Segments { get; } = [];
 

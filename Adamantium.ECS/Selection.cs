@@ -5,7 +5,7 @@ namespace Adamantium.ECS;
 
 /// <summary>
 /// What is selected in one scene (<see cref="Scene.Selection"/>): one entity or several, one of them current - the last
-/// one chosen. It outlives any tool: switching tools keeps it. Each selected entity is marked
+/// one selected. It outlives any tool: switching tools keeps it. Each selected entity is marked
 /// <see cref="Entity.IsSelected"/>.
 /// </summary>
 public class Selection
@@ -14,7 +14,8 @@ public class Selection
     private Entity[] items = [];
     private Entity current;
 
-    /// <summary>The entity chosen last, what one-entity views show; setting it selects it alone, null nothing.</summary>
+    /// <summary>The entity selected last, what one-entity views show; setting it selects it alone, null
+    /// nothing.</summary>
     public Entity Current
     {
         get => current;
@@ -29,8 +30,8 @@ public class Selection
     /// <summary>What a click or a frame on <paramref name="part"/> of a model's form selects: the model it belongs to
     /// (<see cref="ModelOf"/>) first; once anything of that model - the model itself or a part of it - is selected,
     /// the part itself, so the parts are reached one click further. A generated part (<see cref="Entity.IsTransient"/>),
-    /// a piece of terrain, is never chosen: the nearest lasting entity it stands under is. Null for null.</summary>
-    public Entity ChosenByClick(Entity part)
+    /// a piece of terrain, is never selected: the nearest lasting entity it stands under is. Null for null.</summary>
+    public Entity GetClickTarget(Entity part)
     {
         while (part is { IsTransient: true })
         {
@@ -44,7 +45,7 @@ public class Selection
     /// <summary>What a click taking something out of the selection on <paramref name="part"/> of a model's form takes
     /// out: the part when it is selected, else the nearest selected entity it is a part of, else what a click would
     /// select. Null for null.</summary>
-    public Entity ChosenToRemove(Entity part)
+    public Entity GetDeselectTarget(Entity part)
     {
         for (var owner = part; owner != null; owner = owner.Owner)
         {
@@ -54,7 +55,7 @@ public class Selection
             }
         }
 
-        return ChosenByClick(part);
+        return GetClickTarget(part);
     }
 
     /// <summary>The model <paramref name="part"/> belongs to: the nearest of it and its owners made from a file (with a
@@ -96,9 +97,9 @@ public class Selection
     {
         Change(() =>
         {
-            var chosen = new List<Entity>(entities.Count);
-            AddNew(chosen, entities);
-            return chosen;
+            var selected = new List<Entity>(entities.Count);
+            AddNew(selected, entities);
+            return selected;
         });
     }
 
@@ -107,10 +108,10 @@ public class Selection
     {
         Change(() =>
         {
-            var chosen = new List<Entity>(items.Length + entities.Count);
-            AddAllBut(chosen, entities);
-            AddNew(chosen, entities);
-            return chosen;
+            var selected = new List<Entity>(items.Length + entities.Count);
+            AddAllBut(selected, entities);
+            AddNew(selected, entities);
+            return selected;
         });
     }
 
@@ -119,32 +120,32 @@ public class Selection
     {
         Change(() =>
         {
-            var chosen = new List<Entity>(items.Length);
-            AddAllBut(chosen, entities);
-            return chosen;
+            var selected = new List<Entity>(items.Length);
+            AddAllBut(selected, entities);
+            return selected;
         });
     }
 
     public event EventHandler Changed;
 
-    private void AddAllBut(List<Entity> chosen, IReadOnlyList<Entity> entities)
+    private void AddAllBut(List<Entity> selected, IReadOnlyList<Entity> entities)
     {
         for (int i = 0; i < items.Length; i++)
         {
             if (!Contains(entities, items[i]))
             {
-                chosen.Add(items[i]);
+                selected.Add(items[i]);
             }
         }
     }
 
-    private static void AddNew(List<Entity> chosen, IReadOnlyList<Entity> entities)
+    private static void AddNew(List<Entity> selected, IReadOnlyList<Entity> entities)
     {
         for (int i = 0; i < entities.Count; i++)
         {
-            if (entities[i] != null && !chosen.Contains(entities[i]))
+            if (entities[i] != null && !selected.Contains(entities[i]))
             {
-                chosen.Add(entities[i]);
+                selected.Add(entities[i]);
             }
         }
     }
@@ -153,42 +154,42 @@ public class Selection
     {
         lock (sync)
         {
-            var chosen = choose();
-            if (Same(chosen))
+            var selected = choose();
+            if (Same(selected))
             {
                 return;
             }
 
             for (int i = 0; i < items.Length; i++)
             {
-                if (!chosen.Contains(items[i]))
+                if (!selected.Contains(items[i]))
                 {
                     items[i].IsSelected = false;
                 }
             }
 
-            for (int i = 0; i < chosen.Count; i++)
+            for (int i = 0; i < selected.Count; i++)
             {
-                chosen[i].IsSelected = true;
+                selected[i].IsSelected = true;
             }
 
-            items = chosen.ToArray();
+            items = selected.ToArray();
             current = items.Length > 0 ? items[^1] : null;
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    private bool Same(List<Entity> chosen)
+    private bool Same(List<Entity> selected)
     {
-        if (chosen.Count != items.Length)
+        if (selected.Count != items.Length)
         {
             return false;
         }
 
-        for (int i = 0; i < chosen.Count; i++)
+        for (int i = 0; i < selected.Count; i++)
         {
-            if (chosen[i] != items[i])
+            if (selected[i] != items[i])
             {
                 return false;
             }

@@ -39,7 +39,7 @@ internal sealed class DenoisedPicture(IGraphicsDevice device) : DisposableObject
     private bool _isDrawn;
 
     /// <summary>Whether it was drawn to its end since it was last forgotten.</summary>
-    public bool IsKept { get; private set; }
+    public bool IsComplete { get; private set; }
 
     /// <summary>Makes ready for a view of that size, once for each of its frames. False until it can be drawn, which on
     /// some devices is never.</summary>
@@ -80,7 +80,7 @@ internal sealed class DenoisedPicture(IGraphicsDevice device) : DisposableObject
         ReadOnlySpan<MeshInstance> copies, Camera camera, float exposure)
     {
         _history.Take(owners, copies, camera);
-        var startsAnew = !IsKept || !_history.IsAnyKnown;
+        var startsAnew = !IsComplete || !_history.IsAnyKnown;
         var jitter = GetPlaceInPixel(_frame);
         _exposure = exposure;
         var (across, down) = (_traced[0].Width, _traced[0].Height);
@@ -121,7 +121,7 @@ internal sealed class DenoisedPicture(IGraphicsDevice device) : DisposableObject
         }
 
         _isDrawn = false;
-        IsKept = true;
+        IsComplete = true;
         _frame++;
         _history.Keep();
     }
@@ -129,7 +129,7 @@ internal sealed class DenoisedPicture(IGraphicsDevice device) : DisposableObject
     /// <summary>Forgets the picture, for the next to begin with nothing before it.</summary>
     public void Forget()
     {
-        IsKept = false;
+        IsComplete = false;
         _isDrawn = false;
         _history.Forget();
     }

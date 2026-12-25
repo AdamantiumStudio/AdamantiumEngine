@@ -248,7 +248,8 @@ internal static class LanguageTableEmitter
         // The one place a language is chosen: each string from the class of its language, the base language's for one a
         // translation does not give - and for one with cases, the case its value takes in that language.
         source.AppendLine();
-        source.AppendLine($"    string {Localization}ILanguageTable.Find(string key, string language, object choice) => key switch");
+        source.AppendLine($"    string {Localization}ILanguageTable.Find(string key, string language, " +
+            "object caseValue) => key switch");
         source.AppendLine("    {");
         var baseSaid = spoken[0].Strings;
         foreach (var key in keys.Select(k => k.Key))
@@ -256,7 +257,8 @@ internal static class LanguageTableEmitter
             var given = spoken.Skip(1).Where(s => s.Strings.ContainsKey(key)).ToList();
             if (given.Count == 0)
             {
-                source.AppendLine($"        nameof({key}) => {Choice(baseFile.Language, key, baseSaid[key], "        ")},");
+                var only = CaseExpression(baseFile.Language, key, baseSaid[key], "        ");
+                source.AppendLine($"        nameof({key}) => {only},");
                 continue;
             }
 
@@ -264,10 +266,12 @@ internal static class LanguageTableEmitter
             source.AppendLine("        {");
             foreach (var (file, strings) in given)
             {
-                source.AppendLine($"            {Literal(file.Language)} => {Choice(file.Language, key, strings[key], "            ")},");
+                var translation = CaseExpression(file.Language, key, strings[key], "            ");
+                source.AppendLine($"            {Literal(file.Language)} => {translation},");
             }
 
-            source.AppendLine($"            _ => {Choice(baseFile.Language, key, baseSaid[key], "            ")},");
+            var fallback = CaseExpression(baseFile.Language, key, baseSaid[key], "            ");
+            source.AppendLine($"            _ => {fallback},");
             source.AppendLine("        },");
         }
 
@@ -323,7 +327,7 @@ internal static class LanguageTableEmitter
 
     // How Find reaches a string of one language: the constant, or the case the value takes - for a number the form that
     // language's rules pick, for any other value the case named after it. Other for the rest, else the first case.
-    private static string Choice(string language, string key, Said said, string indent)
+    private static string CaseExpression(string language, string key, Said said, string indent)
     {
         var at = $"{ClassOf(language)}.{key}";
         if (said.Cases == null)
@@ -331,22 +335,22 @@ internal static class LanguageTableEmitter
             return at;
         }
 
-        var choice = new StringBuilder();
-        choice.AppendLine(said.ByNumber
-            ? $"{PluralRulesType}.FormOf({Literal(language)}, choice) switch"
-            : $"{PhraseCasesType}.Of(choice) switch");
-        choice.AppendLine($"{indent}{{");
+        var expression = new StringBuilder();
+        expression.AppendLine(said.ByNumber
+            ? $"{PluralRulesType}.FormOf({Literal(language)}, caseValue) switch"
+            : $"{PhraseCasesType}.Of(caseValue) switch");
+        expression.AppendLine($"{indent}{{");
         foreach (var name in said.Cases.Select(c => c.Name).Where(name => name != LanguageFileParser.OtherCase))
         {
-            choice.AppendLine(said.ByNumber
+            expression.AppendLine(said.ByNumber
                 ? $"{indent}    {PluralFormType}.{name} => {at}.{name},"
                 : $"{indent}    {Literal(name)} => {at}.{name},");
         }
 
         var rest = said.Cases.Any(c => c.Name == LanguageFileParser.OtherCase) ? LanguageFileParser.OtherCase : said.Cases[0].Name;
-        choice.AppendLine($"{indent}    _ => {at}.{rest},");
-        choice.Append($"{indent}}}");
-        return choice.ToString();
+        expression.AppendLine($"{indent}    _ => {at}.{rest},");
+        expression.Append($"{indent}}}");
+        return expression.ToString();
     }
 
     // A phrase with cases becomes a class of them, and a member cannot be named as its class is.

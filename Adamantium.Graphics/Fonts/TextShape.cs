@@ -16,7 +16,7 @@ public sealed class TextShape
     private readonly List<double> _crossings = [];
     private readonly List<(double Left, double Right)> _slice = [];
     private readonly List<(double Left, double Right)> _edges = [];
-    private readonly List<(double Left, double Right)> _kept = [];
+    private readonly List<(double Left, double Right)> _merged = [];
 
     /// <summary>A shape of <paramref name="contours"/>, each closed from its last point to its first.</summary>
     public TextShape(IReadOnlyList<Vector2<double>[]> contours, double padding = 0)
@@ -147,20 +147,20 @@ public sealed class TextShape
     private void Merge(List<(double Left, double Right)> spans)
     {
         spans.Sort((x, y) => x.Left.CompareTo(y.Left));
-        _kept.Clear();
+        _merged.Clear();
         foreach (var span in spans)
         {
-            if (_kept.Count > 0 && span.Left <= _kept[^1].Right)
+            if (_merged.Count > 0 && span.Left <= _merged[^1].Right)
             {
-                _kept[^1] = (_kept[^1].Left, Math.Max(_kept[^1].Right, span.Right));
+                _merged[^1] = (_merged[^1].Left, Math.Max(_merged[^1].Right, span.Right));
             }
             else
             {
-                _kept.Add(span);
+                _merged.Add(span);
             }
         }
 
         spans.Clear();
-        spans.AddRange(_kept);
+        spans.AddRange(_merged);
     }
 }

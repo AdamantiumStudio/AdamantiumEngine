@@ -305,8 +305,8 @@ public class ContentBuilderTests
             Assert.That(builder.GetImporterName("notes.txt"), Is.Null);
             Assert.That(settings.Select(setting => setting.Name), Is.EqualTo((string[])["Scale", "UpAxis", "Normals", "Animations"]));
             Assert.That(settings.Select(setting => setting.Kind), Is.EqualTo((ImportSettingKind[])
-                [ImportSettingKind.Number, ImportSettingKind.Choice, ImportSettingKind.Choice, ImportSettingKind.Toggle]));
-            Assert.That(settings[1].Choices.Select(choice => choice.Value), Is.EqualTo((string[])["File", "Y", "Z"]));
+                [ImportSettingKind.Number, ImportSettingKind.List, ImportSettingKind.List, ImportSettingKind.Toggle]));
+            Assert.That(settings[1].Values.Select(each => each.Value), Is.EqualTo((string[])["File", "Y", "Z"]));
             Assert.That(builder.GetSettings("Nothing"), Is.Empty);
         });
     }
@@ -810,6 +810,25 @@ public class ContentBuilderTests
             Assert.That(after.Body, Is.EqualTo(before.Body));
             Assert.That(after.Source.Hash, Is.EqualTo(before.Source.Hash));
         });
+    }
+
+    // A part with nothing edited but where its plate stands is an edited part too.
+    [Test]
+    public void WriteEdits_PutsInAPartWhosePlateAloneWasMoved()
+    {
+        var asset = ImportTriangle();
+        var place = new ControlsPlaceEdits { Position = new(1, 2, 3) };
+        var edits = new ModelEdits();
+        edits.Parts[""] = new PartEdits
+        {
+            ControlsPlaces = new Dictionary<string, ControlsPlaceEdits> { ["Screen"] = place }
+        };
+
+        ContentBuilder.WriteEdits(_project, asset, edits);
+
+        var written = AssetFile.Read(asset, AssetFileSection.Edits).Edits;
+        Assert.That(written, Is.Not.Null);
+        Assert.That(ModelEditsSerializer.Deserialize(written).Parts[""].ControlsPlaces["Screen"], Is.EqualTo(place));
     }
 
     [Test]
