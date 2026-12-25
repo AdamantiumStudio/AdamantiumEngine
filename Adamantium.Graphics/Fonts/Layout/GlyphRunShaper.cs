@@ -14,9 +14,10 @@ internal sealed class GlyphRunShaper
 {
     private const int MaxReusedItems = 16384;
 
-    private static readonly char[] LineEnds = ['\n', LineSeparator, ParagraphSeparator];
+    private static readonly char[] LineEnds = ['\r', '\n', LineSeparator, ParagraphSeparator];
 
-    private static readonly char[] LineEndsAndObjects = ['\n', LineSeparator, ParagraphSeparator, ObjectReplacement];
+    private static readonly char[] LineEndsAndObjects =
+        ['\r', '\n', LineSeparator, ParagraphSeparator, ObjectReplacement];
 
     private readonly IFont _font;
     private readonly Dictionary<(IFont Font, int Codepoint), bool> _verticalForms = new();
@@ -191,6 +192,12 @@ internal sealed class GlyphRunShaper
                         verticalLine ? objectSize.Height : objectSize.Width, 0,
                         Raise(newlineAttributes, font, newlineAttributes.FontSize ?? fontSize, fontSize, objectSize.Height),
                         newlineAttributes, font, newlineAttributes.FontSize ?? fontSize, upright: verticalLine));
+                }
+                else if (text[newline] == '\r')
+                {
+                    // The first half of a line end of Windows: a space of no width, as the line feed after it ends the line.
+                    items.Add(new ShapedItem(font.GetGlyphByCharacter(' '), ' ', newline, 0, 0, 0, newlineAttributes,
+                        font, newlineAttributes?.FontSize ?? fontSize));
                 }
                 else
                 {
