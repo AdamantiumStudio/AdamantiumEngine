@@ -67,6 +67,16 @@ public class EvdevGamepadTests
         Assert.That(gamepad.GetState().LeftTrigger, Is.EqualTo(1));
     }
 
+    // The paddles as the kernel names them now, and as it did before.
+    [TestCase((ushort)0x225, GamepadButton.Paddle1)]
+    [TestCase((ushort)0x227, GamepadButton.Paddle2)]
+    [TestCase((ushort)0x224, GamepadButton.Paddle3)]
+    [TestCase((ushort)0x226, GamepadButton.Paddle4)]
+    [TestCase((ushort)0x2c4, GamepadButton.Paddle1)]
+    [TestCase((ushort)0x2c7, GamepadButton.Paddle4)]
+    public void TheElitesPaddles_AreRead(ushort code, GamepadButton paddle) =>
+        Assert.That(EvdevMapping.Button(code), Is.EqualTo(paddle));
+
     [TestCase("Sony Interactive Entertainment DualSense Wireless Controller", GamepadFace.PlayStation)]
     [TestCase("Microsoft X-Box Series S|X Controller", GamepadFace.Xbox)]
     [TestCase("Nintendo Switch Pro Controller", GamepadFace.Nintendo)]

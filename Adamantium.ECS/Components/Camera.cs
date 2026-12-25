@@ -655,8 +655,30 @@ namespace Adamantium.ECS.Components
             centerDistance = FocusDepth();
             var focus = Owner.Transform.Position + ForwardOf(Rotation) * centerDistance;
             center = IsAtLookedAt(focus, centerDistance) ? focus : null;
-            Type = CameraType.Special;
+            if (RidesOnSubject)
+                TurnRoundSubject(newRotation);
+            else
+                Type = CameraType.Special;
+
             Owner.NotifyUpdated(TimeSpan.FromMilliseconds(time));
+        }
+
+        // Turned, such a camera stays on its subject: set free, it would be left behind as the subject goes on.
+        private bool RidesOnSubject => Subject != null && (Type.IsThirdPerson() || Type == CameraType.FirstPerson);
+
+        // As a turn by hand would take it there: its orbit no steeper, and back behind its subject when told to.
+        private void TurnRoundSubject(QuaternionF newRotation)
+        {
+            center = null;
+            if (Type != CameraType.ThirdPersonLocked)
+                return;
+
+            HoldRest();
+            leftAlone = 0;
+            returning = false;
+            var steepness = OrbitSteepness(newRotation);
+            var kept = Math.Clamp(steepness, -MaxOrbitSteepness, MaxOrbitSteepness);
+            rotationToSync = Pitched(newRotation, (kept - steepness) * SteepnessPerPitch(newRotation));
         }
 
         private bool IsAtLookedAt(WorldPosition focus, double depth)
@@ -690,7 +712,8 @@ namespace Adamantium.ECS.Components
             moveToObjectDone = true;
             rotationDuration = 0;
             moveToDuration = 0;
-            SetFreeCamera();
+            if (!RidesOnSubject)
+                SetFreeCamera();
         }
 
         public WorldPosition Destination =>
@@ -778,7 +801,8 @@ namespace Adamantium.ECS.Components
                 {
                     rotationDone = true;
                     rotationDuration = 0;
-                    SetFreeCamera();
+                    if (!RidesOnSubject)
+                        SetFreeCamera();
                 }
             }
         }
@@ -1832,13 +1856,15 @@ namespace Adamantium.ECS.Components
         private float OrbitPitch(float degrees)
         {
             var now = OrbitSteepness(Rotation);
-            var probe = OrbitSteepness(QuaternionF.Multiply(
-                Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(1f)), Rotation));
-            var slope = probe >= now ? 1f : -1f;
+            var slope = SteepnessPerPitch(Rotation);
             var after = now + slope * degrees;
             var kept = Math.Clamp(after, Math.Min(now, -MaxOrbitSteepness), Math.Max(now, MaxOrbitSteepness));
             return (kept - now) * slope;
         }
+
+        // Whether pitching up by a degree makes a locked orbit steeper, 1, or less so, -1.
+        private static float SteepnessPerPitch(QuaternionF rotation) =>
+            OrbitSteepness(Pitched(rotation, 1)) >= OrbitSteepness(rotation) ? 1 : -1;
 
         // How far, in degrees, a locked orbit's view dips: its rotation is in its subject's axes laid level.
         private static float OrbitSteepness(QuaternionF rotation)
