@@ -52,7 +52,7 @@ internal struct PoolWalk
         return false;
     }
 
-    private static bool IsEnabledWithOwners(Entity entity)
+    internal static bool IsEnabledWithOwners(Entity entity)
     {
         for (var current = entity; current != null; current = current.Owner)
         {

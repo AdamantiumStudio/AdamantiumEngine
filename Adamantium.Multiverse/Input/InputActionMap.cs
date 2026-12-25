@@ -8,6 +8,7 @@ namespace Adamantium.Multiverse.Input;
 public sealed class InputActionMap
 {
     private readonly List<InputAction> actions = [];
+    private InputScheme scheme;
 
     public InputActionMap(string name, int priority = 0)
     {
@@ -34,6 +35,26 @@ public sealed class InputActionMap
 
     public IReadOnlyList<InputAction> Actions => actions;
 
+    /// <summary>What its actions are on in place of what the code says; null for the code's. An action rebound by the
+    /// player stays as they put it.</summary>
+    public InputScheme Scheme
+    {
+        get => scheme;
+        set
+        {
+            if (ReferenceEquals(scheme, value))
+            {
+                return;
+            }
+
+            scheme = value;
+            foreach (var action in actions)
+            {
+                action.Follow(value);
+            }
+        }
+    }
+
     /// <summary>The action named <paramref name="name"/>.</summary>
     /// <exception cref="KeyNotFoundException">The map has no such action.</exception>
     public InputAction this[string name] =>
@@ -54,6 +75,11 @@ public sealed class InputActionMap
 
         action.Map = this;
         actions.Add(action);
+        if (scheme != null)
+        {
+            action.Follow(scheme);
+        }
+
         return action;
     }
 

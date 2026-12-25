@@ -196,6 +196,13 @@ public sealed class SceneComponents
 
     private void Add(IComponent component, Entity entity)
     {
+        // The player stays with what they are in charge of: one coming in after asks for them no more.
+        if (component is IPlayerControlled { IsPlayerControlled: true } coming && _scene.PlayerControlled is { } played
+            && played != coming)
+        {
+            coming.IsPlayerControlled = false;
+        }
+
         var type = component.GetType();
         if (!_pools.TryGetValue(type, out var pool))
         {

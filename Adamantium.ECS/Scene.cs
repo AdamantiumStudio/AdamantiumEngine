@@ -1,6 +1,7 @@
 using System;
 using Adamantium.Core;
 using Adamantium.Core.Collections;
+using Adamantium.ECS.Components;
 
 namespace Adamantium.ECS;
 
@@ -11,6 +12,8 @@ namespace Adamantium.ECS;
 /// </summary>
 public sealed class Scene
 {
+    private IPlayerControlled _playerControlled;
+
     internal Scene(EntityWorld world, string name, UInt128 uid)
     {
         World = world;
@@ -58,6 +61,41 @@ public sealed class Scene
     /// code; null for the one the game starts with in any scene.</summary>
     public string Hud { get; set; }
 
+    /// <summary>What the player is in charge of: the one component of the scene's asking for the player
+    /// (<see cref="IPlayerControlled.IsPlayerControlled"/>). One coming into the scene while the player is in charge of
+    /// another asks no more. Null when none asks. On the world's thread.</summary>
+    public IPlayerControlled PlayerControlled
+    {
+        get
+        {
+            if (!IsAsking(_playerControlled) || !PoolWalk.IsEnabledWithOwners(_playerControlled.Owner))
+            {
+                _playerControlled = FindAsking();
+            }
+
+            return _playerControlled;
+        }
+    }
+
+    /// <summary>Puts the player in charge of <paramref name="chosen"/>, a component of the scene's, or of nothing for
+    /// null: it asks for the player from now on, and the others no more. On the world's thread.</summary>
+    public void PutPlayerInChargeOf(IPlayerControlled chosen)
+    {
+        _playerControlled = chosen;
+        foreach (var other in Components.Of<IPlayerControlled>())
+        {
+            if (other != chosen && other.IsPlayerControlled)
+            {
+                other.IsPlayerControlled = false;
+            }
+        }
+
+        if (chosen is { IsPlayerControlled: false })
+        {
+            chosen.IsPlayerControlled = true;
+        }
+    }
+
     /// <summary>The scene's other one-of-a-kind objects - its lights.</summary>
     public Satellites Satellites { get; }
 
@@ -79,4 +117,20 @@ public sealed class Scene
     internal TrackingCollection<Entity> Roots { get; }
 
     public override string ToString() => Name;
+
+    private IPlayerControlled FindAsking()
+    {
+        foreach (var component in Components.Of<IPlayerControlled>())
+        {
+            if (IsAsking(component))
+            {
+                return component;
+            }
+        }
+
+        return null;
+    }
+
+    private bool IsAsking(IPlayerControlled component) =>
+        component is { IsPlayerControlled: true, IsEnabled: true, Owner: { } owner } && owner.Scene == this;
 }

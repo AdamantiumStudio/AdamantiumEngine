@@ -11,6 +11,9 @@ public abstract class Gamepad
     /// <summary>Whose symbols are printed on the face buttons.</summary>
     public virtual GamepadFace Face => GamepadFace.Unknown;
 
+    /// <summary>Which gamepad it is.</summary>
+    public virtual GamepadModel Model => GamepadModel.Unknown;
+
     /// <summary>The buttons the device has.</summary>
     public virtual GamepadButton SupportedButtons => GamepadButton.A | GamepadButton.B | GamepadButton.X |
                                                     GamepadButton.Y | GamepadButton.LeftShoulder |
@@ -19,6 +22,15 @@ public abstract class Gamepad
                                                     GamepadButton.RightThumb | GamepadButton.DpadUp |
                                                     GamepadButton.DpadDown | GamepadButton.DpadLeft |
                                                     GamepadButton.DpadRight;
+
+    /// <summary>The buttons the device has and the system keeps from the program until its user allows it; none of them
+    /// is among <see cref="SupportedButtons"/>.</summary>
+    public virtual GamepadButton WithheldButtons => GamepadButton.None;
+
+    /// <summary>Asks the user, by the system's own means, to allow <see cref="WithheldButtons"/>.</summary>
+    public virtual void RequestWithheldButtons()
+    {
+    }
 
     /// <summary>The latest reading, already in the <see cref="GamepadState"/> ranges.</summary>
     public abstract GamepadState GetState();

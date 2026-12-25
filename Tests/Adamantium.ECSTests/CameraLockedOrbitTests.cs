@@ -82,6 +82,83 @@ public class CameraLockedOrbitTests
         });
     }
 
+    // Turned by the orientation cube - a face clicked, or the cube dragged as it turns -, it stays on the car: it goes
+    // on with it, where the cube turned it. Set free, it was left behind as the car drove off.
+    [Test, Combinatorial]
+    public void TurnedByTheOrientationCube_ItGoesOnWithWhatItFollows(
+        [Values("ThirdPersonLocked", "ThirdPersonFree", "ThirdPersonFreeAlt")] string type, [Values] bool isDragged,
+        [Values] bool isPlayed)
+    {
+        var (scene, subject, camera) = Behind();
+        if (isPlayed)
+            GameRun.Start(scene);
+        camera.SetThirdPersonCamera(subject, Vector3F.Zero, CameraType.Parse(type), distanceToObject: 8);
+        camera.Update(new AppTime());
+        var turned = Quaternion.CreateLookToLH<float>(Vector3F.Normalize(new Vector3F(-1, 0.3f, 0.2f)), Vector3F.UnitY);
+
+        camera.RotateAroundSelectedObject(turned, 200);
+        camera.Update(new AppTime { FrameTime = 0.1 });
+        if (isDragged)
+            camera.CancelTravel();
+
+        for (var frame = 0; frame < 20; frame++)
+        {
+            subject.Transform.Position += new Vector3<double>(0, 0, -1);
+            camera.Update(new AppTime { FrameTime = 0.016 });
+        }
+
+        var fromSubject = camera.Owner.Transform.WorldPosition - subject.Transform.WorldPosition;
+        Assert.Multiple(() =>
+        {
+            Assert.That(camera.Type, Is.EqualTo(CameraType.Parse(type)), "still following");
+            Assert.That(fromSubject.Length(), Is.EqualTo(8).Within(1e-2), "as far from it");
+            Assert.That(Vector3<double>.Dot(camera.Forward, Vector3<double>.Normalize(-fromSubject)),
+                Is.GreaterThan(0.999), "looking at it");
+            if (!isDragged)
+                Assert.That(Math.Abs(QuaternionF.Dot(camera.Rotation, turned)), Is.GreaterThan(0.9999f), "as turned");
+        });
+    }
+
+    // The cube's top looks straight down: locked behind its subject, it stops at its orbit's steepest, the horizon
+    // level.
+    [Test]
+    public void TurnedToLookStraightDown_ItStopsAtItsSteepest([Values(1, -1)] int way)
+    {
+        var (_, subject, camera) = Behind();
+
+        camera.RotateAroundSelectedObject(
+            Quaternion.CreateLookToLH<float>(new Vector3F(0, way, 0), Vector3F.ForwardLH), 200);
+        for (var frame = 0; frame < 20; frame++)
+            camera.Update(new AppTime { FrameTime = 0.016 });
+
+        var dip = double.RadiansToDegrees(Math.Asin(camera.Forward.Y));
+        Assert.Multiple(() =>
+        {
+            Assert.That(dip, Is.EqualTo(way * Camera.MaxOrbitSteepness).Within(0.1));
+            Assert.That(camera.Right.Y, Is.EqualTo(0).Within(1e-3), "no roll");
+            Assert.That(camera.Subject, Is.SameAs(subject));
+        });
+    }
+
+    // Turned by the cube in a game, it swings back behind its subject when told to, as after a turn by hand.
+    [Test]
+    public void TurnedByTheOrientationCubeInAGame_ItReturnsBehindWhenTold()
+    {
+        var (scene, _, camera) = Behind();
+        GameRun.Start(scene);
+        camera.ReturnsOnItsOwn = false;
+        var behind = camera.Rotation;
+        camera.RotateAroundSelectedObject(Quaternion.CreateFromYawPitchRoll<float>(1.2f, 0.3f, 0), 200);
+        for (var frame = 0; frame < 20; frame++)
+            camera.Update(new AppTime { FrameTime = 0.016 });
+
+        camera.ReturnBehind();
+        for (var frame = 0; frame < 600; frame++)
+            camera.Update(new AppTime { FrameTime = 0.016 });
+
+        Assert.That(Math.Abs(QuaternionF.Dot(camera.Rotation, behind)), Is.GreaterThan(0.9999f));
+    }
+
     // Turned a quarter round level, by a drag or a stick, it stands as far from the car and as high, a quarter round
     // from where it was.
     [TestCase(false)]

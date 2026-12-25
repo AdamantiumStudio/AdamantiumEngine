@@ -89,6 +89,8 @@ public class InputService : EntityService
     private WorldPosition _zoomedTo;
     // Asks a universe that draws only on change for frames.
     private readonly IUniverseWatcher _frames;
+    // What the player was last in charge of in each scene played: its cameras go along to the next.
+    private readonly Dictionary<Scene, IPlayerControlled> _inCharge = new(ReferenceEqualityComparer.Instance);
 
     public InputService(EntityWorld world) : base(world)
     {
@@ -180,7 +182,7 @@ public class InputService : EntityService
     public bool FollowsWholeObject { get; set; } = true;
 
     /// <summary>The entity the application put the player in charge of - what the third-person keys follow when nothing
-    /// is selected.</summary>
+    /// is selected and the scene has none that asks for the player (<see cref="Scene.PlayerControlled"/>).</summary>
     public Entity UserControlledEntity { get; set; }
 
     /// <summary>
@@ -190,7 +192,9 @@ public class InputService : EntityService
     /// </summary>
     public override void Update(AppTime appTime)
     {
-        userControlledEntity = Selection.Current ?? UserControlledEntity;
+        userControlledEntity = Selection.Current ?? observatory.KeyboardOutput?.Scene?.PlayerControlled?.Owner
+            ?? UserControlledEntity;
+        FollowPlayer();
         FollowSteering(appTime);
 
         if (observatory.PointerOutput is { Camera: { } pointerCamera } && observatory.Controls(pointerCamera))
@@ -876,6 +880,44 @@ public class InputService : EntityService
         EntityWorld.EntityManager.SetOwner(camera.Owner, subject);
         camera.SetThirdPersonCamera(subject, relativeRotation, type);
     }
+
+    // In a game, the cameras behind what the player was in charge of go behind what they are in charge of now.
+    private void FollowPlayer()
+    {
+        foreach (var scene in observatory.ShownScenes)
+        {
+            if (!scene.IsPlayed || scene.PlayerControlled is not { } now)
+            {
+                continue;
+            }
+
+            if (_inCharge.TryGetValue(scene, out var before) && before != now)
+            {
+                foreach (var output in observatory.OutputsOf(scene))
+                {
+                    if (output.Camera is { } camera && camera.Type.IsThirdPerson()
+                        && IsBehind(camera, before.Owner, now.Owner))
+                    {
+                        Follow(camera, now.Owner, new Vector3F(-10, 0, 0), camera.Type);
+                    }
+                }
+            }
+
+            _inCharge[scene] = now;
+        }
+
+        foreach (var scene in _inCharge.Keys)
+        {
+            if (scene.IsRemoved || !scene.IsPlayed)
+            {
+                _inCharge.Remove(scene);
+            }
+        }
+    }
+
+    // Whether it is hung on entity, a part of it or what holds it - and not other as well.
+    private static bool IsBehind(CameraBase camera, Entity entity, Entity other) => camera.Subject is { } subject &&
+        (IsUnder(subject, entity) || IsUnder(entity, subject) && !IsUnder(other, subject));
 
     private static Entity RootOf(Entity entity)
     {

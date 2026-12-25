@@ -316,13 +316,23 @@ namespace Adamantium.Multiverse
             }
         }
 
-        /// <summary>Whether a gamepad is taken in and an output reads it - the one with the keyboard, taking gamepads -
-        /// while the simulation runs.</summary>
+        /// <summary>Whether a gamepad is taken in and read: by someone listening, or by an output - the one with the
+        /// keyboard, taking gamepads - while the simulation runs.</summary>
         internal bool ReadsGamepads
         {
             get
             {
-                if (!gamepads.HasGamepads || Universe.IsSimulationPaused)
+                if (!gamepads.HasGamepads)
+                {
+                    return false;
+                }
+
+                if (gamepads.IsListenedTo)
+                {
+                    return true;
+                }
+
+                if (Universe.IsSimulationPaused)
                 {
                     return false;
                 }
