@@ -668,7 +668,7 @@ public sealed class ContentBuilder
         foreach (var (path, part) in edits.Parts ?? [])
         {
             if (part is { Collider: not null } or { ColliderShape: not null } or { ColliderTraits: not null }
-                or { Body: not null } or { Joints.Count: > 0 })
+                or { Body: not null } or { Joints.Count: > 0 } or { ControlsPlaces.Count: > 0 })
             {
                 kept.Parts[path] = part;
             }

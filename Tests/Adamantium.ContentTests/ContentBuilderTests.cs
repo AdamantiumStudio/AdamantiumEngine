@@ -812,6 +812,25 @@ public class ContentBuilderTests
         });
     }
 
+    // A part with nothing edited but where its plate stands is an edited part too.
+    [Test]
+    public void WriteEdits_PutsInAPartWhosePlateAloneWasMoved()
+    {
+        var asset = ImportTriangle();
+        var place = new ControlsPlaceEdits { Position = new(1, 2, 3) };
+        var edits = new ModelEdits();
+        edits.Parts[""] = new PartEdits
+        {
+            ControlsPlaces = new Dictionary<string, ControlsPlaceEdits> { ["Screen"] = place }
+        };
+
+        ContentBuilder.WriteEdits(_project, asset, edits);
+
+        var written = AssetFile.Read(asset, AssetFileSection.Edits).Edits;
+        Assert.That(written, Is.Not.Null);
+        Assert.That(ModelEditsSerializer.Deserialize(written).Parts[""].ControlsPlaces["Screen"], Is.EqualTo(place));
+    }
+
     [Test]
     public void AModelImportedAgain_KeepsItsEdits()
     {

@@ -248,8 +248,8 @@ internal static class LanguageTableEmitter
         // The one place a language is chosen: each string from the class of its language, the base language's for one a
         // translation does not give - and for one with cases, the case its value takes in that language.
         source.AppendLine();
-        source.AppendLine($"    string {Localization}ILanguageTable.Find(string key, string language, object caseValue) =>" +
-            " key switch");
+        source.AppendLine($"    string {Localization}ILanguageTable.Find(string key, string language, " +
+            "object caseValue) => key switch");
         source.AppendLine("    {");
         var baseSaid = spoken[0].Strings;
         foreach (var key in keys.Select(k => k.Key))
