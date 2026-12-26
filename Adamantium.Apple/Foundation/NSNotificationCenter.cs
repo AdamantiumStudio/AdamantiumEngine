@@ -9,6 +9,7 @@ public static unsafe class NSNotificationCenter
     private static readonly IntPtr DefaultCenterSelector = ObjCRuntime.RegisterSelector("defaultCenter");
     private static readonly IntPtr AddObserverSelector =
         ObjCRuntime.RegisterSelector("addObserver:selector:name:object:");
+    private static readonly IntPtr RemoveObserverSelector = ObjCRuntime.RegisterSelector("removeObserver:");
 
     private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSNotificationCenter");
 
@@ -22,4 +23,8 @@ public static unsafe class NSNotificationCenter
             ObjCRuntime.RegisterSelector(selector), text, IntPtr.Zero);
         NSObject.Release(text);
     }
+
+    /// <summary>Tells <paramref name="observer"/> of no notification any more.</summary>
+    public static void RemoveObserver(IntPtr observer) =>
+        NSObject.Send(NSObject.Send(Class, DefaultCenterSelector), RemoveObserverSelector, observer);
 }

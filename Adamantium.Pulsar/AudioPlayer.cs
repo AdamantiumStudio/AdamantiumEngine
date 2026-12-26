@@ -177,6 +177,7 @@ public sealed partial class AudioPlayer : IDisposable
     public void PlayOrPause()
     {
         _passedOnTo = null;
+        _wasInterrupted = false;
         if (CurrentTrack == null)
         {
             ChooseAt(GetOrder().Count > 0 ? 0 : -1, plays: true);
@@ -214,6 +215,7 @@ public sealed partial class AudioPlayer : IDisposable
     public void Stop()
     {
         _passedOnTo = null;
+        _wasInterrupted = false;
         _playback?.Stop();
         if (IsLive)
             StreamTitle = null;
@@ -281,6 +283,7 @@ public sealed partial class AudioPlayer : IDisposable
             return;
 
         Close();
+        HasSystemControls = false;
         _isDisposed = true;
         if (_playback != null)
             StopListening(_playback);
@@ -309,6 +312,7 @@ public sealed partial class AudioPlayer : IDisposable
         TellTitles();
         IsLive = value is { IsLive: true };
         _passedOnTo = null;
+        _wasInterrupted = false;
         _currentAt = _requestedAt >= 0 ? _requestedAt : IndexOf(GetOrder(), value);
         _isCurrentTakenOff = false;
         var plays = _playsRequested || IsPlaybackPlaying();
@@ -577,6 +581,7 @@ public sealed partial class AudioPlayer : IDisposable
         playback.Ended += OnPlaybackEnded;
         playback.StreamTitleChanged += OnStreamTitleChanged;
         playback.Volume = Volume;
+        HearInterruptions();
         RaisePropertyChanged(nameof(Playback));
     }
 
@@ -585,6 +590,7 @@ public sealed partial class AudioPlayer : IDisposable
         playback.StateChanged -= OnPlaybackStateChanged;
         playback.Ended -= OnPlaybackEnded;
         playback.StreamTitleChanged -= OnStreamTitleChanged;
+        IgnoreInterruptions();
         if (_ownsPlayback)
             _playback = null;
     }
@@ -617,6 +623,7 @@ public sealed partial class AudioPlayer : IDisposable
         PlayPreviousCommand.RaiseCanExecuteChanged();
         PlayNextCommand.RaiseCanExecuteChanged();
         ChangeRepeatCommand.RaiseCanExecuteChanged();
+        TellSystem();
     }
 
     private bool CanPlayOrPause() => CurrentTrack != null || Tracks is { Count: > 0 };
