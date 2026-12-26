@@ -74,6 +74,10 @@ public static unsafe class NSObject
     public static double SendForDouble(IntPtr receiver, IntPtr selector) =>
         ((delegate* unmanaged<IntPtr, IntPtr, double>)ObjCRuntime.MessageSend)(receiver, selector);
 
+    /// <summary>A message with one object argument that answers a double.</summary>
+    public static double SendForDouble(IntPtr receiver, IntPtr selector, IntPtr argument) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, double>)ObjCRuntime.MessageSend)(receiver, selector, argument);
+
     /// <summary>A message with no arguments that answers an integer (an NSInteger or NSUInteger).</summary>
     public static nint SendForInteger(IntPtr receiver, IntPtr selector) =>
         ((delegate* unmanaged<IntPtr, IntPtr, nint>)ObjCRuntime.MessageSend)(receiver, selector);
