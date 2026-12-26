@@ -261,7 +261,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         highDynamicRange = environment?.HighDynamicRange == true;
         mirrorsByRays = ReflectionLevel != ReflectionLevel.Off && environment?.HasTracedReflections == true;
-        exposure = environment?.Exposure ?? 0;
+        exposure = highDynamicRange ? environment.Exposure + SkyExposure : 0;
         glow = environment?.Glow ?? 0;
         TakeEnvironmentCaptures();
         LightCount = PrepareView(camera, Window.Viewport);
@@ -316,6 +316,17 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         trianglesInScene += inScene;
         trianglesCounted += drawn;
     }
+
+    /// <summary>The sky a derived processor draws its own way, for the scene's PBR surfaces to take light from; null
+    /// for none. A skybox shown lights them instead. Asked for before <see cref="PreRender"/>.</summary>
+    protected internal virtual SkyLight SkyLight => null;
+
+    /// <summary>How many stops brighter a high dynamic range frame takes its light under the sky a derived processor
+    /// draws, over the scene's own <see cref="SceneEnvironment.Exposure"/>: as an eye gets used to a dusk.</summary>
+    protected virtual float SkyExposure => 0;
+
+    /// <summary>How many times brighter than it is the light of the frame being drawn is shown.</summary>
+    internal float ShownBrighter => MathF.Pow(2f, exposure);
 
     /// <summary>The lights of the view being drawn - the frame's or an environment capture's face - as its meshes are lit
     /// by them: for what <see cref="DrawIntoScene"/> lights its own way.</summary>
@@ -506,12 +517,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
     }
 
-    // The environment PBR surfaces are lit by: the skybox's map at its strength, or a white cube in the ambient light's
-    // color.
+    // The environment PBR surfaces are lit by: the sky's map - a skybox's at its strength - or a white cube in the
+    // ambient light's color.
     private void SetEnvironment(Camera camera)
     {
         var environment = ViewEnvironment;
-        environment.Intensity = background.Skybox != null ? new Vector3F(background.SkyboxStrength) : ambient;
+        environment.Intensity = background.HasSky ? new Vector3F(background.SkyboxStrength) : ambient;
         environment.SkyFromView = Matrix4x4F.Invert(camera.ViewMatrix) * background.SkyFromWorld;
         environment.Irradiance = background.EnvironmentIrradiance;
         environment.Reflection = background.EnvironmentReflection;
@@ -627,7 +638,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         // Without a glow, the light itself stands in for it, its share none.
         toneMapEffect.Glow.SetValue(descriptors.TextureIndex(glowShare > 0 ? copies[0].ResolveTexture
             : sceneLight.ResolveTexture));
-        toneMapEffect.ToneMapping.SetValue(new Vector4F(MathF.Pow(2f, exposure), glowShare, Math.Max(1, copies.Count), 0f));
+        toneMapEffect.ToneMapping.SetValue(new Vector4F(ShownBrighter, glowShare, Math.Max(1, copies.Count), 0f));
         toneMapEffect.FrameStep.SetValue(new Vector2F(1f / sceneLight.Width, 1f / sceneLight.Height));
         if (!ReferenceEquals(sceneLight.ResolveTexture, sceneLight))
         {

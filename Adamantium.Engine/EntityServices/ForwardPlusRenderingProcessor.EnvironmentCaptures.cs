@@ -163,8 +163,8 @@ public partial class ForwardPlusRenderingProcessor
             device.SetRenderTargets(faceTargets);
             device.SetDepthBuffer(captureDepth);
             device.MSAALevel = MSAALevel.None;
-            // Without a skybox, what no surface hides is the ambient light the scene's environment gives outside the box.
-            device.ClearColor = background.Skybox != null ? backgroundColor : new Color(ambient);
+            // Without a sky, what no surface hides is the ambient light the scene's environment gives outside the box.
+            device.ClearColor = background.HasSky ? backgroundColor : new Color(ambient);
             for (var face = 0; face < FaceAhead.Length; face++)
             {
                 camera.SetFreeCamera(place, FaceAhead[face], FaceDown[face]);
