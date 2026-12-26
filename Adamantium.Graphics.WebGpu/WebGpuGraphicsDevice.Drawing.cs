@@ -212,6 +212,7 @@ internal sealed partial class WebGpuGraphicsDevice
 
         pass.DispatchWorkgroups(groupCountX, groupCountY, groupCountZ);
         pass.End();
+        _writesMemory = true;
     }
 
     /// <summary>Nothing to do: WebGPU orders the reads and writes of a buffer itself.</summary>
