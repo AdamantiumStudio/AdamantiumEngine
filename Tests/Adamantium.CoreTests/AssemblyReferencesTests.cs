@@ -10,9 +10,8 @@ public class AssemblyReferencesTests
     [Test]
     public void TheReferences_AreThoseTheAssemblyWasBuiltWith()
     {
-        var references = AssemblyReferences.Get(typeof(AssemblyReferencesTests).Assembly).Select(name => name.Name);
+        var references = AssemblyReferences.Get(typeof(AssemblyReferences).Assembly).Select(name => name.Name);
 
-        Assert.That(references, Does.Contain(typeof(AssemblyReferences).Assembly.GetName().Name)
-            .And.Not.Contain(typeof(AssemblyReferencesTests).Assembly.GetName().Name));
+        Assert.That(references, Does.Contain("System.Runtime").And.Not.Contain("nunit.framework"));
     }
 }

@@ -11,6 +11,7 @@ public class EnumValuesTests
     // Of ints and of bytes, flags, two names for a value, and values below zero.
     [TestCase(typeof(DayOfWeek))]
     [TestCase(typeof(System.Security.SecurityRuleSet))]
+    [TestCase(typeof(System.Reflection.MethodAttributes))]
     [TestCase(typeof(System.IO.FileAttributes))]
     [TestCase(typeof(System.Reflection.Emit.OperandType))]
     [TestCase(typeof(System.Runtime.InteropServices.VarEnum))]

@@ -60,6 +60,7 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
     ];
 
     private readonly HashSet<ITypeSymbol> _met = new(SymbolEqualityComparer.Default);
+    private readonly HashSet<ITypeSymbol> _writtenByHand = new(SymbolEqualityComparer.Default);
     private readonly Queue<ITypeSymbol> _waiting = new();
     private readonly List<DiagnosticInfo> _problems = [];
     private readonly StringBuilder _entries = new();
@@ -84,6 +85,7 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
 
             foreach (var type in faces.Select(face => face.TypeArguments[0]).Where(_met.Add))
             {
+                _writtenByHand.Add(type);
                 AddEntry(type, NameOf(formatter));
             }
         }
@@ -175,14 +177,18 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
         type.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.Dictionary<TKey, TValue>";
 
     private static bool IsWrittenByMembers(ITypeSymbol type) =>
-        CanBeMade(type) && !IsOfSystem(type) && !IsCollection(type) && !HasMarks(type);
+        CanBeMade(type) && !IsOfSystem(type) && !IsCollection(type) && !HasMarks(type) && !IsToldOfWriting(type);
+
+    // It works on itself as it is written and read, which a formatter written here does not have it do.
+    private static bool IsToldOfWriting(ITypeSymbol type) =>
+        type.AllInterfaces.Any(face => face.Name == "IMessagePackSerializationCallbackReceiver");
 
     // Written by its members, it would lose its items.
     private static bool IsCollection(ITypeSymbol type) =>
         type.AllInterfaces.Any(face => face.SpecialType == SpecialType.System_Collections_IEnumerable);
 
     // The marks give a form of its own, which this generator does not write.
-    private static bool HasMarks(ITypeSymbol type) => type.GetAttributes()
+    private static bool HasMarks(ISymbol marked) => marked.GetAttributes()
         .Any(attribute => attribute.AttributeClass?.Name
             is "MessagePackObjectAttribute" or "MessagePackFormatterAttribute" or "DataContractAttribute");
 
@@ -191,7 +197,7 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
 
     private static bool CanBeMade(ITypeSymbol type) => type.TypeKind == TypeKind.Struct
         || (type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false } named
-            && named.InstanceConstructors.Any(constructor => constructor.Parameters.Length == 0 && IsOpen(constructor)));
+            && named.InstanceConstructors.Any(made => made.Parameters.Length == 0 && IsOpen(made)));
 
     private void AddStandardEntry(ITypeSymbol type, string formatter, params ITypeSymbol[] held)
     {
@@ -279,23 +285,26 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
         var names = new HashSet<string>();
         foreach (var member in bases.SelectMany(MembersDeclaredBy))
         {
-            var isNew = names.Add(member.Name);
-            if (!isNew || IsLost(member, type))
+            if (IsLost(member, type) || (IsWritten(member) && !names.Add(member.Name)))
             {
                 _problems.Add(new DiagnosticInfo(MemberNotWritable, location, member.ToDisplayString()));
             }
-            else if (member is IFieldSymbol field)
+            else if (IsWritten(member))
             {
-                members.Add(new WrittenMember(field.Name, field.Type));
-            }
-            else if (member is IPropertySymbol property && IsOpen(property.GetMethod) && IsOpen(property.SetMethod))
-            {
-                members.Add(new WrittenMember(property.Name, property.Type));
+                var held = member is IPropertySymbol property ? property.Type : ((IFieldSymbol)member).Type;
+                members.Add(new WrittenMember(member.Name, held));
             }
         }
 
         return members;
     }
+
+    private static bool IsWritten(ISymbol member) => member switch
+    {
+        IPropertySymbol property => IsOpen(property.GetMethod) && IsOpen(property.SetMethod),
+        IFieldSymbol field => !field.IsReadOnly,
+        _ => false
+    };
 
     private static IEnumerable<ISymbol> MembersDeclaredBy(ITypeSymbol type)
     {
@@ -306,8 +315,9 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
             .Concat<ISymbol>(open.OfType<IFieldSymbol>().Where(field => !field.IsImplicitlyDeclared));
     }
 
-    // What MessagePack fills through a constructor or an initializer, and a formatter written here can not.
-    private static bool IsLost(ISymbol member, INamedTypeSymbol type) => member switch
+    // What MessagePack fills through a constructor or an initializer, or by a formatter of the member's own, and one
+    // written here can not.
+    private static bool IsLost(ISymbol member, INamedTypeSymbol type) => HasMarks(member) || member switch
     {
         IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true } => true,
         IPropertySymbol { SetMethod: { IsInitOnly: true } set } => IsOpen(set),
@@ -327,30 +337,35 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
     private static bool IsIgnored(ISymbol member) => member.GetAttributes()
         .Any(attribute => attribute.AttributeClass?.Name is "IgnoreMemberAttribute" or "IgnoreDataMemberAttribute");
 
-    private static string WriteOf(ITypeSymbol type, string value)
+    private string WriteOf(ITypeSymbol type, string value)
     {
-        if (type is INamedTypeSymbol { EnumUnderlyingType: { } number })
+        var isByHand = _writtenByHand.Contains(type);
+        if (!isByHand && type is INamedTypeSymbol { EnumUnderlyingType: { } number })
         {
             return $"writer.Write(({NameOf(number)}){value})";
         }
 
-        return IsSimple(type)
+        return !isByHand && IsSimple(type)
             ? $"writer.Write({value})"
             : $"{FormatterOf(type)}.Serialize(ref writer, {value}, options)";
     }
 
-    private static string ReadOf(ITypeSymbol type)
+    private string ReadOf(ITypeSymbol type)
     {
-        if (type is INamedTypeSymbol { EnumUnderlyingType: { } number })
+        var isByHand = _writtenByHand.Contains(type);
+        if (!isByHand && type is INamedTypeSymbol { EnumUnderlyingType: { } number })
         {
-            return $"({NameOf(type)}){ReadOf(number)}";
+            return $"({NameOf(type)}){ReadSimple(number)}";
         }
 
-        // A reader's method is named by the type's short name: ReadSingle, ReadInt32, ReadString.
-        return IsSimple(type)
-            ? $"reader.Read{type.SpecialType.ToString().Substring("System_".Length)}()"
+        return !isByHand && IsSimple(type)
+            ? ReadSimple(type)
             : $"{FormatterOf(type)}.Deserialize(ref reader, options)";
     }
+
+    // A reader's method is named by the type's short name: ReadSingle, ReadInt32, ReadString.
+    private static string ReadSimple(ITypeSymbol type) =>
+        $"reader.Read{type.SpecialType.ToString().Substring("System_".Length)}()";
 
     private static string FormatterOf(ITypeSymbol type) =>
         $"global::MessagePack.FormatterResolverExtensions.GetFormatterWithVerify<{NameOf(type)}>(options.Resolver)";
