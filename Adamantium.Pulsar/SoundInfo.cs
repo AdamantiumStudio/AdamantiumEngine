@@ -34,7 +34,7 @@ public sealed record SoundInfo(string Codec, AudioFormat Format, TimeSpan Durati
     /// <exception cref="InvalidDataException">It sends what is not played: AAC, a list of addresses, no sound.</exception>
     /// <exception cref="IOException">It answered, then sent nothing in time, or broke off.</exception>
     /// <exception cref="OperationCanceledException">It was canceled, or did not answer in time.</exception>
-    public static SoundInfo Read(Uri address, CancellationToken cancellation = default)
+    public static async Task<SoundInfo> ReadAsync(Uri address, CancellationToken cancellation = default)
     {
         ArgumentNullException.ThrowIfNull(address);
         if (!address.IsAbsoluteUri || address.Scheme != Uri.UriSchemeHttp && address.Scheme != Uri.UriSchemeHttps)
@@ -45,7 +45,7 @@ public sealed record SoundInfo(string Codec, AudioFormat Format, TimeSpan Durati
         Live.LiveConnection connection;
         try
         {
-            connection = Live.LiveConnection.Open(address, null, cancellation);
+            connection = await Live.LiveConnection.OpenAsync(address, null, cancellation).ConfigureAwait(false);
         }
         catch (Live.StationRefusedException refused)
         {
@@ -54,7 +54,7 @@ public sealed record SoundInfo(string Codec, AudioFormat Format, TimeSpan Durati
 
         using (connection)
         {
-            using var decoder = SoundFile.OpenForward(connection.Sound);
+            using var decoder = await Live.LiveDecoder.OpenAsync(connection.Sound, cancellation).ConfigureAwait(false);
             return new SoundInfo(decoder.Codec, decoder.Format, TimeSpan.Zero, connection.Bitrate, decoder.Tags)
             {
                 IsLive = true,

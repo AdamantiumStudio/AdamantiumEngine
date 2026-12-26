@@ -10,7 +10,7 @@ public class IcyStreamTests
 {
     // The sound comes whole, as it was before the texts were put in; each new title is told once.
     [Test]
-    public void TheTexts_AreTakenOut_AndTheTitlesTold()
+    public async Task TheTexts_AreTakenOut_AndTheTitlesTold()
     {
         var sound = Enumerable.Range(0, 10_000).Select(index => (byte)(index * 31)).ToArray();
         string[] texts = ["StreamTitle='One - First';", "", "StreamTitle='One - First';", "StreamTitle='Two';StreamUrl='';"];
@@ -19,7 +19,7 @@ public class IcyStreamTests
 
         using var icy = new IcyStream(new ForwardOnlyStream(sent, mostAtOnce: 333), 1000, titles.Add);
         var read = new MemoryStream();
-        icy.CopyTo(read);
+        await icy.CopyToAsync(read);
 
         Assert.That(read.ToArray(), Is.EqualTo(sound));
         Assert.That(titles, Is.EqualTo(new[] { "One - First", "Two" }));
@@ -37,13 +37,13 @@ public class IcyStreamTests
 
     // Cut off in a text: the stream ends there, and nothing throws.
     [Test]
-    public void CutOffInAText_ItEnds()
+    public async Task CutOffInAText_ItEnds()
     {
         var sent = Enumerable.Repeat((byte)7, 100).Concat([(byte)4, (byte)'S', (byte)'t']).ToArray();
 
         using var icy = new IcyStream(new ForwardOnlyStream(sent), 100, null);
         var read = new MemoryStream();
-        icy.CopyTo(read);
+        await icy.CopyToAsync(read);
 
         Assert.That(read.Length, Is.EqualTo(100));
     }

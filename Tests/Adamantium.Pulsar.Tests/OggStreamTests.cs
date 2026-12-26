@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Adamantium.Pulsar.Live;
 using NUnit.Framework;
 
 namespace Adamantium.Pulsar.Tests;
@@ -18,7 +19,7 @@ public class OggStreamTests
         var file = Read(name);
         var whole = SoundFile.Read(file);
 
-        var streamed = ReadAll(SoundFile.OpenForward(new ForwardOnlyStream(file)), out var format);
+        var streamed = ReadAll(new ForwardOnlyStream(file), out var format);
 
         Assert.That(format, Is.EqualTo(whole.Format));
         var reference = whole.AsSpan();
@@ -38,9 +39,40 @@ public class OggStreamTests
         var file = Read(name);
         var frames = SoundFile.Read(file).Frames;
 
-        var streamed = ReadAll(SoundFile.OpenForward(new ForwardOnlyStream([.. file, .. file])), out var format);
+        var streamed = ReadAll(new ForwardOnlyStream([.. file, .. file]), out var format);
 
         Assert.That(streamed.Length / format.Channels, Is.GreaterThanOrEqualTo(2 * frames));
+    }
+
+    // Cut anywhere - in a header, a page, a packet, where one link ends and the next begins -, it waits for the rest
+    // and goes on as if it had come whole.
+    [TestCase("ogg.stereo44.ogg")]
+    [TestCase("opus.music96.opus")]
+    public void ComingInCrumbs_ItIsTheSame(string name)
+    {
+        var file = Read(name);
+        byte[] chain = [.. file, .. file];
+
+        var whole = ReadAll(new ForwardOnlyStream(chain, chain.Length), out _);
+        var crumbs = ReadAll(new ForwardOnlyStream(chain, mostAtOnce: 61), out _);
+
+        Assert.That(crumbs.AsSpan().SequenceEqual(whole), Is.True);
+    }
+
+    // Some encoders end a stream by a page of no packets: it is passed by, as of a file, so of a station's every song.
+    [TestCase("ogg.stereo44.ogg")]
+    [TestCase("opus.paged32.opus")]
+    public void ALastPageOfNoPackets_IsPassedBy(string name)
+    {
+        var file = Read(name);
+        var ended = EndByEmptyPage(file);
+
+        Assert.That(SoundFile.Read(ended).Frames, Is.EqualTo(SoundFile.Read(file).Frames).Within(4096));
+        var one = ReadAll(new ForwardOnlyStream(ended), out var format);
+        var two = ReadAll(new ForwardOnlyStream([.. ended, .. ended]), out _);
+
+        Assert.That(one.Length / format.Channels, Is.GreaterThanOrEqualTo(SoundFile.Read(file).Frames));
+        Assert.That(two.Length, Is.EqualTo(2 * one.Length));
     }
 
     // A link of another format ends what played: a voice plays one.
@@ -50,7 +82,7 @@ public class OggStreamTests
         var first = Read("ogg.stereo44.ogg");
         var frames = SoundFile.Read(first).Frames;
 
-        var streamed = ReadAll(SoundFile.OpenForward(new ForwardOnlyStream([.. first, .. Read("ogg.mono22.ogg")])),
+        var streamed = ReadAll(new ForwardOnlyStream([.. first, .. Read("ogg.mono22.ogg")]),
             out var format);
 
         Assert.That(streamed.Length / format.Channels, Is.InRange(frames, frames + 4096));
@@ -67,7 +99,7 @@ public class OggStreamTests
         var middle = pages[pages.Count / 2];
         var joined = file.AsSpan(0, firstAudio).ToArray().Concat(file.AsSpan(middle).ToArray()).ToArray();
 
-        var streamed = ReadAll(SoundFile.OpenForward(new ForwardOnlyStream(joined)), out _);
+        var streamed = ReadAll(new ForwardOnlyStream(joined), out _);
 
         Assert.That(streamed.Length, Is.GreaterThan(0));
         Assert.That(streamed.Max(Math.Abs), Is.GreaterThan(0.01f));
@@ -86,7 +118,7 @@ public class OggStreamTests
         var second = OggPages.Of(file)[1];
         byte[] grouped = [.. file.AsSpan(0, second), .. otherFirst, .. file.AsSpan(second)];
 
-        var streamed = ReadAll(SoundFile.OpenForward(new ForwardOnlyStream(grouped)), out var format);
+        var streamed = ReadAll(new ForwardOnlyStream(grouped), out var format);
 
         Assert.That(streamed.Length / format.Channels, Is.GreaterThanOrEqualTo(SoundFile.Read(file).Frames));
     }
@@ -108,9 +140,9 @@ public class OggStreamTests
 
         Assert.That(pages[index], Is.GreaterThan(pages[pages.IndexOf(firstAudio) + 1]), "joined in the middle");
 
-        var whole = ReadAll(SoundFile.OpenForward(new ForwardOnlyStream(file)), out var format);
-        var joined = ReadAll(SoundFile.OpenForward(new ForwardOnlyStream(
-            [.. file.AsSpan(0, firstAudio), .. file.AsSpan(pages[index])])), out _);
+        var whole = ReadAll(new ForwardOnlyStream(file), out var format);
+        var joined = ReadAll(new ForwardOnlyStream(
+            [.. file.AsSpan(0, firstAudio), .. file.AsSpan(pages[index])]), out _);
 
         // The whole begins after its pre-skip, at granule 312 of a stream begun at 0; the joined at the page before's.
         var preSkip = BinaryPrimitives.ReadUInt16LittleEndian(file.AsSpan(pages[0] + 28 + 10));
@@ -118,30 +150,38 @@ public class OggStreamTests
         Assert.That(joined.Length / format.Channels, Is.EqualTo(whole.Length / format.Channels - (before - preSkip)));
     }
 
-    [Test]
-    public void AnOggStream_IsNotSoughtIn()
+    private static float[] ReadAll(Stream stream, out AudioFormat format)
     {
-        using var decoder = SoundFile.OpenForward(new ForwardOnlyStream(Read("ogg.stereo44.ogg")));
-
-        Assert.That(decoder.Frames, Is.EqualTo(-1));
-        Assert.Throws<InvalidDataException>(() => decoder.Seek(100));
-    }
-
-    private static float[] ReadAll(ISoundDecoder decoder, out AudioFormat format)
-    {
-        using (decoder)
+        using (var decoder = LiveDecoder.OpenAsync(stream).GetAwaiter().GetResult())
         {
             format = decoder.Format;
             var samples = new List<float>();
             var chunk = new float[1000 * format.Channels];
             int got;
-            while ((got = decoder.Read(chunk)) > 0)
+            while ((got = decoder.ReadAsync(chunk).AsTask().GetAwaiter().GetResult()) > 0)
             {
                 samples.AddRange(chunk.AsSpan(0, got * format.Channels));
             }
 
             return [.. samples];
         }
+    }
+
+    // The file, its last page no more the last, but one of no packets after it.
+    private static byte[] EndByEmptyPage(byte[] file)
+    {
+        const byte last = 4;
+        var at = OggPages.Of(file)[^1];
+        byte[] ended = [.. file, .. file.AsSpan(at, 27)];
+        ended[at + 5] &= unchecked((byte)~last);
+        OggPages.Seal(ended, at);
+
+        ended[file.Length + 5] = last;
+        ended[file.Length + 26] = 0;
+        var number = BinaryPrimitives.ReadUInt32LittleEndian(file.AsSpan(at + 18)) + 1;
+        BinaryPrimitives.WriteUInt32LittleEndian(ended.AsSpan(file.Length + 18), number);
+        OggPages.Seal(ended, file.Length);
+        return ended;
     }
 
     // Where each page begins, by the lengths their headers say.

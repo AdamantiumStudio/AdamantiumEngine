@@ -12,7 +12,8 @@ public sealed class AudioEngineSettings
     public int Buses { get; init; } = 64;
 
     /// <summary>How many threads read streamed sounds ahead of their voices, started as voices need them. A storage that
-    /// is slow to answer holds up only the thread reading it; the others keep reading the other sounds.</summary>
+    /// is slow to answer holds up only the thread reading it; the others keep reading the other sounds. With 0 they are
+    /// read on the output's thread as it needs them, as always in a browser, which has no threads.</summary>
     public int StreamThreads { get; init; } = 4;
 
     /// <summary>In meters a second, for the Doppler shift: air's.</summary>

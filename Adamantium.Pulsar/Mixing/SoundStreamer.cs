@@ -3,7 +3,8 @@ using System.Diagnostics;
 namespace Adamantium.Pulsar.Mixing;
 
 /// <summary>Reads the streamed sounds that play, on threads of its own, started as sounds are added: a part of one
-/// sound at a time on each, so a storage slow to answer holds up only the thread reading it.</summary>
+/// sound at a time on each, so a storage slow to answer holds up only the thread reading it. With no threads, it reads
+/// on the one that asks for more, a part of each sound at a time.</summary>
 internal sealed class SoundStreamer(int mostThreads) : IDisposable
 {
     private readonly Lock _lock = new();
@@ -47,11 +48,23 @@ internal sealed class SoundStreamer(int mostThreads) : IDisposable
         Wake();
     }
 
-    /// <summary>Some stream wants more, or is done with. From the output's thread too: it waits for nothing.</summary>
+    /// <summary>Some stream wants more, or is done with. From the output's thread too: it waits for nothing, unless there
+    /// are no threads to read on.</summary>
     public void Wake()
     {
         Interlocked.Increment(ref _wakes);
-        _wanted.Set();
+        if (mostThreads > 0)
+        {
+            _wanted.Set();
+            return;
+        }
+
+        // A part of each, no more: whoever asks has other work waiting, and asks again as it plays on.
+        for (var left = _streams.Count; left > 0 && !Volatile.Read(ref _stopping) && FillNext(); left--)
+        {
+        }
+
+        Volatile.Write(ref _wakesDone, _wakes);
     }
 
     public void Dispose()
@@ -64,7 +77,7 @@ internal sealed class SoundStreamer(int mostThreads) : IDisposable
                 return;
             }
 
-            _stopping = true;
+            Volatile.Write(ref _stopping, true);
             threads = [.. _threads];
         }
 
@@ -72,6 +85,13 @@ internal sealed class SoundStreamer(int mostThreads) : IDisposable
         foreach (var thread in threads)
         {
             thread.Join();
+        }
+
+        // With no threads, the output's may be reading a part still.
+        var wait = new SpinWait();
+        while (Volatile.Read(ref _busy) != 0)
+        {
+            wait.SpinOnce();
         }
 
         foreach (var stream in _streams)
@@ -82,61 +102,64 @@ internal sealed class SoundStreamer(int mostThreads) : IDisposable
 
     private void Run()
     {
-        while (true)
+        while (!Volatile.Read(ref _stopping))
         {
-            SoundStream stream;
-            bool more;
-            long wakes;
-            lock (_lock)
-            {
-                if (_stopping)
-                {
-                    break;
-                }
-
-                wakes = Volatile.Read(ref _wakes);
-                stream = TakeNext(wakes, out more);
-                if (stream != null)
-                {
-                    _busy++;
-                }
-                else if (_busy == 0)
-                {
-                    // None filling, and none left to fill: what was wanted by this wake is read.
-                    Volatile.Write(ref _wakesDone, wakes);
-                }
-            }
-
-            if (stream == null)
+            if (!FillNext())
             {
                 _wanted.WaitOne();
-                continue;
-            }
-
-            // Another stream wants filling too: another thread takes it.
-            if (more)
-            {
-                _wanted.Set();
-            }
-
-            var released = stream.IsReleased;
-            var filled = released ? Release(stream) : Fill(stream);
-            lock (_lock)
-            {
-                stream.IsInHand = false;
-                stream.DryAtWake = filled || released ? -1 : wakes;
-                if (released)
-                {
-                    _streams.Remove(stream);
-                    ReturnSamples(stream);
-                }
-
-                _busy--;
             }
         }
 
         // The next thread sees it is stopping too.
         _wanted.Set();
+    }
+
+    // Fills or finishes the next stream that wants it; false where none does.
+    private bool FillNext()
+    {
+        SoundStream stream;
+        bool more;
+        long wakes;
+        lock (_lock)
+        {
+            wakes = Volatile.Read(ref _wakes);
+            stream = TakeNext(wakes, out more);
+            if (stream == null)
+            {
+                // None filling, and none left to fill: what was wanted by this wake is read.
+                if (_busy == 0)
+                {
+                    Volatile.Write(ref _wakesDone, wakes);
+                }
+
+                return false;
+            }
+
+            _busy++;
+        }
+
+        // Another stream wants filling too: another thread takes it.
+        if (more)
+        {
+            _wanted.Set();
+        }
+
+        var released = stream.IsReleased;
+        var filled = released ? Release(stream) : Fill(stream);
+        lock (_lock)
+        {
+            stream.IsInHand = false;
+            stream.DryAtWake = filled || released ? -1 : wakes;
+            if (released)
+            {
+                _streams.Remove(stream);
+                ReturnSamples(stream);
+            }
+
+            _busy--;
+        }
+
+        return true;
     }
 
     // Under the lock: the next stream to fill or finish, taken; whether another is there too.

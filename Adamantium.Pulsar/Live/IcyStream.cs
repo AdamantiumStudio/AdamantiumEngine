@@ -29,9 +29,9 @@ internal sealed class IcyStream(Stream stream, int interval, Action<string> titl
         set => throw new NotSupportedException();
     }
 
-    public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 
-    public override int Read(Span<byte> buffer)
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
         if (buffer.IsEmpty || _hasEnded)
         {
@@ -40,7 +40,7 @@ internal sealed class IcyStream(Stream stream, int interval, Action<string> titl
 
         if (_untilText == 0)
         {
-            ReadText();
+            await ReadTextAsync(cancellationToken).ConfigureAwait(false);
             if (_hasEnded)
             {
                 return 0;
@@ -49,7 +49,8 @@ internal sealed class IcyStream(Stream stream, int interval, Action<string> titl
             _untilText = _interval;
         }
 
-        var read = stream.Read(buffer[..Math.Min(buffer.Length, _untilText)]);
+        var read = await stream.ReadAsync(buffer[..Math.Min(buffer.Length, _untilText)], cancellationToken)
+            .ConfigureAwait(false);
         _untilText -= read;
         _hasEnded = read == 0;
         return read;
@@ -98,24 +99,27 @@ internal sealed class IcyStream(Stream stream, int interval, Action<string> titl
         base.Dispose(disposing);
     }
 
-    // The length's byte and the text it says; a text of no title, or of the one there was, changes nothing.
-    private void ReadText()
+    // The length's byte and the text it says, both into the text's room; a text of no title, or of the one there was,
+    // changes nothing.
+    private async ValueTask ReadTextAsync(CancellationToken cancellation)
     {
-        Span<byte> length = stackalloc byte[1];
-        if (stream.ReadAtLeast(length, 1, throwOnEndOfStream: false) < 1)
+        var length = _text.AsMemory(0, 1);
+        if (await stream.ReadAtLeastAsync(length, 1, throwOnEndOfStream: false, cancellation).ConfigureAwait(false) < 1)
         {
             _hasEnded = true;
             return;
         }
 
-        var text = _text.AsSpan(0, length[0] * 16);
-        if (stream.ReadAtLeast(text, text.Length, throwOnEndOfStream: false) < text.Length)
+        var text = _text.AsMemory(0, _text[0] * 16);
+        var read = await stream.ReadAtLeastAsync(text, text.Length, throwOnEndOfStream: false, cancellation)
+            .ConfigureAwait(false);
+        if (read < text.Length)
         {
             _hasEnded = true;
             return;
         }
 
-        if (TitleOf(text) is { } title && title != _title)
+        if (TitleOf(text.Span) is { } title && title != _title)
         {
             _title = title;
             titleChanged?.Invoke(title);

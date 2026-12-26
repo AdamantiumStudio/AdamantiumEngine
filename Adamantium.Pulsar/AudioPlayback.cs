@@ -544,7 +544,7 @@ public sealed class AudioPlayback : IDisposable
             waveform = new SoundWaveform(_sound.Format.Channels, parts, _sound.Frames);
         }
 
-        Task.Run(() => ReadWaveform(storage, waveform, cancellation), cancellation);
+        Task.Run(() => ReadWaveformAsync(storage, waveform, cancellation), cancellation);
         return waveform;
     }
 
@@ -574,13 +574,19 @@ public sealed class AudioPlayback : IDisposable
         }
     }
 
-    private static void ReadWaveform(ISoundStorage storage, SoundWaveform waveform, CancellationToken cancellation)
+    private static async Task ReadWaveformAsync(ISoundStorage storage, SoundWaveform waveform, CancellationToken cancellation)
     {
+        // A page has one thread: read whole at once, the waveform would hold up what plays meanwhile.
+        var isShared = OperatingSystem.IsBrowser();
         try
         {
             using var decoder = storage.OpenDecoder(storage.Open());
-            while (!cancellation.IsCancellationRequested && waveform.ReadOn(decoder, 1 << 16))
+            while (!cancellation.IsCancellationRequested && waveform.ReadOn(decoder, isShared ? 1 << 12 : 1 << 16))
             {
+                if (isShared)
+                {
+                    await Task.Delay(1);
+                }
             }
         }
         catch (Exception)
@@ -624,7 +630,7 @@ public sealed class AudioPlayback : IDisposable
         return changed;
     }
 
-    // Under the lock: a feed of the station, listened to; what it tells of comes on its thread.
+    // Under the lock: a feed of the station, listened to; what it tells of comes after, by itself.
     private void Connect()
     {
         Problem = AudioPlaybackProblem.None;
