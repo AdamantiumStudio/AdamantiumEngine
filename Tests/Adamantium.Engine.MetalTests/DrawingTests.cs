@@ -79,6 +79,74 @@ public class DrawingTests
         Assert.That(ReadCorner(), Is.EqualTo(Colors.White));
     }
 
+    // Read through a view of its depth, the copy is another texture to Metal than the one resolved into. One frame
+    // of a thousand or so went wrong: a run may miss it, but never fails for nothing.
+    [Test]
+    public void TheDepthResolvedInAFrame_IsWhatItsShadersRead_NotTheFrameBefores()
+    {
+        const uint side = 2048;
+        using var drawn = Compile("""
+            float Depth;
+            float4 VS(uint id : SV_VertexID) : SV_Position
+            {
+                return float4(id == 1 ? 3 : -1, id == 2 ? 3 : -1, Depth, 1);
+            }
+            float4 PS(float4 at : SV_Position) : SV_Target { return 1; }
+            technique T { pass { VertexShader = VS; PixelShader = PS; } }
+            """);
+        using var read = Compile(WholeTarget + """
+            Texture2D Copy;
+            uint* Stale;
+            float Expected;
+            float4 VS(uint id : SV_VertexID) : SV_Position { return Corner(id); }
+            float4 PS(float4 at : SV_Position) : SV_Target
+            {
+                if (abs(Copy.Load(int3(at.xy, 0)).r - Expected) > 0.0001) InterlockedAdd(Stale[0], 1u);
+                return 1;
+            }
+            technique T { pass { VertexShader = VS; PixelShader = PS; } }
+            """);
+        using var target = RenderTarget.New(_device, side, side, MSAALevel.X4, PixelFormat.R8G8B8A8_UNORM);
+        using var depth = DepthStencilBuffer.New(_device, side, side, DepthFormat.Depth32Stencil8X24, MSAALevel.X4);
+        using var copy = DepthStencilBuffer.NewReadable(_device, side, side, depth.SurfaceFormat, "Copy");
+        using var stale = Buffer.New(_device, sizeof(uint), BufferUsageFlags.StorageBuffer,
+            MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
+        stale.SetData(new uint[1]);
+
+        for (var frame = 0; frame < 3000; frame++)
+        {
+            var expected = frame % 2 == 0 ? 0.25f : 0.75f;
+            _device.SetRenderTargets(target);
+            _device.SetDepthBuffer(depth);
+            Assert.That(_device.BeginDraw(beforeRenderPass: () => _device.ResolveDepthInto(copy)), Is.True);
+            _device.SetViewports(new Viewport<float>(0, 0, side, side, 0, 1));
+            _device.SetScissors(new Rectangle<int>(0, 0, (int)side, (int)side));
+            _device.DepthTestEnabled = true;
+            _device.DepthWriteEnable = true;
+            _device.DepthCompareFunction = CompareFunction.Always;
+            drawn.Parameters["Depth"].SetValue(expected);
+            DrawWhole(drawn);
+
+            _device.SuspendRendering();
+            _device.CopyDepthBuffer(copy);
+            _device.ResumeRendering();
+            _device.DepthTestEnabled = false;
+            _device.DepthWriteEnable = false;
+            read.Parameters["Copy"].SetResource(copy.DepthTexture);
+            read.Parameters["Stale"].SetValue(stale.GetDeviceAddress());
+            read.Parameters["Expected"].SetValue(expected);
+            DrawWhole(read);
+            _device.EndDraw();
+            _device.Submit();
+            _device.FrameEnded();
+        }
+
+        _metal.WaitIdle();
+        var pixels = new uint[1];
+        stale.GetData(pixels);
+        Assert.That(pixels[0], Is.Zero, "pixels that read the depth of another frame");
+    }
+
     [Test]
     public void ATexture_NumberedAfterThePassIsApplied_IsFoundInTheGrownTable()
     {

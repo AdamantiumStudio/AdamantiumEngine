@@ -250,7 +250,7 @@ internal sealed partial class MetalGraphicsDevice
 
         if (_drawingAwaitsGeometry)
         {
-            _pass.BarrierAfterQueueStages(MetalCommands.Geometry, MetalCommands.Drawing, VisibilityOptions.Device);
+            _pass.BarrierAfterQueueStages(MetalCommands.Geometry, MetalCommands.Drawing, MetalCommands.Seen);
         }
     }
 

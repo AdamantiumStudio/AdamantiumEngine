@@ -182,6 +182,29 @@ public partial class PhysicsServiceTests
         });
     }
 
+    // Ground that pulls nothing - a terrain - is waited for alike, but not once it is switched off.
+    [Test]
+    public void GroundThatPullsNothing_IsWaitedForToo()
+    {
+        UseSteppedPhysics();
+        var ground = new TestMadeGround { IsGroundReady = false };
+        var land = new Entity(null, "Land");
+        land.AddComponent(ground);
+        _world.EntityManager.AddEntity(land);
+        var box = AddBox("Box", new WorldPosition(0, 0, 0), 0.5);
+        Play();
+        Frames(0.5);
+        var waiting = box.Transform.Position.Y;
+        ground.IsEnabled = false;
+        Frames(0.5);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(waiting, Is.Zero.Within(1e-6));
+            Assert.That(box.Transform.Position.Y, Is.GreaterThan(0.5), "down is plus Y");
+        });
+    }
+
     // Two boxes on a rod cross into the reach as one: the rod still holds them once both are in it.
     [Test]
     public void JoinedBoxes_CrossTogether_AndStayJoined()

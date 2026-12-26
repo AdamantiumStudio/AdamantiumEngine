@@ -193,7 +193,7 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
     public override bool UpdatesWhilePaused => true;
 
     /// <summary>The frame of the game playing: the physics processor brings the bodies up to the scene, the simulation
-    /// steps - unless ground is still being made under a body (<see cref="Components.IGravitySource.IsGroundReady"/>)
+    /// steps - unless ground is still being made under a body (<see cref="Components.IMadeGround.IsGroundReady"/>)
     /// -, the contacts are told, the physics processor stands the entities - then every processor's own frame. Paused,
     /// only the cameras are told the ground.</summary>
     public override void Update(AppTime appTime)

@@ -16,6 +16,10 @@ internal sealed class MetalCommands : IDisposable
 
     private const Stages Computing = Stages.Dispatch | Stages.Blit | Stages.AccelerationStructure;
 
+    // What was written is seen through every view of its memory: a depth buffer is resolved into as itself and read
+    // through a view of its depth, and without the alias a frame now and then read the depth of the one before.
+    public const VisibilityOptions Seen = VisibilityOptions.Device | VisibilityOptions.ResourceAlias;
+
     private readonly MetalQueue _queue;
     private readonly CommandAllocator _allocator;
     private readonly CommandBuffer _commands;
@@ -59,8 +63,8 @@ internal sealed class MetalCommands : IDisposable
         _rendering.Retain();
 
         // Metal 4 orders nothing itself. Targets are read by pixel shaders alone, so corners need not wait for them.
-        _rendering.BarrierAfterQueueStages(Computing, Drawing, VisibilityOptions.Device);
-        _rendering.BarrierAfterQueueStages(Stages.Fragment, Stages.Fragment, VisibilityOptions.Device);
+        _rendering.BarrierAfterQueueStages(Computing, Drawing, Seen);
+        _rendering.BarrierAfterQueueStages(Stages.Fragment, Stages.Fragment, Seen);
         return _rendering;
     }
 
@@ -69,7 +73,7 @@ internal sealed class MetalCommands : IDisposable
     {
         if (_compute != null)
         {
-            _compute.BarrierAfterEncoderStages(Computing, Computing, VisibilityOptions.Device);
+            _compute.BarrierAfterEncoderStages(Computing, Computing, Seen);
             return _compute;
         }
 
@@ -77,7 +81,7 @@ internal sealed class MetalCommands : IDisposable
         using var pool = AutoreleasePool.Create();
         _compute = _commands.ComputeCommandEncoder();
         _compute.Retain();
-        _compute.BarrierAfterQueueStages(Computing | Drawing, Computing, VisibilityOptions.Device);
+        _compute.BarrierAfterQueueStages(Computing | Drawing, Computing, Seen);
         return _compute;
     }
 
@@ -86,7 +90,7 @@ internal sealed class MetalCommands : IDisposable
     public void Denoise(TemporalDenoisedScaler scaler)
     {
         // It opens encoders of its own, which wait for nothing: the wait is asked for from this side.
-        OpenCompute().BarrierAfterStages(Computing | Drawing, Computing | Drawing, VisibilityOptions.Device);
+        OpenCompute().BarrierAfterStages(Computing | Drawing, Computing | Drawing, Seen);
         CloseEncoder();
         using var pool = AutoreleasePool.Create();
         scaler.EncodeToCommandBuffer(_commands);
