@@ -38,6 +38,15 @@ namespace Adamantium.ECS.Components
         // The highest ground told since the last update, and the ground it stands over this one: that and Ground's.
         private WorldPosition? groundTold;
         private const double PlacePrecision = 1.0 / (1L << 49);
+
+        // An orbit is turned in float: the same place round a subject comes out this share of its radius apart. Of a
+        // huge one that is meters, which are a move: a millimeter at most is taken for the same place.
+        private const double OrbitPrecision = 1.0 / (1L << 21);
+        private const double MaxOrbitRounding = 0.001;
+
+        // As near its subject's turn as this, a steadied one is there: a small share of a pixel, and catching up by a
+        // share of what is left stops short of it in float.
+        private const float SettledTurn = 1e-5f;
         private WorldPosition? standingGround;
         private double sightTold = double.PositiveInfinity;
         private double _sight = double.PositiveInfinity;
@@ -1202,7 +1211,8 @@ namespace Adamantium.ECS.Components
         private void StayWhereStood(WorldPosition stood)
         {
             var fromOrigin = Owner.Transform.WorldPosition.ToVector().Length();
-            if ((Owner.Transform.Position - stood).Length() > fromOrigin * PlacePrecision)
+            var rounding = fromOrigin * PlacePrecision + Math.Min(Radius * OrbitPrecision, MaxOrbitRounding);
+            if ((Owner.Transform.Position - stood).Length() > rounding)
             {
                 return;
             }
@@ -1260,7 +1270,8 @@ namespace Adamantium.ECS.Components
                             held = -held;
                         }
 
-                        steadyTurn = QuaternionF.Normalize(QuaternionF.Slerp(held, turn, (float)(1 - keep)));
+                        held = QuaternionF.Normalize(QuaternionF.Slerp(held, turn, (float)(1 - keep)));
+                        steadyTurn = (held - turn).Length() < SettledTurn ? turn : held;
                         steadyLift *= keep;
                     }
                 }
@@ -1282,6 +1293,17 @@ namespace Adamantium.ECS.Components
             steadySubject = subject;
         }
 
+        /// <summary>For after a camera was given its place, turn and <see cref="CameraBase.Radius"/> together, as a
+        /// scene is put back: they are its orbit as they are, not a move of the camera to take another orbit
+        /// from.</summary>
+        public void TakeOrbitAsGiven()
+        {
+            placedInOrbit = null;
+            steadyTurn = null;
+            steadyLift = 0;
+            steadyCenter = null;
+        }
+
         /// <summary>
         /// A camera orbiting its subject that something else moved - the move tool, an edit of its position - stays where
         /// it was put: how far it is from the subject's center becomes its orbit's radius, and the way to it
@@ -1301,10 +1323,7 @@ namespace Adamantium.ECS.Components
                 return;
             }
 
-            placedInOrbit = null;
-            steadyTurn = null;
-            steadyLift = 0;
-            steadyCenter = null;
+            TakeOrbitAsGiven();
             var center = FindLocalSubjectCenter().As<double>();
             var fromCenter = standing.ToVector() - center;
             // The offset is in the host's space; the orbit's is the world's, turned by the host.

@@ -1,9 +1,11 @@
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Adamantium.Core;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.Scenes;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse;
@@ -68,6 +70,56 @@ public class SceneSnapshotTests
             Assert.That(_body.Owner, Is.SameAs(_group));
             Assert.That(_body.Transform.Position, Is.EqualTo(new WorldPosition(0, 2, 0)));
         });
+    }
+
+    // A game drives the car away and turns the camera behind it: put back, the camera has the very place, turn and
+    // distance it had, none worked out again of the others - else a scene played and stopped counts as changed.
+    [Test]
+    public async Task ACameraBehindACar_GoesBackToTheLastDigit()
+    {
+        var file = new SceneFile();
+        file.Markers.Add(new SceneMarker
+        {
+            Uid = 10, Name = "Car", Kind = SceneMarkerKind.Group,
+            Position = new Vector3<double>(965.8901459620208, -2.1077222051211217, 470.0923804532589),
+            Rotation = new Quaternion<double>(-0.0008277751676267385, 0.7253744053894925,
+                -0.003320518437274089, 0.6883460328580528)
+        });
+        file.Cameras.Add(new SceneCamera
+        {
+            Uid = 11, Name = "Chase", Parent = 10, Type = CameraType.ThirdPersonLocked, Distance = 134.11729431152344,
+            Rotation = new Quaternion<double>(-0.07420619577169418, 0.28639471530914307,
+                0.022254271432757378, 0.9549745321273804)
+        });
+        await new SceneBuilder(_scene, new CountingAssets()).Build(file);
+        _world.ForceUpdate();
+        var car = Named("Car");
+        var camera = Named("Chase").GetComponent<Camera>();
+        Drive(camera, 5);
+        var was = Kept(car);
+
+        var snapshot = SceneSnapshot.Take(_scene);
+        car.Transform.Position = new WorldPosition(900, -1, 400);
+        car.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3<double>.UnitY, 0.7);
+        camera.RotateRelativeXY(20, 5);
+        Drive(camera, 60);
+        snapshot.Restore();
+        _world.ForceUpdate();
+        Drive(camera, 60);
+
+        Assert.That(Kept(car), Is.EqualTo(was));
+    }
+
+    private static void Drive(Camera camera, int frames)
+    {
+        for (var frame = 0; frame < frames; frame++)
+            camera.Update(new AppTime { FrameTime = 0.004 + frame % 7 * 0.003 });
+    }
+
+    private static (Vector3<double> Place, Quaternion<double> Turn, double Distance) Kept(Entity car)
+    {
+        var camera = SceneCapture.Capture([car]).Cameras.Single();
+        return (camera.Position, camera.Rotation, camera.Distance);
     }
 
     // A component of the engine's kept by type goes back as a game's does: the one the scene had gets its values, the

@@ -459,6 +459,8 @@ public sealed partial class SceneBuilder
             camera.LookAt = null;
         // A camera's own rotation is its view, the opposite turn of the way it faces.
         camera.Rotation = QuaternionF.Conjugate(Rotation(entry).As<float>());
+        if (entry.Type.IsThirdPerson() && entry.Distance > 0)
+            camera.TakeOrbitAsGiven();
     }
 
     private static Entity MakeSpawnPoint(SceneSpawnPoint entry)

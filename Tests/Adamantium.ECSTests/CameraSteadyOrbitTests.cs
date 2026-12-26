@@ -59,7 +59,8 @@ public class CameraSteadyOrbitTests
         var held = Shaking(0);
         var steadied = Shaking(0.35f);
         TestContext.Out.WriteLine($"held fast: look {held.Look:F4}, stand {held.Stand:F4}; steadied: look {steadied.Look:F4}, stand {steadied.Stand:F4}");
-        Assert.That(steadied.Look, Is.LessThan(held.Look * 0.3), "the view");
+        // A level view does not turn at all then, but for the rounding of its numbers.
+        Assert.That(steadied.Look, Is.LessThan(Math.Max(held.Look * 0.3, 1e-9)), "the view");
         Assert.That(steadied.Stand, Is.LessThan(held.Stand * 0.3), "where it stands");
     }
 

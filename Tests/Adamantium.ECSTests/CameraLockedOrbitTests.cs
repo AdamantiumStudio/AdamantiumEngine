@@ -49,6 +49,89 @@ public class CameraLockedOrbitTests
         Assert.That(places, Has.Count.EqualTo(1), "places it stood at");
     }
 
+    // Frames of any length behind a car that stands turned and leaning, far round it: nothing moved, so neither does
+    // the camera - else a scene no one touched counts as changed.
+    [TestCase(20)]
+    [TestCase(134.11729431152344)]
+    [TestCase(900)]
+    public void BehindACarThatStands_ItStandsStill_HoweverLongTheFrames(double radius)
+    {
+        var (_, subject, camera) = BehindAParkedCar(radius);
+        CatchUpAfterADrive(subject, camera);
+        var places = new HashSet<WorldPosition>();
+        for (var frame = 0; frame < 600; frame++)
+        {
+            camera.Update(new AppTime { FrameTime = 0.004 + frame % 7 * 0.003 });
+            places.Add(camera.Owner.Transform.Position);
+        }
+
+        Assert.That(places, Has.Count.EqualTo(1), "places it stood at");
+    }
+
+    // Made again of what a scene's file keeps of it - its place, its turn and its distance - it stands exactly where
+    // the file says.
+    [TestCase(20)]
+    [TestCase(134.11729431152344)]
+    [TestCase(900)]
+    public void MadeAgainOfWhatWasKept_ItStandsWhereItWasKept(double radius)
+    {
+        var (_, subject, camera) = BehindAParkedCar(radius);
+        CatchUpAfterADrive(subject, camera);
+        var kept = camera.Owner.Transform.Position;
+        var (_, _, again) = BehindAParkedCar(radius);
+        again.Rotation = camera.Rotation;
+        again.Owner.Transform.Position = kept;
+        again.Update(new AppTime { FrameTime = 0.016 });
+
+        Assert.That(again.Owner.Transform.Position, Is.EqualTo(kept));
+    }
+
+    // Round something as large as a planet a couple of meters are a move still, not the rounding of a large orbit.
+    [Test]
+    public void DrawnBackAFewMetersInAHugeOrbit_ItMoves()
+    {
+        var (_, _, camera) = BehindAParkedCar(6.4e6);
+        camera.Update(new AppTime { FrameTime = 0.016 });
+        var stood = camera.Owner.Transform.Position;
+        camera.Radius += 2;
+        camera.Update(new AppTime { FrameTime = 0.016 });
+
+        Assert.That((camera.Owner.Transform.Position - stood).Length(), Is.EqualTo(2).Within(1));
+    }
+
+    // The car comes round and back to where it was parked, and the camera follows it there.
+    private static void CatchUpAfterADrive(Entity subject, Camera camera)
+    {
+        var parked = subject.Transform.Rotation;
+        subject.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3<double>.UnitY, 0.4) * parked;
+        for (var frame = 0; frame < 60; frame++)
+            camera.Update(new AppTime { FrameTime = 0.016 });
+
+        subject.Transform.Rotation = parked;
+        for (var frame = 0; frame < 900; frame++)
+            camera.Update(new AppTime { FrameTime = 0.004 + frame % 7 * 0.003 });
+    }
+
+    // As a truck left in a field by a drive: turned some way, leaning a little, a kilometer from the world's origin;
+    // the camera turned round it by hand and drawn back. Not updated yet: its place is still to be given.
+    private static (Scene Scene, Entity Subject, Camera Camera) BehindAParkedCar(double radius)
+    {
+        var world = new EntityWorld(new Adamantium.Core.DependencyInjection.AdamantiumDependencyContainer(),
+            new Satellites());
+        var subject = new Entity(null, "Car");
+        var camera = new Camera(60, 800, 600, 0.1f, 10000f);
+        new Entity(subject, "Camera").AddComponent(camera);
+        world.EntityManager.AddEntity(subject);
+        subject.Transform.Position = new WorldPosition(965.8901459620208, -2.1077222051211217, 470.0923804532589);
+        subject.Transform.Rotation = new Quaternion<double>(-0.0008277751676267385, 0.7253744053894925,
+            -0.003320518437274089, 0.6883460328580528);
+        camera.Type = CameraType.ThirdPersonLocked;
+        camera.Radius = radius;
+        camera.LookAt = null;
+        camera.Rotation = QuaternionF.Conjugate(new QuaternionF(-0.0742062f, 0.2863947f, 0.0222543f, 0.9549745f));
+        return (world.MainScene, subject, camera);
+    }
+
     // Told the ground stands over where it orbits, it is lifted straight up onto the ground, still looking at the car;
     // told none, it orbits where it would.
     [TestCase(true, 1)]
