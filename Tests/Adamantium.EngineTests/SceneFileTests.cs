@@ -181,6 +181,18 @@ public class SceneFileTests
     }
 
     [Test]
+    public void ALightSwitchedOff_IsReadBack_ItsEntityLeftOn()
+    {
+        var scene = Sample();
+        scene.Lights[0].IsLightEnabled = false;
+
+        var lamp = WriteAndRead(scene).Lights[0];
+
+        Assert.That((lamp.IsLightEnabled, lamp.IsEnabled), Is.EqualTo((false, true)));
+        Assert.That(WriteAndRead(Sample()).Lights[0].IsLightEnabled, Is.True);
+    }
+
+    [Test]
     public void ADisabledEntry_IsReadBack_AndAnEnabledOneWritesNone()
     {
         var scene = Sample();

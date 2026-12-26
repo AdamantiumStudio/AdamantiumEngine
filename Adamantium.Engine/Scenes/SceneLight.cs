@@ -10,6 +10,13 @@ public sealed class SceneLight : ScenePlacement
     [XmlAttribute]
     public LightType Type { get; set; } = LightType.Point;
 
+    /// <summary>Whether the light itself is on; <see cref="ScenePlacement.IsEnabled"/> is its entity's.</summary>
+    [XmlAttribute]
+    public bool IsLightEnabled { get; set; } = true;
+
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public bool ShouldSerializeIsLightEnabled() => !IsLightEnabled;
+
     [XmlIgnore]
     public Vector3F Color { get; set; } = Vector3F.One;
 

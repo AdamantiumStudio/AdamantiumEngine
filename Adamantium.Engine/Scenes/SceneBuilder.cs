@@ -421,6 +421,7 @@ public sealed partial class SceneBuilder
         if (entry.Type is LightType.Directional or LightType.Point or LightType.Spot)
             light.Type = entry.Type;
 
+        light.IsEnabled = entry.IsLightEnabled;
         light.Color = entry.Color;
         light.Intensity = entry.Intensity;
         light.Range = entry.Range;
