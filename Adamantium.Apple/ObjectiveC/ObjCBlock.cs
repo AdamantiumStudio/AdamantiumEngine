@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Adamantium.Apple.ObjectiveC;
 
-/// <summary>Objective-C blocks that capture nothing: functions the system calls back.</summary>
+/// <summary>Objective-C blocks that capture nothing, or one pointer: functions the system calls back.</summary>
 public static unsafe class ObjCBlock
 {
     private const int IsGlobal = 1 << 28;
@@ -25,6 +25,18 @@ public static unsafe class ObjCBlock
         return (IntPtr)block;
     }
 
+    /// <summary>A block as <see cref="Create(IntPtr)"/> makes, which carries <paramref name="context"/> for its
+    /// function to find by <see cref="ContextOf"/>.</summary>
+    public static IntPtr Create(IntPtr function, IntPtr context)
+    {
+        var block = Create(function);
+        ((Layout*)block)->Context = context;
+        return block;
+    }
+
+    /// <summary>What <paramref name="block"/>, one of <see cref="Create(IntPtr, IntPtr)"/>, carries.</summary>
+    public static IntPtr ContextOf(IntPtr block) => ((Layout*)block)->Context;
+
     private static Descriptor* CreateDescriptor()
     {
         var descriptor = (Descriptor*)NativeMemory.AllocZeroed((nuint)sizeof(Descriptor));
@@ -40,6 +52,7 @@ public static unsafe class ObjCBlock
         public int Reserved;
         public IntPtr Function;
         public Descriptor* Descriptor;
+        public IntPtr Context;
     }
 
     [StructLayout(LayoutKind.Sequential)]

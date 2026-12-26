@@ -32,6 +32,7 @@ public static class UIScene
 
     private static readonly IntPtr WindowSceneClass = UIKitFramework.GetClass("UIWindowScene");
     private static readonly IntPtr IsKindSelector = ObjCRuntime.RegisterSelector("isKindOfClass:");
+    private static readonly IntPtr SessionSelector = ObjCRuntime.RegisterSelector("session");
     private static readonly IntPtr ScreenSelector = ObjCRuntime.RegisterSelector("screen");
     private static readonly IntPtr SetTitleSelector = ObjCRuntime.RegisterSelector("setTitle:");
     private static readonly IntPtr SetDelegateSelector = ObjCRuntime.RegisterSelector("setDelegate:");
@@ -39,6 +40,9 @@ public static class UIScene
     /// <summary>Whether windows can be put in the scene (UIWindowScene).</summary>
     public static bool TakesWindows(IntPtr scene) =>
         NSObject.SendForBoolean(scene, IsKindSelector, WindowSceneClass);
+
+    /// <summary>The session the scene is of (<see cref="UISceneSession"/>).</summary>
+    public static IntPtr SessionOf(IntPtr scene) => NSObject.Send(scene, SessionSelector);
 
     /// <summary>The display the scene is on.</summary>
     public static IntPtr ScreenOf(IntPtr scene) => NSObject.Send(scene, ScreenSelector);
