@@ -93,8 +93,18 @@ internal sealed class LiveFeed : IDisposable
     public bool IsReady => HasEnded ||
         (Volatile.Read(ref _readyFrames) is > 0 and var ready && Volatile.Read(ref _written) - Volatile.Read(ref _read) >= ready);
 
-    /// <summary>Begins connecting, once those told of it listen.</summary>
-    public void Start() => _thread.Start();
+    /// <summary>Begins connecting, once those told of it listen. In a browser, where nothing can wait for the network,
+    /// it ends at once.</summary>
+    public void Start()
+    {
+        if (OperatingSystem.IsBrowser())
+        {
+            End(AudioPlaybackProblem.Unreachable, "Stations are not played in a browser yet.");
+            return;
+        }
+
+        _thread.Start();
+    }
 
     /// <summary>The frames it has that were not taken, as many as fit; how many. Of the voice's thread, which waits for
     /// nothing.</summary>
@@ -232,12 +242,17 @@ internal sealed class LiveFeed : IDisposable
 
         if (!token.IsCancellationRequested)
         {
-            // The try it gave up at stays said while what came plays out, until its player says the problem.
-            Volatile.Write(ref _problem, (int)problem);
-            Volatile.Write(ref _problemDetail, detail);
-            Volatile.Write(ref _hasEnded, true);
-            Ended?.Invoke(this);
+            End(problem, detail);
         }
+    }
+
+    // The try it gave up at stays said while what came plays out, until its player says the problem.
+    private void End(AudioPlaybackProblem problem, string detail)
+    {
+        Volatile.Write(ref _problem, (int)problem);
+        Volatile.Write(ref _problemDetail, detail);
+        Volatile.Write(ref _hasEnded, true);
+        Ended?.Invoke(this);
     }
 
     private void SetReconnecting(int attempt)
