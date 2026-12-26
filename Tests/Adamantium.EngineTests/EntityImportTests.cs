@@ -248,12 +248,12 @@ public class EntityImportTests
     {
         var scene = NewScene();
         scene.CreateMesh(scene.Models, "ball", "Ball").Meshes.Add(Box(1));
-        var kept = new ControlsPlaceEdits
+        var edits = new ControlsPlaceEdits
         {
             Position = new Vector3F(0, -2, 0), Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, 0.5f)
         };
         scene.Edits = new ModelEdits();
-        scene.Edits.Parts["Ball"] = new PartEdits { ControlsPlaces = new() { ["Game.SpeedPlate"] = kept } };
+        scene.Edits.Parts["Ball"] = new PartEdits { ControlsPlaces = new() { ["Game.SpeedPlate"] = edits } };
 
         var model = Import(scene, WorldPosition.Zero);
 
@@ -261,7 +261,7 @@ public class EntityImportTests
         Assert.Multiple(() =>
         {
             Assert.That(place, Is.Not.Null);
-            Assert.That(ControlsPlace.EditsOf(place), Is.EqualTo(kept));
+            Assert.That(ControlsPlace.EditsOf(place), Is.EqualTo(edits));
             Assert.That(ModelPartPath.Find(model, "Ball"), Is.SameAs(place.Owner), "the part keeps its path");
         });
     }
@@ -289,7 +289,7 @@ public class EntityImportTests
         });
     }
 
-    // Sizes kept for a part give its collider them, the import's box or the kind asked for; a hull keeps its mesh's hull.
+    // Sizes saved for a part give its collider them, the import's box or the kind asked for; a hull keeps its mesh's hull.
     [Test]
     public void EditsSizingACollider_GiveThePartsColliderThoseSizes()
     {
@@ -350,7 +350,7 @@ public class EntityImportTests
     }
 
     [Test]
-    public void NodePlacement_IsKept()
+    public void NodePlacement_IsPreserved()
     {
         var scene = NewScene();
         var turned = scene.CreateMesh(scene.Models, "turned", "Turned");

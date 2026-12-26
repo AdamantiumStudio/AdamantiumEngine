@@ -295,7 +295,7 @@ public class VerticalLayoutTests
         Assert.That(caret.Height, Is.EqualTo(1).Within(1e-6));
     }
 
-    // Left of a line is the next one: where the caret stands down it is kept.
+    // Left of a line is the next one: where the caret stands down it is preserved.
     [Test]
     public void TheLineAfter_KeepsTheCaretsPlaceDownTheLine()
     {

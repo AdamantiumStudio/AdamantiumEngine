@@ -27,8 +27,8 @@ public partial class ForwardPlusLightingTests
         tools.AttachProcessor(leavesOneOut ? new LeavingOneOut() : new SelectionOutline());
         _rendering.AttachProcessor(new ToolsOverlayProcessor(tools));
         var group = new Entity(null, "Group");
-        var kept = new ShapeTemplate(new CubeShape()).Build(new Entity(group, "Kept"));
-        kept.Transform.Position = new WorldPosition(-2, 0, 0);
+        var outlined = new ShapeTemplate(new CubeShape()).Build(new Entity(group, "Outlined"));
+        outlined.Transform.Position = new WorldPosition(-2, 0, 0);
         var leftOut = new ShapeTemplate(new CubeShape()).Build(new Entity(group, LeavingOneOut.Name));
         leftOut.Transform.Position = new WorldPosition(2, -1, 0);
         var standing = new ShapeTemplate(new CubeShape()).Build(new Entity(leftOut, "Standing"));
@@ -46,8 +46,8 @@ public partial class ForwardPlusLightingTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(OrangeAround(pixels, camera, kept.Transform.WorldPosition), Is.GreaterThan(20),
-                "round the kept cube");
+            Assert.That(OrangeAround(pixels, camera, outlined.Transform.WorldPosition), Is.GreaterThan(20),
+                "round the outlined cube");
             Assert.That(OrangeAround(pixels, camera, standing.Transform.WorldPosition), Is.GreaterThan(20),
                 "round the cube under the one left out");
             if (leavesOneOut)

@@ -908,9 +908,9 @@ public sealed class ConvexHull : IConvexShape<float>
             Outside.Remove(index);
             Farthest = -1;
             farthestDistance = 0;
-            foreach (var kept in Outside)
+            foreach (var remaining in Outside)
             {
-                Farthest = kept;
+                Farthest = remaining;
                 break;
             }
         }

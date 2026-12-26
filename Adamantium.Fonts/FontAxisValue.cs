@@ -35,7 +35,7 @@ public sealed class FontAxisValue
     /// <summary>Whether a style's name leaves this one out, as "Regular" in "Bold".</summary>
     public bool IsElidable { get; }
 
-    /// <summary>Whether the value belongs to an older font of the family, kept for compatibility.</summary>
+    /// <summary>Whether the value belongs to an older font of the family, there for compatibility.</summary>
     public bool IsOlderSiblingFont { get; }
 
     public override string ToString() => $"{Name}: {string.Join(", ", Values)}";

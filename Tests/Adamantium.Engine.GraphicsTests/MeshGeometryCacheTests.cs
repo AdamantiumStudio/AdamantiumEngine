@@ -21,9 +21,9 @@ public class MeshGeometryCacheTests
     {
         using var cache = new MeshGeometryCache(GpuFixture.CreateRenderDevice(), TimeSpan.FromHours(1));
         var gone = Triangle(1);
-        var kept = Triangle(2);
+        var drawn = Triangle(2);
         cache.GetOrCreate(gone, typeof(MeshVertex));
-        var geometry = cache.GetOrCreate(kept, typeof(MeshVertex));
+        var geometry = cache.GetOrCreate(drawn, typeof(MeshVertex));
         using var quick = new MeshGeometryCache(GpuFixture.CreateRenderDevice(), TimeSpan.Zero);
         quick.GetOrCreate(gone, typeof(MeshVertex));
 
@@ -32,9 +32,9 @@ public class MeshGeometryCacheTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(cache.GeometryCount, Is.EqualTo(2), "drawn within the time kept");
-            Assert.That(cache.GetOrCreate(kept, typeof(MeshVertex)), Is.SameAs(geometry));
-            Assert.That(quick.GeometryCount, Is.Zero, "not drawn for the time kept");
+            Assert.That(cache.GeometryCount, Is.EqualTo(2), "drawn within the time allowed");
+            Assert.That(cache.GetOrCreate(drawn, typeof(MeshVertex)), Is.SameAs(geometry));
+            Assert.That(quick.GeometryCount, Is.Zero, "not drawn for the time allowed");
         });
     }
 

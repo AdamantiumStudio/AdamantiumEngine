@@ -7,7 +7,7 @@ using Adamantium.Mathematics;
 namespace Adamantium.ECS.Physics;
 
 /// <summary>The shapes of a game's bodies made from hulls and meshes, one for each hull or mesh and carry they share,
-/// kept while a body uses it.</summary>
+/// held while a body uses it.</summary>
 internal sealed class CarriedShapeCache
 {
     private readonly Dictionary<CarriedShapeKey, CarriedShapeUse> _uses = new();

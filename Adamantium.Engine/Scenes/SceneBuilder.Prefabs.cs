@@ -223,7 +223,7 @@ public sealed partial class SceneBuilder
         return entity;
     }
 
-    // What stands in, or is on, an entry a copy of a prefab not loaded would have had: taken out of the scene, kept as it
+    // What stands in, or is on, an entry a copy of a prefab not loaded would have had: taken out of the scene, held as it
     // was read. Null for none.
     private static SceneFile TakeHeldByMissing(SceneFile scene, Dictionary<UInt128, Entity> byId)
     {

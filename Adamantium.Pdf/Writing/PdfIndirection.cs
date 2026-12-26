@@ -81,14 +81,14 @@ internal static class PdfIndirection
                     if (copy == null && !ReferenceEquals(lifted, item))
                     {
                         copy = new PdfDictionary();
-                        foreach (var (before, kept) in dictionary)
+                        foreach (var (before, unchanged) in dictionary)
                         {
                             if (before == key)
                             {
                                 break;
                             }
 
-                            copy.Set(before, kept);
+                            copy.Set(before, unchanged);
                         }
                     }
 

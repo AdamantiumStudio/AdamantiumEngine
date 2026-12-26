@@ -41,7 +41,7 @@ public sealed partial class EnvironmentCapture : ActivatableComponent
     /// </summary>
     public uint CaptureRequests { get; private set; }
 
-    // The renderer's, not kept in the scene's file: the cube last captured, the light and reflection cubes drawn from
+    // The renderer's, not saved in the scene's file: the cube last captured, the light and reflection cubes drawn from
     // it, what it was captured with, and the timeline the frame that drew them signals at CapturedValue - a view on
     // another queue waits for it.
     internal TextureCube Snapshot { get; set; }

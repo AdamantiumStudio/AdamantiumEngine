@@ -56,7 +56,7 @@ public class UserControlledEntityTests
     }
 
     [Test]
-    public void TheModelInCharge_IsKept_WhenAPartOfItIsTakenOut()
+    public void TheModelInCharge_StaysInCharge_WhenAPartOfItIsTakenOut()
     {
         input.UserControlledEntity = model;
 

@@ -301,7 +301,7 @@ public class CameraZenithTests
         Assert.That(camera.Owner.Transform.Position, Is.EqualTo(new WorldPosition(0, -12, -10)));
     }
 
-    // Flown slantwise into the ground, the camera slides along it: what of each push goes along the ground is kept, what
+    // Flown slantwise into the ground, the camera slides along it: what of each push goes along the ground is used, what
     // goes into it is not.
     [Test]
     public void ACameraMovedIntoItsGround_SlidesAlongIt()
@@ -322,7 +322,7 @@ public class CameraZenithTests
         Assert.That(camera.Owner.Transform.Position, Is.EqualTo(new WorldPosition(0, -10, 50)));
     }
 
-    // The ground risen over the camera - a crust remade - it is lifted straight up onto it, its own move kept.
+    // The ground risen over the camera - a crust remade - it is lifted straight up onto it, its own move preserved.
     [Test]
     public void TheGroundRisenOverTheCamera_LiftsItStraightUp()
     {

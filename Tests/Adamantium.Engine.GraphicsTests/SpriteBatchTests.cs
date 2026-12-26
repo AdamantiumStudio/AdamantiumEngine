@@ -15,7 +15,7 @@ using Image = Adamantium.Imaging.Image;
 namespace Adamantium.Engine.GraphicsTests;
 
 /// <summary>A sprite batch draws sprites of several textures, and of none, in one batch, each in its own texture; sorted
-/// by depth, the back first or the front first, and kept in front by the depth test; past its capacity and beside
+/// by depth, the back first or the front first, and held in front by the depth test; past its capacity and beside
 /// another batch of the frame, every sprite as it was given; a texture disposed before the batch ends drawn as the
 /// stand-in, the device alive.</summary>
 [TestFixture]

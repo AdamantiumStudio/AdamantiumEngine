@@ -162,7 +162,7 @@ public class ColladaSkinTests
     }
 
     [Test]
-    public void AJointTheSceneLacks_IsReportedAndKept()
+    public void AJointTheSceneLacks_IsReportedAndRetained()
     {
         var scene = Import(LeggedDocument(jointNames: "Hip Ankle"));
 

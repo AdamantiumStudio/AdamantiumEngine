@@ -15,8 +15,8 @@
   - `AudioProcessor`, the service's `MainProcessor`: plays the scene's sources and follows them. A game may put one
     derived from it in its place while no game plays, doing more in `OnStarted`, `OnFrame` and `OnStopped`, with the
     game's `Engine`, `Scene`, buses and listener position at hand.
-  - `IAudioService`: `Play`, `Stop` and `IsPlaying` of an entity's source, the game's `Volume` (kept from one game to
+  - `IAudioService`: `Play`, `Stop` and `IsPlaying` of an entity's source, the game's `Volume` (carried from one game to
     the next) and the `Engine` while a game plays. A paused game pauses its sound, but for the sources that play while
     it is paused - those that come in during the pause too.
-- `IGameService.UpdatesWhilePaused` (`GameService` too): a service kept awake while the game is paused, its frames
+- `IGameService.UpdatesWhilePaused` (`GameService` too): a service that stays awake while the game is paused, its frames
   going on, told of the pause all the same.

@@ -80,7 +80,7 @@ namespace Adamantium.Engine.GraphicsTests
             pool.Reset();
             var waitsForTheFrames = !fourTimes.IsDisposed;
             GpuFixture.Main.OnFrameStarted();
-            var keptWhileNeeded = !same.IsDisposed && !twice.IsDisposed && !third.IsDisposed;
+            var aliveWhileNeeded = !same.IsDisposed && !twice.IsDisposed && !third.IsDisposed;
             pool.Reset();
             GpuFixture.Main.OnFrameStarted();
 
@@ -93,7 +93,7 @@ namespace Adamantium.Engine.GraphicsTests
                 Assert.That(third, Is.Not.SameAs(fourTimes), "not four times its size");
                 Assert.That(waitsForTheFrames, Is.True, "not disposed of while frames may read it");
                 Assert.That(fourTimes.IsDisposed, Is.True, "disposed of after a use without it");
-                Assert.That(keptWhileNeeded, Is.True);
+                Assert.That(aliveWhileNeeded, Is.True);
                 Assert.That(same.IsDisposed && twice.IsDisposed && third.IsDisposed, Is.True,
                     "disposed of once the next use did not take them");
             });
@@ -126,7 +126,7 @@ namespace Adamantium.Engine.GraphicsTests
 
         // A texture a pass declares but nobody bound reads the stand-in. One never set wrote no index at all, so the shader
         // read heap slot 0 - and once the texture there was freed, the device was lost. One set to null, or whose texture
-        // was disposed, kept pointing at that texture's slot.
+        // was disposed, went on pointing at that texture's slot.
         [TestCase("never set")]
         [TestCase("set to null")]
         [TestCase("disposed")]

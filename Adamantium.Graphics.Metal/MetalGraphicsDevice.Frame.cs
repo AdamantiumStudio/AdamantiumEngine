@@ -14,7 +14,7 @@ internal sealed partial class MetalGraphicsDevice
     private readonly List<(TimelineSemaphore Timeline, ulong Value)> _signals = [];
     private MetalFrame[] _frames = [];
 
-    // Kept itself, not found by CurrentFrame: that moves on even while a frame broken off is still open.
+    // Held itself, not found by CurrentFrame: that moves on even while a frame broken off is still open.
     private MetalFrame _recorded;
     private bool _withheld;
 

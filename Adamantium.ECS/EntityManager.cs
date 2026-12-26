@@ -138,7 +138,7 @@ public sealed class EntityManager
                     if (availableEntities.ContainsKey(entity.Uid))
                     {
                         RemoveEntityInternal(entity);
-                        // Once out of its owner's scene: an owner kept would hold it in the world, and it would not
+                        // Once out of its owner's scene: an owner left set would hold it in the world, and it would not
                         // come back.
                         entity.Owner = null;
                     }

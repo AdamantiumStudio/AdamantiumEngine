@@ -6,7 +6,7 @@ using Adamantium.ECS.Templates;
 namespace Adamantium.Engine.Templates;
 
 /// <summary>
-/// An entity drawing a <see cref="ProceduralShape"/>: the shape itself, kept on it to change later, the mesh made from
+/// An entity drawing a <see cref="ProceduralShape"/>: the shape itself, held on it to change later, the mesh made from
 /// it, and the collider the shape asks for round it.
 /// </summary>
 public class ShapeTemplate : IEntityTemplate

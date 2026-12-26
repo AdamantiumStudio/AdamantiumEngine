@@ -12,7 +12,7 @@ internal sealed class ImportNotes
     /// <summary>What of the model is not drawn, or drawn otherwise than the file says, in the order first told.</summary>
     internal List<string> Unsupported { get; } = [];
 
-    /// <summary>What was read as the file says, or kept out of the model's drawing by the file itself, or had no place in
+    /// <summary>What was read as the file says, or left out of the model's drawing by the file itself, or had no place in
     /// the scene data, in the order first told: nothing of what the model shows is missing for them.</summary>
     internal List<string> Remarks { get; } = [];
 

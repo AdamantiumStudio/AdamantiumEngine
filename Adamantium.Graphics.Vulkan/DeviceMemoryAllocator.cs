@@ -177,7 +177,7 @@ internal sealed class DeviceMemoryAllocator : IDeviceMemoryAllocator
     {
         // The range goes back to its block's free list (coalescing neighbors). A block made for one allocation larger
         // than a shared block goes back to the driver once that allocation is freed and no frame in flight can still read
-        // it; so does a shared block left empty, but one empty block of each kind is kept for reuse, and a shared block
+        // it; so does a shared block left empty, but one empty block of each kind stays for reuse, and a shared block
         // waiting to go back is taken back by an allocation that needs a new one.
         if (allocation.Block == null) return;
         Block retired = null;

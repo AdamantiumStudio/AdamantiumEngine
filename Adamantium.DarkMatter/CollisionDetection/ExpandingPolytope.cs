@@ -5,7 +5,7 @@ namespace Adamantium.DarkMatter.CollisionDetection;
 
 /// <summary>How deep two overlapping cores go into each other, by EPA (the expanding polytope algorithm): the face of
 /// their difference nearest the origin, the polytope grown toward it from GJK's last simplex, in double as GJK is.
-/// Kept from pair to pair, so it allocates nothing once warm.</summary>
+/// Reused from pair to pair, so it allocates nothing once warm.</summary>
 internal sealed class ExpandingPolytope
 {
     private const int MaxIterations = 64;

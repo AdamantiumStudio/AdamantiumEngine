@@ -6,7 +6,7 @@ namespace Adamantium.Imaging.Dds;
 
 /// <summary>A DDS file (Microsoft, "Programming Guide for DDS"): 1D, 2D, cube and volume textures, arrays of them,
 /// every mip level, in any format the DX10 header names that Vulkan has, and the older header's compressed, masked and
-/// paletted formats. The texels are kept as the file has them, layer by layer and level by level; formats whose alpha the
+/// paletted formats. The texels stay as the file has them, layer by layer and level by level; formats whose alpha the
 /// file leaves out read as opaque, and older formats few devices sample - 24-bit, 4-4-4-4, 3-3-2, luminance, alpha
 /// alone, paletted - read widened to 8-bit RGBA (16-bit luminance to 16-bit RGBA). Direct3D's limits hold: at most 2048
 /// layers and 2048 slices.</summary>

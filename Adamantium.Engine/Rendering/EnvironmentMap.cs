@@ -31,7 +31,7 @@ internal sealed class EnvironmentMap
     private TextureCube irradiance;
     private TextureCube reflection;
 
-    // Nothing is watched until a view takes it: two views at once may each make one, and only one is kept.
+    // Nothing is watched until a view takes it: two views at once may each make one, and only one stays.
     public EnvironmentMap(Scene scene)
     {
         this.scene = scene;

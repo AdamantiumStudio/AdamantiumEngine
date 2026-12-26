@@ -35,10 +35,10 @@ public sealed record ParagraphAttributes
     public double MarginRight { get => _marginRight ?? 0; init => _marginRight = value; }
 
     /// <summary>Room above it. Between two paragraphs only the larger of this and the one above's
-    /// <see cref="SpaceAfter"/> is kept; none above the first, nor at the top of a frame.</summary>
+    /// <see cref="SpaceAfter"/> is used; none above the first, nor at the top of a frame.</summary>
     public double SpaceBefore { get => _spaceBefore ?? 0; init => _spaceBefore = value; }
 
-    /// <summary>Room below it, kept as <see cref="SpaceBefore"/> is; none below the last.</summary>
+    /// <summary>Room below it, used as <see cref="SpaceBefore"/> is; none below the last.</summary>
     public double SpaceAfter { get => _spaceAfter ?? 0; init => _spaceAfter = value; }
 
     /// <summary>How much further its first line starts than the rest, at the side its lines start from; negative hangs
@@ -49,11 +49,11 @@ public sealed record ParagraphAttributes
     /// layout's.</summary>
     public double LineHeight { get => _lineHeight ?? double.NaN; init => _lineHeight = value; }
 
-    /// <summary>The line above it: the room it takes is kept above the first line, at the top of a frame too, unlike
+    /// <summary>The line above it: the room it takes stays above the first line, at the top of a frame too, unlike
     /// <see cref="SpaceBefore"/>. Horizontal text only.</summary>
     public ParagraphBorder BorderTop { get => _borderTop; init => _borderTop = value; }
 
-    /// <summary>The line below it, its room kept below the last line.</summary>
+    /// <summary>The line below it, its room reserved below the last line.</summary>
     public ParagraphBorder BorderBottom { get => _borderBottom; init => _borderBottom = value; }
 
     /// <summary>The line left of it, in its left margin: it does not move the text.</summary>

@@ -5,7 +5,7 @@ namespace Adamantium.MathTests.Golden;
 
 /// <summary>The recorded operations of the oriented box, and those of the other volumes taking one, answered by
 /// <see cref="OrientedBoundingBox{T}"/>. The old box was recorded as its center, half extent, orientation, then a
-/// minimum and a maximum it kept beside them - its center less and plus its half extent, along the world's axes - which
+/// minimum and a maximum it held beside them - its center less and plus its half extent, along the world's axes - which
 /// the new box has not: they are read past, echoed where the old echoed them, and made from the new box where it gave
 /// one.</summary>
 public static class OrientedBoxGolden

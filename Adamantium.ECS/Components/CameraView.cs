@@ -2,7 +2,7 @@ using Adamantium.Mathematics;
 
 namespace Adamantium.ECS.Components;
 
-/// <summary>Where a camera stood and how it looked, kept to show another camera so (<see cref="Camera.ShowFrom"/>).
+/// <summary>Where a camera stood and how it looked, saved to show another camera so (<see cref="Camera.ShowFrom"/>).
 /// </summary>
 public sealed class CameraView
 {

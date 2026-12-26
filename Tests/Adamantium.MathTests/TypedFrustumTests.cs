@@ -205,7 +205,7 @@ public class TypedFrustumTests
     }
 
     [Test]
-    public void APlaneOfHugeCoefficients_IsKept()
+    public void APlaneOfHugeCoefficients_IsNotDropped()
     {
         var single = Matrix4x4.CreatePerspectiveOffCenterLH(-3f, 1, -1, 1, 1, 100);
         var huge = BoundingFrustum.Create(single * 3e38f);

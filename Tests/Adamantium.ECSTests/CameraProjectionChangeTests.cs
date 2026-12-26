@@ -64,20 +64,20 @@ public class CameraProjectionChangeTests
         });
     }
 
-    // Put back as it was - an editor reopening a scene - a flat view is as zoomed as it was kept, at once: no flowing
-    // from the perspective, and no scale made from the focus over the one kept.
+    // Put back as it was - an editor reopening a scene - a flat view is as zoomed as it was saved, at once: no flowing
+    // from the perspective, and no scale made from the focus over the one saved.
     [Test]
-    public void AFlatViewPutBack_IsAtItsKeptScale_AtOnce()
+    public void AFlatViewPutBack_IsAtItsSavedScale_AtOnce()
     {
         var camera = FreeCamera();
-        var kept = new Vector2F(194.5f, 194.5f);
+        var saved = new Vector2F(194.5f, 194.5f);
 
-        camera.ShowProjectionAtOnce(CameraProjectionType.Ortho, kept);
+        camera.ShowProjectionAtOnce(CameraProjectionType.Ortho, saved);
         Step(camera, 16);
 
         Assert.Multiple(() =>
         {
-            Assert.That(camera.OrthoScale, Is.EqualTo(kept));
+            Assert.That(camera.OrthoScale, Is.EqualTo(saved));
             Assert.That(camera.ProjectionMatrix, Is.EqualTo(camera.OrthoProjection), "flat already, not flowing there");
             Assert.That(camera.FocusDistance, Is.EqualTo(Focus), "the focus is left as it was");
         });
@@ -355,7 +355,7 @@ public class CameraProjectionChangeTests
         Assert.That(Vector3<double>.Dot(camera.Forward, toHost), Is.GreaterThan(0.999));
     }
 
-    // A face of the orientation cube turns the camera there and it stays: the entity it rides kept its old turn through
+    // A face of the orientation cube turns the camera there and it stays: the entity it rides had its old turn through
     // the animation, and the camera took that back the moment it was free again.
     [Test]
     public void TurnedByTheOrientationCube_TheCameraStaysWhereItWasTurned()
@@ -486,7 +486,7 @@ public class CameraProjectionChangeTests
     }
 
     [Test]
-    public void AnIsometricCamera_TurnsOnlyRoundThePointItLooksAt_ItsAngleDownKept()
+    public void AnIsometricCamera_TurnsOnlyRoundThePointItLooksAt_ItsAngleDownUnchanged()
     {
         var camera = FreeCamera();
         camera.IsIsometric = true;
@@ -501,7 +501,7 @@ public class CameraProjectionChangeTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(camera.Forward.Y, Is.EqualTo(down).Within(1e-4), "its angle down kept");
+            Assert.That(camera.Forward.Y, Is.EqualTo(down).Within(1e-4), "its angle down unchanged");
             Assert.That(Math.Abs(camera.Right.Y), Is.LessThan(1e-3), "no roll");
             Assert.That((camera.WorldPosition + camera.Forward * camera.FocusDistance - pivot).Length(), Is.LessThan(1e-3));
         });

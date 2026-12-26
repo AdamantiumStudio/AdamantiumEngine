@@ -43,7 +43,7 @@ public sealed unsafe class SharedFrameMemory : IDisposable
     public uint SlotCount { get; }
 
     /// <summary>Makes memory for <paramref name="slotCount"/> slots of <paramref name="frameSize"/> bytes, in a new file
-    /// kept in memory where the system has a place for it - /dev/shm on Linux, a temporary file on Windows the cache keeps
+    /// held in memory where the system has a place for it - /dev/shm on Linux, a temporary file on Windows the cache keeps
     /// - gone once every process let go of it; on Unix only its user reads it.</summary>
     public static SharedFrameMemory Create(ulong frameSize, uint slotCount, ulong alignment)
     {

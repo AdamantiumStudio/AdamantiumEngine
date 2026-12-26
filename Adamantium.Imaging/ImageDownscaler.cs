@@ -15,7 +15,7 @@ public static class ImageDownscaler
 
     /// <summary>The <paramref name="width"/> × <paramref name="height"/> <paramref name="pixels"/> of
     /// <paramref name="format"/> brought within <paramref name="maxWidth"/> × <paramref name="maxHeight"/>, the aspect
-    /// kept - or the pixels themselves when they fit already.</summary>
+    /// preserved - or the pixels themselves when they fit already.</summary>
     public static byte[] FitWithin(byte[] pixels, uint width, uint height, SurfaceFormat format, uint maxWidth,
         uint maxHeight, out uint fittedWidth, out uint fittedHeight)
     {

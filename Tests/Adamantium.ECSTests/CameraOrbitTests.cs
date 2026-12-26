@@ -90,7 +90,7 @@ public class CameraOrbitTests
     }
 
     // A turntable orbit right after the switch goes on with the leveling, not against it: it ends level all the same,
-    // the orbit's turn kept.
+    // the orbit's turn preserved.
     [Test]
     public void ATurntableOrbitWhileItLevels_EndsLevelAllTheSame()
     {
@@ -275,7 +275,7 @@ public class CameraOrbitTests
         }
     }
 
-    // An isometric view stays isometric under a trackball: it turns only about the vertical, the pivot kept.
+    // An isometric view stays isometric under a trackball: it turns only about the vertical, the pivot unmoved.
     [Test]
     public void AnIsometricView_StaysIsometric_UnderATrackball()
     {

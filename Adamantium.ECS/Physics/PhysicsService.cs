@@ -188,7 +188,7 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
         _simulation?.RemoveStepHook(hook);
     }
 
-    /// <summary>Kept awake through a pause, though nothing steps: the cameras orbiting in the game are still told the
+    /// <summary>Awake through a pause, though nothing steps: the cameras orbiting in the game are still told the
     /// ground, so one turned while paused keeps out of it.</summary>
     public override bool UpdatesWhilePaused => true;
 

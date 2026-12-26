@@ -274,7 +274,7 @@ public partial class RayTracedViewTests : DrawnSceneTests
         {
             var place = new WorldPosition(across, 0, depth);
             var strip = AddBox(new Vector3<double>(0.2, 0.2, 0.05), place, Glowing(0, 1, 0));
-            // Its own depth order is kept, but rays leave such a mesh to the usual passes.
+            // Its own depth order is unchanged, but rays leave such a mesh to the usual passes.
             strip.GetComponent<MeshData>().TopologyOverride = PrimitiveType.TriangleList;
         }
 

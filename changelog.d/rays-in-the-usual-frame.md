@@ -6,11 +6,11 @@
   meshes. Terrain and water have none yet, neither theirs nor on them.
 - `ForwardPlusRenderingProcessor.CastsShadows`, on at first: whether the usual frame of a view has those shadows at all.
 - `Light.SourceRadius`, in meters, and `Light.SourceAngle`, in radians: the size of what gives a lamp's light and a
-  directional one's, which its shadows are soft by; 0 for sharp ones. They are kept in scene files, the angle in
+  directional one's, which its shadows are soft by; 0 for sharp ones. They are saved in scene files, the angle in
   degrees, and `ViewDisplay.RayTraced` takes them too.
 - `ViewDisplay.RayTraced` goes by `Light.IsWithShadows` as well: a light with it off shines through everything there
   too. It is off for a light made in code and in scenes saved earlier: such lights cast no shadows there any more.
-- Reflections: with `SceneEnvironment.HasTracedReflections` on, off at first and kept in scene files, physically based
+- Reflections: with `SceneEnvironment.HasTracedReflections` on, off at first and saved in scene files, physically based
   surfaces of the usual frame mirror what is round them - out of the view too, with its shadows - found by rays, and the
   environment map where these meet nothing. What they mirror is blurred as far as they are rough, and the more the
   farther off it is; nothing of earlier frames is taken for that, so nothing trails behind what moves. From a roughness

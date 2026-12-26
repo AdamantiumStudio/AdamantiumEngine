@@ -4,7 +4,7 @@ using NUnit.Framework;
 
 namespace Adamantium.ImagingTests;
 
-/// <summary>Pixels shrunk to fit: each the average of the area it covers, colors by their alpha, the aspect kept.</summary>
+/// <summary>Pixels shrunk to fit: each the average of the area it covers, colors by their alpha, the aspect the same.</summary>
 [TestFixture]
 public class ImageDownscalerTests
 {
@@ -58,7 +58,7 @@ public class ImageDownscalerTests
 
     // A wide picture keeps its aspect: 1000×10 within 100×100 is 100×1.
     [Test]
-    public void TheAspect_IsKept()
+    public void TheAspect_IsPreserved()
     {
         var pixels = new byte[1000 * 10 * 3];
         new Random(1).NextBytes(pixels);

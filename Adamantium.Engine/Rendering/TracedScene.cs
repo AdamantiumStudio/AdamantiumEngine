@@ -24,7 +24,7 @@ internal sealed class TracedScene : DisposableObject
     private readonly List<RayTracingInstance> _places = [];
     private readonly List<MeshInstance> _copies = [];
     private readonly List<RayMesh> _meshes = [];
-    // Each kept while every frame has a copy of it.
+    // Each stays while every frame has a copy of it.
     private readonly Dictionary<(Skin Skin, RenderGeometry Mesh), PosedGeometry> _posed = [];
 
     public TracedScene(IGraphicsDevice device)

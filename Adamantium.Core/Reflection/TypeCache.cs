@@ -5,7 +5,7 @@ using System.Runtime.CompilerServices;
 namespace Adamantium.Core.Reflection;
 
 /// <summary>Values by type that never keep a collectible type alive - one of code loaded to be unloaded again, such as
-/// a game's built in an editor: its value goes when the type does. Other types are kept for good. Read and written from
+/// a game's built in an editor: its value goes when the type does. Other types stay for good. Read and written from
 /// any thread.</summary>
 public sealed class TypeCache<TValue>
 {
@@ -13,7 +13,7 @@ public sealed class TypeCache<TValue>
     private readonly ConcurrentDictionary<Type, TValue> _lasting = new();
     private readonly ConditionalWeakTable<Type, StrongBox<TValue>> _collectible = new();
 
-    /// <summary>The value kept for <paramref name="type"/>; false when there is none.</summary>
+    /// <summary>The value stored for <paramref name="type"/>; false when there is none.</summary>
     public bool TryGetValue(Type type, out TValue value)
     {
         if (_lasting.TryGetValue(type, out value))
@@ -26,7 +26,7 @@ public sealed class TypeCache<TValue>
         return true;
     }
 
-    /// <summary>The value kept for <paramref name="type"/>, made by <paramref name="create"/> when there is none.</summary>
+    /// <summary>The value stored for <paramref name="type"/>, made by <paramref name="create"/> when there is none.</summary>
     public TValue GetOrAdd(Type type, Func<Type, TValue> create)
     {
         if (TryGetValue(type, out var known))

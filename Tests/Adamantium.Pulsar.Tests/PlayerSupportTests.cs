@@ -88,7 +88,7 @@ public class PlayerSupportTests
 
     // Of a bus, what came into it: before its volume, and mixed though muted; silent in the output.
     [Test]
-    public void ABussFramesKept_AreBeforeItsVolumeAndMute()
+    public void ABussFramesPlayed_AreBeforeItsVolumeAndMute()
     {
         using var engine = new AudioEngine();
         var bus = engine.AddBus(BusId.Master);
@@ -100,21 +100,21 @@ public class PlayerSupportTests
         engine.Render(block, AudioFormat.Default);
         engine.Render(block, AudioFormat.Default);
 
-        var kept = new float[2 * 100];
-        Assert.That(engine.CopyPlayed(bus, kept), Is.EqualTo(100));
-        Assert.That(kept, Is.All.EqualTo(0.4f).Within(1e-6f));
+        var played = new float[2 * 100];
+        Assert.That(engine.CopyPlayed(bus, played), Is.EqualTo(100));
+        Assert.That(played, Is.All.EqualTo(0.4f).Within(1e-6f));
         Assert.That(block[^1], Is.EqualTo(0.2f).Within(1e-6f));
 
         engine.SetMuted(bus, true);
         engine.Render(block, AudioFormat.Default);
         engine.Render(block, AudioFormat.Default);
-        engine.CopyPlayed(bus, kept);
-        Assert.That(kept, Is.All.EqualTo(0.4f).Within(1e-6f));
+        engine.CopyPlayed(bus, played);
+        Assert.That(played, Is.All.EqualTo(0.4f).Within(1e-6f));
         Assert.That(block, Is.All.Zero);
     }
 
     [Test]
-    public void ABusNotKept_HasNoFrames()
+    public void ABusNotShown_HasNoFrames()
     {
         using var engine = new AudioEngine();
         var bus = engine.AddBus(BusId.Master);
@@ -128,7 +128,7 @@ public class PlayerSupportTests
 
     // A silent bus's voice is mixed to be shown, but ranks as silent: it takes no heard voice's place.
     [Test]
-    public void AVoiceOfASilentKeptBus_TakesNoHeardOnesPlace()
+    public void AVoiceOfASilentShownBus_TakesNoHeardOnesPlace()
     {
         using var engine = new AudioEngine(new AudioEngineSettings { AudibleVoices = 1 });
         var bus = engine.AddBus(BusId.Master);
@@ -146,7 +146,7 @@ public class PlayerSupportTests
 
     // Whatever the priorities: one heard of a low priority keeps its place over one not heard.
     [Test]
-    public void AVoiceOfASilentKeptBus_GivesPlaceToOneOfLowerPriority()
+    public void AVoiceOfASilentShownBus_GivesPlaceToOneOfLowerPriority()
     {
         using var engine = new AudioEngine(new AudioEngineSettings { AudibleVoices = 1 });
         var bus = engine.AddBus(BusId.Master);
@@ -163,9 +163,9 @@ public class PlayerSupportTests
         Assert.That(engine.AudibleVoices, Is.EqualTo(1));
     }
 
-    // Of a muted master, the kept bus's sound is still there to be shown.
+    // Of a muted master, the sound of a bus under it is still there to be shown.
     [Test]
-    public void AKeptBusUnderAMutedMaster_KeepsItsFrames()
+    public void AShownBusUnderAMutedMaster_KeepsItsFrames()
     {
         using var engine = new AudioEngine();
         var bus = engine.AddBus(BusId.Master);
@@ -177,9 +177,9 @@ public class PlayerSupportTests
         engine.Render(block, AudioFormat.Default);
         engine.Render(block, AudioFormat.Default);
 
-        var kept = new float[2 * 100];
-        engine.CopyPlayed(bus, kept);
-        Assert.That(kept, Is.All.EqualTo(0.4f).Within(1e-6f));
+        var played = new float[2 * 100];
+        engine.CopyPlayed(bus, played);
+        Assert.That(played, Is.All.EqualTo(0.4f).Within(1e-6f));
         Assert.That(block, Is.All.Zero);
     }
 
@@ -197,7 +197,7 @@ public class PlayerSupportTests
         }
 
         engine.Play(engine.AddSound(new SoundData(AudioFormat.Default, samples)), new VoiceSettings { Bus = bus });
-        // Whole blocks of the mixer's, so what is kept is what was rendered.
+        // Whole blocks of the mixer's, so what is stored is what was rendered.
         var block = new float[2 * 1024];
         for (var round = 0; round < 5; round++)
         {
@@ -208,7 +208,7 @@ public class PlayerSupportTests
         Assert.That(engine.CopyPlayed(bus, played), Is.EqualTo(300));
         Assert.That(played[^2], Is.EqualTo(block[^2]));
         Assert.That(played[0], Is.EqualTo(block[2 * (1024 - 300)]));
-        // 5120 frames kept round 4096: the last of them run across the ring's end.
+        // 5120 frames written round 4096: the last of them run across the ring's end.
         var all = new float[2 * AudioEngine.PlayedCapacity];
         engine.CopyPlayed(bus, all);
         Assert.That(all[^2], Is.EqualTo(block[^2]));

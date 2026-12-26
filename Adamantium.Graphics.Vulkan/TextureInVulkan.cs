@@ -18,7 +18,7 @@ internal static class TextureInVulkan
         /// <summary>The view of the whole texture.</summary>
         public ImageView GetImageView() => texture.Vulkan?.View;
 
-        /// <summary>A view of one mip level and every layer of it, made on first use and kept with the texture.</summary>
+        /// <summary>A view of one mip level and every layer of it, made on first use and held with the texture.</summary>
         public ImageView GetLevelView(uint level) => texture.Vulkan.GetLevelView(level);
 
         /// <summary>The create-info of <see cref="GetLevelView"/>'s view.</summary>

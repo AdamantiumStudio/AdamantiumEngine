@@ -12,7 +12,7 @@ uint* Found;
 uint2 FoundSize;
 // How many uints a pixel has in a layer.
 uint FoundStride;
-// How many see-through layers are kept; what is behind them goes by the one nearest to it.
+// How many see-through layers are stored; what is behind them goes by the one nearest to it.
 uint SeeThroughLayers;
 
 static const uint SharesInUint = 4;
@@ -29,7 +29,7 @@ uint ShareCount()
     return FoundStride - (RoughestMirror > 0.0f ? 2 : 1);
 }
 
-// Whether shares are kept of a light: not of one that casts no shadows, nor of one that casts them in mirrors alone.
+// Whether shares are stored of a light: not of one that casts no shadows, nor of one that casts them in mirrors alone.
 bool HasShares(ClusterLight light)
 {
     return light.shadowNumber != 0 && light.shadowNumber <= MostShadows;

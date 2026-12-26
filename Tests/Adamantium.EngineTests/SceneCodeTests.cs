@@ -184,7 +184,7 @@ public class SceneCodeTests
     }
 
     [Test]
-    public async Task ASecondComponentOfOneType_IsKept_AndWrittenBack()
+    public async Task ASecondComponentOfOneType_Stays_AndIsWrittenBack()
     {
         var scene = new SceneFile();
         scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = Start, Name = "Start" });
@@ -250,9 +250,9 @@ public class SceneCodeTests
     }
 
     // An entry loaded as another component - the class renamed without saying so: the fields that class has, by name;
-    // the entry is no longer kept.
+    // the entry is no longer held.
     [Test]
-    public async Task AnEntryLoadedAsAnotherComponent_TakesItsFields_AndIsNoLongerKept()
+    public async Task AnEntryLoadedAsAnotherComponent_TakesItsFields_AndIsNoLongerHeld()
     {
         await Build(PatrolAtStart(new SceneValue("Speed", "3"), new SceneValue("Route", "A")));
         var code = new TestGameCode("Game.Renamed").AddComponent("Game.Guard", new TestGameField("Speed", typeof(double))).Assembly;
@@ -336,7 +336,7 @@ public class SceneCodeTests
         });
     }
 
-    // The engine's inspector components are put on as the game's are; one kept in a section of the entry's own is not.
+    // The engine's inspector components are put on as the game's are; one saved in a section of the entry's own is not.
     [Test]
     public async Task AnInspectorComponentOfTheEngine_IsAdded_ButOneWithASectionOfItsOwnIsNot()
     {
@@ -359,7 +359,7 @@ public class SceneCodeTests
     // Code that unloads keeps only its game components by type: a type of it marked for the inspector but no game
     // component would stay on its entities when the code is replaced, holding the old build.
     [Test]
-    public void AnInspectorTypeOfCodeThatUnloads_ThatIsNoGameComponent_IsNotKeptByType()
+    public void AnInspectorTypeOfCodeThatUnloads_ThatIsNoGameComponent_IsNotSavedByType()
     {
         var assembly = new TestGameCode("Game.Marked").AddInspectorComponent("Game.Glow").Assembly;
 

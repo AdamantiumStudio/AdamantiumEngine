@@ -86,12 +86,12 @@ public class ColladaNodeTests
         var scene = Import(Document(extraNodes: @"
       <node id=""Group"" name=""Group"" type=""NODE"">
         <node id=""Empty"" name=""Empty"" type=""NODE""><node id=""Lamp"" name=""Lamp""><instance_light url=""#none""/></node></node>
-        <node id=""Kept"" name=""Kept"" type=""NODE""><instance_geometry url=""#cube-mesh""/></node>
+        <node id=""Drawn"" name=""Drawn"" type=""NODE""><instance_geometry url=""#cube-mesh""/></node>
       </node>"));
 
         var group = Models(scene).Single(model => model.ID == "Group");
 
-        Assert.That(group.Dependencies.Select(model => model.ID), Is.EqualTo(new[] { "Kept" }));
+        Assert.That(group.Dependencies.Select(model => model.ID), Is.EqualTo(new[] { "Drawn" }));
     }
 
     private SceneData Import(string document)

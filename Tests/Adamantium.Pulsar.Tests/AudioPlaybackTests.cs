@@ -251,7 +251,7 @@ public class AudioPlaybackTests
 
     // Seeking past the end ends it.
     [Test]
-    public void ASeekPastTheEnd_IsKeptWithinTheSound()
+    public void ASeekPastTheEnd_IsLimitedToTheSound()
     {
         _playback.Open(Storage(Sine(1000, 0.5)));
 
@@ -329,7 +329,7 @@ public class AudioPlaybackTests
 
     // A slider's last word after the window closed.
     [Test]
-    public void AVolumeSetAfterDisposal_IsKeptQuietly()
+    public void AVolumeSetAfterDisposal_IsStoredQuietly()
     {
         _playback.Dispose();
 

@@ -41,14 +41,14 @@ public sealed class Scene
     public ReadOnlyTrackingCollection<Entity> RootEntities { get; }
 
     /// <summary>The scene's cameras, wherever they hang in its trees: an entity joins as its tree joins the scene or as a
-    /// camera is added to it, and leaves with its tree or its last camera; kept by <see cref="Components"/>, on the
+    /// camera is added to it, and leaves with its tree or its last camera; updated by <see cref="Components"/>, on the
     /// world's thread.</summary>
     public EntityGroup Cameras { get; }
 
     /// <summary>The scene's components by type: selections of one type or two without walking the trees.</summary>
     public SceneComponents Components { get; }
 
-    /// <summary>Where the meshes of the scene stand, kept by whoever walks its transforms while it is shown.</summary>
+    /// <summary>Where the meshes of the scene stand, set by whoever walks its transforms while it is shown.</summary>
     public SceneIndex Index { get; }
 
     /// <summary>What is selected in the scene: each scene its own.</summary>

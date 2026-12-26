@@ -263,7 +263,7 @@ public class GifCodecTests
         public FrameData GetFrameData(uint frameIndex) => inner.GetFrameData(frameIndex);
     }
 
-    // A byte of no block kind between frames ends the file there, as browsers end it: the frames before are kept.
+    // A byte of no block kind between frames ends the file there, as browsers end it: the frames before remain.
     [Test]
     public void ABlockOfNoKind_EndsTheFile()
     {

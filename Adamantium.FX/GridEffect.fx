@@ -125,7 +125,7 @@ PS_OUTPUT Ground_PS(PS_INPUT input)
     float major = 0.0f;
     for (int k = 0; k < 3; k++)
     {
-        // A level past the phases kept has no place in the world to be drawn at.
+        // A level past the phases stored has no place in the world to be drawn at.
         if ((int)step + k >= Levels)
         {
             break;

@@ -385,7 +385,7 @@ public interface IGraphicsDevice: IDrawableDevice, IDynamicStateDevice, IDisposa
 
     /// <summary>Holds this frame back, when asked before EndDraw: no swapchain image is acquired and nothing is presented,
     /// so the window keeps showing the last frame, while the frame's work is still submitted. For a frame drawn
-    /// incomplete that the next one draws whole. A render-target presenter owns its image, so its frame is kept.</summary>
+    /// incomplete that the next one draws whole. A render-target presenter owns its image, so its frame stays.</summary>
     void WithholdFrame();
 
     /// <summary>Whether this frame is held back (<see cref="WithholdFrame"/>): set by EndDraw, so a caller can draw the next

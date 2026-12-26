@@ -1,6 +1,6 @@
 namespace Adamantium.DarkMatter;
 
-/// <summary>Where a body stands in the world and how it is turned: the position of its center, kept as closely far from
+/// <summary>Where a body stands in the world and how it is turned: the position of its center, held as closely far from
 /// the origin as near it, and its rotation.</summary>
 public struct Pose
 {

@@ -6,9 +6,9 @@ namespace Adamantium.ECS;
 
 /// <summary>The components of a scene by type: what a service asks for instead of walking every tree of the scene. Each
 /// type's components are packed in an array of their own, so a selection costs as many steps as there are components of
-/// the type, and adding or taking one out costs the same however many there are. Kept as trees come into the scene and
+/// the type; adding or taking one out costs the same however many there are. Updated as trees come into the scene and
 /// leave it, and as components are added to its entities and taken off; on the world's thread. The scene's cameras
-/// (<see cref="Scene.Cameras"/>) are kept from it.</summary>
+/// (<see cref="Scene.Cameras"/>) are maintained from it.</summary>
 public sealed class SceneComponents
 {
     private readonly Scene _scene;
@@ -125,7 +125,7 @@ public sealed class SceneComponents
             CloseGaps();
     }
 
-    /// <summary>Ends the walks a frame left behind - an enumerator never disposed - so the gaps they kept open close; at
+    /// <summary>Ends the walks a frame left behind - an enumerator never disposed - so the gaps they held open close; at
     /// the world's sync, between frames, when no walk goes on.</summary>
     internal void EndFrame()
     {

@@ -248,7 +248,7 @@ public partial class ForwardPlusLightingTests
             var skybox = AddSkybox(null);
             skybox.TexturePath = file;
             RunFrame();
-            // The load the frame began, kept by the assets: done, the next frame takes it.
+            // The load the frame began, cached by the assets: done, the next frame takes it.
             _universe.Assets.LoadAsync<Texture>(file, TextureLoadOptions.Colors).Wait();
             var top = StudioCubeTop(0f, 1f, "forward-plus-studio-cube-loaded.png", out var front);
 
@@ -801,7 +801,7 @@ public partial class ForwardPlusLightingTests
     }
 
     // A picture of colors of 16 bits a channel has no sRGB format to be read through: its colors are decoded into linear
-    // light as they are copied, its alpha kept; one of data is copied as it is.
+    // light as they are copied, its alpha unchanged; one of data is copied as it is.
     [TestCase(true, 14027)]
     [TestCase(false, 32768)]
     public void ASixteenBitPicture_OfColors_IsDecodedAsItIsCopied(bool srgb, int expected)
@@ -943,7 +943,7 @@ public partial class ForwardPlusLightingTests
         return withTangents ? mesh.CalculateTangentsAndBinormals() : mesh;
     }
 
-    // A studio's skybox, kept as the test's texture, loaded as an asset is.
+    // A studio's skybox, held as the test's texture, loaded as an asset is.
     private ITexture StudioSkybox()
     {
         using var file = new MemoryStream(StudioSkyboxFile());

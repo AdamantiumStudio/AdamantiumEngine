@@ -23,7 +23,7 @@ namespace Adamantium.ECS
 
         /// <summary>The first component of the type or a derived one, or null. Read without the lock: every processor asks
         /// this of every entity each frame, and the components change rarely. Each type is looked for once, and its answer
-        /// kept until the components change.</summary>
+        /// cached until the components change.</summary>
         public T Get<T>() where T : class, IComponent
         {
             var found = Volatile.Read(ref _found);

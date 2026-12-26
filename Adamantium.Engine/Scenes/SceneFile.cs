@@ -90,7 +90,7 @@ public sealed class SceneFile
     [XmlArray("Shapes"), XmlArrayItem("Shape")]
     public List<SceneShape> Shapes { get; set; } = [];
 
-    /// <summary>The components kept by their type and fields: the game's, and the engine's that no section of an entry
+    /// <summary>The components saved by their type and fields: the game's, and the engine's that no section of an entry
     /// keeps.</summary>
     [XmlArray("Components"), XmlArrayItem("Component")]
     public List<SceneComponent> Components { get; } = [];
@@ -345,7 +345,7 @@ public sealed class SceneFile
     public static SceneFile Read(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        // The layout between elements is the writer's, never data: kept, it would pile up in the editor's section with
+        // The layout between elements is the writer's, never data: read, it would pile up in the editor's section with
         // every save.
         var settings = new XmlReaderSettings
         {

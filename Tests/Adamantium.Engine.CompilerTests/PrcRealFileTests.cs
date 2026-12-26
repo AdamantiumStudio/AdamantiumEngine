@@ -11,7 +11,7 @@ using NUnit.Framework;
 
 namespace Adamantium.Engine.CompilerTests;
 
-/// <summary>The PRC artwork of real CAD PDFs kept outside the repository (TestFiles/3d-pdf-samples), run only when
+/// <summary>The PRC artwork of real CAD PDFs stored outside the repository (TestFiles/3d-pdf-samples), run only when
 /// asked for: every artwork converts, every section is read to its end, every mesh is sane.</summary>
 [TestFixture, Explicit("Runs over CAD PDFs outside the repository"), Category("RealPdf3D")]
 public class PrcRealFileTests

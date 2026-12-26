@@ -121,14 +121,14 @@ internal sealed partial class SimulationStepper
         Follow(body.Index, _bodies[body.Index]);
     }
 
-    /// <summary>Sets <paramref name="body"/>'s velocity from a step hook, kept as a velocity command keeps it.</summary>
+    /// <summary>Sets <paramref name="body"/>'s velocity from a step hook, held as a velocity command keeps it.</summary>
     public void SetLinearVelocity(BodyId body, BodyHandle handle, Vector3F velocity)
     {
         _world.SetLinearVelocity(handle, velocity);
         _bodies[body.Index].StopsMoving = false;
     }
 
-    /// <summary>Sets <paramref name="body"/>'s spin from a step hook, kept as a spin command keeps it.</summary>
+    /// <summary>Sets <paramref name="body"/>'s spin from a step hook, held as a spin command keeps it.</summary>
     public void SetAngularVelocity(BodyId body, BodyHandle handle, Vector3F velocity)
     {
         _world.SetAngularVelocity(handle, velocity);

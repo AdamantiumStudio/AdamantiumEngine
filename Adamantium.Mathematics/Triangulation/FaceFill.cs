@@ -25,27 +25,27 @@ internal static class FaceFill
     {
         ArgumentNullException.ThrowIfNull(rings);
         var triangles = new List<Vector3<double>>();
-        var kept = new List<Vector2<double>[]>();
+        var valid = new List<Vector2<double>[]>();
         var outer = new List<bool>();
         foreach (var ring in rings)
         {
             if (ring == null || ring.Length < 3 || !MathHelper.RingMath.Finite(ring)) continue;
             var area = MathHelper.RingMath.SignedArea(ring);
             if (area == 0) continue;
-            kept.Add(ring);
+            valid.Add(ring);
             outer.Add(area > 0);
         }
 
-        var parent = new NestingSweep(kept).Parents([]);
-        var faceHoles = new List<Vector2<double>[]>[kept.Count];
-        for (var i = 0; i < kept.Count; i++)
+        var parent = new NestingSweep(valid).Parents([]);
+        var faceHoles = new List<Vector2<double>[]>[valid.Count];
+        for (var i = 0; i < valid.Count; i++)
         {
-            if (!outer[i] && parent[i] >= 0 && outer[parent[i]]) (faceHoles[parent[i]] ??= []).Add(kept[i]);
+            if (!outer[i] && parent[i] >= 0 && outer[parent[i]]) (faceHoles[parent[i]] ??= []).Add(valid[i]);
         }
 
-        for (var i = 0; i < kept.Count; i++)
+        for (var i = 0; i < valid.Count; i++)
         {
-            if (outer[i]) FillFace(kept[i], faceHoles[i] ?? [], triangles);
+            if (outer[i]) FillFace(valid[i], faceHoles[i] ?? [], triangles);
         }
 
         return triangles;

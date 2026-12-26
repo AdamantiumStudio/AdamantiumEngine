@@ -4,7 +4,7 @@ using Adamantium.ECS;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>A game service of the tests' code kept awake while the game is paused, as a pause menu's: it counts the
+/// <summary>A game service of the tests' code, awake while the game is paused, as a pause menu's: it counts the
 /// frames it is run while paused, and, told to, fails on one.</summary>
 public sealed class PauseMenuService : GameService
 {

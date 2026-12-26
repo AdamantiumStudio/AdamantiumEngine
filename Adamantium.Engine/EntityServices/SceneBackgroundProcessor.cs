@@ -253,7 +253,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         loadingFor = skybox;
         loadingAsset = asset;
         loading = Assets.LoadAsync<Texture>(asset, TextureLoadOptions.Colors);
-        // Kept by the assets already - another view loaded it, say: drawn this frame.
+        // Cached by the assets already - another view loaded it, say: drawn this frame.
         if (loading.IsCompleted)
         {
             TakeLoaded();

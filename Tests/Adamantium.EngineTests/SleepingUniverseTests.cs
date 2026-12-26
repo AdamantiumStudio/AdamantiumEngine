@@ -75,10 +75,10 @@ public class SleepingUniverseTests
         var before = FramesSoFar;
 
         gamepad.State.Buttons = GamepadButton.A;
-        var kept = SpinWait.SpinUntil(() => FramesSoFar > before + 10, LongWait);
+        var framesCame = SpinWait.SpinUntil(() => FramesSoFar > before + 10, LongWait);
         gamepad.State.Buttons = GamepadButton.None;
 
-        Assert.That(kept, Is.True);
+        Assert.That(framesCame, Is.True);
         FallAsleep();
     }
 

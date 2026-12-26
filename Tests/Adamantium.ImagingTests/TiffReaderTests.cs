@@ -221,7 +221,7 @@ public class TiffReaderTests
         Assert.That(tile, Has.All.EqualTo(expected));
     }
 
-    // A tile that claims a megabyte for 256 pixels is read, and kept, only as far as any codec needs: 16 times its
+    // A tile that claims a megabyte for 256 pixels is read, and held, only as far as any codec needs: 16 times its
     // pixels and 64 KB.
     [Test]
     public void ACompressedTileOfPadding_IsNotReadPastWhatACodecNeeds()

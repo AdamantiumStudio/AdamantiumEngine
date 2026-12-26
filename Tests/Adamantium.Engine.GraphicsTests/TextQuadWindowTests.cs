@@ -84,7 +84,7 @@ public class TextQuadWindowTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(layout.QuadWindow, Is.EqualTo(window), "the window is kept");
+            Assert.That(layout.QuadWindow, Is.EqualTo(window), "the window is unchanged");
             Assert.That(layout.ElementsCount, Is.EqualTo(InkIn(layout, 120, 130)));
         });
     }

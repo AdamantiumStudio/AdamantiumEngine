@@ -150,7 +150,7 @@ public class SceneBuilderTests
         });
     }
 
-    // A skybox is kept on its entity as the components a scene keeps by type are - its asset, strength and turn - and
+    // A skybox is saved on its entity as the components a scene keeps by type are - its asset, strength and turn - and
     // built back so, its entity shown as a skybox; the builder loads none of its cube, which what draws it loads.
     [Test]
     public async Task ASkybox_IsWrittenAndBuiltBack_WithoutLoadingItsCube()
@@ -180,8 +180,8 @@ public class SceneBuilderTests
         });
     }
 
-    // An environment capture is kept on its entity with its box, blend band, resolution and range, and built back so,
-    // its entity shown as a capture; nothing it captured is kept.
+    // An environment capture is saved on its entity with its box, blend band, resolution and range, and built back so,
+    // its entity shown as a capture; nothing it captured is saved.
     [Test]
     public async Task AnEnvironmentCapture_IsWrittenAndBuiltBack_WithoutItsCubes()
     {
@@ -207,7 +207,7 @@ public class SceneBuilderTests
             Assert.That(capture?.BlendDistance, Is.EqualTo(0.5f));
             Assert.That(capture?.Resolution, Is.EqualTo(256u));
             Assert.That(capture?.Range, Is.EqualTo(25f));
-            Assert.That(capture?.Reflection, Is.Null, "no cube kept");
+            Assert.That(capture?.Reflection, Is.Null, "no cube saved");
             Assert.That(built.IconKey, Is.EqualTo(EntityIconKeys.EnvironmentCapture));
         });
     }
@@ -598,7 +598,7 @@ public class SceneBuilderTests
     }
 
     // A transient entity - made again whenever it is needed - is left out of the scene saved, with what stands under it,
-    // and the scene says it keeps neither; the entity it stands under is kept.
+    // and the scene says it keeps neither; the entity it stands under is saved.
     [Test]
     public void ATransientEntity_IsNotWritten_NorWhatStandsUnderIt()
     {
@@ -664,7 +664,7 @@ public class SceneBuilderTests
     }
 
     [Test]
-    public async Task TwoComponentsWhoseCodeIsNotLoaded_OnOneEntity_AreBothKept()
+    public async Task TwoComponentsWhoseCodeIsNotLoaded_OnOneEntity_BothStay()
     {
         var scene = new SceneFile();
         scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = 1, Name = "Start" });
@@ -678,7 +678,7 @@ public class SceneBuilderTests
     }
 
     [Test]
-    public async Task AnInspectorComponentOfTheEngine_IsKeptByItsTypeAndFields_LikeTheGames()
+    public async Task AnInspectorComponentOfTheEngine_IsSavedByItsTypeAndFields_LikeTheGames()
     {
         var scene = new SceneFile();
         scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Mast" });
@@ -704,7 +704,7 @@ public class SceneBuilderTests
     }
 
     [Test]
-    public async Task AnInspectorComponentTurnedOff_IsKeptOff()
+    public async Task AnInspectorComponentTurnedOff_StaysOff()
     {
         var scene = new SceneFile();
         scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Post" });
@@ -723,7 +723,7 @@ public class SceneBuilderTests
     }
 
     [Test]
-    public async Task AComponentWithASectionOfItsOwn_NamedAmongTheComponents_IsKeptAsItWasRead()
+    public async Task AComponentWithASectionOfItsOwn_NamedAmongTheComponents_StaysAsItWasRead()
     {
         var scene = new SceneFile();
         scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Mast" });
@@ -784,7 +784,7 @@ public class SceneBuilderTests
     }
 
     [Test]
-    public async Task ACameraKeptFromReturningOnItsOwn_StaysSo_BothWays()
+    public async Task ACameraStoppedFromReturningOnItsOwn_StaysSo_BothWays()
     {
         var scene = new SceneFile();
         scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Car" });
@@ -805,7 +805,7 @@ public class SceneBuilderTests
 
     // A camera following what it stands in, as far from it as it stood when written: not in its middle once read back.
     [Test]
-    public async Task AThirdPersonCamerasDistance_IsKept_BothWays()
+    public async Task AThirdPersonCamerasDistance_IsPreserved_BothWays()
     {
         var scene = new SceneFile();
         scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Car" });

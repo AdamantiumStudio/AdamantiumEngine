@@ -11,7 +11,7 @@
   side by side are a level apart at the most whatever the partition chose. Flat ground beside a mountain - which
   `QuadTreePartition` leaves many levels coarser than the mountain's cells by the observer - is cut to meet them, so
   the detail under the observer is no longer given up to a coarse ancestor. The cells a partition a little finer or
-  coarser would choose (`Hysteresis`) are cut the same way, so those cut to meet are kept across a border too.
+  coarser would choose (`Hysteresis`) are cut the same way, so those cut to meet stay across a border too.
 - `Camera.Zenith` never turns the camera itself: a new zenith only says which way is up for turning by hand and for
   `Level`. Near a planet a camera looks on as it looked, from whichever side it came.
 - A camera moved into its `Camera.Ground` slides along it: it is lifted straight up onto the ground and keeps what of

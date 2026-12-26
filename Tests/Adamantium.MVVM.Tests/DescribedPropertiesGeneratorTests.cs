@@ -58,7 +58,7 @@ namespace Demo
         public System.Collections.Generic.List<Trial> Trials { get; set; }
 #pragma warning restore DEMO001
         public unsafe int*[] Pointers { get; set; }
-        public int Kept { get; set; }
+        public int Plain { get; set; }
     }
 
     [System.Obsolete(""gone"", true)]
@@ -72,7 +72,7 @@ namespace Demo
         Assert.Multiple(() =>
         {
             Assert.That(diagnostics, Is.Empty);
-            Assert.That(generated, Does.Contain("GetKept"));
+            Assert.That(generated, Does.Contain("GetPlain"));
             Assert.That(generated, Does.Not.Contain("Removed").And.Not.Contain("Tried").And.Not.Contain("Trials")
                 .And.Not.Contain("Pointers").And.Not.Contain("GoneVm"));
         });
@@ -89,7 +89,7 @@ namespace Demo
     {
         [Adamantium.MVVM.Bindable, System.Obsolete(""gone"", true)] public partial int Removed { get; set; }
         [Adamantium.MVVM.Bindable, System.Diagnostics.CodeAnalysis.Experimental(""DEMO002"")] public partial int Tried { get; set; }
-        [Adamantium.MVVM.Bindable] private int _kept;
+        [Adamantium.MVVM.Bindable] private int _plain;
         [Adamantium.MVVM.Command, System.Obsolete(""gone"", true)] private void Old() { }
     }
 
@@ -104,7 +104,7 @@ namespace Demo
         Assert.Multiple(() =>
         {
             Assert.That(diagnostics, Is.Empty);
-            Assert.That(generated, Does.Contain("GetKept"));
+            Assert.That(generated, Does.Contain("GetPlain"));
             Assert.That(generated, Does.Not.Contain("Removed").And.Not.Contain("Tried").And.Not.Contain("OldCommand")
                 .And.Not.Contain("GoneVm"));
         });
@@ -140,14 +140,14 @@ namespace Demo
 #pragma warning restore DEMO003, DEMO004, DEMO005
         public int Accessor { [System.Diagnostics.CodeAnalysis.Experimental(""DEMO006"")] get; set; }
         public int Trimmed { [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(""reflects"")] get; set; }
-        public int Kept { get; set; }
+        public int Plain { get; set; }
     }
 }", library);
 
         Assert.Multiple(() =>
         {
             Assert.That(diagnostics, Is.Empty);
-            Assert.That(generated, Does.Contain("GetKept").And.Contain("SetAccessor").And.Contain("SetTrimmed"));
+            Assert.That(generated, Does.Contain("GetPlain").And.Contain("SetAccessor").And.Contain("SetTrimmed"));
             Assert.That(generated, Does.Not.Contain("Marked").And.Not.Contain("Kind").And.Not.Contain("Thing")
                 .And.Not.Contain("GetAccessor").And.Not.Contain("GetTrimmed"));
         });

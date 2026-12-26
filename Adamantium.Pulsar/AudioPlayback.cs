@@ -229,7 +229,7 @@ public sealed class AudioPlayback : IDisposable
         }
     }
 
-    /// <summary>0 is silence, 1 as it is. Set after disposal, it is kept and plays nothing.</summary>
+    /// <summary>0 is silence, 1 as it is. Set after disposal, it is stored and plays nothing.</summary>
     public float Volume
     {
         get => _volume;
@@ -243,7 +243,7 @@ public sealed class AudioPlayback : IDisposable
             lock (_lock)
             {
                 _volume = value;
-                // Disposed, its bus is gone: a slider's last word after the window closed is kept, and no more.
+                // Disposed, its bus is gone: a slider's last word after the window closed is stored, and no more.
                 if (!_disposed)
                 {
                     _engine.SetVolume(_bus, value, Fade);
@@ -430,7 +430,7 @@ public sealed class AudioPlayback : IDisposable
             }
             else if (_state == AudioPlaybackState.Connecting)
             {
-                // Not played yet: it is not told to play, and what comes is kept for when it is.
+                // Not played yet: it is not told to play, and what comes is held for when it is.
                 _state = AudioPlaybackState.Stopped;
                 _endCheck.Change(Timeout.Infinite, Timeout.Infinite);
             }
@@ -457,7 +457,7 @@ public sealed class AudioPlayback : IDisposable
         RaiseChanged(changed, ended: false);
     }
 
-    /// <summary>To <paramref name="position"/>, kept within the sound; playing or paused it goes on from there.</summary>
+    /// <summary>To <paramref name="position"/>, limited to the sound's length; playing or paused it goes on from there.</summary>
     /// <exception cref="InvalidOperationException">The engine has no voice to spare: it is stopped there.</exception>
     public void Seek(TimeSpan position)
     {
@@ -643,7 +643,7 @@ public sealed class AudioPlayback : IDisposable
         _feed.Start();
     }
 
-    // Under the lock: the station's connection and its sound let go; what it is, kept to be shown.
+    // Under the lock: the station's connection and its sound let go; what it is, saved to be shown.
     private void DropFeed()
     {
         if (_feed == null)

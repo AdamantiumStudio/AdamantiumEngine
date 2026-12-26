@@ -274,7 +274,7 @@ public class MvvmFunctionalTests
 
         vm.CountUp();
         vm.Classify("Box");
-        vm.Note = "Kept";
+        vm.Note = "Written";
         vm.Label = "Named";
         var made = new PartialPropertyViewModel { Origin = "Made" };
 

@@ -58,12 +58,12 @@ public class ModelImporterTests
     [Test]
     public void NormalsAlways_ReplacesTheFilesNormals()
     {
-        var kept = SingleMesh(ImportObj(Upright, []));
+        var fromFile = SingleMesh(ImportObj(Upright, []));
         var computed = SingleMesh(ImportObj(Upright, new() { [ModelImporter.NormalsSetting] = ModelImporter.AlwaysComputed }));
 
         Assert.Multiple(() =>
         {
-            Assert.That(Math.Abs(kept.Normals[0].X), Is.GreaterThan(0.9f), "the file's normal, along X");
+            Assert.That(Math.Abs(fromFile.Normals[0].X), Is.GreaterThan(0.9f), "the file's normal, along X");
             Assert.That(Math.Abs(computed.Normals[0].X), Is.LessThan(0.1f), "one out of the face, across X");
         });
     }

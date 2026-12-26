@@ -4,7 +4,7 @@ using Adamantium.Graphics.Core;
 
 namespace Adamantium.Graphics;
 
-/// <summary>The rings of frames in memory of the process a main device's surfaces show, each opened once and kept while a
+/// <summary>The rings of frames in memory of the process a main device's surfaces show, each opened once and held while a
 /// surface holds it: one whose frames change size is not mapped and imported again.</summary>
 internal sealed class ImportedFrameRings
 {

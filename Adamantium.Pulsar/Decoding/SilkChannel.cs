@@ -182,9 +182,9 @@ internal sealed class SilkChannel
             LossCount++;
         }
 
-        var kept = _historyLength - length;
-        Array.Copy(_history, length, _history, 0, kept);
-        output[..length].CopyTo(_history.AsSpan(kept));
+        var remaining = _historyLength - length;
+        Array.Copy(_history, length, _history, 0, remaining);
+        output[..length].CopyTo(_history.AsSpan(remaining));
     }
 
     // silk_decode_indices.
@@ -642,7 +642,7 @@ internal sealed class SilkChannel
     private static int Limit(int value, int first, int second) =>
         first > second ? Math.Clamp(value, second, first) : Math.Clamp(value, first, second);
 
-    // silk_NLSF2A: the LSFs' cosines, the two polynomials, their sum and difference; then the coefficients kept in
+    // silk_NLSF2A: the LSFs' cosines, the two polynomials, their sum and difference; then the coefficients held in
     // range and the filter stable.
     private static void NlsfToLpc(Span<short> lpc, ReadOnlySpan<short> nlsf)
     {

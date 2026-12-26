@@ -68,7 +68,7 @@ public abstract partial class ProceduralShape : ActivatableComponent
     /// <summary>Called by a shape when one of its parameters changed.</summary>
     protected void Changed() => changed = true;
 
-    /// <summary><see cref="Tessellation"/> kept between <paramref name="least"/> and <see cref="MostTessellation"/>.</summary>
+    /// <summary><see cref="Tessellation"/> held between <paramref name="least"/> and <see cref="MostTessellation"/>.</summary>
     protected int TessellationFrom(int least) => Math.Clamp(Tessellation, least, MostTessellation);
 
     protected static Vector2<double> Positive(Vector2<double> size) => new(Math.Max(size.X, LeastSize), Math.Max(size.Y, LeastSize));

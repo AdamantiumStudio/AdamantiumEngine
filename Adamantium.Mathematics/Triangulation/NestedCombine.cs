@@ -11,7 +11,7 @@ namespace Adamantium.Mathematics.Triangulation;
 /// </summary>
 internal static class NestedCombine
 {
-    /// <summary>The rings bounding what <paramref name="mode"/> keeps, each a new array turned so the kept side is on
+    /// <summary>The rings bounding what <paramref name="mode"/> keeps, each a new array turned so what it keeps is on
     /// its left; the rings of both areas must keep clear of one another.</summary>
     public static List<Vector2<double>[]> Combine(RingArea first, RingArea second, AreaCombineMode mode)
     {

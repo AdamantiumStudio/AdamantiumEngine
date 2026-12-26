@@ -265,7 +265,7 @@ public unsafe class VulkanInstance : DisposableBase
 
     /// <summary>
     /// Lets go of the surface held for this window, and destroys it when nothing holds it any more - its swapchain must
-    /// be gone by then. A surface kept past its window is kept on a handle that may come back for another: a wl_surface is
+    /// be gone by then. A surface held past its window stays on a handle that may come back for another: a wl_surface is
     /// memory libwayland frees, and the next window's can be at the same address, which then got the old surface back,
     /// made for a window that no longer existed.
     /// </summary>
@@ -388,7 +388,7 @@ public unsafe class VulkanInstance : DisposableBase
         func.Invoke(VkInstance, debugMessenger, null);
     }
 
-    // The most recent validation/error/warning messages from the layers, kept so a later failure (e.g. a
+    // The most recent validation/error/warning messages from the layers, saved so a later failure (e.g. a
     // device-lost surfacing only as ErrorDeviceLost at the next WaitForFences) can report the REAL Vulkan cause
     // instead of a guess. Bounded ring buffer; thread-safe (the callback fires on arbitrary threads).
     private static readonly System.Collections.Concurrent.ConcurrentQueue<string> _recentValidation = new();

@@ -18,7 +18,7 @@ public sealed class QuadTreePartition : ISpacePartition
     public const int MostDepth = 30;
 
     private readonly Dictionary<CellKey, VerticalRange> heights = new();
-    // The cells still to look at while choosing: kept, so choosing allocates nothing. From one thread at a time.
+    // The cells still to look at while choosing: reused, so choosing allocates nothing. From one thread at a time.
     private readonly Stack<CellKey> pending = new();
     // The most a cell of each level was ever known to reach from its lowest to its highest: how far a cell reaches
     // (ReachOf).

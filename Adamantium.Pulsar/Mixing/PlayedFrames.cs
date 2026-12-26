@@ -1,6 +1,6 @@
 namespace Adamantium.Pulsar.Mixing;
 
-/// <summary>The last stereo frames mixed somewhere - the master, or a bus before its volume - kept round for what shows
+/// <summary>The last stereo frames mixed somewhere - the master, or a bus before its volume - in a ring for what shows
 /// the sound: written on the output's thread, read on any without a lock, so a block mixed meanwhile may be in part of
 /// what is read.</summary>
 internal sealed class PlayedFrames
@@ -25,9 +25,9 @@ internal sealed class PlayedFrames
         }
         else
         {
-            var kept = samples[(2 * (frames - count))..];
-            kept[..(2 * first)].CopyTo(_frames.AsSpan(2 * at));
-            kept[(2 * first)..].CopyTo(_frames);
+            var latest = samples[(2 * (frames - count))..];
+            latest[..(2 * first)].CopyTo(_frames.AsSpan(2 * at));
+            latest[(2 * first)..].CopyTo(_frames);
         }
 
         Volatile.Write(ref _end, _end + frames);

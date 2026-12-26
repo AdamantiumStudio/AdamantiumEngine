@@ -498,7 +498,7 @@ public static class PngEncoder
             writer.Chunk("cHRM", data);
         }
 
-        // PNG has iCCP and sRGB not both: the profile, which ranks above sRGB, is kept.
+        // PNG has iCCP and sRGB not both: the profile, which ranks above sRGB, is written.
         if (metadata.IccProfile != null)
         {
             var name = Keyword(string.IsNullOrEmpty(metadata.IccProfileName) ? "ICC profile" : metadata.IccProfileName);

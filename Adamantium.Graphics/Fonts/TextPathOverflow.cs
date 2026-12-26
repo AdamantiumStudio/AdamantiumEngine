@@ -12,7 +12,7 @@ public enum TextPathOverflow
     Extend,
 
     /// <summary>Cuts the text where it leaves an open path - at its start, its end or both, however long it is - with
-    /// an ellipsis there, the text's attributes kept; text read left to right.</summary>
+    /// an ellipsis there, the text's attributes preserved; text read left to right.</summary>
     Ellipsis,
 
     /// <summary>Draws the text smaller, as much as it takes to fit the path.</summary>

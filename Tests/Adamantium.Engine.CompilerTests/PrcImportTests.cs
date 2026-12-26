@@ -45,7 +45,7 @@ public class PrcImportTests
             Assert.That(notes, Is.Empty);
             Assert.That(mesh.MeshTopology, Is.EqualTo(PrimitiveType.TriangleList));
             Assert.That(read, Is.EquivalentTo(faces.Select(face => string.Join(" ", face.OrderBy(corner => corner)))));
-            Assert.That(mesh.Normals, Has.Length.EqualTo(mesh.Points.Length), "the file's normals are kept");
+            Assert.That(mesh.Normals, Has.Length.EqualTo(mesh.Points.Length), "the file's normals are used");
             Assert.That(scene.Materials[mesh.MaterialID].DiffuseColor, Is.EqualTo(new Vector4F(1, 0, 0, 1)), "red, as drawn");
             Assert.That(scene.Units.Value, Is.EqualTo(0.0254f / 72).Within(1e-9f), "Asymptote's unit, the PostScript point");
         });
@@ -293,7 +293,7 @@ public class PrcImportTests
             Assert.That(triangles.Points.Select(point => point.As<float>()).Max(point => point.X), Is.EqualTo(11).Within(Tolerance),
                 "the triangle moved by the block too");
             Assert.That(IsNear(points.Points.Single().As<float>(), ToEngine(new Vector3F(1, 2, 3))));
-            Assert.That(notes, Has.Some.Contains("texts of markups are kept"));
+            Assert.That(notes, Has.Some.Contains("texts of markups"));
             Assert.That(notes, Has.None.Contains("left out").And.None.Contains("type 13"));
         });
 
@@ -466,7 +466,7 @@ public class PrcImportTests
     {
         var part = PrcTestEntities.CreatePart("Part", 4, writer =>
         {
-            PrcTestEntities.WritePolyBrep(writer, "Kept", 0, 0, uniqueId: 31, layer: 3);
+            PrcTestEntities.WritePolyBrep(writer, "On layer", 0, 0, uniqueId: 31, layer: 3);
             PrcTestEntities.WritePolyBrep(writer, "Off layer", 0, 0, uniqueId: 32, layer: 5);
             PrcTestEntities.WritePolyBrep(writer, "Named", 0, 0, uniqueId: 33, layer: 3);
             PrcTestEntities.WritePolyBrep(writer, "No layer", 0, 0, uniqueId: 34);
@@ -488,18 +488,18 @@ public class PrcImportTests
             return Import(bytes, out _).Models.Dependencies.Single().Dependencies.Single().Dependencies.Select(model => model.Name).ToArray();
         }
 
-        string[] byLayer = ["Kept", "No layer"];
-        string[] byName = ["Kept"];
-        string[] notLayer = ["Kept", "Named", "No layer"];
-        string[] onLayer3 = ["Kept", "Named"];
+        string[] byLayer = ["On layer", "No layer"];
+        string[] byName = ["On layer"];
+        string[] notLayer = ["On layer", "Named", "No layer"];
+        string[] onLayer3 = ["On layer", "Named"];
         Assert.Multiple(() =>
         {
             Assert.That(GetShown(PrcTestEntities.CreateFilter("Layer 3", true, true, [3])), Is.EqualTo(onLayer3),
                 "the occurrence holding them is on no layer, and a layer filter keeps containers for what is under them");
             Assert.That(GetShown(PrcTestEntities.CreateFilter("Layers", true, true, [3, 0xFFFF], false, [33])), Is.EqualTo(byLayer),
-                "kept on layer 3 and on none, Named taken away by name; the inactive filter does nothing");
+                "shown on layer 3 and on none, Named taken away by name; the inactive filter does nothing");
             Assert.That(GetShown(PrcTestEntities.CreateFilter("Only", true, false, [], true, [31])), Is.EqualTo(byName),
-                "only the entity it names is kept");
+                "only the entity it names is shown");
             Assert.That(GetShown(PrcTestEntities.CreateFilter("Not layer 5", true, false, [5])), Is.EqualTo(notLayer));
         });
     }
@@ -563,7 +563,7 @@ public class PrcImportTests
             Assert.That(scene.Images[texture.Image].Data, Is.EqualTo(picture), "the picture's PNG, from its file structure's header");
             Assert.That(scene.Images[texture.Image].MimeType, Is.EqualTo("image/png"));
             Assert.That(PrcTestImages.Decode(scene.Images[texture.Image].Data).Width, Is.EqualTo(4u));
-            Assert.That(scene.Images, Has.Count.EqualTo(1), "the reflection's picture is not kept");
+            Assert.That(scene.Images, Has.Count.EqualTo(1), "the reflection's picture is not stored");
             Assert.That(sampler.WrapS, Is.EqualTo(TextureWrap.Repeat));
             Assert.That(sampler.WrapT, Is.EqualTo(TextureWrap.ClampToEdge));
             Assert.That(GetRgb(material), Is.EqualTo(Vector3F.One), "the texture replaces the color");
@@ -625,7 +625,7 @@ public class PrcImportTests
             Assert.That(bulb.LightType, Is.EqualTo(LightType.Point));
             Assert.That(IsNear(bulb.Position, ToEngine(new Vector3F(10, 0, 5))), $"the bulb hangs at {bulb.Position}");
             Assert.That(bulb.LinearAttenuation, Is.EqualTo(0.1f).Within(1e-6f));
-            Assert.That(remarks, Has.Some.Contains("views of the file are kept as their cameras"));
+            Assert.That(remarks, Has.Some.Contains("as their cameras"));
             Assert.That(remarks, Has.Some.Contains("clipping planes"));
             Assert.That(notes, Has.None.Contains("views of the file").And.None.Contains("clipping planes"),
                 "what views and scenes set is theirs, not the model's: nothing the model shows is missing");

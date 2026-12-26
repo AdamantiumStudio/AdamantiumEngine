@@ -95,15 +95,15 @@ public sealed class BuildCache
     /// source still listed wrote the same file. Nothing the cache did not record is touched.</summary>
     public void Prune(IEnumerable<string> sources, string outputDirectory)
     {
-        var kept = new HashSet<string>(sources, StringComparer.OrdinalIgnoreCase);
-        var gone = Entries.Keys.Where(source => !kept.Contains(source)).ToList();
+        var listed = new HashSet<string>(sources, StringComparer.OrdinalIgnoreCase);
+        var gone = Entries.Keys.Where(source => !listed.Contains(source)).ToList();
         if (gone.Count == 0)
         {
             return;
         }
 
         var stillWritten = new HashSet<string>(
-            Entries.Where(pair => kept.Contains(pair.Key)).SelectMany(pair => Files(pair.Value)),
+            Entries.Where(pair => listed.Contains(pair.Key)).SelectMany(pair => Files(pair.Value)),
             StringComparer.OrdinalIgnoreCase);
 
         foreach (var source in gone)

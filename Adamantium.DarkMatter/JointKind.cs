@@ -15,7 +15,7 @@ public enum JointKind
     /// <summary>A slider: the bodies keep their turn and slide along the axis alone - a drawer, a piston.</summary>
     Slider,
 
-    /// <summary>A rod or a spring between two points: their distance kept, held between limits, or pulled toward its
+    /// <summary>A rod or a spring between two points: their distance fixed, held between limits, or pulled toward its
     /// length by a spring.</summary>
     Distance
 }

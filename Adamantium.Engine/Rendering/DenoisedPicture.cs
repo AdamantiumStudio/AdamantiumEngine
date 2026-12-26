@@ -103,7 +103,7 @@ internal sealed class DenoisedPicture(IGraphicsDevice device) : DisposableObject
     }
 
     /// <summary>Tells <paramref name="effect"/> of it, for the pass that shows it: as the frame being drawn drew it, or
-    /// else as it was kept.</summary>
+    /// else as it was stored.</summary>
     public void Show(RayTracingEffect effect)
     {
         var newest = _isDrawn ? _frame : _frame + 1;

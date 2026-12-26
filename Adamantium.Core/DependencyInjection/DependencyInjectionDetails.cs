@@ -20,8 +20,8 @@ namespace Adamantium.Core.DependencyInjection
         public void AddDependency(LifeTimeVariant lifeTime, Type implementation, object instance, string name,
             bool automatic)
         {
-            var kept = automatic ? _items : _items.Where(x => !(x.Automatic && x.RegistryName == name)).ToArray();
-            if (kept.Any(x => x.ImplementationType == implementation && x.Given == instance && x.RegistryName == name))
+            var rest = automatic ? _items : _items.Where(x => !(x.Automatic && x.RegistryName == name)).ToArray();
+            if (rest.Any(x => x.ImplementationType == implementation && x.Given == instance && x.RegistryName == name))
             {
                 throw new ArgumentException($"{implementation.Name} already registered");
             }
@@ -49,7 +49,7 @@ namespace Adamantium.Core.DependencyInjection
                     item.Ctor = constructors.FirstOrDefault();
                 }
             }
-            _items = [.. kept, item];
+            _items = [.. rest, item];
         }
 
         public object GetDependency(AdamantiumDependencyContainer container, Type type, string name,

@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace Adamantium.DarkMatter.Tests;
 
 /// <summary>Steps, queries and changes of a warmed world allocate nothing: its buffers grow to what a scene needs while it
-/// settles, and are reused from then on. All scenes but a sleeping one are kept awake, so collision and the solvers run.
+/// settles, and are reused from then on. All scenes but a sleeping one stay awake, so collision and the solvers run.
 /// </summary>
 [TestFixture]
 public class AllocationTests
@@ -53,7 +53,7 @@ public class AllocationTests
             if (scene == AllocationScene.Asleep)
                 Assert.That(world.LastStep.AwakeBodies, Is.Zero, "asleep while counted");
             else
-                Assert.That(world.LastStep.AwakeBodies, Is.Positive, "kept awake while counted");
+                Assert.That(world.LastStep.AwakeBodies, Is.Positive, "awake while counted");
 
             // The chain hangs in the air, held by its joints alone.
             if (scene is not (AllocationScene.Asleep or AllocationScene.Chain))
@@ -166,7 +166,7 @@ public class AllocationTests
 
     private static IPhysicsWorld Build(AllocationScene scene)
     {
-        // Kept awake but for the scene that is about sleeping: a settled pile asleep runs no collision or solver.
+        // Always awake but for the scene that is about sleeping: a settled pile asleep runs no collision or solver.
         var builder = new SceneBuilder(scene == AllocationScene.Asleep
             ? new PhysicsSettings()
             : new PhysicsSettings { TimeToSleep = float.MaxValue });

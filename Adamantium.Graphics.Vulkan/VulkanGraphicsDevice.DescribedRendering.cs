@@ -151,7 +151,7 @@ internal partial class VulkanGraphicsDevice
             }
             else if (!ReferenceEquals(color.ResolveTexture, color))
             {
-                // Its samples kept as they were left; what they resolve into is written anew as the rendering ends.
+                // Its samples stay as they were left; what they resolve into is written anew as the rendering ends.
                 RecordImageMemoryBarrier(commands, color, AccessFlagBits2.ColorAttachmentWriteBit,
                     AccessFlagBits2.ColorAttachmentReadBit | AccessFlagBits2.ColorAttachmentWriteBit,
                     ImageLayout.ColorAttachmentOptimal, ImageLayout.ColorAttachmentOptimal,

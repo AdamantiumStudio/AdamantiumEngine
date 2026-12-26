@@ -206,7 +206,7 @@ public class PhysicsLayerTests
     // A floor of two halves, one a ghost of its own: what drops on that half falls through it, before the floor's layer
     // changes and after.
     [Test]
-    public void APartsOwnLayer_IsKeptWhenTheBodysChanges()
+    public void APartsOwnLayer_StaysWhenTheBodysChanges()
     {
         using var simulation = new PhysicsSimulation();
         var ghosts = simulation.Layers.Define("Ghosts");
@@ -234,7 +234,7 @@ public class PhysicsLayerTests
         {
             Assert.That(simulation.PoseOf(overGhost).Position.Y, Is.LessThan(-2), "through the ghost half");
             Assert.That(simulation.PoseOf(overStone).Position.Y, Is.EqualTo(0.5).Within(0.05), "held up by the other");
-            Assert.That(simulation.PoseOf(dropped).Position.Y, Is.LessThan(-2), "the half's own layer kept");
+            Assert.That(simulation.PoseOf(dropped).Position.Y, Is.LessThan(-2), "still the half's own layer");
         });
     }
 

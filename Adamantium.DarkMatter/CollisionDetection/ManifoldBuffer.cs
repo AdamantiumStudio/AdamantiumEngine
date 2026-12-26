@@ -75,7 +75,7 @@ internal sealed class ManifoldBuffer
     }
 
     /// <summary>Keeps at most <paramref name="limit"/> points spread as widely as they can be: the deepest first, then
-    /// each time the one farthest from all kept.</summary>
+    /// each time the one farthest from all chosen.</summary>
     public void ReduceTo(int limit)
     {
         if (Count <= limit)
@@ -88,20 +88,20 @@ internal sealed class ManifoldBuffer
 
         var deepest = FindDeepest();
 
-        var kept = 0;
+        var chosen = 0;
         var next = deepest;
         while (true)
         {
-            Swap(kept, next);
-            kept++;
-            if (kept == limit)
+            Swap(chosen, next);
+            chosen++;
+            if (chosen == limit)
                 break;
 
             var farthest = -1;
             var farthestDistance = -1f;
-            for (var index = kept; index < Count; index++)
+            for (var index = chosen; index < Count; index++)
             {
-                var distance = (Positions[index] - Positions[kept - 1]).LengthSquared();
+                var distance = (Positions[index] - Positions[chosen - 1]).LengthSquared();
                 if (distance < _nearestDistances[index])
                     _nearestDistances[index] = distance;
 

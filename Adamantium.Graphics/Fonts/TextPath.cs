@@ -8,7 +8,7 @@ namespace Adamantium.Graphics.Fonts;
 /// <summary>
 /// A line of laid out text along a path, all of what drawing it takes in one place - for a UI element, a map's label, a
 /// control in a 3D scene alike: the letters stood on the path where <see cref="TextPathOptions"/> say (alignment, an
-/// offset along and across, kept upright, round a closed path across its seam), what is done with text longer than the
+/// offset along and across, upright, round a closed path across its seam), what is done with text longer than the
 /// path (<see cref="TextPathOverflow"/>), the <see cref="GlyphEffect"/>s that draw it, its bounds and which letter a
 /// point is on. The path is in the space the text is drawn in; a curve in 3D is projected first, or laid in its plane.
 /// The layout is laid out by the caller, on one line. Keeps what it worked out between calls: not thread safe.
@@ -393,9 +393,9 @@ public sealed class TextPath
         }
 
         end = Math.Min(end, whole.Length);
-        var kept = start < end ? whole[start..end] : string.Empty;
+        var visible = start < end ? whole[start..end] : string.Empty;
         var before = ellipsisBefore ? "…" : string.Empty;
-        var text = before + kept + (ellipsisAfter ? "…" : string.Empty);
+        var text = before + visible + (ellipsisAfter ? "…" : string.Empty);
         var area = new Size<double>(double.PositiveInfinity, double.PositiveInfinity);
         if (_given.AttributedText is { } attributed)
         {

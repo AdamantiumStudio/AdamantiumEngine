@@ -327,7 +327,7 @@ namespace Adamantium.Engine.GraphicsTests
 
             Assert.Multiple(() =>
             {
-                Assert.That(device.RegisteredResourceCount, Is.EqualTo(afterOne), "nothing more kept on the device");
+                Assert.That(device.RegisteredResourceCount, Is.EqualTo(afterOne), "nothing more left on the device");
                 Assert.That(device.IsAsideDone(done), Is.True, "the next submission ran");
                 Assert.That(device.HasNoFramesInFlight, Is.True, "idle once its compute is done");
             });

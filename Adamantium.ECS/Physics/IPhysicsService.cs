@@ -114,7 +114,7 @@ public interface IPhysicsService : IGameService
     /// <summary>Whether the physics moves <paramref name="entity"/> in the game playing, and its body there: for code
     /// that works on the simulation itself, a step hook (<see cref="AddStepHook"/>). False while no game plays. A body
     /// made anew - its entity disabled and enabled, its rigid body changed - has a new id: found again each frame, not
-    /// kept from the start.</summary>
+    /// remembered from the start.</summary>
     bool TryFindBody(Entity entity, out BodyId body);
 
     /// <summary>Has <paramref name="hook"/> told of each step of the game playing, before the step is solved, on the

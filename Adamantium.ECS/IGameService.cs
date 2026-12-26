@@ -23,7 +23,7 @@ public interface IGameService : IEntityService
     {
     }
 
-    /// <summary>Whether it is kept awake while the game is paused, its frames going on: told of the pause all the same.
+    /// <summary>Whether it stays awake while the game is paused, its frames going on: told of the pause all the same.
     /// For what a paused game still has - its sound, a menu's. False: it sleeps.</summary>
     bool UpdatesWhilePaused => false;
 

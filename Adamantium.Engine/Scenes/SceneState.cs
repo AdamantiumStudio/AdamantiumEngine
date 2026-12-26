@@ -269,7 +269,7 @@ internal sealed class SceneState
         return false;
     }
 
-    // The scene's entities kept, by id: what a joint put back holds to.
+    // The scene's entities recorded, by id: what a joint put back holds to.
     private Dictionary<UInt128, Entity> GetEntitiesById()
     {
         var byId = new Dictionary<UInt128, Entity>(_states.Count);

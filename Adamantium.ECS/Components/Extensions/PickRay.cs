@@ -3,7 +3,7 @@ using Adamantium.Mathematics;
 namespace Adamantium.ECS.Components.Extensions;
 
 /// <summary>
-/// The ray under one pixel, in the render space of <see cref="Camera"/>: the space its entity transforms are kept in.
+/// The ray under one pixel, in the render space of <see cref="Camera"/>: the space its entity transforms are stored in.
 /// </summary>
 public readonly struct PickRay
 {

@@ -313,7 +313,7 @@ internal sealed unsafe class VulkanTextureImplementation : ITextureImplementatio
             SharesImageOfAnotherTexture = true
         };
 
-    /// <summary>A view of one mip level and every layer of it, made on first use and kept; a cube's is an array of faces.</summary>
+    /// <summary>A view of one mip level and every layer of it, made on first use and cached; a cube's is an array of faces.</summary>
     public ImageView GetLevelView(uint level)
     {
         var levels = Math.Max(1u, Description.MipLevels);

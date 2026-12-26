@@ -481,10 +481,10 @@ public class U3dConverter : ConverterBase
                         ?? texture.Images[0];
             if (texture.Images.Count > 1)
             {
-                Tell($"texture {texture.Name} is made of {texture.Images.Count} images; only its color image is kept");
+                Tell($"texture {texture.Name} is made of {texture.Images.Count} images; only its color image is used");
             }
 
-            var kept = new SceneData.Image { ID = texture.Name, Name = texture.Name, Extra = CreateExtra(texture.MetaData) };
+            var converted = new SceneData.Image { ID = texture.Name, Name = texture.Name, Extra = CreateExtra(texture.MetaData) };
             if (color.IsExternal)
             {
                 if (color.Urls.Count == 0)
@@ -493,11 +493,11 @@ public class U3dConverter : ConverterBase
                     continue;
                 }
 
-                kept.ImageName = color.Urls[0];
-                kept.FilePath = string.IsNullOrEmpty(directory) || Uri.IsWellFormedUriString(color.Urls[0], UriKind.Absolute)
+                converted.ImageName = color.Urls[0];
+                converted.FilePath = string.IsNullOrEmpty(directory) || Uri.IsWellFormedUriString(color.Urls[0], UriKind.Absolute)
                     ? color.Urls[0]
                     : Path.Combine(directory, color.Urls[0]);
-                if (!File.Exists(kept.FilePath))
+                if (!File.Exists(converted.FilePath))
                 {
                     Tell($"the image {color.Urls[0]} of texture {texture.Name} is not found");
                 }
@@ -510,8 +510,8 @@ public class U3dConverter : ConverterBase
                     Tell($"texture {texture.Name} brings {data.Length} bytes of the {color.ByteCount} its image has");
                 }
 
-                kept.Data = data;
-                kept.MimeType = color.CompressionType switch
+                converted.Data = data;
+                converted.MimeType = color.CompressionType switch
                 {
                     U3dTextureImage.Png => "image/png",
                     U3dTextureImage.Tiff => "image/tiff",
@@ -519,7 +519,7 @@ public class U3dConverter : ConverterBase
                 };
             }
 
-            SceneDataContainer.Images[kept.ID] = kept;
+            SceneDataContainer.Images[converted.ID] = converted;
         }
     }
 
@@ -537,7 +537,7 @@ public class U3dConverter : ConverterBase
 
         if ((resource.Attributes & U3dLightResource.Enabled) == 0)
         {
-            Tell($"light {resource.Name} is switched off in the file; it is kept as it is");
+            Tell($"light {resource.Name} is switched off in the file; it is left as it is");
         }
 
         if (resource.Type > 3)
@@ -618,7 +618,7 @@ public class U3dConverter : ConverterBase
                 camera.XMag = camera.YMag * (aspect > 0 ? aspect : 1);
                 break;
             default:
-                Remark($"view node {node.Name} projects with one- or two-point perspective; it is kept without its field of view");
+                Remark($"view node {node.Name} projects with one- or two-point perspective; it is imported without its field of view");
                 break;
         }
 

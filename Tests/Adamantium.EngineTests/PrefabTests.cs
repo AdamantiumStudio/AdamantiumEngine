@@ -16,7 +16,7 @@ using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>What is put together once and kept as a prefab is put in any scene as it is; a scene writes only what a copy
+/// <summary>What is put together once and saved as a prefab is put in any scene as it is; a scene writes only what a copy
 /// has otherwise, and a change of the prefab reaches its copies but not what they have of their own.</summary>
 [TestFixture]
 public class PrefabTests
@@ -100,7 +100,7 @@ public class PrefabTests
         assets.Files[asset] = path;
     }
 
-    // The truck set up in a scene of its own and kept.
+    // The truck set up in a scene of its own and saved.
     private async Task MakeTruck()
     {
         var made = await Build(Truck());
@@ -297,7 +297,7 @@ public class PrefabTests
         await MakeTruck();
         await Build(With((TruckAsset, 77), (TruckAsset, 88), (TruckAsset, 99)));
         Copy(88).GetComponent<Patrol>().Speed = 5;
-        var kept = In(Copy(99), "Chase");
+        var chase = In(Copy(99), "Chase");
         // Changed on one copy, then written to the prefab.
         var truck = Copy(77);
         truck.GetComponent<Patrol>().Speed = 25;
@@ -316,7 +316,7 @@ public class PrefabTests
             Assert.That(Copy(99).GetComponent<Patrol>().Speed, Is.EqualTo(25));
             Assert.That(Copy(88).GetComponent<Patrol>().Speed, Is.EqualTo(5), "its own");
             Assert.That(Copy(88).GetComponent<Patrol>().Goal, Is.EqualTo(new Vector3F(1, 2, 3)));
-            Assert.That(In(Copy(99), "Chase"), Is.SameAs(kept), "changed in place");
+            Assert.That(In(Copy(99), "Chase"), Is.SameAs(chase), "changed in place");
             foreach (var copy in new[] { 77, 88, 99 })
             {
                 Assert.That(All(Copy((UInt128)copy)).Select(entity => entity.Name), Has.None.EqualTo("Hook"));
@@ -390,7 +390,7 @@ public class PrefabTests
     }
 
     [Test]
-    public async Task ACopyWhosePrefabIsGone_IsKeptAsItWasRead()
+    public async Task ACopyWhosePrefabIsGone_StaysAsItWasRead()
     {
         await MakeTruck();
         await Build(With((TruckAsset, 77)));

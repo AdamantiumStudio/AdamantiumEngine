@@ -193,9 +193,9 @@ namespace Adamantium.MathTests
             Assert.That(Faults(Fill(FillRule.NonZero, rings), rings, FillRule.NonZero), Is.Empty);
         }
 
-        // What is close is welded by the size of the whole: a detail a hundred-thousandth of it is kept.
+        // What is close is welded by the size of the whole: a detail a hundred-thousandth of it survives.
         [TestCaseSource(nameof(Rules))]
-        public void ADetailFarSmallerThanTheWhole_IsKept(FillRule rule)
+        public void ADetailFarSmallerThanTheWhole_Survives(FillRule rule)
         {
             var hole = Rect(100.1, 100.1, 100.4, 100.4);
             var rings = new[] { Rect(0, 0, 1e7, 1e7), Rect(100, 100, 100.5, 100.5), rule == FillRule.NonZero ? hole : Reversed(hole) };
@@ -674,7 +674,7 @@ namespace Adamantium.MathTests
             return count;
         }
 
-        // The combined rings turn with their kept side on the left: around a kept point they wind once, around any other
+        // The combined rings turn with their filled side on the left: around a filled point they wind once, around any other
         // not at all.
         static string TurnFault(List<Vector2<double>[]> combined, Vector2<double>[][] first, FillRule ruleA, Vector2<double>[][] second,
             FillRule ruleB, Func<bool, bool, bool> fills)

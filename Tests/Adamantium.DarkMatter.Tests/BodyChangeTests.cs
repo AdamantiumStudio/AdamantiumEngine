@@ -73,7 +73,7 @@ public class BodyChangeTests
         Assert.That(scene.World.GetPose(body).Position.X, Is.EqualTo(0).Within(0.02f));
     }
 
-    // A center of mass given stands in for the shape's middle - added, set, kept through a new shape - until it is taken
+    // A center of mass given stands in for the shape's middle - added, set, retained through a new shape - until it is taken
     // back; its origin stays where it stood throughout.
     [Test]
     public void ACenterOfMassGiven_StandsInForTheShapes_UntilTakenBack()
@@ -97,7 +97,7 @@ public class BodyChangeTests
         {
             Assert.That((added - low).Length(), Is.LessThan(1e-6f));
             Assert.That((set - new Vector3F(0, 0.8f, 0)).Length(), Is.LessThan(1e-6f));
-            Assert.That((reshaped - new Vector3F(0, 0.8f, 0)).Length(), Is.LessThan(1e-6f), "kept through a new shape");
+            Assert.That((reshaped - new Vector3F(0, 0.8f, 0)).Length(), Is.LessThan(1e-6f), "unchanged by a new shape");
             Assert.That(takenBack.Length(), Is.LessThan(1e-6f), "the box's own middle");
             Assert.That(scene.World.GetPose(body).Position, Is.EqualTo(new WorldPosition(0, -5, 0)));
             Assert.Throws<ArgumentOutOfRangeException>(() =>
@@ -206,7 +206,7 @@ public class BodyChangeTests
         scene.Run(3);
 
         Assert.That(scene.World.GetKind(box), Is.EqualTo(BodyKind.Dynamic));
-        Assert.That(scene.World.GetPose(box).Position.Y, Is.EqualTo(0.5f).Within(0.02f), "its own shape kept");
+        Assert.That(scene.World.GetPose(box).Position.Y, Is.EqualTo(0.5f).Within(0.02f), "still its own shape");
     }
 
     // A change it cannot take as a whole - dynamic, a new shape, weighing nothing - leaves the body as it was.

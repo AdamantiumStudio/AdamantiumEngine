@@ -29,7 +29,7 @@ public sealed class UniverseLaunch
     public Guid ViewerDeviceUuid { get; set; }
 
     /// <summary>The largest screen the viewer shows the frames on, in pixels: frames through memory of the process are
-    /// kept in slots of its size, so a new size of them needs no new ring. 0 when unknown.</summary>
+    /// held in slots of its size, so a new size of them needs no new ring. 0 when unknown.</summary>
     public uint LargestScreenWidth { get; set; }
 
     /// <summary>See <see cref="LargestScreenWidth"/>.</summary>

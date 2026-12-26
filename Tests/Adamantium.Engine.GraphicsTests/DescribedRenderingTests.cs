@@ -186,7 +186,7 @@ public class DescribedRenderingTests
         {
             Assert.That(PixelAt(copy, 0, Size - 2, Size - 2), Is.EqualTo(new byte[] { 0, 255, 0, 255 }), "the quarter, scaled up");
             Assert.That(PixelAt(presenter.RenderTarget.ResolveTexture, 0, 2, 2), Is.EqualTo(new byte[] { 0, 255, 0, 255 }),
-                "the frame kept its pixels across the copy");
+                "the frame still has its pixels after the copy");
             Assert.That(PixelAt(presenter.RenderTarget.ResolveTexture, 0, Size - 2, 2),
                 Is.EqualTo(new byte[] { 255, 255, 255, 255 }), "and drew on after it");
         });

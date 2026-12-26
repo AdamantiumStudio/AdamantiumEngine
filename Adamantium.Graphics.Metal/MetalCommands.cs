@@ -111,7 +111,7 @@ internal sealed class MetalCommands : IDisposable
     public ulong Commit()
     {
         End();
-        // For this commit alone: Metal calls a handler once, though the options are kept.
+        // For this commit alone: Metal calls a handler once, though the options are reused.
         _options.AddFeedbackHandler(_heedFeedback);
         Number = _queue.Commit(_commands, _options);
         return Number;

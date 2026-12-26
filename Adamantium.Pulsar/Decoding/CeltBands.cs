@@ -153,7 +153,7 @@ internal sealed class CeltBands
     }
 
     // quant_band, decoding: the band of x (and y, for a stereo split), its collapse mask. lowband is the folding
-    // source, lowbandOut where this band's shape is kept for those above.
+    // source, lowbandOut where this band's shape is stored for those above.
     private uint DecodeBand(int band, Span<float> x, Span<float> y, int bins, int bits, int blocks, int change,
         Span<float> lowband, ref OpusRangeDecoder decoder, int shift, Span<float> lowbandOut, int level, float gain,
         uint fill)

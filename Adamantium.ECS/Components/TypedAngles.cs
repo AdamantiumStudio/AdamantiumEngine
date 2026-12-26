@@ -4,7 +4,7 @@ using Adamantium.Mathematics;
 namespace Adamantium.ECS.Components;
 
 /// <summary>A turn in degrees about X, Y and Z, given back as it was typed (200 stays 200) until the turn changes; the
-/// turn kept in <typeparamref name="T"/>, as its owner keeps it. Kept in a field that is not readonly: <see cref="Read"/>
+/// turn held in <typeparamref name="T"/>, as its owner keeps it. Stored in a field that is not readonly: <see cref="Read"/>
 /// remembers in place.</summary>
 internal struct TypedAngles<T> where T : unmanaged, IFloatingPointIeee754<T>
 {

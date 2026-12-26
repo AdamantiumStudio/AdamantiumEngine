@@ -1,6 +1,6 @@
 namespace Adamantium.Graphics.Particles;
 
-/// <summary>What a particle system emits and how its particles move and look: kept by whoever owns the system - a
+/// <summary>What a particle system emits and how its particles move and look: held by whoever owns the system - a
 /// scene's component, a control - and read by it every step.</summary>
 public interface IParticleSettings
 {

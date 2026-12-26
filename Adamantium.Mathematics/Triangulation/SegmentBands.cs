@@ -89,7 +89,7 @@ internal sealed class SegmentBands
             foreach (var e in members)
             {
                 var low = alongLow[e] - reach;
-                var kept = 0;
+                var remaining = 0;
                 for (var k = 0; k < active.Count; k++)
                 {
                     var o = active[k];
@@ -98,7 +98,7 @@ internal sealed class SegmentBands
                         continue;
                     }
 
-                    active[kept++] = o;
+                    active[remaining++] = o;
                     if (Math.Max(firstBand[e], firstBand[o]) == band &&
                         acrossHigh[e] >= acrossLow[o] - reach && acrossHigh[o] >= acrossLow[e] - reach &&
                         visit(Math.Min(e, o), Math.Max(e, o)))
@@ -107,7 +107,7 @@ internal sealed class SegmentBands
                     }
                 }
 
-                active.RemoveRange(kept, active.Count - kept);
+                active.RemoveRange(remaining, active.Count - remaining);
                 active.Add(e);
             }
         }

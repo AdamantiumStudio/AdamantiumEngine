@@ -95,7 +95,7 @@ public sealed class SceneChanges
         }
     }
 
-    // One that joined while recorded and leaves again is forgotten - marked, so its leaving said twice is not kept: a
+    // One that joined while recorded and leaves again is forgotten - marked, so its leaving said twice is not stored: a
     // game's bullets do not pile up. One of the scene before, taken out earlier, stays among those taken out and changed.
     internal void NoteRemoved(Entity entity)
     {

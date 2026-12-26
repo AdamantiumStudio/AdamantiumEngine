@@ -57,9 +57,9 @@ public class BackendSwitchTests
     {
         var values = new uint[16];
         Array.Fill(values, 0xFF3366CCu);
-        using var kept = Buffer.New(devices.ResourceLoaderDevice, sizeof(uint) * 16, BufferUsageFlags.StorageBuffer,
+        using var buffer = Buffer.New(devices.ResourceLoaderDevice, sizeof(uint) * 16, BufferUsageFlags.StorageBuffer,
             BufferMemoryUsage.ReadFromGpu);
-        kept.SetData(values);
-        Assert.That(kept.GetData<uint>(), Is.EqualTo(values));
+        buffer.SetData(values);
+        Assert.That(buffer.GetData<uint>(), Is.EqualTo(values));
     }
 }

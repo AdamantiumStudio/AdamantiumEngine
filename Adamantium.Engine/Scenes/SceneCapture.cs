@@ -27,7 +27,7 @@ public static class SceneCapture
 
     /// <summary>Whether the scene keeps <paramref name="entity"/> as an entry of its own - a model's root, a light, a
     /// camera, a spawn point, a group, an empty entity or a shape - and so keeps the game's components on it; a model's
-    /// part is not kept, nor one that is transient or stands under one.</summary>
+    /// part is not saved, nor one that is transient or stands under one.</summary>
     public static bool IsSaved(Entity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
@@ -162,7 +162,7 @@ public static class SceneCapture
             }
             else if (SceneComponents.HasSaved(entity))
             {
-                Log.Logger.Warning("Scene: {Name} is nothing the scene keeps; the components on it are not kept",
+                Log.Logger.Warning("Scene: {Name} is nothing the scene keeps; the components on it are not saved",
                     entity.Name);
             }
 
@@ -185,8 +185,8 @@ public static class SceneCapture
 
         if (copy.Held is { } held)
         {
-            foreach (var kept in held.Entries().Concat(held.Prefabs))
-                scene.Add(kept);
+            foreach (var heldEntry in held.Entries().Concat(held.Prefabs))
+                scene.Add(heldEntry);
 
             scene.Components.AddRange(held.Components);
         }
@@ -268,7 +268,7 @@ public static class SceneCapture
         }
         else if (entity.GetComponent<UnloadedShape>() is { } unloaded)
         {
-            var kept = new SceneShape
+            var copied = new SceneShape
             {
                 Type = unloaded.Entry.Type, Color = unloaded.Entry.Color, AlphaMode = unloaded.Entry.AlphaMode,
                 AlphaCutoff = unloaded.Entry.AlphaCutoff, Faces = unloaded.Entry.Faces,
@@ -276,12 +276,12 @@ public static class SceneCapture
                 Roughness = unloaded.Entry.Roughness,
                 Scale = entity.Transform.ScaleFactor
             };
-            kept.Values.AddRange(unloaded.Entry.Values);
-            // Nothing made of it to read them from: kept as read.
-            kept.Body = unloaded.Entry.Body;
-            kept.Collider = unloaded.Entry.Collider;
-            kept.Joints = unloaded.Entry.Joints;
-            entry = kept;
+            copied.Values.AddRange(unloaded.Entry.Values);
+            // Nothing made of it to read them from: taken as read.
+            copied.Body = unloaded.Entry.Body;
+            copied.Collider = unloaded.Entry.Collider;
+            copied.Joints = unloaded.Entry.Joints;
+            entry = copied;
         }
         else if (entity.ContainsComponent<Marker>())
         {
@@ -371,14 +371,14 @@ public static class SceneCapture
         {
             if (component is UnloadedComponents unloaded)
             {
-                foreach (var kept in unloaded.Entries)
+                foreach (var unloadedEntry in unloaded.Entries)
                 {
-                    scene.Components.Add(kept.CopyOn(entity.Uid));
+                    scene.Components.Add(unloadedEntry.CopyOn(entity.Uid));
                 }
             }
-            else if (component is Component kept && SceneComponents.IsSaved(kept.GetType()))
+            else if (component is Component loaded && SceneComponents.IsSaved(loaded.GetType()))
             {
-                scene.Components.Add(SceneComponents.Write(kept, entity.Uid));
+                scene.Components.Add(SceneComponents.Write(loaded, entity.Uid));
             }
         }
     }

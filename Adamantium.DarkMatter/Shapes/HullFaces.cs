@@ -107,7 +107,7 @@ internal sealed class HullFaces
     }
 
     /// <summary>The corners of the face; a face of more corners than <paramref name="into"/> holds gives them spread
-    /// evenly round it, so what is kept still spans it.</summary>
+    /// evenly round it, so what is left still spans it.</summary>
     public int GetFace(int face, Span<Vector3F> into)
     {
         var start = Starts[face];

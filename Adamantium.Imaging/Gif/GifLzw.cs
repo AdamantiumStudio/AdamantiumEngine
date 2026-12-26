@@ -5,7 +5,7 @@ namespace Adamantium.Imaging.Gif;
 
 /// <summary>GIF's variable-length LZW (GIF89a, appendix F): codes of the minimum code size plus one bit up to 12, least
 /// significant bit first, a clear code and an end code past the roots; the width grows when the next code to be made
-/// no longer fits, and a full table is kept until the next clear code.</summary>
+/// no longer fits, and a full table stays until the next clear code.</summary>
 internal static class GifLzw
 {
     /// <summary>Codes a table holds: 12 bits' worth.</summary>

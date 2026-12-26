@@ -7,7 +7,7 @@ using System.Runtime.Versioning;
 namespace Adamantium.Pulsar.Outputs;
 
 /// <summary>The sound of a page in a browser, by the Web Audio API. All of it is on the page's one thread, which the page's
-/// frames hold too: more is kept ready than a device needs.</summary>
+/// frames hold too: more is buffered ahead than a device needs.</summary>
 [SupportedOSPlatform("browser")]
 internal sealed class WebAudioOutput(AudioFormat format, TimeSpan buffer) : IAudioOutput
 {

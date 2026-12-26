@@ -1,11 +1,11 @@
 ### Added
 
-- `Prefab`: an entity with all it holds, kept in a file of its own (`.aprefab`) and put in any scene any number of
+- `Prefab`: an entity with all it holds, saved in a file of its own (`.aprefab`) and put in any scene any number of
   times. `Prefab.Capture` makes the file's contents of an entity, `Prefab.LoadAsync` reads it, `SceneBuilder.MakeApart`
   makes a copy to be placed, and `PrefabCopy` on a copy's root says which prefab it is of.
 - A scene file writes of each copy of a prefab only what it has otherwise (`SceneFile.Prefabs`, `SceneFile.Fold`): a
   setting changed in the prefab changes in its copies, and what a copy has of its own stays.
-- `SceneBuilder.Remake` makes the copies standing in a scene what their prefab has now, their entities kept;
+- `SceneBuilder.Remake` makes the copies standing in a scene what their prefab has now, their entities the same;
   `Prefab.FindChanges` says what a copy has otherwise, `SceneBuilder.MakeOriginal` what it would be without that.
 - `IAssetService.NameOf`: the name a file loads by, its path in the content folder that holds it.
 - A prefab's file is an asset of a kind of its own (`AssetKind.Prefab`), its picture a `.png` beside it.

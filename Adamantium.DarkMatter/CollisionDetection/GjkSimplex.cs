@@ -108,7 +108,7 @@ internal sealed class GjkSimplex
         return true;
     }
 
-    // The face's nearest point, kept when nearer than the nearest yet: a flat face, or - when told by its side - one the
+    // The face's nearest point, taken when nearer than the nearest yet: a flat face, or - when told by its side - one the
     // origin is beyond.
     private void WeighFace(ReadOnlySpan<int> faces, int face, bool byItsSide, ref NearestFace nearestFace)
     {

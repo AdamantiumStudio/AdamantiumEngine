@@ -8,12 +8,12 @@ internal sealed class PrcFilter : PrcTreeEntity
 {
     internal bool IsActive { get; init; }
 
-    /// <summary>Whether the layers are the ones kept rather than the ones taken away.</summary>
+    /// <summary>Whether the layers are the ones retained rather than the ones taken away.</summary>
     internal bool LayersInclusive { get; init; }
 
     internal List<uint> Layers { get; } = [];
 
-    /// <summary>Whether the entities are the ones kept rather than the ones taken away.</summary>
+    /// <summary>Whether the entities are the ones retained rather than the ones taken away.</summary>
     internal bool EntitiesInclusive { get; init; }
 
     internal List<PrcEntityReference> Entities { get; } = [];

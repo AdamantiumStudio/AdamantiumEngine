@@ -183,7 +183,7 @@ public abstract class GameService : EntityService, IGameService
         TellProcessors(static processor => processor.Resume())?.Throw();
     }
 
-    // Each started processor told - one detached by another as it is told is told no more -, the first throw kept.
+    // Each started processor told - one detached by another as it is told is told no more -, the first throw returned.
     private ExceptionDispatchInfo TellProcessors(Action<IGameProcessor> tell)
     {
         ExceptionDispatchInfo failure = null;

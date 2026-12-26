@@ -131,7 +131,7 @@ internal sealed class JointSolver
         constraints.About(ref first, ref second, Vector3F.UnitZ, turned.Z, firstConstraint + 2);
     }
 
-    // The second body's axis kept on the first's: two constraints about directions square to it, fixed on the first
+    // The second body's axis held on the first's: two constraints about directions square to it, fixed on the first
     // body so their held impulses keep their way from substep to substep.
     private static void ConstrainAxis(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
         in JointFrame frame, int firstConstraint)
@@ -143,7 +143,7 @@ internal sealed class JointSolver
         constraints.About(ref first, ref second, otherSide, Vector3F.Dot(error, otherSide), firstConstraint + 1);
     }
 
-    // A slider's points kept on its axis: two constraints square to it, from the first body's point under the second's.
+    // A slider's points held on its axis: two constraints square to it, from the first body's point under the second's.
     private static void ConstrainToAxis(ref JointConstraints constraints, ref BodyState first, ref BodyState second,
         in JointFrame frame, int firstConstraint)
     {

@@ -54,7 +54,7 @@ public sealed partial class PhysicsSimulation
         return id;
     }
 
-    /// <summary>Takes <paramref name="joint"/> out, refused or not; its bodies wake, and collide again if it kept them
+    /// <summary>Takes <paramref name="joint"/> out, refused or not; its bodies wake and collide again if it barred them
     /// from it.</summary>
     public void RemoveJoint(JointId joint)
     {

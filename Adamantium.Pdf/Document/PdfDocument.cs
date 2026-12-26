@@ -13,7 +13,7 @@ using Adamantium.Pdf.Security;
 
 namespace Adamantium.Pdf.Document;
 
-/// <summary>A PDF file opened for reading. Objects are read when first asked for and kept; a file whose
+/// <summary>A PDF file opened for reading. Objects are read when first asked for and cached; a file whose
 /// cross-reference is broken is repaired by scanning, once, the first time an object cannot be found where it should
 /// be. One thread at a time.</summary>
 public sealed class PdfDocument : IPdfObjectResolver, IPdfLengthResolver

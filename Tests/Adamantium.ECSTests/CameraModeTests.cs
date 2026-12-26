@@ -116,10 +116,10 @@ public class CameraModeTests
         camera.Update(new AppTime());
 
         part.Transform.Position = new WorldPosition(8, 0, 0);
-        var keptWhileOrbiting = camera.FindSubjectCenter();
+        var whileOrbiting = camera.FindSubjectCenter();
         camera.SetThirdPersonCamera(subject, Vector3F.Zero, CameraType.ThirdPersonFree, distanceToObject: 20);
 
-        Assert.That((keptWhileOrbiting - WorldPosition.Zero).Length(), Is.LessThan(1e-6), "the pivot holds while the orbit lasts");
+        Assert.That((whileOrbiting - WorldPosition.Zero).Length(), Is.LessThan(1e-6), "the pivot holds while the orbit lasts");
         Assert.That((camera.FindSubjectCenter() - new WorldPosition(8, 0, 0)).Length(), Is.LessThan(1e-6));
     }
 

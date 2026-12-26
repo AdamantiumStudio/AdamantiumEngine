@@ -7,5 +7,5 @@
 ### Changed
 
 - JPEG, JBIG2, CCITT fax (its run lengths and two-dimensional modes), MP3 and PRC (its Huffman coded arrays and its
-  table of doubles) decode their prefix codes by `PrefixCode`, each its own code assignment and bit reading kept.
+  table of doubles) decode their prefix codes by `PrefixCode`, each with its own code assignment and bit reading.
   JPEG decodes as fast as before; JBIG2 and PRC read a code at a look-up, not a bit at a time.

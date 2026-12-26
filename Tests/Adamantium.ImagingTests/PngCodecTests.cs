@@ -11,7 +11,7 @@ namespace Adamantium.ImagingTests;
 
 /// <summary>
 /// The PNG codec against readers independent of it - Adam7 as Pillow reads it, APNG frames as ffmpeg composes them -
-/// and against itself: 16 bits and metadata kept through a write and a read, broken files refused.
+/// and against itself: 16 bits and metadata preserved through a write and a read, broken files refused.
 /// </summary>
 [TestFixture]
 public class PngCodecTests
@@ -313,7 +313,7 @@ public class PngCodecTests
     }
 
     // A profile name with a stray space is read as PNG would have it, so it is written again; with sRGB beside it the
-    // profile is kept, as PNG ranks it above sRGB.
+    // profile stays, as PNG ranks it above sRGB.
     [Test]
     public void AProfile_IsWrittenBackOverSrgb()
     {
@@ -329,11 +329,11 @@ public class PngCodecTests
             Is.EqualTo(("ICC profile", profile, (PngRenderingIntent?)null)));
     }
 
-    // A background of a color is kept with gray pixels - they are then not written as gray - and with a palette that
+    // A background of a color stays with gray pixels - they are then not written as gray - and with a palette that
     // has no entry of it.
     [TestCase(0, new byte[] { 0, 128, 128 })]
     [TestCase(2, new byte[] { 0, 10, 20, 30, 10, 20, 30 })]
-    public void AColoredBackground_IsKept(byte colorType, byte[] row)
+    public void AColoredBackground_IsPreserved(byte colorType, byte[] row)
     {
         var source = PngImage.Read(Build(2, 1, 8, colorType, Zlib(row, CompressionLevel.Optimal)));
         source.Metadata.Background = (65535, 0, 0);

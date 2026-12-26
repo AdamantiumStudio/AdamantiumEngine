@@ -9,7 +9,7 @@ public interface IAudioService
     /// <summary>The engine the game's sound is mixed in while a game plays; null while none does.</summary>
     AudioEngine Engine { get; }
 
-    /// <summary>How loud the whole game is: 1 as it is, 0 silent, more than 1 louder; kept from one game to the next.
+    /// <summary>How loud the whole game is: 1 as it is, 0 silent, more than 1 louder; held from one game to the next.
     /// </summary>
     /// <exception cref="System.ArgumentOutOfRangeException">Less than 0, or not finite.</exception>
     float Volume { get; set; }

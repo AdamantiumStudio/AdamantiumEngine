@@ -48,7 +48,7 @@ public readonly struct SurfaceFormat : IEquatable<SurfaceFormat>
         _ => 1
     };
 
-    /// <summary>Whether the format is compressed: its texels kept in blocks of several, not each alone.</summary>
+    /// <summary>Whether the format is compressed: its texels stored in blocks of several, not each alone.</summary>
     public bool IsCompressed => TexelBlocks.Of(Value).Width > 1;
 
     /// <summary>Whether the format has a depth part.</summary>

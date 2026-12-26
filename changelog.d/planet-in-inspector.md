@@ -1,6 +1,6 @@
 ### Added
 
-- A scene's own ambient light, background and gravity, kept in its file with the rest of `SceneEnvironment`:
+- A scene's own ambient light, background and gravity, saved in its file with the rest of `SceneEnvironment`:
   `AmbientColor` and `AmbientIntensity` - the light every surface gets, a skybox lighting the physically based ones
   instead - `BackgroundColor`, what it is drawn over where no surface is, and `HasOwnGravity` with `Gravity`, which a
   game in the scene pulls by instead of the project's. A new scene has the ambient light and background the drawer had

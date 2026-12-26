@@ -4,8 +4,8 @@ using System.Globalization;
 namespace Adamantium.Mathematics;
 
 /// <summary>
-/// A point of the world: where a body, an entity or a camera stands, kept as closely far from the origin as near it.
-/// Two positions differ by a vector; a position moves by one. What it is kept in is its own: double for now. Its meters
+/// A point of the world: where a body, an entity or a camera stands, held as closely far from the origin as near it.
+/// Two positions differ by a vector; a position moves by one. What it is held in is its own: double for now. Its meters
 /// are set one by one as a field's are typed.
 /// </summary>
 public struct WorldPosition : IEquatable<WorldPosition>, IFormattable

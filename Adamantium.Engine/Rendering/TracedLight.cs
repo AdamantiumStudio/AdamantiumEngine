@@ -178,7 +178,7 @@ internal sealed class TracedLight : DisposableObject
         Run(pass, width, height);
     }
 
-    // Kept while it is big enough and not four times as big as it need be: glass that comes into the view and goes
+    // Reused while it is big enough and not four times as big as it need be: glass that comes into the view and goes
     // makes no new one each time.
     private void EnsureBuffer(ulong size)
     {

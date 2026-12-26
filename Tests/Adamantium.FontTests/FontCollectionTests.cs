@@ -102,7 +102,7 @@ public class FontCollectionTests
     }
 
     [Test]
-    public void TheIndexIsKeptOnDisk_AndReadBack()
+    public void TheIndexIsSavedToDisk_AndReadBack()
     {
         var cache = Path.Combine(Path.GetTempPath(), $"font-index-{Guid.NewGuid():N}.txt");
         try

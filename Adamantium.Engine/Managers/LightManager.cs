@@ -132,7 +132,7 @@ public class LightManager
         return true;
     }
 
-    // Renderers take the first lights up to their cap: the ones kept stay in their order, the new ones come after.
+    // Renderers take the first lights up to their cap: those still there stay in their order, the new ones come after.
     private void OrderAsListed()
     {
         _foundSet.Clear();

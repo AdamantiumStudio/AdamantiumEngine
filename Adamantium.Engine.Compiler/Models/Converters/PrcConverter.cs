@@ -17,7 +17,7 @@ namespace Adamantium.Engine.Compiler.Models.Converters;
 /// its tessellations, materials, textures, cameras and lights.</summary>
 public class PrcConverter : ConverterBase
 {
-    private const string ViewsAsCameras = "the views of the file are kept as their cameras, named after them; which " +
+    private const string ViewsAsCameras = "the views of the file are read as their cameras, named after them; which " +
                                           "annotations, linked items and filters a view shows is left out - the scene " +
                                           "data has no views";
 
@@ -563,7 +563,7 @@ public class PrcConverter : ConverterBase
 
         if (item.Type is PrcTypes.Direction or PrcTypes.Plane && item.TessellationIndex < 0)
         {
-            Remark("construction directions and planes are kept as nodes; they are not drawn");
+            Remark("construction directions and planes are imported as nodes; they are not drawn");
         }
 
         if (item.TessellationIndex < 0)
@@ -689,7 +689,7 @@ public class PrcConverter : ConverterBase
         if (meshes.Texts.Count > 0)
         {
             model.MeshExtra = CreateTextsExtra(structure, meshes.Texts);
-            Tell("the texts of markups are kept on their nodes' mesh data - the string, its font, size and place - not drawn: " +
+            Tell("the texts of markups are stored on their nodes' mesh data - the string, its font, size and place - not drawn: " +
                  "the file names its fonts and does not hold them");
         }
     }

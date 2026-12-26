@@ -3,7 +3,7 @@ using Adamantium.Mathematics;
 
 namespace Adamantium.Graphics.Core;
 
-/// <summary>What one rendering draws into - color targets, or every layer of one level of a texture - how each target begins it (Load, the default, keeps what it holds) and the region of the surface it holds at <see cref="TargetOrigin"/>; made on the stack for each call, nothing kept.</summary>
+/// <summary>What one rendering draws into - color targets, or every layer of one level of a texture - how each target begins it (Load, the default, keeps what it holds) and the region of the surface it holds at <see cref="TargetOrigin"/>; made on the stack for each call, nothing stored.</summary>
 public ref struct RenderingDescription
 {
     public ReadOnlySpan<IRenderTarget> Colors { get; set; }

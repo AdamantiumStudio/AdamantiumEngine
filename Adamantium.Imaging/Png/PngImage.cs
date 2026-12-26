@@ -7,7 +7,7 @@ namespace Adamantium.Imaging.Png;
 
 /// <summary>A PNG picture, or an APNG animation: RGBA pixels - 8 bits a channel, 16 for a 16-bit file - and what the
 /// file says besides. An animation's frames are decoded when asked for, each drawn on the canvas as APNG composes them:
-/// two canvases are kept, so frames asked for in order - by one reader or two in turn - cost one frame each, and an
+/// two canvases are held, so frames asked for in order - by one reader or two in turn - cost one frame each, and an
 /// earlier one is composed again from the canvas saved every 16 frames (up to 64 MB of them) - all held until
 /// <see cref="ReleaseDecodedFrames"/>.</summary>
 public sealed class PngImage : IRawBitmap
@@ -48,10 +48,10 @@ public sealed class PngImage : IRawBitmap
             index => Decode(index, (int)Frames[index].Width, (int)Frames[index].Height));
     }
 
-    /// <summary>Reads the PNG in <paramref name="data"/>; the bytes are kept to decode its frames from.</summary>
+    /// <summary>Reads the PNG in <paramref name="data"/>; the bytes are held to decode its frames from.</summary>
     public static PngImage Read(byte[] data) => Read(data, BitmapLoadOptions.Default);
 
-    /// <summary>Reads the PNG in <paramref name="data"/> as <paramref name="options"/> say; the bytes are kept to
+    /// <summary>Reads the PNG in <paramref name="data"/> as <paramref name="options"/> say; the bytes are held to
     /// decode its frames from.</summary>
     public static PngImage Read(byte[] data, BitmapLoadOptions options) =>
         new(PngFile.Read(data), data, options ?? BitmapLoadOptions.Default);

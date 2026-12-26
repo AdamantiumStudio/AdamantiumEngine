@@ -3,7 +3,7 @@ using NUnit.Framework;
 
 namespace Adamantium.Pulsar.Tests;
 
-/// <summary>Ogg Opus files of libopus, in each of its modes, against libopus's decoding of each, kept as 16-bit FLAC.
+/// <summary>Ogg Opus files of libopus, in each of its modes, against libopus's decoding of each, stored as 16-bit FLAC.
 /// The codec itself is checked against the specification's test vectors apart, not here: they are 121 MB.</summary>
 [TestFixture]
 public class OpusTests

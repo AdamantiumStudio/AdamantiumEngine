@@ -54,7 +54,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
     /// <summary>The body of <paramref name="entity"/>; one given a rigid body this frame is made now, so the game can
     /// push it at once. Throws for one the physics does not move. A body made anew - disabled and enabled, refused and
-    /// taken - has a new id: found again each frame, in <see cref="BeforeSteps"/>, not kept from the start.</summary>
+    /// taken - has a new id: found again each frame, in <see cref="BeforeSteps"/>, not stored from the start.</summary>
     protected internal BodyId FindBody(Entity entity) => _links[FindKey(entity)].Id;
 
     /// <summary>The body of <paramref name="entity"/>, which must be dynamic or kinematic.</summary>
@@ -328,7 +328,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     }
 
     // What the simulation told of the body at the last read: one it would not take is left, and tried again once
-    // what it is made of changes; a change it would not do is said once, the body kept as it was.
+    // what it is made of changes; a change it would not do is said once, the body left as it was.
     private bool StaysInSimulation(PhysicsBodyLink link)
     {
         var status = _simulation.StatusOf(link.Id);
@@ -347,7 +347,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         return true;
     }
 
-    // The body brought up to its entities as they are now, where it stands, its contacts kept: put where it was moved
+    // The body brought up to its entities as they are now, where it stands, its contacts intact: put where it was moved
     // by hand, given its new kind, shape and settings; left as it is when none changed - the entity selected, say.
     private void Refresh(PhysicsBodyLink link, RigidBody body)
     {

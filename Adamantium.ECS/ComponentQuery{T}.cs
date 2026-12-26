@@ -3,7 +3,7 @@ using Adamantium.ECS.Components;
 namespace Adamantium.ECS;
 
 /// <summary>What a service looks for in a scene: the components of type <typeparamref name="T"/> whose entities also have a
-/// component of each type given with <see cref="With{U}"/> - any number of them. Made once and kept, as a field of the
+/// component of each type given with <see cref="With{U}"/> - any number of them. Made once and held, as a field of the
 /// service; each frame it is walked in the scene played (<see cref="SceneComponents.Select{T}"/>) without allocating.
 /// The walk goes over the type of the fewest components and asks each entity for the others.</summary>
 public sealed class ComponentQuery<T> where T : class, IComponent

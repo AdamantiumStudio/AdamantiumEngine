@@ -4,7 +4,7 @@ using Adamantium.DarkMatter.Shapes;
 namespace Adamantium.DarkMatter;
 
 /// <summary>What a body is when <see cref="PhysicsSimulation.AddBody"/> adds it, on the caller's stack - its parts a
-/// span on the stack too; nothing of it is kept but what the body is made of.</summary>
+/// span on the stack too; nothing of it stays but what the body is made of.</summary>
 public ref struct BodySettings
 {
     public BodySettings()
@@ -17,7 +17,7 @@ public ref struct BodySettings
     /// <summary>The shape, given around the body's origin; or <see cref="Parts"/>, for several.</summary>
     public CollisionShape Shape { get; init; }
 
-    /// <summary>The shapes of a body of several, each with the caller's own; copied, the span is not kept.</summary>
+    /// <summary>The shapes of a body of several, each with the caller's own; copied, the span is not stored.</summary>
     public ReadOnlySpan<BodyPart> Parts { get; init; }
 
     /// <summary>The frame of reference it is added in, whose axes its place, turn, velocity and spin are told in; the

@@ -7,7 +7,7 @@ namespace Adamantium.Imaging.Jpeg2000;
 
 /// <summary>Decodes one tile (ITU-T T.800, annex B, D, E, F and G): its packets in their order into code-blocks, the
 /// code-blocks into coefficients, the inverse wavelet, the inverse component transform. A packet the data cuts short
-/// ends the tile's packets: what came before it is kept.</summary>
+/// ends the tile's packets: what came before it stays.</summary>
 internal sealed class J2kTile
 {
     private const int StartOfPacket = 0xFF91;

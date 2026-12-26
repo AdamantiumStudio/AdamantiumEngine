@@ -199,10 +199,10 @@ public class ParagraphShadingTests
         });
     }
 
-    // A column narrower than the width its paragraphs are laid at is a strip kept out all the way down: the shading and
+    // A column narrower than the width its paragraphs are laid at is a strip blocked all the way down: the shading and
     // the borders stop at it. One that keeps out part of the paragraph only - a picture the lines go round - does not.
     [Test]
-    public void AStripKeptOutAllTheWayDown_IsTheColumnsEdge_APictureIsNot()
+    public void AStripBlockedAllTheWayDown_IsTheColumnsEdge_APictureIsNot()
     {
         var text = Paragraphs(("Each paragraph keeps to the column it stands in, short or wide.", Shaded(Yellow) with
         {

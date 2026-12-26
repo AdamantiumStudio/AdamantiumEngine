@@ -211,7 +211,7 @@ public partial class ForwardPlusRenderingProcessor
     }
 
     // New cubes for the capture, on the device every view shares textures on: views on other queues may still read the
-    // ones before, let go of once they are done. Its timeline is kept while its device lives.
+    // ones before, let go of once they are done. Its timeline stays while its device lives.
     private void MakeCubes(EnvironmentCapture capture, uint side)
     {
         capture.RetireCubes();

@@ -8,7 +8,7 @@
 - Singletons depending on each other, asked for from both ends on two threads at once, waited on each other forever
   once singletons were made under a lock: the container keeps which thread makes which singleton and waits for which,
   and reports the ring as a circular dependency, as on one thread. A singleton asked for again by the thread making it,
-  through a chain of its own (the container itself, kept by a service), is reported the same way rather than made again
+  through a chain of its own (the container itself, held by a service), is reported the same way rather than made again
   until the stack runs out.
 - A type never registered, asked for on two threads at once, failed on one of them as already registered: both found it
   missing and both registered it. Registrations are made one at a time, and a type registered meanwhile is used as it is.

@@ -135,7 +135,7 @@ public class FindTests
         });
     }
 
-    // A search only reading answers as any, a stretch kept, and refuses every action.
+    // A search only reading answers as any, a stretch taken, and refuses every action.
     [Test]
     public void ASearchOnlyReading_AnswersButRefusesActions()
     {

@@ -1,7 +1,7 @@
 namespace Adamantium.Pulsar.Decoding;
 
 /// <summary>MP3 frames, one after another, into samples: the bit reservoir the frames share and the filters they run
-/// through are kept from one to the next. Of a file read as it is laid out, or of a stream read as it comes.</summary>
+/// through carry from one to the next. Of a file read as it is laid out, or of a stream read as it comes.</summary>
 internal sealed class Mp3FrameDecoder
 {
     // A frame takes this much of the frames before: main_data_begin's most.
@@ -12,7 +12,7 @@ internal sealed class Mp3FrameDecoder
     private readonly byte[] _reservoir = new byte[ReservoirCapacity];
     private int _reservoirLength;
 
-    /// <summary>What is kept of the frames before is let go: the next is decoded as if it were the first.</summary>
+    /// <summary>What is held of the frames before is let go: the next is decoded as if it were the first.</summary>
     public void Reset()
     {
         _layer3.Reset();
@@ -21,7 +21,7 @@ internal sealed class Mp3FrameDecoder
 
     /// <summary>The frame - its header included - into <paramref name="decoded"/>, the header's samples of
     /// <paramref name="channels"/> each: a frame of one channel in a sound of two is heard in both. A frame whose main
-    /// data begins before what is kept is silence.</summary>
+    /// data begins before what is still held is silence.</summary>
     public void Decode(Mp3FrameHeader header, ReadOnlySpan<byte> frame, Span<float> decoded, int channels)
     {
         var samples = decoded[..(header.Samples * header.Channels)];
@@ -34,7 +34,7 @@ internal sealed class Mp3FrameDecoder
             return;
         }
 
-        // The main data begins that far back in the frames before; what is kept of them is no more than it takes.
+        // The main data begins that far back in the frames before; what is held of them is no more than it takes.
         var mainData = frame[sideEnd..];
         var keep = Math.Min(_reservoirLength, LongestReservoir);
         _reservoir.AsSpan(_reservoirLength - keep, keep).CopyTo(_reservoir);

@@ -17,7 +17,7 @@ public static class SceneCode
     /// entity keeps whose type the code now has becomes a component again, its fields from the entry. The game services
     /// of the leaving code leave the world; one of each kind the arriving code brings joins it, asleep until a game plays
     /// (<see cref="GameRun"/>). Either list may be empty. On the world's thread, between its frames. Returns the
-    /// components whose code threw; their entries are kept.</summary>
+    /// components whose code threw; their entries stay.</summary>
     public static IReadOnlyList<GameComponentProblem> Replace(EntityWorld world, IReadOnlyList<Assembly> leaving,
         IReadOnlyList<Assembly> arriving)
     {
@@ -42,7 +42,7 @@ public static class SceneCode
 
     /// <summary>Makes the component <paramref name="entity"/> keeps as <paramref name="entry"/> - one whose type the code
     /// does not have, renamed, say - a component of <paramref name="type"/>: the fields of the entry that type has, by
-    /// name; the entry is no longer kept. On the world's thread. Returns the problem when the type's code throws; the
+    /// name; the entry is no longer held. On the world's thread. Returns the problem when the type's code throws; the
     /// entry stays then.</summary>
     /// <exception cref="ArgumentException"><paramref name="type"/> is no component a scene keeps by type, or the entity
     /// has one of it already.</exception>

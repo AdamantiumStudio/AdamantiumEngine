@@ -27,7 +27,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
     private readonly List<Contact> _contacts = [];
     private readonly List<Contact> _pieces = [];
     // The pairs with a trigger: apart, so the solver, the islands, the waking and the contact points never see them. A
-    // trigger's pieces with a surface are kept by their pair alone.
+    // trigger's pieces with a surface are held by their pair alone.
     private readonly List<Contact> _triggerContacts = [];
     private readonly List<int> _triangles = [];
     private readonly TriangleCollisionShape _triangle = new();
@@ -640,7 +640,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
 
     // A part meets each triangle of the surface near it on its own, as Jolt does; a normal off an edge or a corner inside
     // the surface is the triangle's, so a body sliding over a seam does not catch on it. The points of triangles facing
-    // the same way are one contact, kept from step to step while it touches: a box on flat ground has four points, not
+    // the same way are one contact, held from step to step while it touches: a box on flat ground has four points, not
     // four for every triangle under it.
     private void CollideWithSurface(Contact holder, float speculativeDistance, bool pushes)
     {

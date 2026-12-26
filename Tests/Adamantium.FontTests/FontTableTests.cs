@@ -84,7 +84,7 @@ public class FontTableTests
     }
 
     [Test]
-    public void UnregisteredLanguageTagIsKeptUnderItsOwnName()
+    public void UnregisteredLanguageTagStaysUnderItsOwnName()
     {
         var language = LanguageTags.GetMsdnLanguage("CHN ");
 
@@ -94,7 +94,7 @@ public class FontTableTests
     }
 
     [Test]
-    public void UnregisteredFeatureTagIsKeptUnderItsOwnName()
+    public void UnregisteredFeatureTagStaysUnderItsOwnName()
     {
         var feature = FeatureInfos.GetFeature("zz99");
 

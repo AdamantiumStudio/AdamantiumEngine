@@ -510,22 +510,22 @@ public sealed class MvvmGenerator : IIncrementalGenerator
     // coerced value other than the one set is raised even when nothing was stored, so a binding takes it back.
     private static void EmitSetter(StringBuilder sb, BindableMemberInfo m, string storage)
     {
-        var kept = m.Coerce is null ? "value" : "coerced";
+        var accepted = m.Coerce is null ? "value" : "coerced";
         sb.AppendLine("        {");
         if (m.Coerce is not null)
             sb.AppendLine($"            var coerced = {m.Coerce}(value);");
 
-        sb.AppendLine($"            On{m.PropertyName}Changing({kept});");
-        sb.AppendLine($"            if (!{Same(m, storage, kept)})");
+        sb.AppendLine($"            On{m.PropertyName}Changing({accepted});");
+        sb.AppendLine($"            if (!{Same(m, storage, accepted)})");
         sb.AppendLine("            {");
-        sb.AppendLine($"                {storage} = {kept};");
+        sb.AppendLine($"                {storage} = {accepted};");
         sb.AppendLine($"                RaisePropertyChanged(\"{m.PropertyName}\");");
-        sb.AppendLine($"                On{m.PropertyName}Changed({kept});");
-        EmitSetBody(sb, m, "                ", kept);
+        sb.AppendLine($"                On{m.PropertyName}Changed({accepted});");
+        EmitSetBody(sb, m, "                ", accepted);
         sb.AppendLine("            }");
         if (m.Coerce is not null)
         {
-            sb.AppendLine($"            else if (!{Same(m, kept, "value")})");
+            sb.AppendLine($"            else if (!{Same(m, accepted, "value")})");
             sb.AppendLine("            {");
             sb.AppendLine($"                RaisePropertyChanged(\"{m.PropertyName}\");");
             sb.AppendLine("            }");
