@@ -4,7 +4,7 @@ using Adamantium.Imaging;
 namespace Adamantium.Graphics.Core.Vertices;
 
 /// <summary>Marks a field of a vertex structure as one input of the vertex shader. The fields are the inputs in the
-/// order they are declared, each at its place in the structure.</summary>
+/// order they lie in the structure, each at its place there.</summary>
 [AttributeUsage(AttributeTargets.Field)]
 public class VertexInputElementAttribute : Attribute
 {

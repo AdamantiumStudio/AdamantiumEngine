@@ -19,6 +19,7 @@ internal sealed record BindableMemberInfo(
     string HintName,
     string DescribedType,
     string PlainPropertyType,
+    string ReflectedPropertyType,
     bool HostIsValueType,
     PropertyAccess Access,
     string Coerce,

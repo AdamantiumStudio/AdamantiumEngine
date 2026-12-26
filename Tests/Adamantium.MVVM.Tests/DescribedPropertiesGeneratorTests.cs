@@ -300,6 +300,37 @@ namespace Demo
         });
     }
 
+    // A build ahead of time has the members of such a type only when told of them.
+    [Test]
+    public void ThePropertiesOfAGenericOverAValueType_AreToldOf_OnceAType()
+    {
+        var (generated, diagnostics) = Run(@"
+namespace Demo
+{
+    public struct Pair<T> { public T X; public T Y { get; set; } }
+
+    public sealed class Vm : System.ComponentModel.INotifyPropertyChanged
+    {
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+        public Pair<double> Offset { get; set; }
+        public Pair<double>? Home { get; set; }
+        public System.Collections.Generic.List<(int Low, string Name)> Named { get; set; }
+        public System.Collections.Generic.List<string> Texts { get; set; }
+        public System.Func<int> Made { get; set; }
+        public int? Count { get; set; }
+        public System.Type Kind { get; set; }
+    }
+}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diagnostics, Is.Empty);
+            Assert.That(generated.Split("DynamicDependency(").Length - 1, Is.EqualTo(2), generated);
+            Assert.That(generated, Does.Contain("PublicFields, typeof(global::Demo.Pair<double>))]").And.Contain(
+                "typeof(global::System.Collections.Generic.List<global::System.ValueTuple<int, string>>))]"));
+        });
+    }
+
     [Test]
     public void APropertyNamedLikeTheGeneratedClass_DoesNotCollideWithIt()
     {

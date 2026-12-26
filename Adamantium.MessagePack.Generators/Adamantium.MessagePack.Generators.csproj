@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Used by the engine's own projects while they are built: no package of it goes out. -->
+    <PropertyGroup>
+        <TargetFramework>netstandard2.0</TargetFramework>
+        <Configurations>Debug;Release</Configurations>
+        <Platforms>AnyCPU</Platforms>
+        <LangVersion>latest</LangVersion>
+        <Nullable>disable</Nullable>
+        <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
+        <IsRoslynComponent>true</IsRoslynComponent>
+        <IsPackable>false</IsPackable>
+    </PropertyGroup>
+
+    <!-- What a generator of ours carries between its steps, written for the MVVM one. -->
+    <ItemGroup>
+        <Compile Include="..\Adamantium.MVVM.Generators\DiagnosticInfo.cs" Link="Shared\DiagnosticInfo.cs" />
+        <Compile Include="..\Adamantium.MVVM.Generators\EquatableArray.cs" Link="Shared\EquatableArray.cs" />
+        <Compile Include="..\Adamantium.MVVM.Generators\IsExternalInit.cs" Link="Shared\IsExternalInit.cs" />
+        <Compile Include="..\Adamantium.MVVM.Generators\LocationInfo.cs" Link="Shared\LocationInfo.cs" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.3.0" PrivateAssets="all" />
+        <PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="5.3.0" PrivateAssets="all" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
+        <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
+    </ItemGroup>
+
+</Project>

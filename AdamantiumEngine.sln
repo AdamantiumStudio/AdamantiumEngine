@@ -53,6 +53,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Adamantium.MVVM", "Adamanti
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Adamantium.MVVM.Generators", "Adamantium.MVVM.Generators\Adamantium.MVVM.Generators.csproj", "{FF4CC196-1632-48CD-964E-37CE6E39B1C8}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Adamantium.MessagePack.Generators", "Adamantium.MessagePack.Generators\Adamantium.MessagePack.Generators.csproj", "{739BDBEC-CC64-4313-B550-3BAAE14D38D2}"
+EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Adamantium.GameInput", "Adamantium.GameInput\Adamantium.GameInput.csproj", "{C22D1FB8-B5BD-4D00-BEE3-D76B83984844}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Adamantium.Content.Build", "Adamantium.Content.Build\Adamantium.Content.Build.csproj", "{66477FCB-61BB-4CD4-AF88-9F961FC85E24}"
@@ -367,6 +369,18 @@ Global
 		{FF4CC196-1632-48CD-964E-37CE6E39B1C8}.Release|x64.Build.0 = Release|Any CPU
 		{FF4CC196-1632-48CD-964E-37CE6E39B1C8}.Release|x86.ActiveCfg = Release|Any CPU
 		{FF4CC196-1632-48CD-964E-37CE6E39B1C8}.Release|x86.Build.0 = Release|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Debug|x64.Build.0 = Debug|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Debug|x86.Build.0 = Debug|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Release|Any CPU.Build.0 = Release|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Release|x64.ActiveCfg = Release|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Release|x64.Build.0 = Release|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Release|x86.ActiveCfg = Release|Any CPU
+		{739BDBEC-CC64-4313-B550-3BAAE14D38D2}.Release|x86.Build.0 = Release|Any CPU
 		{C22D1FB8-B5BD-4D00-BEE3-D76B83984844}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{C22D1FB8-B5BD-4D00-BEE3-D76B83984844}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C22D1FB8-B5BD-4D00-BEE3-D76B83984844}.Debug|x64.ActiveCfg = Debug|Any CPU

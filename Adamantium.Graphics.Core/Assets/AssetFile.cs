@@ -4,7 +4,6 @@ using System.IO;
 using System.Text;
 using Adamantium.Graphics.Core.Models;
 using MessagePack;
-using MessagePack.Resolvers;
 
 namespace Adamantium.Graphics.Core.Assets;
 
@@ -26,9 +25,6 @@ public sealed class AssetFile
     private const int SectionEntrySize = sizeof(int) + sizeof(long) + sizeof(long);
 
     private static readonly byte[] Signature = "AEMF"u8.ToArray();
-
-    private static readonly MessagePackSerializerOptions SourceOptions =
-        MessagePackSerializerOptions.Standard.WithResolver(ContractlessStandardResolver.Instance);
 
     /// <summary>The format version the file was read in; <see cref="FormatVersion"/> for one made here.</summary>
     public ushort Version { get; private set; } = FormatVersion;
@@ -200,7 +196,7 @@ public sealed class AssetFile
         List<(AssetFileSection Section, byte[] Data)> sections = [];
         AddSection(sections, AssetFileSection.Thumbnail, Thumbnail);
         AddSection(sections, AssetFileSection.Source,
-            Source == null ? null : MessagePackSerializer.Serialize(Source, SourceOptions));
+            Source == null ? null : MessagePackSerializer.Serialize(Source, AssetFormatters.Options));
         AddSection(sections, AssetFileSection.Body, Body);
         AddSection(sections, AssetFileSection.Edits, Edits);
 
@@ -249,7 +245,7 @@ public sealed class AssetFile
         AssetSource source;
         try
         {
-            source = MessagePackSerializer.Deserialize<AssetSource>(data, SourceOptions);
+            source = MessagePackSerializer.Deserialize<AssetSource>(data, AssetFormatters.Options);
         }
         catch (MessagePackSerializationException exception)
         {

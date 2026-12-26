@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using MessagePack;
+using MessagePack.Formatters;
+using MessagePack.Resolvers;
 
 namespace Adamantium.EffectsCompiler
 {
@@ -46,8 +48,18 @@ namespace Adamantium.EffectsCompiler
             MessagePackSerializer.Serialize(deflate, this, Packed);
         }
 
+        // The lists by name: left to itself MessagePack makes their formatters by reflection, and a build ahead of time
+        // has none it was not told of.
+        private static readonly IFormatterResolver Resolver = CompositeResolver.Create(
+        [
+            new ListFormatter<Shader>(), new ListFormatter<ConstantBuffer>(), new ListFormatter<ValueTypeParameter>(),
+            new ListFormatter<ResourceParameter>(), new ListFormatter<WgslResource>(), new ListFormatter<Technique>(),
+            new ListFormatter<Pass>(), new ListFormatter<PassResource>(), new ListFormatter<ShaderLink>(),
+            new ListFormatter<HitGroup>(), new ListFormatter<ShaderMacro>(), new ListFormatter<string>()
+        ], [StandardResolver.Instance]);
+
         private static readonly MessagePackSerializerOptions Packed = MessagePackSerializerOptions.Standard
-            .WithCompression(MessagePackCompression.Lz4BlockArray);
+            .WithResolver(Resolver).WithCompression(MessagePackCompression.Lz4BlockArray);
 
         /// <summary>
         /// Saves this <see cref="EffectData"/> instance to the specified file.
