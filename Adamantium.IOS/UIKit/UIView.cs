@@ -22,6 +22,7 @@ public static unsafe class UIView
     private static readonly IntPtr WindowSelector = ObjCRuntime.RegisterSelector("window");
     private static readonly IntPtr AddSubviewSelector = ObjCRuntime.RegisterSelector("addSubview:");
     private static readonly IntPtr AddGestureRecognizerSelector = ObjCRuntime.RegisterSelector("addGestureRecognizer:");
+    private static readonly IntPtr AddInteractionSelector = ObjCRuntime.RegisterSelector("addInteraction:");
     private static readonly IntPtr SafeAreaInsetsSelector = ObjCRuntime.RegisterSelector("safeAreaInsets");
     private static readonly IntPtr InsetsForRegionSelector =
         ObjCRuntime.RegisterSelector("edgeInsetsForLayoutRegion:");
@@ -92,6 +93,10 @@ public static unsafe class UIView
     /// its gesture on the view.</summary>
     public static void AddGestureRecognizer(IntPtr view, IntPtr recognizer) =>
         NSObject.Send(view, AddGestureRecognizerSelector, recognizer);
+
+    /// <summary>Adds an interaction (<see cref="UIPointerInteraction"/>), which the view retains.</summary>
+    public static void AddInteraction(IntPtr view, IntPtr interaction) =>
+        NSObject.Send(view, AddInteractionSelector, interaction);
 
     /// <summary>How far in from its edges the view is clear of the system's own: the status bar, the window's buttons,
     /// the line that leads home.</summary>

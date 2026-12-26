@@ -42,7 +42,7 @@ public static unsafe class UITouch
 
     /// <summary>Where a pencil leans to on <paramref name="view"/>, in radians clockwise from its right.</summary>
     public static double AzimuthIn(IntPtr touch, IntPtr view) =>
-        ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, double>)ObjCRuntime.MessageSend)(touch, AzimuthSelector, view);
+        NSObject.SendForDouble(touch, AzimuthSelector, view);
 
     /// <summary>How far a pencil is turned about itself, in radians; 0 for one that does not tell.</summary>
     public static double RollOf(IntPtr touch) => NSObject.SendForDouble(touch, RollSelector);

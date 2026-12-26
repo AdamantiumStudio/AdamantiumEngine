@@ -26,10 +26,15 @@ public static class UIScene
     /// <summary>The scene went out of sight: the GPU may not be given work any more.</summary>
     public const string DidEnterBackgroundNotification = "UISceneDidEnterBackgroundNotification";
 
+    /// <summary>The method of a scene's delegate called when the scene has another size or is on another display.
+    /// </summary>
+    public const string GeometryMethod = "windowScene:didUpdateEffectiveGeometry:";
+
     private static readonly IntPtr WindowSceneClass = UIKitFramework.GetClass("UIWindowScene");
     private static readonly IntPtr IsKindSelector = ObjCRuntime.RegisterSelector("isKindOfClass:");
     private static readonly IntPtr ScreenSelector = ObjCRuntime.RegisterSelector("screen");
     private static readonly IntPtr SetTitleSelector = ObjCRuntime.RegisterSelector("setTitle:");
+    private static readonly IntPtr SetDelegateSelector = ObjCRuntime.RegisterSelector("setDelegate:");
 
     /// <summary>Whether windows can be put in the scene (UIWindowScene).</summary>
     public static bool TakesWindows(IntPtr scene) =>
@@ -37,6 +42,10 @@ public static class UIScene
 
     /// <summary>The display the scene is on.</summary>
     public static IntPtr ScreenOf(IntPtr scene) => NSObject.Send(scene, ScreenSelector);
+
+    /// <summary>Has the scene, which retains it, tell <paramref name="told"/> of itself (UIWindowSceneDelegate).
+    /// </summary>
+    public static void SetDelegate(IntPtr scene, IntPtr told) => NSObject.Send(scene, SetDelegateSelector, told);
 
     /// <summary>Names the scene in the application switcher.</summary>
     public static void SetTitle(IntPtr scene, string title)
