@@ -359,7 +359,7 @@ internal sealed partial class MetalGraphicsDevice
     {
         if (!_verticesWait)
         {
-            _pass.BarrierAfterQueueStages(Stages.Fragment, MetalCommands.Geometry, VisibilityOptions.Device);
+            _pass.BarrierAfterQueueStages(Stages.Fragment, MetalCommands.Geometry, MetalCommands.Seen);
             _verticesWait = true;
         }
     }

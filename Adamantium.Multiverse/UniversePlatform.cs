@@ -257,6 +257,12 @@ namespace Adamantium.Multiverse
                     {
                         var reason = wndObj.Value.Reason;
                         var wnd = wndObj.Key;
+                        // Taken out since it asked: its device is gone.
+                        if (!outputs.Contains(wnd))
+                        {
+                            continue;
+                        }
+
                         var resized = wnd.ApplyRequestedSize();
 
                         if (reason == ChangeReason.FullUpdate && wnd.Description.PresenterType != PresenterType.RenderTarget)

@@ -24,7 +24,19 @@ public partial class PhysicsProcessor
     // Whether the entities went with a frame that moved, since that look.
     private bool _framesCarried;
 
-    internal bool IsGroundReady => _frames.TrueForAll(static frame => frame.Source.IsGroundReady);
+    internal bool IsGroundReady
+    {
+        get
+        {
+            foreach (var ground in _scene.Components.Of<IMadeGround>())
+            {
+                if (ground is { IsEnabled: true, IsGroundReady: false })
+                    return false;
+            }
+
+            return true;
+        }
+    }
 
     private void FollowFrames()
     {

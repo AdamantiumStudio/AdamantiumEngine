@@ -1,7 +1,10 @@
+using System.Collections.Generic;
 using Adamantium.Core.DependencyInjection;
 using Adamantium.Graphics.Core;
 using Adamantium.Multiverse;
+using Adamantium.Multiverse.Events;
 using Adamantium.Multiverse.Input;
+using Adamantium.Multiverse.Payloads;
 using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
@@ -59,7 +62,40 @@ public class UniversePlatformTests
         });
     }
 
-    private static (UniversePlatform Platform, TestOutput First, TestOutput Second) TwoOutputs()
+    // Its device is gone with it: one that asked for a new size and was then taken out must not be brought up to date.
+    [TestCase(true)]
+    [TestCase(false)]
+    public void AnOutputTakenOut_IsNotBroughtUpToDate(bool askedBefore)
+    {
+        var events = new UniverseEventAggregator();
+        var (platform, first, second) = TwoOutputs(events);
+        List<UniverseOutput> updated = [];
+        first.ParametersChanging += Note;
+        second.ParametersChanging += Note;
+
+        if (askedBefore)
+            AskForSize(events, first);
+        platform.RemoveOutput(first.OutputContext);
+        if (!askedBefore)
+            AskForSize(events, first);
+        AskForSize(events, second);
+        platform.MakePreparationsForNextFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(first.IsDisposed, Is.True);
+            Assert.That(updated, Is.EqualTo((UniverseOutput[])[second]));
+        });
+
+        void Note(UniverseOutputParametersPayload change) => updated.Add(change.Output);
+    }
+
+    private static void AskForSize(UniverseEventAggregator events, UniverseOutput output) =>
+        events.GetEvent<UniverseOutputChangesRequestedEvent>()
+            .Publish(new UniverseOutputParametersPayload(output, output.Description, ChangeReason.Resize));
+
+    private static (UniversePlatform Platform, TestOutput First, TestOutput Second) TwoOutputs(
+        UniverseEventAggregator events = null)
     {
         var universe = new TestUniverse();
         var registry = (IContainerRegistry)universe.Container;
@@ -67,7 +103,7 @@ public class UniversePlatformTests
         registry.RegisterInstance<IOutputFactory>(host);
         registry.RegisterInstance<IWindowingPlatform>(host);
         registry.RegisterInstance<IGamepadBackend>(new NoGamepadBackend());
-        universe.Satellites.Add<IUniverseEventAggregator>(new UniverseEventAggregator());
+        universe.Satellites.Add<IUniverseEventAggregator>(events ?? new UniverseEventAggregator());
         universe.Satellites.Add<IGraphicsDeviceService>(new NoDeviceGraphicsService());
 
         var platform = new UniversePlatform(universe);
