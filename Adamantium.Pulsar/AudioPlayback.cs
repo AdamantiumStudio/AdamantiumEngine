@@ -385,8 +385,12 @@ public sealed class AudioPlayback : IDisposable
                     Connect();
                 }
 
-                _state = AudioPlaybackState.Connecting;
-                StepLive();
+                // In a browser it ended at once.
+                if (_feed != null)
+                {
+                    _state = AudioPlaybackState.Connecting;
+                    StepLive();
+                }
             }
             else if (_state == AudioPlaybackState.Stopped)
             {

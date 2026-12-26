@@ -60,7 +60,7 @@ internal sealed class SoundStreamer(int mostThreads) : IDisposable
         }
 
         // A part of each, no more: whoever asks has other work waiting, and asks again as it plays on.
-        for (var left = _streams.Count; left > 0 && FillNext(); left--)
+        for (var left = _streams.Count; left > 0 && !Volatile.Read(ref _stopping) && FillNext(); left--)
         {
         }
 
@@ -85,6 +85,13 @@ internal sealed class SoundStreamer(int mostThreads) : IDisposable
         foreach (var thread in threads)
         {
             thread.Join();
+        }
+
+        // With no threads, the output's may be reading a part still.
+        var wait = new SpinWait();
+        while (Volatile.Read(ref _busy) != 0)
+        {
+            wait.SpinOnce();
         }
 
         foreach (var stream in _streams)

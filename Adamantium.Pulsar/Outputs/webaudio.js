@@ -20,7 +20,8 @@ registerProcessor('adamantium-pulsar', class extends AudioWorkletProcessor {
         for (let frame = 0; frame < frames; frame++) {
             const part = this.parts[0];
             if (part === undefined) {
-                this.isDry = true;
+                // Before the first part came it was not left without any.
+                this.isDry = this.played > 0;
                 break;
             }
 
@@ -49,9 +50,16 @@ const presses = ['pointerdown', 'pointerup', 'keydown'];
 
 export async function open(sampleRate, channels, stateChanged, played) {
     const context = new AudioContext({ sampleRate });
-    await context.audioWorklet.addModule('data:text/javascript;base64,' + btoa(processor));
-    const node = new AudioWorkletNode(context, 'adamantium-pulsar',
-        { numberOfInputs: 0, outputChannelCount: [channels] });
+    let node;
+    try {
+        await context.audioWorklet.addModule('data:text/javascript;base64,' + btoa(processor));
+        node = new AudioWorkletNode(context, 'adamantium-pulsar',
+            { numberOfInputs: 0, outputChannelCount: [channels] });
+    } catch (error) {
+        context.close();
+        throw error;
+    }
+
     node.connect(context.destination);
     node.port.onmessage = ({ data }) => played(data[0], data[1]);
 

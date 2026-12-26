@@ -46,6 +46,7 @@ internal sealed class WebAudioOutput(AudioFormat format, TimeSpan buffer) : IAud
         }
 
         _renderer = renderer;
+        _failure = null;
         _meter = new OutputMeter(format);
         _given = 0;
         _start++;
