@@ -138,7 +138,7 @@ public sealed partial class AudioPlayer
             if (_context == null)
             {
                 if (!track.IsLive)
-                    ReadInfo(track);
+                    ReadFileInfo(track);
 
                 continue;
             }
@@ -153,7 +153,7 @@ public sealed partial class AudioPlayer
             }
             else
             {
-                _infoReading = _infoReading.ContinueWith(_ => ReadInfo(track), TaskScheduler.Default);
+                _infoReading = _infoReading.ContinueWith(_ => ReadFileInfo(track), TaskScheduler.Default);
             }
         }
     }
@@ -170,17 +170,29 @@ public sealed partial class AudioPlayer
             return;
         }
 
+        SoundInfo info = null;
+        var isBroken = false;
         try
         {
-            ReadInfo(track, cancellation);
+            info = await SoundInfo.ReadAsync(track.Address, cancellation).ConfigureAwait(false);
+        }
+        catch (InvalidDataException)
+        {
+            isBroken = true;
+        }
+        catch (Exception)
+        {
+            // Out of reach, it may be there by the time it plays: nothing is known of it yet.
         }
         finally
         {
             _stationReads.Release();
         }
+
+        Say(track, info, isBroken);
     }
 
-    private void ReadInfo(AudioTrack track, CancellationToken cancellation = default)
+    private void ReadFileInfo(AudioTrack track)
     {
         if (_isDisposed)
             return;
@@ -189,10 +201,7 @@ public sealed partial class AudioPlayer
         var isBroken = false;
         try
         {
-            info = track.IsLive ? SoundInfo.Read(track.Address, cancellation) : SoundInfo.Read(track.Storage);
-        }
-        catch (Exception e) when (track.IsLive && e is not InvalidDataException)
-        {
+            info = SoundInfo.Read(track.Storage);
         }
         catch (Exception)
         {

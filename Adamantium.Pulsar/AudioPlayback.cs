@@ -385,12 +385,8 @@ public sealed class AudioPlayback : IDisposable
                     Connect();
                 }
 
-                // In a browser it ended at once.
-                if (_feed != null)
-                {
-                    _state = AudioPlaybackState.Connecting;
-                    StepLive();
-                }
+                _state = AudioPlaybackState.Connecting;
+                StepLive();
             }
             else if (_state == AudioPlaybackState.Stopped)
             {
@@ -630,7 +626,7 @@ public sealed class AudioPlayback : IDisposable
         return changed;
     }
 
-    // Under the lock: a feed of the station, listened to; what it tells of comes on its thread.
+    // Under the lock: a feed of the station, listened to; what it tells of comes after, by itself.
     private void Connect()
     {
         Problem = AudioPlaybackProblem.None;

@@ -1,3 +1,4 @@
+using Adamantium.Pulsar.Live;
 using NUnit.Framework;
 
 namespace Adamantium.Pulsar.Tests;
@@ -21,7 +22,7 @@ public class Mp3StreamTests
     {
         var file = Read(name + ".mp3");
         var whole = SoundFile.Read(file);
-        var streamed = ReadAll(SoundFile.OpenForward(new ForwardOnlyStream(file)), out var format);
+        var streamed = ReadAll(new ForwardOnlyStream(file), out var format);
 
         Assert.That(format, Is.EqualTo(new AudioFormat(whole.Format.SampleRate, 2)));
         var reference = whole.AsSpan();
@@ -34,6 +35,19 @@ public class Mp3StreamTests
         Assert.That(streamed.Length / 2, Is.GreaterThanOrEqualTo(offset + whole.Frames));
     }
 
+    // Cut anywhere - in a header, in a frame -, it waits for the rest and goes on as if it had come whole.
+    [TestCase("cbr128")]
+    [TestCase("vbr48")]
+    public void ComingInCrumbs_ItIsTheSame(string name)
+    {
+        var file = Read(name + ".mp3");
+
+        var whole = ReadAll(new ForwardOnlyStream(file, file.Length), out _);
+        var crumbs = ReadAll(new ForwardOnlyStream(file, mostAtOnce: 61), out _);
+
+        Assert.That(crumbs.AsSpan().SequenceEqual(whole), Is.True);
+    }
+
     // A station is joined in the middle of a frame: the bytes before the next frame are passed by.
     [Test]
     public void AStreamJoinedMidFrame_BeginsAtTheNextFrame()
@@ -41,7 +55,7 @@ public class Mp3StreamTests
         var file = Read("cbr128.mp3");
         var joined = file.AsSpan(file.Length / 3 + 7).ToArray();
 
-        var streamed = ReadAll(SoundFile.OpenForward(new ForwardOnlyStream(joined)), out var format);
+        var streamed = ReadAll(new ForwardOnlyStream(joined), out var format);
 
         Assert.That(format.SampleRate, Is.EqualTo(44100));
         Assert.That(streamed.Length / 2, Is.GreaterThan(0));
@@ -52,14 +66,14 @@ public class Mp3StreamTests
     public void DamageBetweenFrames_IsPassedBy()
     {
         var file = Read("cbr128.mp3");
-        var whole = ReadAll(SoundFile.OpenForward(new ForwardOnlyStream(file)), out _);
+        var whole = ReadAll(new ForwardOnlyStream(file), out _);
         var middle = file.Length / 2;
         var damaged = file.AsSpan(0, middle).ToArray()
             .Concat(Enumerable.Range(0, 3000).Select(index => (byte)(index * 37)))
             .Concat(file.AsSpan(middle).ToArray())
             .ToArray();
 
-        var streamed = ReadAll(SoundFile.OpenForward(new ForwardOnlyStream(damaged)), out _);
+        var streamed = ReadAll(new ForwardOnlyStream(damaged), out _);
 
         // At most the two frames the damage cut, and what their loss leaves the next without.
         Assert.That(streamed.Length / 2, Is.EqualTo(whole.Length / 2).Within(3 * 1152));
@@ -70,27 +84,18 @@ public class Mp3StreamTests
     {
         var noise = Enumerable.Range(0, 200_000).Select(index => (byte)(index * 7919 >> 3)).ToArray();
 
-        Assert.Throws<InvalidDataException>(() => SoundFile.OpenForward(new ForwardOnlyStream(noise)));
+        Assert.ThrowsAsync<InvalidDataException>(() => LiveDecoder.OpenAsync(new ForwardOnlyStream(noise)));
     }
 
-    [Test]
-    public void AStream_IsNotSoughtIn()
+    private static float[] ReadAll(Stream stream, out AudioFormat format)
     {
-        using var decoder = SoundFile.OpenForward(new ForwardOnlyStream(Read("cbr128.mp3")));
-
-        Assert.That(decoder.Frames, Is.EqualTo(-1));
-        Assert.Throws<InvalidDataException>(() => decoder.Seek(1000));
-    }
-
-    private static float[] ReadAll(ISoundDecoder decoder, out AudioFormat format)
-    {
-        using (decoder)
+        using (var decoder = LiveDecoder.OpenAsync(stream).GetAwaiter().GetResult())
         {
             format = decoder.Format;
             var samples = new List<float>();
             var chunk = new float[1000 * format.Channels];
             int got;
-            while ((got = decoder.Read(chunk)) > 0)
+            while ((got = decoder.ReadAsync(chunk).AsTask().GetAwaiter().GetResult()) > 0)
             {
                 samples.AddRange(chunk.AsSpan(0, got * format.Channels));
             }

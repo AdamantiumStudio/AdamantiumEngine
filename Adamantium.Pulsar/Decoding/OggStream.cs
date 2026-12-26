@@ -100,6 +100,46 @@ internal sealed class OggStream : IDisposable
         throw new InvalidDataException("The Ogg stream has no stream of a sound it can read.");
     }
 
+    /// <summary>Whether a stream or a link that begins where <paramref name="reader"/> is can be opened yet: its
+    /// headers and the first page of its sound are ahead, or no more comes, or it is too long for a beginning.</summary>
+    public static bool IsBeginningAhead(ForwardReader reader)
+    {
+        for (var at = 0; reader.Available < ForwardReader.LongestBeginning;)
+        {
+            if (!reader.Has(at + HeaderLength))
+            {
+                return !reader.IsShort;
+            }
+
+            // What is no page is for whoever opens it to pass by.
+            var header = reader.Ahead(at + HeaderLength)[at..];
+            if (!header.StartsWith("OggS"u8))
+            {
+                return true;
+            }
+
+            var length = HeaderLength + header[26];
+            if (!reader.Has(at + length))
+            {
+                return !reader.IsShort;
+            }
+
+            var page = PageOf(reader.Ahead(at + length)[at..], 0, out _);
+            at += length + page.BodyLength;
+            if (!reader.Has(at))
+            {
+                return !reader.IsShort;
+            }
+
+            if (page.Granule > 0)
+            {
+                return true;
+            }
+        }
+
+        return true;
+    }
+
     private static bool TryIndex(Stream stream, Func<ReadOnlySpan<byte>, bool> isKnown, out OggPage[] found,
         out uint chosen)
     {
@@ -163,17 +203,22 @@ internal sealed class OggStream : IDisposable
     }
 
     /// <summary>The next whole packet, with the granule its page says where it is the last to end on it, -1 otherwise;
-    /// whether packets were lost before it. False past the last.</summary>
+    /// whether packets were lost before it. False past the last, or, read forward, where the next did not come yet:
+    /// asked again once more came, it goes on.</summary>
     public bool TryReadPacket(out ReadOnlySpan<byte> packet, out long granule, out bool afterLoss)
     {
         while (true)
         {
-            if (_segment == _segments && !TryLoadPage())
+            // More than one, where a page has no packets, as one that only ends its stream may.
+            while (_segment == _segments)
             {
-                packet = default;
-                granule = -1;
-                afterLoss = _isLost;
-                return false;
+                if (!TryLoadPage())
+                {
+                    packet = default;
+                    granule = -1;
+                    afterLoss = _isLost;
+                    return false;
+                }
             }
 
             var length = _page[HeaderLength + _segment];
@@ -264,7 +309,7 @@ internal sealed class OggStream : IDisposable
     }
 
     // Of a stream read forward: the next page of this stream as it comes; another stream's passed by, the first of the
-    // chain's next link left where it is. False at the end of the stream or of the link.
+    // chain's next link left where it is. False at the end of the stream or of the link, or where it did not come yet.
     private bool TryLoadNextPage()
     {
         while (TryPeekPage(_reader, out var page, out var serial))
@@ -409,10 +454,10 @@ internal sealed class OggStream : IDisposable
 
     // Of a stream read forward: the next whole page, as its checksum says, all of it ahead and none taken; the bytes
     // before it that are none - damage, a page cut short, the middle of one the station began in - are taken. False at
-    // the end, or past as many bytes of no page as are looked through.
+    // the end, or past as many bytes of no page as are looked through, or where the page did not come whole yet.
     private static bool TryPeekPage(ForwardReader reader, out OggPage page, out uint serial)
     {
-        for (var passed = 0; passed <= LongestSearch; passed++)
+        do
         {
             if (!reader.Has(HeaderLength))
             {
@@ -430,9 +475,8 @@ internal sealed class OggStream : IDisposable
                     return true;
                 }
             }
-
-            reader.Take(1);
         }
+        while (!reader.IsShort && reader.TryPass());
 
         page = default;
         serial = 0;

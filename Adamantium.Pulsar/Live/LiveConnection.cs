@@ -3,17 +3,19 @@ using System.Net.Http.Headers;
 namespace Adamantium.Pulsar.Live;
 
 /// <summary>A station's stream over HTTP, asked for with its metadata (<c>Icy-MetaData: 1</c>): its sound, with the
-/// metadata taken out where the station puts it in, and what the station says of itself in its headers.</summary>
+/// metadata taken out where the station puts it in, and what the station says of itself in its headers. A page in a
+/// browser reads only a station that lets pages of other sites (CORS), and hears its titles only where it lets them
+/// ask for them.</summary>
 internal sealed class LiveConnection : IDisposable
 {
     // Once connected, as long as a station may say nothing before it is a drop.
     private static readonly TimeSpan ReadTimeout = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
-    private static readonly HttpClient Client = new(CreateHandler())
-    {
-        Timeout = Timeout.InfiniteTimeSpan,
-        DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("Adamantium.Pulsar", "1") } },
-    };
+    private static readonly TimeSpan TitlesTimeout = TimeSpan.FromSeconds(3);
+    private static readonly HttpRequestOptionsKey<IDictionary<string, object>> FetchOptions =
+        new("WebAssemblyFetchOptions");
+    private static readonly HttpRequestOptionsKey<bool> StreamsResponse = new("WebAssemblyEnableStreamingResponse");
+    private static readonly HttpClient Client = CreateClient();
 
     private readonly HttpResponseMessage _response;
 
@@ -28,6 +30,9 @@ internal sealed class LiveConnection : IDisposable
     /// <summary>The bytes of its sound, read only forward.</summary>
     public Stream Sound { get; }
 
+    /// <summary>It says what plays now between the bytes of its sound.</summary>
+    public bool SaysTitles => Sound is IcyStream;
+
     /// <summary>Its name, as its <c>icy-name</c> says; null where it says none.</summary>
     public string Station { get; }
 
@@ -36,27 +41,86 @@ internal sealed class LiveConnection : IDisposable
 
     /// <summary>Connects, and reads what the station says of itself.</summary>
     /// <param name="address">The station's stream, over http or https.</param>
-    /// <param name="titleChanged">Told each new title the stream says, on the thread that reads it.</param>
-    /// <param name="cancellation">Ends the connecting, and every read of the stream after it.</param>
+    /// <param name="titleChanged">Told each new title the stream says, by whoever reads it; null where none are wanted.
+    /// </param>
+    /// <param name="cancellation">Ends the connecting.</param>
     /// <exception cref="HttpRequestException">It could not be reached, or answered that it would not send.</exception>
     /// <exception cref="StationRefusedException">It sends what is not played: AAC, a list of other addresses.</exception>
     /// <exception cref="OperationCanceledException">It was canceled, or took too long to answer.</exception>
-    public static LiveConnection Open(Uri address, Action<string> titleChanged, CancellationToken cancellation)
+    public static async Task<LiveConnection> OpenAsync(Uri address, Action<string> titleChanged,
+        CancellationToken cancellation)
+    {
+        if (!OperatingSystem.IsBrowser())
+        {
+            return await AskAsync(address, true, titleChanged, ConnectTimeout, cancellation).ConfigureAwait(false);
+        }
+
+        var titled = titleChanged == null
+            ? null
+            : await TryAskTitlesAsync(address, titleChanged, cancellation).ConfigureAwait(false);
+        return titled ?? await AskAsync(address, false, null, ConnectTimeout, cancellation).ConfigureAwait(false);
+    }
+
+    public void Dispose()
+    {
+        Sound.Dispose();
+        _response.Dispose();
+    }
+
+    private static async Task<LiveConnection> TryAskTitlesAsync(Uri address, Action<string> titleChanged,
+        CancellationToken cancellation)
+    {
+        try
+        {
+            var connection = await AskAsync(address, true, titleChanged, TitlesTimeout, cancellation)
+                .ConfigureAwait(false);
+            if (connection.SaysTitles)
+            {
+                return connection;
+            }
+
+            // It let the page ask, not see how far apart the titles come: they would be heard in its sound.
+            connection.Dispose();
+        }
+        catch (Exception e) when (e is HttpRequestException ||
+                                  e is OperationCanceledException && !cancellation.IsCancellationRequested)
+        {
+            // It does not let a page ask for them.
+        }
+
+        return null;
+    }
+
+    private static async Task<LiveConnection> AskAsync(Uri address, bool asksTitles, Action<string> titleChanged,
+        TimeSpan timeout, CancellationToken cancellation)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, address);
-        request.Headers.Add("Icy-MetaData", "1");
+        if (asksTitles)
+        {
+            request.Headers.Add("Icy-MetaData", "1");
+        }
+
+        if (OperatingSystem.IsBrowser())
+        {
+            // What has no end is not to be stored by the browser, nor waited for whole.
+            request.Options.Set(FetchOptions, new Dictionary<string, object> { ["cache"] = "no-store" });
+            request.Options.Set(StreamsResponse, true);
+        }
+
         HttpResponseMessage response;
         using (var answer = CancellationTokenSource.CreateLinkedTokenSource(cancellation))
         {
-            answer.CancelAfter(ConnectTimeout);
-            response = Client.Send(request, HttpCompletionOption.ResponseHeadersRead, answer.Token);
+            answer.CancelAfter(timeout);
+            response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, answer.Token)
+                .ConfigureAwait(false);
         }
 
         try
         {
             response.EnsureSuccessStatusCode();
             CheckPlayable(response.Content.Headers.ContentType?.MediaType);
-            Stream sound = new TimedReadStream(response.Content.ReadAsStream(cancellation), ReadTimeout, cancellation);
+            Stream sound = new TimedReadStream(
+                await response.Content.ReadAsStreamAsync(cancellation).ConfigureAwait(false), ReadTimeout);
             if (NumberOf(response, "icy-metaint") is > 0 and var interval)
             {
                 sound = new IcyStream(sound, interval, titleChanged);
@@ -73,15 +137,13 @@ internal sealed class LiveConnection : IDisposable
         }
     }
 
-    public void Dispose()
-    {
-        Sound.Dispose();
-        _response.Dispose();
-    }
-
-    private static HttpMessageHandler CreateHandler() => OperatingSystem.IsBrowser()
-        ? new HttpClientHandler()
-        : new SocketsHttpHandler { ConnectTimeout = ConnectTimeout };
+    private static HttpClient CreateClient() => OperatingSystem.IsBrowser()
+        ? new HttpClient { Timeout = Timeout.InfiniteTimeSpan }
+        : new HttpClient(new SocketsHttpHandler { ConnectTimeout = ConnectTimeout })
+        {
+            Timeout = Timeout.InfiniteTimeSpan,
+            DefaultRequestHeaders = { UserAgent = { new ProductInfoHeaderValue("Adamantium.Pulsar", "1") } },
+        };
 
     // What a station sends is said by its type; one that says none, or what any stream is, is found by its bytes.
     private static void CheckPlayable(string type)

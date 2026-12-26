@@ -1,9 +1,11 @@
+using System.Diagnostics;
+
 namespace Adamantium.Pulsar.Live;
 
-/// <summary>A station's sound, connected to, read and decoded on a thread of its own into samples a voice takes as it
-/// plays: the engine's streamer never waits for the network. Dropped, it connects again - as many times as
-/// <see cref="Waits"/> has waits, after each - while the samples it has play on; one that will not come back ends it,
-/// with the reason.</summary>
+/// <summary>A station's sound, connected to, read and decoded by itself, as it comes, into samples a voice takes as it
+/// plays: the engine's streamer never waits for the network, and no thread does. Dropped, it connects again - as many
+/// times as <see cref="Waits"/> has waits, after each - while the samples it has play on; one that will not come back
+/// ends it, with the reason. What it tells of, it tells on whichever thread it goes on.</summary>
 internal sealed class LiveFeed : IDisposable
 {
     /// <summary>A power of two: 5.5 s at 48 kHz, so a short drop is not heard.</summary>
@@ -14,10 +16,10 @@ internal sealed class LiveFeed : IDisposable
         [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(4)];
     private static readonly TimeSpan ReadyAfter = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan RoomWait = TimeSpan.FromMilliseconds(20);
+    private static readonly TimeSpan LongestRun = TimeSpan.FromMilliseconds(8);
 
     private readonly Uri _address;
     private readonly CancellationTokenSource _cancellation = new();
-    private readonly Thread _thread;
     private float[] _samples;
     private long _written;
     private long _read;
@@ -26,8 +28,8 @@ internal sealed class LiveFeed : IDisposable
     private int _problem;
     private string _problemDetail;
     private int _reconnecting;
-    private int _leaving;
-    // Of the feed's thread: the frames the connection now gave.
+    private bool _hasNoTitles;
+    // The frames the connection now gave.
     private long _cameThisConnection;
 
     /// <param name="address">The station's stream, over http or https.</param>
@@ -37,21 +39,19 @@ internal sealed class LiveFeed : IDisposable
     {
         _address = address;
         Waits = waits ?? DefaultWaits;
-        _thread = new Thread(Run) { Name = "Pulsar station", IsBackground = true };
     }
 
-    /// <summary>Its sound's format is known - it connected, and its first frame was found: on the feed's thread.</summary>
+    /// <summary>Its sound's format is known - it connected, and its first frame was found.</summary>
     public event Action<LiveFeed> Began;
 
-    /// <summary>The stream says another title: on the feed's thread.</summary>
+    /// <summary>The stream says another title.</summary>
     public event Action<LiveFeed, string> TitleChanged;
 
-    /// <summary>It will not come back - <see cref="Problem"/> says why - and plays the samples it has to their end: on
-    /// the feed's thread.</summary>
+    /// <summary>It will not come back - <see cref="Problem"/> says why - and plays the samples it has to their end.
+    /// </summary>
     public event Action<LiveFeed> Ended;
 
-    /// <summary>It dropped and is connecting again, or came back: <see cref="Reconnecting"/> changed. On the feed's
-    /// thread.</summary>
+    /// <summary>It dropped and is connecting again, or came back: <see cref="Reconnecting"/> changed.</summary>
     public event Action<LiveFeed> ReconnectingChanged;
 
     /// <summary>How many times a feed of the default waits connects again.</summary>
@@ -93,17 +93,11 @@ internal sealed class LiveFeed : IDisposable
     public bool IsReady => HasEnded ||
         (Volatile.Read(ref _readyFrames) is > 0 and var ready && Volatile.Read(ref _written) - Volatile.Read(ref _read) >= ready);
 
-    /// <summary>Begins connecting, once those told of it listen. In a browser, where nothing can wait for the network,
-    /// it ends at once.</summary>
+    /// <summary>Begins connecting, once those told of it listen: elsewhere, not in the one that starts it.</summary>
     public void Start()
     {
-        if (OperatingSystem.IsBrowser())
-        {
-            End(AudioPlaybackProblem.Unreachable, "Stations are not played in a browser yet.");
-            return;
-        }
-
-        _thread.Start();
+        var token = _cancellation.Token;
+        Task.Run(() => ReadAllAsync(token), token);
     }
 
     /// <summary>The frames it has that were not taken, as many as fit; how many. Of the voice's thread, which waits for
@@ -131,47 +125,20 @@ internal sealed class LiveFeed : IDisposable
         return frames;
     }
 
-    /// <summary>Stops connecting and reading; its thread lets the connection go as it leaves, not waited for - one that
-    /// tells of it may be waiting for the one that disposes it. Told nothing more.</summary>
+    /// <summary>Stops connecting and reading; the connection is let go after, not waited for - one that tells of it may
+    /// be waiting for the one that disposes it. Told nothing more.</summary>
     public void Dispose()
     {
         Began = null;
         TitleChanged = null;
         Ended = null;
         ReconnectingChanged = null;
-        _cancellation.Cancel();
-        // Never started, its thread will not leave.
-        if ((_thread.ThreadState & ThreadState.Unstarted) != 0)
-        {
-            LetCancellationGo();
-        }
-
-        LetCancellationGo();
-    }
-
-    // By whichever is last of the thread and Dispose: the thread waits on its token, and Dispose cancels it.
-    private void LetCancellationGo()
-    {
-        if (Interlocked.Increment(ref _leaving) == 2)
-        {
-            _cancellation.Dispose();
-        }
-    }
-
-    private void Run()
-    {
-        try
-        {
-            ReadAll(_cancellation.Token);
-        }
-        finally
-        {
-            LetCancellationGo();
-        }
+        // What goes on by it goes on elsewhere, not in the one that disposes it.
+        _cancellation.CancelAsync();
     }
 
     // Connects, reads, connects again after a drop, until it is disposed or will not come back.
-    private void ReadAll(CancellationToken token)
+    private async Task ReadAllAsync(CancellationToken token)
     {
         var tries = 0;
         var problem = AudioPlaybackProblem.None;
@@ -181,8 +148,11 @@ internal sealed class LiveFeed : IDisposable
             _cameThisConnection = 0;
             try
             {
-                using var connection = LiveConnection.Open(_address, title => TitleChanged?.Invoke(this, title), token);
-                using var decoder = SoundFile.OpenForward(connection.Sound);
+                using var connection = await LiveConnection
+                    .OpenAsync(_address, _hasNoTitles ? null : SayTitle, token).ConfigureAwait(false);
+                // On a page asking for them is a try of its own, not made at every connection again.
+                _hasNoTitles = OperatingSystem.IsBrowser() && !connection.SaysTitles;
+                using var decoder = await LiveDecoder.OpenAsync(connection.Sound, token).ConfigureAwait(false);
                 if (!Begin(decoder, connection))
                 {
                     problem = AudioPlaybackProblem.FormatChanged;
@@ -190,7 +160,7 @@ internal sealed class LiveFeed : IDisposable
                     break;
                 }
 
-                ReadOn(decoder, token);
+                await ReadOnAsync(decoder, token).ConfigureAwait(false);
                 problem = AudioPlaybackProblem.Lost;
                 detail = "The station stopped sending.";
             }
@@ -200,8 +170,8 @@ internal sealed class LiveFeed : IDisposable
             }
             catch (Exception e)
             {
-                // Whatever it was - the network, damage a decoder could not take, what one told of it did - it is a
-                // drop: this thread is the feed's alone, and takes no application down.
+                // Whatever it was - the network, damage a decoder could not take - it is a drop, and takes no
+                // application down.
                 detail = e is OperationCanceledException ? "The station did not answer." : e.Message;
                 problem = Format != default ? AudioPlaybackProblem.Lost : e switch
                 {
@@ -234,9 +204,9 @@ internal sealed class LiveFeed : IDisposable
                 SetReconnecting(tries + 1);
             }
 
-            if (token.WaitHandle.WaitOne(Waits[tries++]))
+            if (!await TryWaitAsync(Waits[tries++], token).ConfigureAwait(false))
             {
-                break;
+                return;
             }
         }
 
@@ -246,25 +216,46 @@ internal sealed class LiveFeed : IDisposable
         }
     }
 
+    private static async Task<bool> TryWaitAsync(TimeSpan time, CancellationToken token)
+    {
+        await Task.Delay(time, token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        return !token.IsCancellationRequested;
+    }
+
     // The try it gave up at stays said while what came plays out, until its player says the problem.
     private void End(AudioPlaybackProblem problem, string detail)
     {
         Volatile.Write(ref _problem, (int)problem);
         Volatile.Write(ref _problemDetail, detail);
         Volatile.Write(ref _hasEnded, true);
-        Ended?.Invoke(this);
+        Say(() => Ended?.Invoke(this));
     }
+
+    private static void Say(Action raise)
+    {
+        try
+        {
+            raise();
+        }
+        catch (Exception e)
+        {
+            // What one told of it does is its own: it does not end the feed.
+            Trace.TraceError("What was told of a station failed: {0}", e);
+        }
+    }
+
+    private void SayTitle(string title) => Say(() => TitleChanged?.Invoke(this, title));
 
     private void SetReconnecting(int attempt)
     {
         if (Interlocked.Exchange(ref _reconnecting, attempt) != attempt)
         {
-            ReconnectingChanged?.Invoke(this);
+            Say(() => ReconnectingChanged?.Invoke(this));
         }
     }
 
     // The first connection says the format; one again must say the same, as the voice plays on in it.
-    private bool Begin(ISoundDecoder decoder, LiveConnection connection)
+    private bool Begin(LiveDecoder decoder, LiveConnection connection)
     {
         if (Format == default)
         {
@@ -274,7 +265,7 @@ internal sealed class LiveFeed : IDisposable
             Bitrate = connection.Bitrate;
             Volatile.Write(ref _readyFrames, (int)Math.Min(Format.FramesIn(ReadyAfter), Capacity / 2));
             Volatile.Write(ref _samples, new float[Capacity * Format.Channels]);
-            Began?.Invoke(this);
+            Say(() => Began?.Invoke(this));
             return true;
         }
 
@@ -291,11 +282,12 @@ internal sealed class LiveFeed : IDisposable
     };
 
     // Decodes what comes into the samples, waiting for room as they are taken, until the stream ends.
-    private void ReadOn(ISoundDecoder decoder, CancellationToken token)
+    private async Task ReadOnAsync(LiveDecoder decoder, CancellationToken token)
     {
         var channels = Format.Channels;
         var chunk = new float[ChunkFrames * channels];
         var tags = default(SoundTags);
+        var run = Stopwatch.StartNew();
         while (!token.IsCancellationRequested)
         {
             // An Ogg station says the song in the tags of each link of its chain, where others say it by ICY.
@@ -304,19 +296,35 @@ internal sealed class LiveFeed : IDisposable
                 tags = decoder.Tags;
                 if (TitleOf(tags) is { } title)
                 {
-                    TitleChanged?.Invoke(this, title);
+                    SayTitle(title);
                 }
             }
 
             while (Capacity - (_written - Volatile.Read(ref _read)) < ChunkFrames)
             {
-                if (token.WaitHandle.WaitOne(RoomWait))
+                if (!await TryWaitAsync(RoomWait, token).ConfigureAwait(false))
                 {
                     return;
                 }
+
+                run.Restart();
             }
 
-            var got = decoder.Read(chunk);
+            // A page has one thread: decoding that has gone on for long lets others have it.
+            if (OperatingSystem.IsBrowser() && run.Elapsed > LongestRun)
+            {
+                await Task.Delay(1, token).ConfigureAwait(false);
+                run.Restart();
+            }
+
+            var reading = decoder.ReadAsync(chunk, token);
+            var hadToWait = !reading.IsCompleted;
+            var got = await reading.ConfigureAwait(false);
+            if (hadToWait)
+            {
+                run.Restart();
+            }
+
             if (got == 0)
             {
                 return;
@@ -325,9 +333,9 @@ internal sealed class LiveFeed : IDisposable
             for (var done = 0; done < got;)
             {
                 var at = (int)((_written + done) & Capacity - 1);
-                var run = Math.Min(got - done, Capacity - at);
-                chunk.AsSpan(done * channels, run * channels).CopyTo(_samples.AsSpan(at * channels));
-                done += run;
+                var count = Math.Min(got - done, Capacity - at);
+                chunk.AsSpan(done * channels, count * channels).CopyTo(_samples.AsSpan(at * channels));
+                done += count;
             }
 
             Volatile.Write(ref _written, _written + got);
