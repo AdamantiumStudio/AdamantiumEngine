@@ -218,7 +218,8 @@ public static class SceneCapture
         {
             entry = new SceneLight
             {
-                Type = light.Type, Color = light.Color, Intensity = light.Intensity, Range = light.Range,
+                Type = light.Type, IsLightEnabled = light.IsEnabled,
+                Color = light.Color, Intensity = light.Intensity, Range = light.Range,
                 InnerSpotAngle = Degrees(light.InnerSpotAngle), OuterSpotAngle = Degrees(light.OuterSpotAngle),
                 Shadows = light.IsWithShadows, SourceRadius = light.SourceRadius,
                 SourceAngle = Degrees(light.SourceAngle)
