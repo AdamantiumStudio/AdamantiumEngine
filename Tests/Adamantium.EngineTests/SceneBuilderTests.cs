@@ -61,6 +61,7 @@ public class SceneBuilderTests
         scene.Lights.Add(new SceneLight
         {
             Uid = 10, Name = "Lamp", Type = LightType.Spot, Parent = 1, Position = new Vector3<double>(0, 3, 0),
+            IsLightEnabled = false,
             Color = new Vector3F(1, 0.5f, 0.25f), Intensity = 3, Range = 15, InnerSpotAngle = 20, OuterSpotAngle = 35,
             Shadows = true, SourceRadius = 0.2f, SourceAngle = 2
         });
@@ -399,6 +400,7 @@ public class SceneBuilderTests
 
             var lamp = back.Lights.Single();
             Assert.That((lamp.Uid, lamp.Parent, lamp.Type), Is.EqualTo(((UInt128)10, (UInt128?)1, LightType.Spot)));
+            Assert.That((lamp.IsLightEnabled, lamp.IsEnabled), Is.EqualTo((false, true)));
             Assert.That(lamp.Position, Is.EqualTo(new Vector3<double>(0, 3, 0)));
             Assert.That(lamp.Color, Is.EqualTo(new Vector3F(1, 0.5f, 0.25f)));
             Assert.That((lamp.Intensity, lamp.Range, lamp.Shadows), Is.EqualTo((3f, 15f, true)));
