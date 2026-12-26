@@ -31,6 +31,7 @@ public static unsafe class UIView
         ObjCRuntime.RegisterSelector("setMultipleTouchEnabled:");
     private static readonly IntPtr SetInteractionSelector = ObjCRuntime.RegisterSelector("setUserInteractionEnabled:");
     private static readonly IntPtr SetBackgroundColorSelector = ObjCRuntime.RegisterSelector("setBackgroundColor:");
+    private static readonly IntPtr SetAlphaSelector = ObjCRuntime.RegisterSelector("setAlpha:");
     private static readonly IntPtr SetStyleSelector = ObjCRuntime.RegisterSelector("setOverrideUserInterfaceStyle:");
     private static readonly IntPtr SetClipsSelector = ObjCRuntime.RegisterSelector("setClipsToBounds:");
     private static readonly IntPtr BeginAnimationsSelector = ObjCRuntime.RegisterSelector("beginAnimations:context:");
@@ -118,6 +119,10 @@ public static unsafe class UIView
     /// <summary>Has the fingers on the view go to what is under it, or no longer.</summary>
     public static void SetIgnoresTouches(IntPtr view, bool ignores) =>
         NSObject.Send(view, SetInteractionSelector, !ignores);
+
+    /// <summary>Has what is under the view seen through it: 1 for not at all, 0 for a view that is not seen.</summary>
+    public static void SetAlpha(IntPtr view, double alpha) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, double, void>)ObjCRuntime.MessageSend)(view, SetAlphaSelector, alpha);
 
     /// <summary>Fills the view with a color (<see cref="UIColor"/>).</summary>
     public static void SetBackgroundColor(IntPtr view, IntPtr color) =>

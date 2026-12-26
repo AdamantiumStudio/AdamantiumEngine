@@ -25,6 +25,7 @@ public static unsafe class UIWindow
     private static readonly IntPtr SetViewSelector = ObjCRuntime.RegisterSelector("setView:");
     private static readonly IntPtr SetHiddenSelector = ObjCRuntime.RegisterSelector("setHidden:");
     private static readonly IntPtr MakeKeyAndVisibleSelector = ObjCRuntime.RegisterSelector("makeKeyAndVisible");
+    private static readonly IntPtr MakeKeySelector = ObjCRuntime.RegisterSelector("makeKeyWindow");
     private static readonly IntPtr IsKeySelector = ObjCRuntime.RegisterSelector("isKeyWindow");
 
     /// <summary>A new window over the whole of <paramref name="scene"/>, hidden and owned by the caller.</summary>
@@ -54,6 +55,9 @@ public static unsafe class UIWindow
 
     /// <summary>Shows the window over the others of its level and gives it the keyboard.</summary>
     public static void MakeKeyAndVisible(IntPtr window) => NSObject.Send(window, MakeKeyAndVisibleSelector);
+
+    /// <summary>Gives a window that is shown the keyboard, and leaves it under those over it.</summary>
+    public static void MakeKey(IntPtr window) => NSObject.Send(window, MakeKeySelector);
 
     /// <summary>Whether the window has the keyboard.</summary>
     public static bool IsKey(IntPtr window) => NSObject.SendForBoolean(window, IsKeySelector);
