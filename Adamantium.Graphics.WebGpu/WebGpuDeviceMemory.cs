@@ -104,6 +104,12 @@ internal sealed class WebGpuDeviceMemory : IDisposable
                 $"Out of GPU memory: {size} bytes more than the {Size} in use; a shader reaches {largest} at most.");
         }
 
+        // What frames under way have a compute shader write goes into the old buffer: it is there before the copy.
+        foreach (WebGpuGraphicsDevice device in _main.GraphicsDevices)
+        {
+            device.SubmitMemoryWrites();
+        }
+
         var grown = ulong.Min(ulong.Max(Size * 2, needed), largest);
         var before = Buffer;
         _main.Device.PushErrorScope(GpuErrorFilter.OutOfMemory);

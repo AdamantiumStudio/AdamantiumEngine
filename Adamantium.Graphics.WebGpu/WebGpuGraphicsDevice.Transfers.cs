@@ -24,7 +24,7 @@ internal sealed partial class WebGpuGraphicsDevice
         }
         else
         {
-            MainDevice.Blit.Draw(FrameEncoder(), FramePages, source, from, target, into, filter);
+            MainDevice.Blit.Draw(FrameEncoder(), ConstantPages, source, from, target, into, filter);
         }
 
         target.Layout = TextureLayout.ShaderRead;
@@ -33,7 +33,7 @@ internal sealed partial class WebGpuGraphicsDevice
     public void BlitImage(ITexture source, ITexture target)
     {
         LeaveRenderingForTransfers();
-        MainDevice.Blit.Draw(FrameEncoder(), FramePages, source, WholeOf(source), target, WholeOf(target),
+        MainDevice.Blit.Draw(FrameEncoder(), ConstantPages, source, WholeOf(source), target, WholeOf(target),
             TextureFilter.Linear);
     }
 

@@ -16,6 +16,7 @@ internal sealed partial class WebGpuGraphicsDevice
 
     private readonly List<(TimelineSemaphore Timeline, ulong Value)> _signals = [];
     private GpuCommandEncoder _encoder;
+    private bool _writesMemory;
     private DynamicBufferPool _framePages;
     private DynamicBufferPool _constantPages;
     private bool _withheld;
@@ -118,6 +119,7 @@ internal sealed partial class WebGpuGraphicsDevice
         EndPass();
         MainDevice.Device.Queue.Submit(_encoder.Finish());
         _encoder = null;
+        _writesMemory = false;
         foreach (var (timeline, value) in _signals)
         {
             ((WebGpuTimelineImplementation)timeline.Implementation).Value = value;
@@ -125,6 +127,21 @@ internal sealed partial class WebGpuGraphicsDevice
 
         _signals.Clear();
         CanPresent = !FrameWithheld && HasSwapchainImage;
+    }
+
+    /// <summary>Submits what the frame has recorded, if a compute shader writes the device memory in it: a copy of that
+    /// memory made next has what it wrote. The frame goes on, its rendering opened again by the next draw.</summary>
+    public void SubmitMemoryWrites()
+    {
+        if (!_writesMemory)
+        {
+            return;
+        }
+
+        LeaveRenderingForTransfers();
+        MainDevice.Device.Queue.Submit(_encoder.Finish());
+        _encoder = MainDevice.Device.CreateCommandEncoder();
+        _writesMemory = false;
     }
 
     public void FrameEnded()
@@ -176,6 +193,7 @@ internal sealed partial class WebGpuGraphicsDevice
         EndPass();
         _encoder?.Dispose();
         _encoder = null;
+        _writesMemory = false;
         _signals.Clear();
         _resumePending = false;
         LetGoOfSetAside();

@@ -213,31 +213,20 @@ public sealed class Pictures : IDisposable
 
     public Task<byte[]> Particles_BornMovedAndGoneOnTheCard_OfEveryLook()
     {
-        var looks = Enum.GetValues<ParticleLook>();
-        var systems = Array.ConvertAll(looks, look => Made(IParticleSystem.Create(_device, new ParticleTestSettings
-        {
-            Look = look, Capacity = 300, Rate = 200, Shape = ParticleShape.Circle, ShapeSize = new(0.1f, 0.1f, 0),
-            Direction = new(0, -1, 0), Spread = 40, IsFlat = true, SpeedMin = 0.3f, SpeedMax = 0.7f, LifeMin = 0.3f,
-            LifeMax = 0.9f, SpinMin = -90, SpinMax = 90, SizeSpread = 0.4f, Gravity = new(0, 0.6f, 0), Drag = 0.4f,
-            Turbulence = 0.8f, TurbulenceScale = 3, ColorEnd = new(1, 0.2f, 0), OpacityStart = 0.4f,
-            OpacityMiddle = 0.3f, OpacityEnd = 0, Softness = 0.6f
-        })));
+        var systems = Fountains();
+        return Draw(MSAALevel.None, () => DrawFountains(systems), before: () => RunFountains(systems));
+    }
+
+    public Task<byte[]> Particles_MemoryGrowingAfterTheirSteps_AreThere_AsIsWhatWasDrawnBefore()
+    {
+        var systems = Fountains();
         return Draw(MSAALevel.None, () =>
         {
-            _device.ColorBlendEnabled = true;
-            for (var i = 0; i < systems.Length; i++)
-            {
-                systems[i].Draw(Matrix4x4.CreateTranslation<float>(i % 2 - 0.5f, i / 2 - 0.4f, 0),
-                    Matrix4x4<float>.Identity, Matrix4x4<float>.Identity);
-            }
-        }, before: () =>
-        {
-            const int steps = 40;
-            foreach (var system in systems)
-            {
-                for (var step = 0; step < steps; step++) system.Step(1 / 30f, Matrix4x4<float>.Identity);
-            }
-        });
+            Colored(new Vector4<float>(0, 0, 0.6f, 1), Rectangle(-0.9f, -0.9f, 0.9f, -0.2f, 0));
+            Made(Buffer.New(_device, 64u << 20, BufferUsageFlags.StorageBuffer));
+            Colored(new Vector4<float>(0, 0.4f, 0, 1), Rectangle(-0.9f, 0.2f, 0.9f, 0.9f, 0));
+            DrawFountains(systems);
+        }, before: () => RunFountains(systems));
     }
 
     public void Dispose()
@@ -250,6 +239,38 @@ public sealed class Pictures : IDisposable
 
         _checks.Dispose();
         _effect.Dispose();
+    }
+
+    private IParticleSystem[] Fountains()
+    {
+        var looks = Enum.GetValues<ParticleLook>();
+        return Array.ConvertAll(looks, look => Made(IParticleSystem.Create(_device, new ParticleTestSettings
+        {
+            Look = look, Capacity = 300, Rate = 200, Shape = ParticleShape.Circle, ShapeSize = new(0.1f, 0.1f, 0),
+            Direction = new(0, -1, 0), Spread = 40, IsFlat = true, SpeedMin = 0.3f, SpeedMax = 0.7f, LifeMin = 0.3f,
+            LifeMax = 0.9f, SpinMin = -90, SpinMax = 90, SizeSpread = 0.4f, Gravity = new(0, 0.6f, 0), Drag = 0.4f,
+            Turbulence = 0.8f, TurbulenceScale = 3, ColorEnd = new(1, 0.2f, 0), OpacityStart = 0.4f,
+            OpacityMiddle = 0.3f, OpacityEnd = 0, Softness = 0.6f
+        })));
+    }
+
+    private void DrawFountains(IParticleSystem[] systems)
+    {
+        _device.ColorBlendEnabled = true;
+        for (var i = 0; i < systems.Length; i++)
+        {
+            systems[i].Draw(Matrix4x4.CreateTranslation<float>(i % 2 - 0.5f, i / 2 - 0.4f, 0),
+                Matrix4x4<float>.Identity, Matrix4x4<float>.Identity);
+        }
+    }
+
+    private static void RunFountains(IParticleSystem[] systems)
+    {
+        const int steps = 40;
+        foreach (var system in systems)
+        {
+            for (var step = 0; step < steps; step++) system.Step(1 / 30f, Matrix4x4<float>.Identity);
+        }
     }
 
     private static async Task<byte[]> DrawAndDisposeAsync(IGraphicsDevice device, string name)
