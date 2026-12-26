@@ -54,6 +54,17 @@ public class StreamedSoundTests
         Assert.That(memory.IsPlaying(expected), Is.EqualTo(loops));
     }
 
+    // As in a browser: read as it plays, on the thread that plays it.
+    [TestCase(1f, false, 0)]
+    [TestCase(1.37f, true, 1000)]
+    public void WithNoThreads_ItIsHeardAsInMemoryToo(float pitch, bool loops, int from)
+    {
+        _engine.Dispose();
+        _engine = new AudioEngine(new AudioEngineSettings { StreamThreads = 0 });
+
+        Streamed_ItIsHeardAsInMemory(pitch, loops, from);
+    }
+
     [Test]
     public void AStereoWav_IsStreamedToo()
     {

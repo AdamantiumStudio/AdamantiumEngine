@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using Adamantium.Apple.AudioToolbox;
+using Adamantium.Apple.Foundation;
 using Adamantium.IOS.AVFAudio;
 
 namespace Adamantium.Pulsar.Outputs;
@@ -12,6 +13,8 @@ internal sealed unsafe class AudioQueueOutput(AudioFormat format, TimeSpan buffe
     private static readonly TimeSpan Period = TimeSpan.FromMilliseconds(10);
     // With two the queue broke off six times a second, measured; with four never.
     private const int LeastBuffers = 4;
+    // Locked, an iPad takes 4096 frames at once, 93 ms at 44.1 kHz, and tells of no change: a shorter queue is silent.
+    private const int LeastBuffersWhileLocked = LeastBuffers + 10;
     // A queue whose device is gone says nothing: it only gives no buffer back.
     private static readonly TimeSpan Standstill = TimeSpan.FromSeconds(2);
     // How soon a stop is heard while nothing comes.
@@ -78,6 +81,12 @@ internal sealed unsafe class AudioQueueOutput(AudioFormat format, TimeSpan buffe
         }
     }
 
+    // An application that may not play in the background is asleep while the iPad is locked.
+    private static int FindLeastBuffers() =>
+        OperatingSystem.IsIOS() && Array.IndexOf(NSBundle.ListOf("UIBackgroundModes"), "audio") >= 0
+            ? LeastBuffersWhileLocked
+            : LeastBuffers;
+
     private void Open(IntPtr self, IntPtr mode, long periodFrames)
     {
         if (OperatingSystem.IsIOS())
@@ -88,7 +97,7 @@ internal sealed unsafe class AudioQueueOutput(AudioFormat format, TimeSpan buffe
         var description = AudioStreamDescription.Float(Format.SampleRate, Format.Channels);
         Check(AudioQueue.CreateOutput(description, &OnPlayed, self, AudioQueue.CurrentRunLoop(), mode, 0, out _queue),
             "open a queue");
-        _played = new AudioQueueBuffer*[Math.Max(LeastBuffers, (int)Math.Ceiling(Wanted / Period))];
+        _played = new AudioQueueBuffer*[Math.Max(FindLeastBuffers(), (int)Math.Ceiling(Wanted / Period))];
         _playedCount = 0;
         _queuedFrames = 0;
         _silent = false;

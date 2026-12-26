@@ -50,7 +50,7 @@ public sealed partial class AudioEngine : IAudioRenderer, IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.Voices, 1, nameof(settings));
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.AudibleVoices, 1, nameof(settings));
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.Buses, 1, nameof(settings));
-        ArgumentOutOfRangeException.ThrowIfLessThan(settings.StreamThreads, 1, nameof(settings));
+        ArgumentOutOfRangeException.ThrowIfNegative(settings.StreamThreads, nameof(settings));
         if (!(settings.SpeedOfSound > 0 && float.IsFinite(settings.SpeedOfSound)))
         {
             throw new ArgumentOutOfRangeException(nameof(settings), settings.SpeedOfSound, "A speed of sound is more than 0.");
@@ -69,7 +69,7 @@ public sealed partial class AudioEngine : IAudioRenderer, IDisposable
         _generators = new ISoundGenerator[settings.Voices];
         _endedVoices = new SlotReturns(settings.Voices);
         _removedBuses = new SlotReturns(settings.Buses);
-        _streamer = new SoundStreamer(settings.StreamThreads);
+        _streamer = new SoundStreamer(OperatingSystem.IsBrowser() ? 0 : settings.StreamThreads);
         _mixer = new Mixer(settings, _streamer, _endedVoices, _removedBuses);
         // The master, slot 0.
         _buses.TryTake(out _);

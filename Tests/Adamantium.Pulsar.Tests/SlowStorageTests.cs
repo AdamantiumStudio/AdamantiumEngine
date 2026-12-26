@@ -111,8 +111,8 @@ public class SlowStorageTests
     }
 
     [Test]
-    public void NoThreadToRead_IsRefused() =>
-        Assert.That(() => new AudioEngine(new AudioEngineSettings { StreamThreads = 0 }),
+    public void LessThanNoThreads_IsRefused() =>
+        Assert.That(() => new AudioEngine(new AudioEngineSettings { StreamThreads = -1 }),
             Throws.InstanceOf<ArgumentOutOfRangeException>());
 
     // A block once its time came, as a device takes them: a reading that keeps up is never left behind.

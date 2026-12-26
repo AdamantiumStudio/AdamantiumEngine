@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.Versioning;
 using Adamantium.Apple.CoreGraphics;
 using Adamantium.Apple.Foundation;
 using Adamantium.Apple.ObjectiveC;
@@ -22,12 +23,15 @@ public static unsafe class UIView
     private static readonly IntPtr AddSubviewSelector = ObjCRuntime.RegisterSelector("addSubview:");
     private static readonly IntPtr AddGestureRecognizerSelector = ObjCRuntime.RegisterSelector("addGestureRecognizer:");
     private static readonly IntPtr SafeAreaInsetsSelector = ObjCRuntime.RegisterSelector("safeAreaInsets");
+    private static readonly IntPtr InsetsForRegionSelector =
+        ObjCRuntime.RegisterSelector("edgeInsetsForLayoutRegion:");
     private static readonly IntPtr SetNeedsLayoutSelector = ObjCRuntime.RegisterSelector("setNeedsLayout");
     private static readonly IntPtr SetContentScaleSelector = ObjCRuntime.RegisterSelector("setContentScaleFactor:");
     private static readonly IntPtr SetMultipleTouchSelector =
         ObjCRuntime.RegisterSelector("setMultipleTouchEnabled:");
     private static readonly IntPtr SetInteractionSelector = ObjCRuntime.RegisterSelector("setUserInteractionEnabled:");
     private static readonly IntPtr SetBackgroundColorSelector = ObjCRuntime.RegisterSelector("setBackgroundColor:");
+    private static readonly IntPtr SetAlphaSelector = ObjCRuntime.RegisterSelector("setAlpha:");
     private static readonly IntPtr SetStyleSelector = ObjCRuntime.RegisterSelector("setOverrideUserInterfaceStyle:");
     private static readonly IntPtr SetClipsSelector = ObjCRuntime.RegisterSelector("setClipsToBounds:");
     private static readonly IntPtr BeginAnimationsSelector = ObjCRuntime.RegisterSelector("beginAnimations:context:");
@@ -94,6 +98,13 @@ public static unsafe class UIView
     public static UIEdgeInsets SafeAreaInsetsOf(IntPtr view) =>
         ((delegate* unmanaged<IntPtr, IntPtr, UIEdgeInsets>)ObjCRuntime.MessageSend)(view, SafeAreaInsetsSelector);
 
+    /// <summary>How far in from its edges <paramref name="region"/> of the view lies, one of
+    /// <see cref="UIViewLayoutRegion"/>.</summary>
+    [SupportedOSPlatform("ios26.0")]
+    public static UIEdgeInsets InsetsOf(IntPtr view, IntPtr region) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, UIEdgeInsets>)ObjCRuntime.MessageSend)(view,
+            InsetsForRegionSelector, region);
+
     /// <summary>Has the view laid out again (layoutSubviews) before the next frame.</summary>
     public static void SetNeedsLayout(IntPtr view) => NSObject.Send(view, SetNeedsLayoutSelector);
 
@@ -108,6 +119,10 @@ public static unsafe class UIView
     /// <summary>Has the fingers on the view go to what is under it, or no longer.</summary>
     public static void SetIgnoresTouches(IntPtr view, bool ignores) =>
         NSObject.Send(view, SetInteractionSelector, !ignores);
+
+    /// <summary>Has what is under the view seen through it: 1 for not at all, 0 for a view that is not seen.</summary>
+    public static void SetAlpha(IntPtr view, double alpha) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, double, void>)ObjCRuntime.MessageSend)(view, SetAlphaSelector, alpha);
 
     /// <summary>Fills the view with a color (<see cref="UIColor"/>).</summary>
     public static void SetBackgroundColor(IntPtr view, IntPtr color) =>
