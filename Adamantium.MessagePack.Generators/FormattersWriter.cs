@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -20,7 +21,26 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
     private static readonly DiagnosticDescriptor NotWritable = new(
         "AMSGP001",
         "A type has no formatter",
-        "'{0}' can not be written: only classes and structures with a public constructor without parameters, enums, arrays, List and Dictionary are. Name a formatter of it in WrittenByHand or mark the member [IgnoreMember].",
+        "'{0}' can not be written: only classes and structures with a public constructor without parameters and no " +
+        "marks of MessagePack, enums, arrays, List, Dictionary and what derives from these two directly are. Name a " +
+        "formatter of it in WrittenByHand or mark the member [IgnoreMember].",
+        "Adamantium.MessagePack",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor MemberNotWritable = new(
+        "AMSGP003",
+        "A member can not be written and read back",
+        "'{0}' would be lost or written otherwise than MessagePack does: it is required, set by a constructor or an " +
+        "initializer only, or overrides or hides a member of a base. Change it or mark it [IgnoreMember].",
+        "Adamantium.MessagePack",
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true);
+
+    private static readonly DiagnosticDescriptor NotFormatter = new(
+        "AMSGP004",
+        "WrittenByHand names formatters",
+        "'{0}' is no IMessagePackFormatter<T>",
         "Adamantium.MessagePack",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -28,7 +48,7 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
     private static readonly DiagnosticDescriptor ResolverNotPartial = new(
         "AMSGP002",
         "A class of generated formatters must be partial and stand on its own",
-        "'{0}' must be a partial class that is not nested in another",
+        "'{0}' must be a partial class in a namespace, not nested in another class",
         "Adamantium.MessagePack",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true);
@@ -48,16 +68,24 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
     public GeneratedResolver Write(IEnumerable<ITypeSymbol> types, IEnumerable<INamedTypeSymbol> writtenByHand,
         CancellationToken cancellation)
     {
-        if (resolver.ContainingType != null || !IsPartial(cancellation))
+        if (resolver.ContainingType != null || resolver.ContainingNamespace.IsGlobalNamespace
+            || !IsPartial(cancellation))
         {
             _problems.Add(new DiagnosticInfo(ResolverNotPartial, location, resolver.Name));
         }
 
         foreach (var formatter in writtenByHand)
         {
-            var type = FormattedBy(formatter);
-            _met.Add(type);
-            AddEntry(type, NameOf(formatter));
+            var faces = formatter.AllInterfaces.Where(IsFormatter).ToList();
+            if (faces.Count == 0)
+            {
+                _problems.Add(new DiagnosticInfo(NotFormatter, location, formatter.ToDisplayString()));
+            }
+
+            foreach (var type in faces.Select(face => face.TypeArguments[0]).Where(_met.Add))
+            {
+                AddEntry(type, NameOf(formatter));
+            }
         }
 
         foreach (var type in types)
@@ -80,8 +108,8 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
         .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax>()
         .All(declaration => declaration.Modifiers.Any(SyntaxKind.PartialKeyword));
 
-    private static ITypeSymbol FormattedBy(INamedTypeSymbol formatter) => formatter.AllInterfaces
-        .First(face => face.Name == "IMessagePackFormatter" && face.TypeArguments.Length == 1).TypeArguments[0];
+    private static bool IsFormatter(INamedTypeSymbol face) =>
+        face.Name == "IMessagePackFormatter" && face.TypeArguments.Length == 1;
 
     private void Meet(ITypeSymbol type)
     {
@@ -131,8 +159,8 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
                 AddEntry(type, StandardFormatter("GenericDictionaryFormatter", ofDictionary.TypeArguments[0],
                     ofDictionary.TypeArguments[1], type));
                 break;
-            case INamedTypeSymbol { SpecialType: SpecialType.None } when CanBeMade(type) && !IsOfSystem(type):
-                WriteMembersFormatter(type);
+            case INamedTypeSymbol { SpecialType: SpecialType.None } plain when IsWrittenByMembers(plain):
+                WriteMembersFormatter(plain);
                 break;
             default:
                 _problems.Add(new DiagnosticInfo(NotWritable, location, type.ToDisplayString()));
@@ -146,13 +174,24 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
     private static bool IsDictionary(INamedTypeSymbol type) =>
         type.OriginalDefinition.ToDisplayString() == "System.Collections.Generic.Dictionary<TKey, TValue>";
 
+    private static bool IsWrittenByMembers(ITypeSymbol type) =>
+        CanBeMade(type) && !IsOfSystem(type) && !IsCollection(type) && !HasMarks(type);
+
+    // Written by its members, it would lose its items.
+    private static bool IsCollection(ITypeSymbol type) =>
+        type.AllInterfaces.Any(face => face.SpecialType == SpecialType.System_Collections_IEnumerable);
+
+    // The marks give a form of its own, which this generator does not write.
+    private static bool HasMarks(ITypeSymbol type) => type.GetAttributes()
+        .Any(attribute => attribute.AttributeClass?.Name
+            is "MessagePackObjectAttribute" or "MessagePackFormatterAttribute" or "DataContractAttribute");
+
     private static bool IsOfSystem(ITypeSymbol type) => type.ContainingNamespace?.ToDisplayString() is { } name
                                                         && (name == "System" || name.StartsWith("System."));
 
     private static bool CanBeMade(ITypeSymbol type) => type.TypeKind == TypeKind.Struct
         || (type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false } named
-            && named.InstanceConstructors.Any(constructor => constructor.Parameters.Length == 0
-                                                             && constructor.DeclaredAccessibility == Accessibility.Public));
+            && named.InstanceConstructors.Any(constructor => constructor.Parameters.Length == 0 && IsOpen(constructor)));
 
     private void AddStandardEntry(ITypeSymbol type, string formatter, params ITypeSymbol[] held)
     {
@@ -177,7 +216,8 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
         var name = new StringBuilder();
         foreach (var letter in type.ToDisplayString())
         {
-            name.Append(char.IsLetterOrDigit(letter) ? letter : '_');
+            // An underscore of the name's own is doubled: A_B is not A.B.
+            name.Append(char.IsLetterOrDigit(letter) ? letter : '_').Append(letter == '_' ? "_" : "");
         }
 
         return name.Append("Formatter").ToString();
@@ -189,7 +229,7 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
         AddFormatterClass(type, $"{WriteOf(type, "value")};", $"return {ReadOf(type)};", name);
     }
 
-    private void WriteMembersFormatter(ITypeSymbol type)
+    private void WriteMembersFormatter(INamedTypeSymbol type)
     {
         var name = NameOf(type);
         var members = MembersOf(type);
@@ -213,7 +253,8 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
             Meet(member.Type);
             var place = $"value.@{member.Name}";
             writes.AppendLine($"writer.WriteString(\"{member.Name}\"u8); {WriteOf(member.Type, place)};");
-            reads.AppendLine($"    if (name.SequenceEqual(\"{member.Name}\"u8)) {{ {place} = {ReadOf(member.Type)}; continue; }}");
+            reads.AppendLine($"    if (name.SequenceEqual(\"{member.Name}\"u8))");
+            reads.AppendLine($"    {{ {place} = {ReadOf(member.Type)}; continue; }}");
         }
 
         // Written by an engine that had more members than this one.
@@ -224,30 +265,64 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
         AddFormatterClass(type, writes.ToString(), reads.ToString(), name);
     }
 
-    // Properties and then fields, those of a base first, each that can be both read and written: as MessagePack takes
-    // them itself when a type has no marks, so files written that way are read here.
-    private static List<WrittenMember> MembersOf(ITypeSymbol type)
+    // Of the base first, its properties and then its fields, each both read and written: MessagePack's own order for a
+    // type without marks, so files written that way are read here.
+    private List<WrittenMember> MembersOf(INamedTypeSymbol type)
     {
         var bases = new Stack<ITypeSymbol>();
-        for (var current = type; current is { SpecialType: SpecialType.None }; current = current.BaseType)
+        for (ITypeSymbol current = type; current is { SpecialType: SpecialType.None }; current = current.BaseType)
         {
             bases.Push(current);
         }
 
-        var open = bases.SelectMany(current => current.GetMembers())
-            .Where(member => !member.IsStatic && member.DeclaredAccessibility == Accessibility.Public && !IsIgnored(member))
-            .ToList();
-        var properties = open.OfType<IPropertySymbol>()
-            .Where(property => !property.IsIndexer && IsOpen(property.GetMethod)
-                               && IsOpen(property.SetMethod) && !property.SetMethod.IsInitOnly)
-            .Select(property => new WrittenMember(property.Name, property.Type));
-        var fields = open.OfType<IFieldSymbol>()
-            .Where(field => !field.IsReadOnly && !field.IsConst && !field.IsImplicitlyDeclared)
-            .Select(field => new WrittenMember(field.Name, field.Type));
-        return properties.Concat(fields).ToList();
+        var members = new List<WrittenMember>();
+        var names = new HashSet<string>();
+        foreach (var member in bases.SelectMany(MembersDeclaredBy))
+        {
+            var isNew = names.Add(member.Name);
+            if (!isNew || IsLost(member, type))
+            {
+                _problems.Add(new DiagnosticInfo(MemberNotWritable, location, member.ToDisplayString()));
+            }
+            else if (member is IFieldSymbol field)
+            {
+                members.Add(new WrittenMember(field.Name, field.Type));
+            }
+            else if (member is IPropertySymbol property && IsOpen(property.GetMethod) && IsOpen(property.SetMethod))
+            {
+                members.Add(new WrittenMember(property.Name, property.Type));
+            }
+        }
+
+        return members;
     }
 
-    private static bool IsOpen(IMethodSymbol accessor) => accessor?.DeclaredAccessibility == Accessibility.Public;
+    private static IEnumerable<ISymbol> MembersDeclaredBy(ITypeSymbol type)
+    {
+        var open = type.GetMembers()
+            .Where(member => !member.IsStatic && IsOpen(member) && !IsIgnored(member))
+            .ToList();
+        return open.OfType<IPropertySymbol>().Where(property => !property.IsIndexer)
+            .Concat<ISymbol>(open.OfType<IFieldSymbol>().Where(field => !field.IsImplicitlyDeclared));
+    }
+
+    // What MessagePack fills through a constructor or an initializer, and a formatter written here can not.
+    private static bool IsLost(ISymbol member, INamedTypeSymbol type) => member switch
+    {
+        IPropertySymbol { IsRequired: true } or IFieldSymbol { IsRequired: true } => true,
+        IPropertySymbol { SetMethod: { IsInitOnly: true } set } => IsOpen(set),
+        IPropertySymbol property =>
+            IsOpen(property.GetMethod) && !IsOpen(property.SetMethod) && IsParameter(member, type),
+        IFieldSymbol { IsReadOnly: true } => IsParameter(member, type),
+        _ => false
+    };
+
+    private static bool IsParameter(ISymbol member, INamedTypeSymbol type) => type.InstanceConstructors
+        .Where(IsOpen)
+        .SelectMany(constructor => constructor.Parameters)
+        .Any(parameter => string.Equals(parameter.Name, member.Name, StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsOpen(ISymbol member) => member?.DeclaredAccessibility == Accessibility.Public;
 
     private static bool IsIgnored(ISymbol member) => member.GetAttributes()
         .Any(attribute => attribute.AttributeClass?.Name is "IgnoreMemberAttribute" or "IgnoreDataMemberAttribute");
@@ -310,19 +385,22 @@ internal sealed class FormattersWriter(INamedTypeSymbol resolver, LocationInfo l
         $$"""
           // <auto-generated/>
           using System;
+          using System.Collections.Generic;
 
           namespace {{resolver.ContainingNamespace.ToDisplayString()}};
 
           partial class {{resolver.Name}} : global::MessagePack.IFormatterResolver
           {
-              private static readonly global::System.Collections.Generic.Dictionary<global::System.Type, object> Formatters = new()
+              private static readonly Dictionary<Type, object> FormattersByType = new()
               {
           {{_entries.ToString().TrimEnd()}}
               };
 
               /// <inheritdoc/>
               public {{Formatters}}.IMessagePackFormatter<T> GetFormatter<T>() =>
-                  Formatters.TryGetValue(typeof(T), out var formatter) ? ({{Formatters}}.IMessagePackFormatter<T>)formatter : null;
+                  FormattersByType.TryGetValue(typeof(T), out var formatter)
+                      ? ({{Formatters}}.IMessagePackFormatter<T>)formatter
+                      : null;
           {{_classes}}}
 
           """;

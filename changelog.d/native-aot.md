@@ -1,8 +1,5 @@
 ### Added
 
-- `[GeneratedFormatters]` on a partial class has the formatters of MessagePack for the types it names, and for all they
-  hold, written at build time: each member by its name, as `ContractlessStandardResolver` writes it, with no code made
-  while the application runs. What cannot be written so is an error of the build.
 - `EnumValues` and `AssemblyReferences`: the values of an enum known only while running, and what an assembly refers to,
   in an application compiled ahead of time (NativeAOT) too.
 

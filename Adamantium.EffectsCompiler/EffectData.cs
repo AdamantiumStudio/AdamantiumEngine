@@ -48,15 +48,15 @@ namespace Adamantium.EffectsCompiler
             MessagePackSerializer.Serialize(deflate, this, Packed);
         }
 
-        // The lists by name: left to itself MessagePack makes their formatters by reflection, and a build ahead of time
-        // has none it was not told of.
+        // Only what is written at build time, so a list missing here fails on every platform and not only where
+        // MessagePack can not make its formatter itself.
         private static readonly IFormatterResolver Resolver = CompositeResolver.Create(
         [
             new ListFormatter<Shader>(), new ListFormatter<ConstantBuffer>(), new ListFormatter<ValueTypeParameter>(),
             new ListFormatter<ResourceParameter>(), new ListFormatter<WgslResource>(), new ListFormatter<Technique>(),
             new ListFormatter<Pass>(), new ListFormatter<PassResource>(), new ListFormatter<ShaderLink>(),
             new ListFormatter<HitGroup>(), new ListFormatter<ShaderMacro>(), new ListFormatter<string>()
-        ], [StandardResolver.Instance]);
+        ], [BuiltinResolver.Instance, AttributeFormatterResolver.Instance, SourceGeneratedFormatterResolver.Instance]);
 
         private static readonly MessagePackSerializerOptions Packed = MessagePackSerializerOptions.Standard
             .WithResolver(Resolver).WithCompression(MessagePackCompression.Lz4BlockArray);

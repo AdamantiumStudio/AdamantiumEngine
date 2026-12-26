@@ -22,8 +22,8 @@ public class AssetFormattersTests
 {
     private const int NestedModels = 2;
 
-    private static readonly MessagePackSerializerOptions MadeAtRunTime = MessagePackSerializerOptions.Standard.WithResolver(
-        CompositeResolver.Create(
+    private static readonly MessagePackSerializerOptions MadeAtRunTime = MessagePackSerializerOptions.Standard
+        .WithResolver(CompositeResolver.Create(
             [
                 new MeshFormatter(),
                 new ColorFormatter(),
@@ -35,7 +35,8 @@ public class AssetFormattersTests
                 new GenericDictionaryFormatter<string, SceneData.Sampler, SceneData.SamplerCollection>(),
                 new GenericDictionaryFormatter<string, SceneData.Texture, SceneData.TextureCollection>(),
                 new GenericDictionaryFormatter<string, SceneData.FrameCollection, SceneData.AnimationCollection>(),
-                new GenericDictionaryFormatter<string, SceneData.AnimationCollection, SceneData.AnimationSetCollection>(),
+                new GenericDictionaryFormatter<string, SceneData.AnimationCollection,
+                    SceneData.AnimationSetCollection>(),
                 new GenericCollectionFormatter<SceneData.KeyFrame, SceneData.FrameCollection>()
             ],
             [ContractlessStandardResolver.Instance]));
@@ -58,8 +59,8 @@ public class AssetFormattersTests
         Assert.That(written, Has.Length.EqualTo(before.Length));
         Assert.That(MessagePackSerializer.ConvertToJson(written, compressed),
             Is.EqualTo(MessagePackSerializer.ConvertToJson(before, compressed)));
-        Assert.That(
-            MessagePackSerializer.Serialize(MessagePackSerializer.Deserialize<SceneData>(written, compressed), MadeAtRunTime),
+        var read = MessagePackSerializer.Deserialize<SceneData>(written, compressed);
+        Assert.That(MessagePackSerializer.Serialize(read, MadeAtRunTime),
             Is.EqualTo(MessagePackSerializer.Serialize(scene, MadeAtRunTime)));
     }
 

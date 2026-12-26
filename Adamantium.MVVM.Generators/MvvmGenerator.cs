@@ -694,7 +694,8 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         sb.AppendLine();
         foreach (var reflected in properties.Select(p => p.ReflectedType).Where(t => t.Length > 0).Distinct())
         {
-            sb.AppendLine($"    [{DynamicDependency}({MemberTypes}.PublicProperties | {MemberTypes}.PublicFields, typeof({reflected}))]");
+            sb.Append($"    [{DynamicDependency}({MemberTypes}.PublicProperties | {MemberTypes}.PublicFields, ");
+            sb.AppendLine($"typeof({reflected}))]");
         }
 
         sb.AppendLine("    private static global::Adamantium.MVVM.PropertyAccessor[] Describe() =>");
@@ -848,8 +849,8 @@ public sealed class MvvmGenerator : IIncrementalGenerator
             : null;
     }
 
-    // Compiled ahead of time, a generic over a value type has code of its own, and with it the members reflection finds:
-    // the X a path reads off a Vector2<double> is there only when told of. Of a nullable, the value inside.
+    // Compiled ahead of time, a generic over a value type has only the members it is told of: without this a path finds
+    // no X in a Vector2<double>. Of a nullable, the value inside.
     private static string ReflectedTypeOf(ITypeSymbol type)
     {
         var value = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable

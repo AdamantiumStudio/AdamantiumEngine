@@ -14,8 +14,8 @@ namespace Adamantium.MessagePack.Generators;
 [Generator(LanguageNames.CSharp)]
 public sealed class FormattersGenerator : IIncrementalGenerator
 {
-    // The generator can not reference Adamantium.Core for nameof.
-    private const string AttributeName = "Adamantium.Core.Serialization.GeneratedFormattersAttribute";
+    // The generator can not reference Adamantium.Graphics.Core for nameof.
+    private const string AttributeName = "Adamantium.Graphics.Core.Assets.GeneratedFormattersAttribute";
     private const string WrittenByHandKey = "WrittenByHand";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)

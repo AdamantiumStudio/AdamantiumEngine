@@ -20,7 +20,9 @@ public static class AssemblyReferences
 
         return
         [
-            .. AppDomain.CurrentDomain.GetAssemblies().Where(other => other != assembly).Select(other => other.GetName())
+            .. AppDomain.CurrentDomain.GetAssemblies()
+                .Where(other => other != assembly)
+                .Select(other => other.GetName())
         ];
     }
 }

@@ -8,8 +8,9 @@ namespace Adamantium.CoreTests;
 [TestFixture]
 public class EnumValuesTests
 {
-    // An int enum, one of bytes with two names for a value, flags, and one with values below zero.
+    // Of ints and of bytes, flags, two names for a value, and values below zero.
     [TestCase(typeof(DayOfWeek))]
+    [TestCase(typeof(System.Security.SecurityRuleSet))]
     [TestCase(typeof(System.IO.FileAttributes))]
     [TestCase(typeof(System.Reflection.Emit.OperandType))]
     [TestCase(typeof(System.Runtime.InteropServices.VarEnum))]
