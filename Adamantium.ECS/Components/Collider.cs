@@ -256,7 +256,7 @@ namespace Adamantium.ECS.Components
                     isShaped = true;
                 }
 
-                // Made fitted, it fits at once; a fitted one fits again only for a kept value changed, as it does then.
+                // Made fitted, it fits at once; a fitted one fits again only for a held value changed, as it does then.
                 IsFitted = shape.IsFitted;
             }
             finally

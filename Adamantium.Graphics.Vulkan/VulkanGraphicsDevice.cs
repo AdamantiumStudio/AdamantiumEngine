@@ -739,7 +739,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
             offset = (offset + (ulong)region.Pixels.Length + step - 1) / step * step;
         }
 
-        // Kept as it was, whatever layout it is in and whoever read it last - a region updated leaves the rest whole.
+        // Stays as it was, whatever layout it is in and whoever read it last - a region updated leaves the rest whole.
         var commandBuffer = CurrentCommandBuffer;
         RecordImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.MemoryReadBit | AccessFlagBits2.MemoryWriteBit,
             AccessFlagBits2.TransferWriteBit, (ImageLayout)texture.Layout, ImageLayout.TransferDstOptimal,
@@ -1913,7 +1913,7 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         // draw that follows sends it AGAIN through SetDrawingState.
         if (viewports.Length == 1 && viewportsArray.Length == 1 && viewports[0] == viewportsArray[0]) return;
 
-        // Kept in an array WE own, refilled in place: a span cannot be stored, and re-allocating one per change would put
+        // Held in an array WE own, refilled in place: a span cannot be stored, and re-allocating one per change would put
         // back the allocation this exists to remove. See CurrentViewports - it is a live view, not a snapshot.
         if (viewportsArray.Length != viewports.Length) viewportsArray = new Viewport<float>[viewports.Length];
         viewports.CopyTo(viewportsArray);

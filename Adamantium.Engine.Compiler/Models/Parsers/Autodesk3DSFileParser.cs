@@ -90,7 +90,7 @@ namespace Adamantium.Engine.Compiler.Converter.Parsers
       //The walk descends into itself, so the mesh being read cannot live in a local
       private Mesh currentGeometry;
 
-      //Raw mesh data, kept until the whole mesh has been read - see the VertexList case
+      //Raw mesh data, held until the whole mesh has been read - see the VertexList case
       private List<Vector3<double>> rawPositions;
       private List<Vector2F> rawUVs;
       private List<int> faceIndices;
@@ -240,7 +240,7 @@ namespace Adamantium.Engine.Compiler.Converter.Parsers
                      currentGeometry = new Mesh { MeshTopology = PrimitiveType.TriangleList };
                      // Assembling right here was the trouble: the UV chunk comes AFTER the faces, so by the time
                      // the coordinates arrived the points had already been reordered and no longer matched them.
-                     // Everything is kept raw now and put together once the whole mesh has been read.
+                     // Everything is held raw now and put together once the whole mesh has been read.
                      rawPositions = new List<Vector3<double>>(vertexCount);
                      rawUVs = new List<Vector2F>();
                      faceIndices = new List<int>();

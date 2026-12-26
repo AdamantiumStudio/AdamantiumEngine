@@ -97,7 +97,7 @@ public sealed class PdfNewAnnotation
     /// prefix and an underscore (ISO 32000-2, annex E).</summary>
     public string ExtensionKey { get; init; }
 
-    /// <summary>The extension's data, kept under <see cref="ExtensionKey"/>.</summary>
+    /// <summary>The extension's data, stored under <see cref="ExtensionKey"/>.</summary>
     public PdfDictionary ExtensionData { get; init; }
 
     /// <summary>The annotation dictionary, of the page <paramref name="page"/>, its appearance as

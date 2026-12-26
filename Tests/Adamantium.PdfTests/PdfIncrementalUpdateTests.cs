@@ -138,7 +138,7 @@ public class PdfIncrementalUpdateTests
         update.DeclareExtension("AUUI", "2.0", 1);
         var written = update.Write();
 
-        Assert.That(written.AsSpan(0, original.Length).SequenceEqual(original), Is.True, "the file is kept byte for byte");
+        Assert.That(written.AsSpan(0, original.Length).SequenceEqual(original), Is.True, "the file is preserved byte for byte");
         var tail = Encoding.Latin1.GetString(written, original.Length, written.Length - original.Length);
         Assert.That(tail, Does.Contain("\nxref\n").Or.StartWith("xref\n"), "a table, as the file had");
         var reopened = PdfDocument.Open(written);
@@ -434,12 +434,12 @@ public class PdfIncrementalUpdateTests
         var update = new PdfIncrementalUpdate(document);
         var beyond = new PdfObjectId(40, 0);
         var value = new PdfDictionary();
-        value.Set("Kept", PdfBoolean.True);
+        value.Set("Added", PdfBoolean.True);
 
         update.Replace(beyond, value);
         var reopened = PdfDocument.Open(update.Write());
 
-        Assert.That(((PdfDictionary)reopened.Resolve(new PdfReference(beyond)))["Kept"], Is.SameAs(PdfBoolean.True));
+        Assert.That(((PdfDictionary)reopened.Resolve(new PdfReference(beyond)))["Added"], Is.SameAs(PdfBoolean.True));
         Assert.That(PdfValues.Integer(reopened.Trailer["Size"], reopened), Is.GreaterThan(40));
         Assert.Throws<ArgumentOutOfRangeException>(() => update.Replace(new PdfObjectId(3, 100000), value));
         Assert.Throws<ArgumentOutOfRangeException>(() => update.Remove(new PdfObjectId(0, 0)));

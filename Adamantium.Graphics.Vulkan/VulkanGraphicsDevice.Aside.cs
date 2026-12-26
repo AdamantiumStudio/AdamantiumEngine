@@ -8,7 +8,7 @@ namespace Adamantium.Graphics.Vulkan;
 
 internal partial class VulkanGraphicsDevice
 {
-    // An aside compute's own constants, each pool kept until the work it went with is done.
+    // An aside compute's own constants, each pool held until the work it went with is done.
     private const ulong AsideConstantsPage = 128 * 1024;
 
     private readonly List<(CommandBuffer Buffer, ulong Done)> _asideBuffers = new();

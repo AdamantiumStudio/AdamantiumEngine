@@ -160,7 +160,7 @@ namespace Adamantium.Engine.Compiler.Converter.Parsers
             metadata.ModificationDate = _asset.modified.Date;
 
             // The scale comes from meter, not name: the name is free-form ("centimeter", "cm", "units"), and when it
-            // failed to parse the model silently arrived at the wrong scale. The name is kept only as a label.
+            // failed to parse the model silently arrived at the wrong scale. The name serves only as a label.
             if (_asset.unit != null)
             {
                Enum.TryParse(_asset.unit.name, true, out UnitType named);

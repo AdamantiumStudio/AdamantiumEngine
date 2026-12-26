@@ -198,7 +198,7 @@ public class ProceduralShapeTests
         var untouched = mesh.Points;
 
         shape.RebuildWhenChanged();
-        var keptWhileUnchanged = ReferenceEquals(mesh.Points, untouched);
+        var sameWhileUnchanged = ReferenceEquals(mesh.Points, untouched);
         var before = mesh.Version;
         shape.Size = Size3;
         shape.RebuildWhenChanged();
@@ -208,7 +208,7 @@ public class ProceduralShapeTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(keptWhileUnchanged, Is.True, "nothing changed, nothing made");
+            Assert.That(sameWhileUnchanged, Is.True, "nothing changed, nothing made");
             Assert.That(entity.GetComponent<MeshData>().Mesh, Is.SameAs(mesh), "the same mesh, so its buffers are uploaded anew");
             Assert.That(mesh.Bounds.Size.Z, Is.EqualTo(Size3.Z).Within(1e-3));
             Assert.That(after, Is.Not.EqualTo(before), "every copy of it - the scene's buffers, the overlay's - sees a new version");

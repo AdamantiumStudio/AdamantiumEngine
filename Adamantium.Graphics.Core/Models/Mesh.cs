@@ -93,7 +93,7 @@ public class Mesh
     public int[] Indices { get; private set; }
 
     /// <summary>Per-vertex data beyond the arrays above, by the source's name for it - TEXCOORD_4, COLOR_1, JOINTS_1, a
-    /// custom _ID: kept as the source has it, in its own axes.</summary>
+    /// custom _ID: stored as the source has it, in its own axes.</summary>
     public Dictionary<string, VertexAttribute> Attributes { get; private set; }
 
     /// <summary>The shapes the mesh can blend toward, in the mesh's axes.</summary>
@@ -181,7 +181,7 @@ public class Mesh
         return triangleTree;
     }
 
-    /// <summary>A new tree of the mesh's triangles as they are now, kept by the caller: a skin refits its own.</summary>
+    /// <summary>A new tree of the mesh's triangles as they are now, held by the caller: a skin refits its own.</summary>
     public TriangleTree BuildTriangleTree() => new(NarrowPoints(), GatherTriangles());
 
     /// <summary>The mesh's triangles split into meshlets for mesh shaders, none for lines or points: split on first use

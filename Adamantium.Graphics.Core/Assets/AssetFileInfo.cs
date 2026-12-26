@@ -68,7 +68,7 @@ public sealed class AssetFileInfo
     /// <summary>Where an asset file was imported from; null for any other file, or one that does not say.</summary>
     public AssetSource Source => source.Value;
 
-    /// <summary>The asset's picture, decoded anew on each call and kept by no one here: a model's from its asset file, an
+    /// <summary>The asset's picture, decoded anew on each call and held by no one here: a model's from its asset file, an
     /// image's first frame, a scene's or a prefab's from the .png beside it. Given <paramref name="maxPixelSize"/>, it is decoded no larger than that on a side when its
     /// format can be shrunk - so nothing larger is held at all. Null for a kind with none, an asset file with none yet,
     /// or a file that cannot be read.</summary>

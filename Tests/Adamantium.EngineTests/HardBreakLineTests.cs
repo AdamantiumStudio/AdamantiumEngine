@@ -8,7 +8,7 @@ using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>An empty line between two hard breaks starts after the first of them: the line before kept both breaks, and
+/// <summary>An empty line between two hard breaks starts after the first of them: the line before took both breaks, and
 /// a caret at the start of the empty line stood on the line before.</summary>
 [TestFixture]
 public class HardBreakLineTests

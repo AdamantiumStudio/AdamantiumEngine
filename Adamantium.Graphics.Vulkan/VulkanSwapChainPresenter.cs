@@ -573,7 +573,7 @@ internal class VulkanSwapChainPresenter : SwapChainGraphicsPresenter
     }
 
     /// <summary>Said out loud because it is a change the USER asked for and cannot otherwise confirm: a policy that
-    /// silently kept the old mode is indistinguishable from one that took effect. Rare - only on a policy change or
+    /// silently held the old mode is indistinguishable from one that took effect. Rare - only on a policy change or
     /// a swapchain rebuild that lands on a different mode - so it cannot become noise.</summary>
     private void SetPresentMode(PresentModeKHR mode, string how)
     {

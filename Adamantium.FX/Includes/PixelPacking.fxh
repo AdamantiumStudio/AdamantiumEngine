@@ -1,4 +1,4 @@
-// What is kept for a pixel, in few bits: light, a way and a depth.
+// What is stored for a pixel, in few bits: light, a way and a depth.
 
 // The depth of a pixel that sees nothing.
 static const float NoSurface = 1e30f;

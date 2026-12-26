@@ -122,7 +122,7 @@ public class CellStreamerTests
     }
 
     // A mountain brings its cells nearer an observer above the flat ground beside it, so the partition cuts them many levels
-    // finer than their flat neighbors: the flat ones are cut to meet them - the mountain's detail by the observer kept, not
+    // finer than their flat neighbors: the flat ones are cut to meet them - the mountain's detail by the observer stays, not
     // given way to a coarse ancestor.
     [Test]
     public void BesideAMountain_TheDetailByTheObserverStays()
@@ -236,7 +236,7 @@ public class CellStreamerTests
         Settle(streamer, source, At(400, 400));
 
         Assert.That(source.LetGo, Is.SupersetOf(finest));
-        Assert.That(streamer.Loaded, Does.Contain(QuadTreePartition.Root), "the root is always kept");
+        Assert.That(streamer.Loaded, Does.Contain(QuadTreePartition.Root), "the root always stays");
         Assert.That(streamer.Loaded.Count, Is.EqualTo(source.Made.Count + source.Loading.Count(cell => !source.Made.Contains(cell))));
     }
 
@@ -263,7 +263,7 @@ public class CellStreamerTests
         Assert.That(source.LetGo, Is.Empty);
     }
 
-    // The flat cells cut only to meet a mountain's finer ones are kept across a border as the mountain's are.
+    // The flat cells cut only to meet a mountain's finer ones stay across a border as the mountain's do.
     [Test]
     public void BesideAMountain_ABorderCrossedBackAndForth_LetsNothingGo()
     {

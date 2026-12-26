@@ -96,7 +96,7 @@ namespace Adamantium.Engine.CompilerTests
             {
                 Assert.That(Vector3F.Dot(normal, face), Is.GreaterThan(0.99f),
                     "a derived normal has to agree with the face it was derived from");
-                Assert.That(Vector3F.Dot(normal, front), Is.GreaterThan(0.99f), "the front the file meant, kept on import");
+                Assert.That(Vector3F.Dot(normal, front), Is.GreaterThan(0.99f), "the front the file meant, preserved on import");
             }
         }
 

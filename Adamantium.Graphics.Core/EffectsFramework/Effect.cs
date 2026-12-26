@@ -56,7 +56,7 @@ public class Effect : GraphicsResource
     /// <summary>The constant buffers the values live in.</summary>
     public EffectCollection<EffectConstantBuffer> ConstantBuffers { get; } = new();
 
-    /// <summary>Where the resources set on the parameters are kept until a pass binds them.</summary>
+    /// <summary>Where the resources set on the parameters are held until a pass binds them.</summary>
     public IEffectResourceLinker ResourceLinker { get; private set; }
 
     /// <summary>The technique a pass of which was applied last; the first one until then.</summary>
@@ -466,23 +466,23 @@ public class Effect : GraphicsResource
 
     private void RetireStale(List<EffectParameter> previousParameters)
     {
-        var kept = new HashSet<EffectConstantBuffer>(ReferenceEqualityComparer.Instance);
+        var inUse = new HashSet<EffectConstantBuffer>(ReferenceEqualityComparer.Instance);
         foreach (var buffer in ConstantBuffers)
         {
-            kept.Add(buffer);
+            inUse.Add(buffer);
         }
 
         foreach (var parameter in previousParameters)
         {
             if (parameter.Buffer != null && !ReferenceEquals(Parameters[parameter.Name], parameter))
             {
-                kept.Add(parameter.Buffer);
+                inUse.Add(parameter.Buffer);
             }
         }
 
         foreach (var (description, buffer) in buffersByDeclaration.ToList())
         {
-            if (!kept.Contains(buffer))
+            if (!inUse.Contains(buffer))
             {
                 buffersByDeclaration.Remove(description);
                 RemoveToDispose(buffer);

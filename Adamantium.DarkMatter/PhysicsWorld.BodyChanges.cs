@@ -235,7 +235,7 @@ internal sealed partial class PhysicsWorld
     }
 
     // Gives the body mass - none for one not dynamic - its origin standing where it stood and its center of mass moving
-    // as that point of it moved. The parts it has stay in place, kept where they are from the new center; their
+    // as that point of it moved. The parts it has stay in place, held where they are from the new center; their
     // contacts stay theirs, and their boxes in the tree are measured again.
     private void Weigh(int index, in MassProperties mass)
     {

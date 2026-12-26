@@ -7,8 +7,8 @@
   play or pause, stop, previous, next and repeat are also commands, whose `CanExecute` says whether each can be done
   now. `AudioTrack` and `AudioRepeat` came with it from the Adamantium UI audio library.
 - `[Bindable(Coerce = nameof(Method))]` names a method `T Method(T value)` that returns the value the property takes:
-  one kept within bounds, or the current one to refuse what was set. When it returns other than what was set, the
-  change is raised even if the property kept its value, so a two-way binding takes the real value back.
+  one limited to bounds, or the current one to refuse what was set. When it returns other than what was set, the
+  change is raised even if the property's value stayed the same, so a two-way binding takes the real value back.
 - `[Bindable(ComparesByReference = true)]` compares by reference instead of by `Equals`, so a new instance equal to the
   old one, such as a record of the same values, is still a change.
 - New generator errors: `AMVVM005` for a `Coerce` that names no method taking and returning the property's type, and

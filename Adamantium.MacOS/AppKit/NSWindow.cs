@@ -79,7 +79,7 @@ public static unsafe class NSWindow
     public const nint PopUpMenuLevel = 101;
 
     /// <summary>A new window whose content is <paramref name="contentRect"/> in screen points, owned by the caller
-    /// and kept after <see cref="Close"/> until released.</summary>
+    /// and still there after <see cref="Close"/> until released.</summary>
     public static IntPtr Create(CGRect contentRect, NSWindowStyleMask style)
     {
         var window = ((delegate* unmanaged<IntPtr, IntPtr, CGRect, ulong, ulong, byte, IntPtr>)ObjCRuntime.MessageSend)(

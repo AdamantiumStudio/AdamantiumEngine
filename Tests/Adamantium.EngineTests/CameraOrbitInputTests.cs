@@ -304,7 +304,7 @@ public class CameraOrbitInputTests
         Assert.That(after.X, Is.EqualTo(before.X).Within(0.5), "the cube stays under the pointer");
     }
 
-    // Alt kept down between two drags: the second goes about what the pointer is on then.
+    // Alt held down between two drags: the second goes about what the pointer is on then.
     [Test]
     public void ASecondDragWithAltStillDown_TakesAPointOfItsOwn()
     {

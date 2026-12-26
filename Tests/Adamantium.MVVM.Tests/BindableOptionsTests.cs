@@ -27,33 +27,33 @@ public class BindableOptionsTests
     }
 
     [Test]
-    public void Coerce_ToTheValueAlreadyKept_IsRaisedSoABindingTakesItBack()
+    public void Coerce_ToTheValueAlreadyHeld_IsRaisedSoABindingTakesItBack()
     {
         var model = new CoercedViewModel { Level = 1 };
         var raised = Count(model, nameof(CoercedViewModel.Level));
 
         model.Level = 5;
         Assert.That(model.Level, Is.EqualTo(1));
-        Assert.That(raised(), Is.EqualTo(1), "5 was set, 1 is kept");
+        Assert.That(raised(), Is.EqualTo(1), "5 was set, 1 stays");
 
         model.Level = 1;
-        Assert.That(raised(), Is.EqualTo(1), "1 was set and kept: nothing changed");
+        Assert.That(raised(), Is.EqualTo(1), "1 was set and is there already: nothing changed");
     }
 
     [Test]
     public void Coerce_ToTheCurrentValue_RefusesTheOneSet()
     {
-        var model = new CoercedViewModel { Name = "kept" };
+        var model = new CoercedViewModel { Name = "current" };
         var raised = Count(model, nameof(CoercedViewModel.Name));
 
         model.Name = null;
 
-        Assert.That(model.Name, Is.EqualTo("kept"));
+        Assert.That(model.Name, Is.EqualTo("current"));
         Assert.That(raised(), Is.EqualTo(1));
     }
 
     [Test]
-    public void Coerce_GivesTheChangingHookTheValueKept()
+    public void Coerce_GivesTheChangingHookTheCoercedValue()
     {
         var model = new CoercedViewModel();
 

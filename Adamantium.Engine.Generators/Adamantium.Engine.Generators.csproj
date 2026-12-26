@@ -72,7 +72,7 @@
         <SlangForAnalyzer Condition="'$(UseVulkanSource)' != 'true'">$(SlangDir)\lib\netstandard2.0\Adamantium.Vulkan.Slang.dll</SlangForAnalyzer>
     </PropertyGroup>
 
-    <!-- The libraries NativeLibraryLoader extracts and loads, for each platform, taken from the bindings rather than kept
+    <!-- The libraries NativeLibraryLoader extracts and loads, for each platform, taken from the bindings rather than stored
          here, so they are always the build those bindings carry. The Slang runtime itself (slang-compiler, 25-35 MB)
          is not embedded: the consuming project hands the generator the path of the bindings that carry it. -->
     <ItemGroup>

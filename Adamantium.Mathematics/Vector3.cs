@@ -26,7 +26,7 @@ public static class Vector3
     public static Vector3<T> Create<T>(Vector2<T> value, T z) where T : unmanaged, INumber<T> => new(value, z);
 
     /// <summary>Writes each of <paramref name="points"/> less <paramref name="origin"/>, rounded to float, into
-    /// <paramref name="destination"/>: a world kept in double brought near a camera for the GPU, the subtraction done
+    /// <paramref name="destination"/>: a world held in double brought near a camera for the GPU, the subtraction done
     /// in double so nothing near the camera is lost. Many at a time in SIMD, each as the subtraction and the cast one
     /// by one give it.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="destination"/> is shorter than
@@ -39,7 +39,7 @@ public static class Vector3
             MemoryMarshal.Cast<Vector3<float>, float>(destination[..points.Length]));
     }
 
-    /// <summary>Writes each point kept as <paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/> less
+    /// <summary>Writes each point stored as <paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/> less
     /// <paramref name="origin"/>, rounded to float, into <paramref name="destinationX"/>,
     /// <paramref name="destinationY"/>, <paramref name="destinationZ"/>, as <see cref="Narrow(ReadOnlySpan{Vector3{double}}, Vector3{double}, Span{Vector3{float}})"/>
     /// does.</summary>
@@ -192,7 +192,7 @@ public static class Vector3
             vector.X * transform.Row1 + vector.Y * transform.Row2 + vector.Z * transform.Row3;
 
         /// <summary>The point <paramref name="vector"/>, with a W of one, times <paramref name="transform"/>, the W of the
-        /// answer kept.</summary>
+        /// answer retained.</summary>
         public static Vector4<T> Transform(Vector3<T> vector, Matrix4x4<T> transform) => Matrix4x4Simd.TransformPoint(vector, transform);
 
         /// <summary>The point <paramref name="coordinate"/> times <paramref name="transform"/>, divided by the W of the
@@ -221,7 +221,7 @@ public static class Vector3
             }
         }
 
-        /// <summary>Writes each point of <paramref name="source"/> times <paramref name="transform"/>, W kept, into
+        /// <summary>Writes each point of <paramref name="source"/> times <paramref name="transform"/>, W retained, into
         /// <paramref name="destination"/>.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="destination"/> is shorter than
         /// <paramref name="source"/>.</exception>
@@ -263,7 +263,7 @@ public static class Vector3
             }
         }
 
-        /// <summary>Writes each point kept as <paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/> projected
+        /// <summary>Writes each point stored as <paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/> projected
         /// by <paramref name="transform"/> into <paramref name="destinationX"/>, <paramref name="destinationY"/>,
         /// <paramref name="destinationZ"/> - many points at a time in SIMD, each the same number as
         /// <c>TransformCoordinate(Vector3&lt;T&gt;, Matrix4x4&lt;T&gt;)</c> gives it, only a NaN maybe another NaN. A
@@ -277,7 +277,7 @@ public static class Vector3
             Matrix4x4Batch.TransformCoordinate(x, y, z, transform, destinationX, destinationY, destinationZ);
         }
 
-        /// <summary>Writes each direction kept as <paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/> times
+        /// <summary>Writes each direction stored as <paramref name="x"/>, <paramref name="y"/>, <paramref name="z"/> times
         /// <paramref name="transform"/>, without translation, into <paramref name="destinationX"/>,
         /// <paramref name="destinationY"/>, <paramref name="destinationZ"/> - many at a time in SIMD, each the same
         /// number as <c>TransformNormal(Vector3&lt;T&gt;, Matrix4x4&lt;T&gt;)</c> gives it, only a NaN maybe another NaN. A
@@ -317,7 +317,7 @@ public static class Vector3
         }
 
         /// <summary>Writes <paramref name="source"/> made perpendicular to one another, in order, into
-        /// <paramref name="destination"/> (modified Gram-Schmidt); lengths are kept.</summary>
+        /// <paramref name="destination"/> (modified Gram-Schmidt); lengths are preserved.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="destination"/> is shorter than
         /// <paramref name="source"/>.</exception>
         public static void Orthogonalize(Span<Vector3<T>> destination, params ReadOnlySpan<Vector3<T>> source)

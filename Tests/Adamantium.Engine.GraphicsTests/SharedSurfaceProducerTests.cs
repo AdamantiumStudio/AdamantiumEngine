@@ -144,7 +144,7 @@ public class SharedSurfaceProducerTests
         var first = producer.Surface;
 
         Frame(device, large, producer, 16, 16);
-        Assert.That(producer.Surface, Is.SameAs(first), "the old ring is kept until the new one holds a frame");
+        Assert.That(producer.Surface, Is.SameAs(first), "the old ring stays until the new one holds a frame");
 
         Frame(device, large, producer, 16, 16);
         Assert.Multiple(() =>

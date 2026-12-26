@@ -14,4 +14,4 @@
 ### Fixed
 
 - A project's physics with sleeping off and a time to sleep below zero is refused, as it is with sleeping on: the time
-  is kept to come back when sleeping is turned on, and was refused only then.
+  is saved to come back when sleeping is turned on, and was refused only then.

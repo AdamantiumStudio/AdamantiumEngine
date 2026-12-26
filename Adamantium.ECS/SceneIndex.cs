@@ -9,7 +9,7 @@ namespace Adamantium.ECS;
 /// <summary>
 /// Where the meshes of a world stand, so a ray asks a <see cref="DynamicAabbTree{TItem, TNumber}"/> instead of visiting
 /// every entity: each mesh entity's box in the world, camera-independent, in double so a box far from the origin keeps
-/// its size. Kept frame by frame by whoever walks the world's transforms:
+/// its size. Updated frame by frame by whoever walks the world's transforms:
 /// <see cref="BeginFrame"/>, then <see cref="Place"/> for each entity whose box may have changed and <see cref="MarkSeen"/>
 /// for the rest, then <see cref="EndFrame"/>, which lets go of the ones the frame did not meet.
 /// </summary>

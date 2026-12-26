@@ -14,7 +14,7 @@ public sealed class ContentAsset
     /// <summary>Optional processor name. When empty, no processing step is run.</summary>
     public string Processor { get; set; }
 
-    /// <summary>Logical load name. When empty, defaults to <see cref="Source"/> (extension kept).</summary>
+    /// <summary>Logical load name. When empty, defaults to <see cref="Source"/> (extension included).</summary>
     public string LogicalName { get; set; }
 
     /// <summary>Per-asset import settings (none = importer/processor defaults).</summary>

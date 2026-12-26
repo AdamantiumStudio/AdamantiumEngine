@@ -36,15 +36,15 @@ public class FrameTests
         var values = new uint[16 * 1024 * 1024];
         Array.Fill(values, 7u);
         var size = (ulong)values.Length * sizeof(uint);
-        using var kept = Buffer.New(_device, size, BufferUsageFlags.StorageBuffer);
+        using var written = Buffer.New(_device, size, BufferUsageFlags.StorageBuffer);
         using var read = Buffer.New(_device, size, BufferUsageFlags.StorageBuffer, BufferMemoryUsage.ReadFromGpu);
         _device.DeviceWaitIdle();
         var before = _metal.MemoryBlockBytes;
 
         // No frame is in flight, but the copies are; what they read goes once they are done.
-        kept.SetDataAside(values);
+        written.SetDataAside(values);
         _metal.ReleaseRetired();
-        read.Implementation.CopyFromAside(kept, size);
+        read.Implementation.CopyFromAside(written, size);
         _device.DeviceWaitIdle();
 
         Assert.That(Array.TrueForAll(read.GetData<uint>(), value => value == 7), Is.True);
@@ -149,10 +149,10 @@ public class FrameTests
     [Test]
     public void ASignalOfAFrameBrokenOff_GoesWithTheNext_UnlessItsTimelineIsGone()
     {
-        using var kept = new TimelineSemaphore(_device, "kept");
+        using var alive = new TimelineSemaphore(_device, "alive");
         var gone = new TimelineSemaphore(_device, "gone");
         Begin(Colors.Red);
-        _device.SignalTimeline(kept, 2);
+        _device.SignalTimeline(alive, 2);
         _device.SignalTimeline(gone, 2);
         _device.FrameEnded();
         gone.Dispose();
@@ -162,7 +162,7 @@ public class FrameTests
         End();
         _device.DeviceWaitIdle();
 
-        Assert.That(() => kept.Value, Is.EqualTo(2).After(1000, 5));
+        Assert.That(() => alive.Value, Is.EqualTo(2).After(1000, 5));
         Assert.That(_metal.IsLost, Is.False);
     }
 

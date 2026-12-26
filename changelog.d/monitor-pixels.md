@@ -6,7 +6,7 @@
   them in charge of another: one in a scene at a time, the rest are left to the game.
 - `Scene.FindGameCamera`: the camera a game starts with - the one hung on what the player is in charge of, else the
   first in the scene.
-- `InputScheme`: which controls the actions of a map are on, kept in an `.acontrols` file and loaded as an asset.
+- `InputScheme`: which controls the actions of a map are on, saved in an `.acontrols` file and loaded as an asset.
   `InputActionMap.Scheme` puts one on a map; an action it says nothing of stays where the map has it.
 - `Gamepad.Model`: which gamepad it is - an Xbox one, an Elite Series 2, a DualSense and others.
 - `Gamepad.WithheldButtons` and `RequestWithheldButtons`: the buttons a system keeps from a program until its user

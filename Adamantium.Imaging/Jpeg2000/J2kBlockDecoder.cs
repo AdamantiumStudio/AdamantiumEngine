@@ -5,7 +5,7 @@ namespace Adamantium.Imaging.Jpeg2000;
 
 /// <summary>Decodes the coefficients of code-blocks (ITU-T T.800, annex D): significance propagation, magnitude
 /// refinement and cleanup passes from the most significant bit-plane down, in stripes of four rows. Its buffers are
-/// kept from one block to the next.</summary>
+/// reused from one block to the next.</summary>
 internal sealed class J2kBlockDecoder
 {
     private const int Significant = 1;

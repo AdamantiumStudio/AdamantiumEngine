@@ -46,7 +46,7 @@ public sealed partial class SceneBuilder
         this.assets = assets;
     }
 
-    /// <summary>The game's components the last build could not make - their code threw; their entries are kept.</summary>
+    /// <summary>The game's components the last build could not make - their code threw; their entries stay.</summary>
     public IReadOnlyList<GameComponentProblem> Problems { get; private set; } = [];
 
     /// <summary>Loads the models of <paramref name="scene"/>, then builds it: for a world no frame is running in. A
@@ -282,7 +282,7 @@ public sealed partial class SceneBuilder
     }
 
     /// <summary>Puts on <paramref name="entity"/>, made for <paramref name="entry"/>, what the entry says of it - its
-    /// place and the settings of its kind - as building it does; the components kept by type are put back by
+    /// place and the settings of its kind - as building it does; the components saved by type are put back by
     /// <see cref="ApplyComponents"/>. For a scene put back as it was. On the world's thread.</summary>
     internal static void Apply(Entity entity, ScenePlacement entry)
     {
@@ -307,7 +307,7 @@ public sealed partial class SceneBuilder
         }
     }
 
-    /// <summary>Makes the components of <paramref name="entity"/> kept by type those of <paramref name="entries"/> - none
+    /// <summary>Makes the components of <paramref name="entity"/> saved by type those of <paramref name="entries"/> - none
     /// for null: one of a kind not there is taken off, one there gets the entry's values, one missing is put on. On the
     /// world's thread.</summary>
     internal static void ApplyComponents(Entity entity, IReadOnlyList<SceneComponent> entries, IWorldCode code,
@@ -330,7 +330,7 @@ public sealed partial class SceneBuilder
         var unloaded = entity.GetComponent<UnloadedComponents>();
         foreach (var entry in entries)
         {
-            // Kept as it was read - its code not loaded: no game changed it, it is there still.
+            // Held as it was read - its code not loaded: no game changed it, it is there still.
             if (SceneComponents.FindType(code, entry.Type) == null)
                 continue;
 
@@ -340,7 +340,7 @@ public sealed partial class SceneBuilder
             }
             else if (!HasUnloadedOfType(unloaded, entry.Type))
             {
-                // A second of a kind, or one whose code threw, is kept as it was read already: not again.
+                // A second of a kind, or one whose code threw, is held as it was read already: not again.
                 SceneComponents.Attach(entity, entry, code, problems);
             }
         }
@@ -349,14 +349,14 @@ public sealed partial class SceneBuilder
     // Null when there are none: most entities have none, and a game stopping puts every one back.
     private static List<Component> SavedComponentsOf(Entity entity)
     {
-        List<Component> kept = null;
+        List<Component> saved = null;
         foreach (var component in entity.Components)
         {
             if (component is Component each && SceneComponents.IsSaved(each.GetType()))
-                (kept ??= []).Add(each);
+                (saved ??= []).Add(each);
         }
 
-        return kept;
+        return saved;
     }
 
     private static bool HasUnloadedOfType(UnloadedComponents unloaded, string type)
@@ -527,7 +527,7 @@ public sealed partial class SceneBuilder
         var type = world.Satellites.Get<IWorldCode>().FindType<ProceduralShape>(entry.Type);
         if (type == null)
         {
-            Log.Logger.Warning("Scene: the shape {Type} of {Name} is not loaded; it is kept as it was read",
+            Log.Logger.Warning("Scene: the shape {Type} of {Name} is not loaded; it stays as it was read",
                 entry.Type, entry.Name);
             return null;
         }
@@ -541,7 +541,7 @@ public sealed partial class SceneBuilder
         catch (Exception exception) when (exception is TargetInvocationException or TypeInitializationException)
         {
             Log.Logger.Error(exception.InnerException ?? exception,
-                "Scene: the shape {Type} of {Name} could not be made; it is kept as it was read", entry.Type, entry.Name);
+                "Scene: the shape {Type} of {Name} could not be made; it stays as it was read", entry.Type, entry.Name);
             return null;
         }
     }
@@ -569,9 +569,9 @@ public sealed partial class SceneBuilder
             return;
 
         List<JointEdits> named = null;
-        foreach (var kept in entry.Joints ?? [])
+        foreach (var saved in entry.Joints ?? [])
         {
-            if (kept?.ToEdits() is not { } edits)
+            if (saved?.ToEdits() is not { } edits)
             {
                 Log.Logger.Warning("Scene: a joint of {Name} is of a kind this engine does not know; it is left out",
                     entry.Name);
@@ -581,10 +581,10 @@ public sealed partial class SceneBuilder
             // Named, it stays even when left out below: the entity keeps the joint of that kind it has.
             (named ??= []).Add(edits);
             Entity connected = null;
-            if (kept.Connected is { } uid && !byId.TryGetValue(uid, out connected))
+            if (saved.Connected is { } uid && !byId.TryGetValue(uid, out connected))
             {
                 Log.Logger.Warning("Scene: a joint of {Name} holds to {Connected}, which the scene does not hold; it is "
-                                   + "left out", entry.Name, kept.ConnectedText);
+                                   + "left out", entry.Name, saved.ConnectedText);
                 continue;
             }
 
@@ -601,9 +601,9 @@ public sealed partial class SceneBuilder
     private static void ApplyPhysics(Entity entity, ScenePlacement entry)
     {
         var body = entity.GetComponent<RigidBody>();
-        if (entry.Body is { } kept)
+        if (entry.Body is { } saved)
         {
-            if (kept.ToEdits() is not { } edits)
+            if (saved.ToEdits() is not { } edits)
             {
                 Log.Logger.Warning("Scene: the body of {Name} is of a kind this engine does not know; it is left out",
                     entry.Name);
@@ -645,7 +645,7 @@ public sealed partial class SceneBuilder
                 PhysicsParts.SetCollider(entity, kind);
             }
 
-            // Only on a collider of that kind: one kept for a mesh it could not be fitted to has sizes of its own. A
+            // Only on a collider of that kind: one left for a mesh it could not be fitted to has sizes of its own. A
             // shape read with nothing but defaults is none.
             var wanted = shape.Collider.Shape is { } read && !read.HoldsDefaults() ? read : null;
             if (entity.GetComponent<Collider>() is { } collider && PhysicsParts.KindOf(collider) == kind

@@ -18,7 +18,7 @@ public sealed class HdrRenderTarget : RenderTarget
     private HdrRenderTarget(IGraphicsDevice device, TextureDescription description, string name)
         : base(device, description, name)
     {
-        // Copies the GPU has no memory for: the target let go with them, none of it kept.
+        // Copies the GPU has no memory for: the target let go with them, none of it left.
         try
         {
             glowCopies = MakeGlowCopies(device, description.Width, description.Height, name);

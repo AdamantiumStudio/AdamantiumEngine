@@ -91,20 +91,20 @@ internal sealed class MetalShader
     private static byte[] RemoveNames(byte[] spirv)
     {
         var words = MemoryMarshal.Cast<byte, uint>(spirv);
-        var kept = new List<uint>(words.Length);
-        kept.AddRange(words[..HeaderWords]);
+        var remaining = new List<uint>(words.Length);
+        remaining.AddRange(words[..HeaderWords]);
         for (var at = HeaderWords; at < words.Length;)
         {
             var length = Math.Max((int)(words[at] >> 16), 1);
             if ((words[at] & ushort.MaxValue) is not (NameInstruction or MemberNameInstruction))
             {
-                kept.AddRange(words.Slice(at, length));
+                remaining.AddRange(words.Slice(at, length));
             }
 
             at += length;
         }
 
-        return MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(kept)).ToArray();
+        return MemoryMarshal.AsBytes(CollectionsMarshal.AsSpan(remaining)).ToArray();
     }
 
     private static void SetOptions(SpirvCompiler compiler)

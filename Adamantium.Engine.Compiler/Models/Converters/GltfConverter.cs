@@ -13,7 +13,7 @@ using Adamantium.Mathematics;
 namespace Adamantium.Engine.Compiler.Models.Converters;
 
 /// <summary>Imports a glTF 2.0 asset, <c>.gltf</c> or <c>.glb</c>: its nodes into the model tree, each primitive of a
-/// mesh into a mesh of its own with its material, its materials with every PBR value kept, and its images - in files
+/// mesh into a mesh of its own with its material, its materials with every PBR value intact, and its images - in files
 /// beside it or carried inside. glTF is Y up, right-handed, in meters; the axes are changed to the engine's after.
 /// Its texture coordinates start at the image's top left, so v is read turned over: the axis change turns it back, as
 /// it turns those of formats starting at the bottom left.</summary>
@@ -24,7 +24,7 @@ public class GltfConverter : ConverterBase
     private const string OtherNodesId = "otherNodes";
     private const string DracoExtension = "KHR_draco_mesh_compression";
 
-    // The attributes a Mesh has arrays of; any other is kept by its name.
+    // The attributes a Mesh has arrays of; any other is stored by its name.
     private static readonly HashSet<string> DrawnAttributes =
     [
         "POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "TEXCOORD_2", "TEXCOORD_3", "COLOR_0", "JOINTS_0", "WEIGHTS_0"
@@ -44,7 +44,7 @@ public class GltfConverter : ConverterBase
         {
             if (!GltfFile.SupportedExtensions.Contains(used))
             {
-                Tell($"the glTF extension {used} is kept as the file has it, not understood");
+                Tell($"the glTF extension {used} is stored as the file has it, not understood");
             }
         }
 
@@ -105,13 +105,13 @@ public class GltfConverter : ConverterBase
         var root = file.Root;
         foreach (var scene in root.Scenes)
         {
-            var kept = new SceneData.Scene { Name = scene.Name, Extra = ExtraOf(scene.Extras, scene.Extensions) };
+            var converted = new SceneData.Scene { Name = scene.Name, Extra = ExtraOf(scene.Extras, scene.Extensions) };
             foreach (var node in scene.Nodes)
             {
-                kept.Roots.Add(NodeId(node));
+                converted.Roots.Add(NodeId(node));
             }
 
-            SceneDataContainer.Scenes.Add(kept);
+            SceneDataContainer.Scenes.Add(converted);
         }
 
         if (root.Scenes.Count > 0)
@@ -130,7 +130,7 @@ public class GltfConverter : ConverterBase
             var scene = SceneDataContainer.DefaultScene;
             if (root.Scenes.Count > 1)
             {
-                Tell($"only scene {scene} of the {root.Scenes.Count} the asset has is shown; the others are kept");
+                Tell($"only scene {scene} of the {root.Scenes.Count} the asset has is shown; the others are stored");
             }
 
             return root.Scenes[scene].Nodes;
@@ -228,7 +228,7 @@ public class GltfConverter : ConverterBase
         }
     }
 
-    // EXT_mesh_gpu_instancing: each copy's translation, rotation and scale, the rest kept by name.
+    // EXT_mesh_gpu_instancing: each copy's translation, rotation and scale, the rest stored by name.
     private void ReadInstances(SceneData.Model model, GltfNode node)
     {
         if (node.Extensions == null || !node.Extensions.TryGetValue("EXT_mesh_gpu_instancing", out var extension)
@@ -287,7 +287,7 @@ public class GltfConverter : ConverterBase
             model.Instances.Add(copy);
         }
 
-        Tell("copies of a mesh drawn many times over (EXT_mesh_gpu_instancing) are kept, not drawn");
+        Tell("copies of a mesh drawn many times over (EXT_mesh_gpu_instancing) are stored, not drawn");
     }
 
     private void ReadSkins(HashSet<int> imported, HashSet<int> shown)
@@ -341,7 +341,7 @@ public class GltfConverter : ConverterBase
         return controller;
     }
 
-    // Meshes, cameras and skins no node read uses are kept too: a mesh under OtherNodes, the rest by their own keys.
+    // Meshes, cameras and skins no node read uses are stored too: a mesh under OtherNodes, the rest by their own keys.
     private void ReadUnused(HashSet<int> imported)
     {
         var root = file.Root;
@@ -425,7 +425,7 @@ public class GltfConverter : ConverterBase
 
                 if (channel.Target.Path == "weights")
                 {
-                    Tell("morph target weights are kept, not animated");
+                    Tell("morph target weights are stored, not animated");
                     continue;
                 }
 
@@ -705,7 +705,7 @@ public class GltfConverter : ConverterBase
             {
                 if (extension != DracoExtension)
                 {
-                    Tell($"the primitive extension {extension} is kept as the file has it, not used");
+                    Tell($"the primitive extension {extension} is stored as the file has it, not used");
                 }
             }
         }
@@ -762,7 +762,7 @@ public class GltfConverter : ConverterBase
             mesh.SetJointIndices(indices4).SetJointWeights(weights4);
             if (primitive.Attributes.ContainsKey("JOINTS_1"))
             {
-                Tell("a vertex's joints past its first four are kept, not used");
+                Tell("a vertex's joints past its first four are stored, not used");
             }
         }
 
@@ -783,7 +783,7 @@ public class GltfConverter : ConverterBase
         {
             mesh.SetMorphTargets(MorphTargets(gltfMesh, primitive));
             mesh.MorphWeights = gltfMesh.Weights is { } meshWeights ? (float[])meshWeights.Clone() : new float[primitive.Targets.Count];
-            Tell("morph targets are kept, not drawn");
+            Tell("morph targets are stored, not drawn");
         }
 
         if (primitive.Material is { } material && material < file.Root.Materials.Count)
@@ -887,7 +887,7 @@ public class GltfConverter : ConverterBase
         for (int i = 0; i < textures.Count; i++)
         {
             var texture = textures[i];
-            var kept = new SceneData.Texture
+            var converted = new SceneData.Texture
             {
                 ID = TextureId(i),
                 Name = texture.Name,
@@ -903,12 +903,12 @@ public class GltfConverter : ConverterBase
                     if (extension.ValueKind == JsonValueKind.Object && extension.TryGetProperty("source", out var other)
                         && other.TryGetInt32(out var image) && (uint)image < (uint)file.Root.Images.Count)
                     {
-                        kept.Sources[name] = ImageId(image);
+                        converted.Sources[name] = ImageId(image);
                     }
                 }
             }
 
-            SceneDataContainer.Textures[kept.ID] = kept;
+            SceneDataContainer.Textures[converted.ID] = converted;
         }
     }
 
@@ -1106,7 +1106,7 @@ public class GltfConverter : ConverterBase
 
                     if (name != "KHR_materials_emissive_strength")
                     {
-                        Tell($"the material extension {name} is kept, not drawn");
+                        Tell($"the material extension {name} is stored, not drawn");
                     }
                 }
             }
@@ -1324,7 +1324,7 @@ public class GltfConverter : ConverterBase
         var texture = file.Root.Textures[info.Index];
         if (texture.Source is not { } source || source >= file.Root.Images.Count)
         {
-            Tell("a texture only in a format by extension (KTX2, WebP, AVIF) is kept, not drawn");
+            Tell("a texture only in a format by extension (KTX2, WebP, AVIF) is stored, not drawn");
             return null;
         }
 

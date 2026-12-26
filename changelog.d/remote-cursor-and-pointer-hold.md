@@ -7,5 +7,5 @@
 
 ### Fixed
 
-- Adamantium.UniverseHost: a universe shown in another process kept its cursor and its hold of the pointer to itself -
+- Adamantium.UniverseHost: a universe shown in another process did not tell its cursor or its hold of the pointer -
   `RemoteUniverseOutput` stored the cursor and ignored `HoldPointer`; both are now told to the viewer.

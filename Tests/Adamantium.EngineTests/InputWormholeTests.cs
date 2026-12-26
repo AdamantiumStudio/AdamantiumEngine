@@ -302,7 +302,7 @@ public class InputWormholeTests
         Assert.That(output.Input.PointerEvents, Is.Empty);
     }
 
-    // A fast mouse sends hundreds of moves between two frames: of those in a row only where the last went is kept.
+    // A fast mouse sends hundreds of moves between two frames: of those in a row only where the last went remains.
     [Test]
     public void MovesInARow_ComeAsTheLast()
     {

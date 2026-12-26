@@ -52,7 +52,7 @@ public class AudioPlayerTests
         Assert.That(told, Does.Contain(tracks[0]).And.Contain(tracks[1]).And.Contain(null));
     }
 
-    // Nothing is kept of a track off the list; the tracks left are numbered anew.
+    // Nothing remains of a track off the list; the tracks left are numbered anew.
     [Test]
     public void ATrackTakenOffTheList_IsForgotten()
     {

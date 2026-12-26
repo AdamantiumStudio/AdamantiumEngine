@@ -92,7 +92,7 @@ public sealed class Image : DisposableObject
     /// <summary>How many bytes the image takes.</summary>
     public ulong TotalSizeInBytes { get; }
 
-    /// <summary>The picture an animation was loaded from - its frames, delays and plays - kept to be saved as it was;
+    /// <summary>The picture an animation was loaded from - its frames, delays and plays - held to be saved as it was;
     /// null for an image made here or loaded from a still picture.</summary>
     public IRawBitmap Frames { get; private set; }
 
@@ -272,7 +272,7 @@ public sealed class Image : DisposableObject
     }
 
     /// <summary>An image of <paramref name="bitmap"/>: every layer, mip level and depth slice of one that has them, as
-    /// a DDS does; another's frames as layers, the picture kept at <see cref="Frames"/> when it has several.</summary>
+    /// a DDS does; another's frames as layers, the picture held at <see cref="Frames"/> when it has several.</summary>
     public static Image From(IRawBitmap bitmap)
     {
         var description = bitmap.GetImageDescription();

@@ -139,7 +139,7 @@ public class BaselineGridTests
 
     [TestCase(TextTrimming.None)]
     [TestCase(TextTrimming.CharEllipses)]
-    public void InAFixedHeight_EveryLineThatIsKeptStartsInside(TextTrimming trimming)
+    public void InAFixedHeight_EveryLineThatRemainsStartsInside(TextTrimming trimming)
     {
         var layout = Layout(new BaselineGrid(Step));
         layout.ProcessText(Prose, FontSize, new Size<double>(300, 50), TextWrapping.WrapByWords, trimming,

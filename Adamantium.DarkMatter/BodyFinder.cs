@@ -7,7 +7,7 @@ namespace Adamantium.DarkMatter;
 /// then any <c>Where</c>, each keeping fewer. It walks the bodies the last step read, as they stood then, and ends in
 /// an answer - <see cref="Into"/>, <see cref="Count"/>, <see cref="Any"/>, <see cref="First"/>, an aggregate, a
 /// <c>foreach</c> - in actions on every body found, each the simulation's own, or goes on as an order, a grouping, a
-/// projection or a join. Nothing is allocated, but by a lambda's closure. It walks in no order kept; an order is told by
+/// projection or a join. Nothing is allocated, but by a lambda's closure. It walks in no set order; an order is told by
 /// <see cref="OrderBy{TKey}(Func{BodyView, TKey})"/> or <see cref="NearestTo"/>.
 /// </summary>
 public readonly ref struct BodyFinder<TFilter>
@@ -334,7 +334,7 @@ public readonly ref struct BodyFinder<TFilter>
     private double Aggregate(Func<BodyView, double> value, bool takesLeast)
     {
         ArgumentNullException.ThrowIfNull(value);
-        var kept = double.NaN;
+        var best = double.NaN;
         var isFound = false;
         foreach (var body in this)
         {
@@ -347,13 +347,13 @@ public readonly ref struct BodyFinder<TFilter>
                 continue;
             }
 
-            if (!isFound || (takesLeast ? next < kept : next > kept))
-                kept = next;
+            if (!isFound || (takesLeast ? next < best : next > best))
+                best = next;
 
             isFound = true;
         }
 
-        return kept;
+        return best;
     }
 
     private BodyFinder<TFilter> With(FindConditions conditions)

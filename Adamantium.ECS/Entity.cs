@@ -137,7 +137,7 @@ namespace Adamantium.ECS
         /// </summary>
         public Scene Scene => owner != null ? owner.Scene : scene;
 
-        // A root's own scene, kept while it hangs under an owner: the one it comes back to once it has none.
+        // A root's own scene, remembered while it hangs under an owner: the one it comes back to once it has none.
         internal Scene OwnScene => scene;
 
         internal void SetScene(Scene value) => scene = value;

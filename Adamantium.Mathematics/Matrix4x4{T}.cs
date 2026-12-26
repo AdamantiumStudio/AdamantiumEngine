@@ -433,7 +433,7 @@ public struct Matrix4x4<T> : IEquatable<Matrix4x4<T>>, IFormattable where T : un
         return T.IsNormal(determinant) && T.IsFinite(sum.X + sum.Y + sum.Z + sum.W) ? result : InvertScaled(value);
     }
 
-    /// <summary>The rows made perpendicular to one another (modified Gram-Schmidt), the first kept.</summary>
+    /// <summary>The rows made perpendicular to one another (modified Gram-Schmidt), the first left as it is.</summary>
     public static Matrix4x4<T> Orthogonalize(Matrix4x4<T> value)
     {
         Span<Vector4<T>> rows = [value.Row1, value.Row2, value.Row3, value.Row4];

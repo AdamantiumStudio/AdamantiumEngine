@@ -58,18 +58,18 @@ public class BodyQueryTests
         });
     }
 
-    // More found than the buffer holds: the first in the order are kept, wherever they come in the walk.
+    // More found than the buffer holds: the first in the order stay, wherever they come in the walk.
     [Test]
     public void AnOrderInABufferTooSmall_KeepsTheFirstInTheOrder()
     {
         Span<BodyId> two = stackalloc BodyId[2];
         var count = _simulation.Find().OrderByDescending(static body => body.Mass).Into(two);
-        var kept = two[..count].ToArray();
+        var heaviest = two[..count].ToArray();
         var lightest = _simulation.Find().Dynamic().OrderBy(static body => body.Mass).First();
 
         Assert.Multiple(() =>
         {
-            Assert.That(kept, Is.EqualTo((BodyId[])[_heavy, _light]));
+            Assert.That(heaviest, Is.EqualTo((BodyId[])[_heavy, _light]));
             Assert.That(lightest, Is.EqualTo(_piece));
         });
     }

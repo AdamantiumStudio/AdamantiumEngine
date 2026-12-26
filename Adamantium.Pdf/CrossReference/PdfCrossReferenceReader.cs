@@ -162,10 +162,10 @@ internal sealed class PdfCrossReferenceReader
                 }
 
                 var number = (int)(token.Integer + i);
-                var kept = (int)Math.Clamp(generation.Integer, 0, ushort.MaxValue);
+                var clamped = (int)Math.Clamp(generation.Integer, 0, ushort.MaxValue);
                 var entry = kind.Text == PdfKeywords.InUse
-                    ? new PdfCrossReferenceEntry(PdfCrossReferenceEntryKind.InFile, offset.Integer, kept)
-                    : new PdfCrossReferenceEntry(PdfCrossReferenceEntryKind.Free, 0, kept);
+                    ? new PdfCrossReferenceEntry(PdfCrossReferenceEntryKind.InFile, offset.Integer, clamped)
+                    : new PdfCrossReferenceEntry(PdfCrossReferenceEntryKind.Free, 0, clamped);
                 if (result.AddOlder(number, entry) && entry.Kind == PdfCrossReferenceEntryKind.Free)
                 {
                     _freeInSection.Add(number);

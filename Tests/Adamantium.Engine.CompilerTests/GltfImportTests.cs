@@ -347,7 +347,7 @@ public class GltfImportTests
     }
 
     [Test]
-    public void EveryClip_IsKept_ByName_EachNodesChannelsOnOneTimeline()
+    public void EveryClip_IsImported_ByName_EachNodesChannelsOnOneTimeline()
     {
         var asset = Triangle();
         var turned = asset.Node(new JsonObject { ["name"] = "Wheel" });
@@ -559,7 +559,7 @@ public class GltfImportTests
     }
 
     [Test]
-    public void ACameraAndALight_AreKept_WhereTheirNodesStand()
+    public void ACameraAndALight_AreImported_WhereTheirNodesStand()
     {
         var asset = Triangle();
         asset.Array("cameras").Add(new JsonObject

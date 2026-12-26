@@ -4,7 +4,7 @@ namespace Adamantium.Pulsar.Mixing;
 /// Plays a voice faster or slower at its own pitch, by waveform-similarity overlap-add (WSOLA): pieces of its sound, read
 /// at its pitch, laid half over one another - each taken near where the speed puts it, where it best goes on from the one
 /// before, so no period is cut. What it reads ahead is counted back from where the voice is said to be. Made off the
-/// output's thread for a voice's slot, of as many channels as its sound, and kept for the slot's voices; allocates
+/// output's thread for a voice's slot, of as many channels as its sound, and reused by the slot's voices; allocates
 /// nothing once made.
 /// </summary>
 internal sealed class TimeStretch
@@ -112,7 +112,7 @@ internal sealed class TimeStretch
             return true;
         }
 
-        // Past all that was read: on through the voice, the rest of a frame kept.
+        // Past all that was read: on through the voice, the rest of a frame carried over.
         var past = to - _held;
         var whole = (int)past;
         LetGo(_held);
@@ -154,7 +154,7 @@ internal sealed class TimeStretch
         return frames;
     }
 
-    // The next piece laid over the last: its first half ready to be heard, its second kept for the next. Past the end of
+    // The next piece laid over the last: its first half ready to be heard, its second saved for the next. Past the end of
     // the sound, the last piece's second half played out. False where nothing more is heard, or the stream has not
     // come so far.
     private bool TakePiece(ref Voice voice, long step)
@@ -272,7 +272,7 @@ internal sealed class TimeStretch
 
     // Of the places within the search around <paramref name="near"/>, the one whose sound best goes on from the last
     // piece: whose first half is most like what followed the last piece's first half. Searched coarsely, then finely
-    // around the best; the place the speed puts it at kept where others are no better, as at speed 1.
+    // around the best; the place the speed puts it at stays where others are no better, as at speed 1.
     private int BestStart(int near)
     {
         var channels = _channels;

@@ -6,7 +6,7 @@ using Adamantium.MVVM;
 namespace Adamantium.ECS.Components;
 
 /// <summary>Marks its entity as the place a plate of the entity above it stands at: moved and turned in an editor as any
-/// entity is, and kept in that entity's model under <see cref="Key"/>.</summary>
+/// entity is, and saved in that entity's model under <see cref="Key"/>.</summary>
 [ViewModel]
 public partial class ControlsPlace : Component
 {

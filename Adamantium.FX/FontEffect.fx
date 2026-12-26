@@ -769,7 +769,7 @@ float MaskCoverage(POINTER(float4) steps, uint at, float2 p, float2 dx, float2 d
 }
 
 // An image step's color at a point of the glyph's space, premultiplied: the level the point's steps per pixel ask for,
-// trilinear, kept half a texel of that level inside the image's cell so no neighbor bleeds in.
+// trilinear, held half a texel of that level inside the image's cell so no neighbor bleeds in.
 float4 ImageColor(POINTER(float4) steps, uint at, float2 p, float2 dx, float2 dy)
 {
     float4 head = steps[at];
@@ -979,7 +979,7 @@ PSInput FontBatchInstancedVS(uint vertexId : SV_VertexID, uint instanceId : SV_I
         float2 arm = localPos - g.LocalRect.xy;
         localPos = g.LocalRect.xy + float2(arm.x * turn.x - arm.y * turn.y, arm.x * turn.y + arm.y * turn.x);
     }
-    // The block's effects work in the layout's units: there and back again, w kept.
+    // The block's effects work in the layout's units: there and back again, w unchanged.
     float effectW = 1.0;
     float4 recolor = float4(0.0, 0.0, 0.0, -1.0);
     o.EffectClipPoint = float3(0.0, 0.0, 1.0);

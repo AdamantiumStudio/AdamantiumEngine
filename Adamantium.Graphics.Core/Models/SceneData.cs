@@ -156,7 +156,7 @@ public partial class SceneData
    /// <summary>Where the scene was loaded from, as it was asked for; null for one made in memory.</summary>
    public String Source { get; set; }
 
-   /// <summary>The edits made to the model in the editor, read from its asset file, not kept in the model itself; null
+   /// <summary>The edits made to the model in the editor, read from its asset file, not saved in the model itself; null
    /// when it has none.</summary>
    [IgnoreMember]
    public ModelEdits Edits { get; set; }
@@ -169,7 +169,7 @@ public partial class SceneData
    public Model Models { get; set; }
 
    /// <summary>The nodes of the source file outside the scene in <see cref="Models"/> - those of its other scenes and
-   /// those of none - under a root of their own; null when there are none. Kept, not shown.</summary>
+   /// those of none - under a root of their own; null when there are none. Stored, not shown.</summary>
    public Model OtherNodes { get; set; }
 
    /// <summary>The scenes of the source file; <see cref="DefaultScene"/> is the one in <see cref="Models"/>.</summary>

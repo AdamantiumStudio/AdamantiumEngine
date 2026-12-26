@@ -42,7 +42,7 @@ public sealed class RecordedChanges
     public void PutAfter() => _after.PutOn(_changed, _added, _removed, null);
 
     /// <summary>Puts the bodies and colliders on the physics layer <paramref name="from"/> on <paramref name="to"/>,
-    /// at both moments and in the entities it keeps out of the scene: the layer renamed while the change is kept, put on
+    /// at both moments and in the entities it keeps out of the scene: the layer renamed while the change is held, put on
     /// the scene again it names the new one.</summary>
     public void RenameLayer(string from, string to)
     {

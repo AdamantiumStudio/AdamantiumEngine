@@ -15,7 +15,7 @@ internal sealed class Mixer
     private const int SendsAVoice = 2;
     // -80 dB.
     private const float LeastHeard = 0.0001f;
-    // A voice heard already is kept over one as loud.
+    // A voice heard already is preferred to one as loud.
     private const float KeepHeard = 1.25f;
     // 50 ms: how fast a Doppler shift follows a place, not stepping a block at a time.
     private const int DopplerFrames = 2400;
@@ -488,7 +488,7 @@ internal sealed class Mixer
             var loudness = voice.Volume.Highest * voice.Fade.Highest * (voice.Selected ? KeepHeard : 1) *
                 Math.Max(bus.Loudness * (voice.IsSpatial ? voice.SpaceGain : 1), SentLoudness(_active[index]));
             voice.IsReady = voice.Stream == null || voice.Stream.IsReady;
-            // Of a bus whose frames are kept, mixed however quiet, to be shown; ranked by how loud it is heard, so a
+            // Of a bus whose frames are stored, mixed however quiet, to be shown; ranked by how loud it is heard, so a
             // silent one is the first to give its place up.
             voice.Selected = (loudness > LeastHeard || bus.KeepsFrames && !bus.Removing) && bus.IsSolo &&
                 !voice.Paused && !bus.IsPaused && !voice.IsRingingOut &&
@@ -992,7 +992,7 @@ internal sealed class Mixer
     // After a block that ended in silence.
     private void ForgetRemoved()
     {
-        var kept = 0;
+        var remaining = 0;
         for (var index = 0; index < _busCount; index++)
         {
             var slot = _busOrder[index];
@@ -1007,11 +1007,11 @@ internal sealed class Mixer
             }
             else
             {
-                _busOrder[kept++] = slot;
+                _busOrder[remaining++] = slot;
             }
         }
 
-        _busCount = kept;
+        _busCount = remaining;
     }
 
     private void ForgetSendsTo(int bus)

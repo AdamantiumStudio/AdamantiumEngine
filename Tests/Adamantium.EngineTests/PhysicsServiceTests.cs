@@ -407,7 +407,7 @@ public partial class PhysicsServiceTests
     }
 
     [Test]
-    public void SceneKeptBeforeTheGame_PutsTheBodiesBackAfterIt()
+    public void SceneTakenBeforeTheGame_PutsTheBodiesBackAfterIt()
     {
         UseSteppedPhysics();
         AddGround();
@@ -597,7 +597,7 @@ public partial class PhysicsServiceTests
     }
 
     // The middle box's density dragged along by a slider, a frame at a time: changed where it stands, its contacts
-    // kept, the stack stands as it stood.
+    // preserved, the stack stands as it stood.
     [Test]
     public void StackedBoxsMassDraggedEachFrame_LeavesTheStackStanding()
     {
@@ -1162,7 +1162,7 @@ public partial class PhysicsServiceTests
     }
 
     [Test]
-    public void ForceSetInAFrameShorterThanAStep_IsKept()
+    public void ForceSetInAFrameShorterThanAStep_IsNotLost()
     {
         UseSteppedPhysics();
         _physics.Gravity = Vector3F.Zero;
@@ -1283,13 +1283,13 @@ public partial class PhysicsServiceTests
         Settle();
         Play();
         Frames(1);
-        var kept = box.Transform.State;
+        var state = box.Transform.State;
 
         parent.Transform.ScaleFactor = new Vector3F(4, 1, 1);
         Frames(0.2);
 
         Assert.That(_physics.Moves(box), Is.True);
-        Assert.That(box.Transform.State, Is.EqualTo(kept));
+        Assert.That(box.Transform.State, Is.EqualTo(state));
     }
 
     [TestCase(1.0 / 60)]

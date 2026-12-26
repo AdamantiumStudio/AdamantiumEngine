@@ -57,7 +57,7 @@ namespace Adamantium.Engine.CompilerTests
         }
 
         [Test]
-        public void TheOneClip_IsKeptOnce_UnderTheModelsName()
+        public void TheOneClip_IsStoredOnce_UnderTheModelsName()
         {
             var scene = Import(Document(
                 Bone("Bone", translate: "0 0 0"),
@@ -174,9 +174,9 @@ namespace Adamantium.Engine.CompilerTests
             Assert.That(sum, Is.EqualTo(1f).Within(0.001f), "the weights must sum to one");
 
             // What should remain is 0.40, 0.20, 0.20, 0.10 - each divided by their total of 0.90
-            var kept = new[] { weights.X, weights.Y, weights.Z, weights.W }.OrderByDescending(x => x).ToArray();
-            Assert.That(kept[0], Is.EqualTo(0.40f / 0.90f).Within(0.001f));
-            Assert.That(kept[3], Is.EqualTo(0.10f / 0.90f).Within(0.001f));
+            var remaining = new[] { weights.X, weights.Y, weights.Z, weights.W }.OrderByDescending(x => x).ToArray();
+            Assert.That(remaining[0], Is.EqualTo(0.40f / 0.90f).Within(0.001f));
+            Assert.That(remaining[3], Is.EqualTo(0.10f / 0.90f).Within(0.001f));
         }
 
         [Test]

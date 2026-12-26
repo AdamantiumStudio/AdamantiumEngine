@@ -32,7 +32,7 @@ public readonly struct ComposerItem
     /// <see cref="ParagraphComposer.Forced"/> or less forces it.</summary>
     public double Cost { get; }
 
-    /// <summary>Whether a line ending at a penalty ends in a hyphen, which two lines in a row are kept from.</summary>
+    /// <summary>Whether a line ending at a penalty ends in a hyphen, which two lines in a row should avoid.</summary>
     public bool Flagged { get; }
 
     /// <summary>For a penalty, what the line after it adds when a line ends there: the rest of a word broken at a hyphen

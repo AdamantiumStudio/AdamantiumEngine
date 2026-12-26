@@ -78,14 +78,14 @@ public sealed class CellStreamer
         }
     }
 
-    /// <summary>How much finer and coarser than now a partition may be and still want a cell kept: one, or more.</summary>
+    /// <summary>How much finer and coarser than now a partition may be and still want a cell to stay: one, or more.</summary>
     public double Hysteresis
     {
         get => hysteresis;
         init
         {
             if (!double.IsFinite(value) || value < 1)
-                throw new ArgumentOutOfRangeException(nameof(value), value, "A cell is kept at least as far as it is wanted.");
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A cell stays at least as far as it is wanted.");
 
             hysteresis = value;
         }

@@ -24,7 +24,7 @@ internal static class SpanArguments
     }
 
     /// <summary>Throws when the three sources differ in length, a destination is shorter, a destination shares memory
-    /// with a source other than as the very same elements, or two destinations share memory: points kept as separate
+    /// with a source other than as the very same elements, or two destinations share memory: points stored as separate
     /// arrays of X, Y and Z, each element read before its own is written.</summary>
     /// <exception cref="ArgumentException">The sources differ in length, or the spans overlap other than in place.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A destination is too short.</exception>

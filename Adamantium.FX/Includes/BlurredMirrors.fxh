@@ -124,7 +124,7 @@ void NoteNoMirror(uint2 pixel)
 }
 
 // Keeps one of each four for its ray: as on a chessboard the nearest and the farthest by turns, of those as near one
-// that faces the eye more. So a bar a pixel wide is kept wherever it is, and so is what is behind a grille of them.
+// that faces the eye more. So a bar a pixel wide survives wherever it is, and so does what is behind a grille of them.
 void KeepMirror(uint2 pixel)
 {
     if (any((pixel & 1) != 0) || any(pixel / 2 >= MirrorsSize))

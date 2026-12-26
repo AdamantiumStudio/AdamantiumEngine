@@ -189,7 +189,7 @@ public partial class MeshCollider : Collider
         if (!IsEmpty)
         {
             IReadOnlyList<int> triangles = Shape != null ? Shape.Indices : Source.GatherTriangles();
-            // An edge is kept once, by its two corners: the lower in the high half.
+            // An edge is stored once, by its two corners: the lower in the high half.
             var edges = new HashSet<long>();
             for (int i = 0; i < triangles.Count; i += 3)
             {

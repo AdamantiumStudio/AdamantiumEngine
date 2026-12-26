@@ -12,7 +12,7 @@ namespace Adamantium.Fonts;
 /// <summary>
 /// The fonts of some folders grouped into families, each face known by its headers alone (name, weight, slant, width),
 /// so a family is found and a face picked without parsing a single glyph. <see cref="System"/> holds the operating
-/// system's fonts; an index of them is kept on disk, and only files changed since are read again.
+/// system's fonts; an index of them is saved on disk, and only files changed since are read again.
 /// </summary>
 public sealed class FontCollection
 {
@@ -28,7 +28,7 @@ public sealed class FontCollection
     private readonly Dictionary<string, List<FontFace>> _legacyFamilies = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<FontFace>> _fullNames = new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>An empty collection; with <paramref name="cachePath"/>, the index of what is added is kept in that
+    /// <summary>An empty collection; with <paramref name="cachePath"/>, the index of what is added is saved in that
     /// file.</summary>
     public FontCollection(string cachePath = null)
     {

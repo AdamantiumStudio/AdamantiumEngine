@@ -612,7 +612,7 @@ namespace Adamantium.Win32
         [DllImport("ole32.dll")]
         public static extern void OleUninitialize();
 
-        /// <summary>Make an HWND a drop target. The interface is kept alive by the OS until RevokeDragDrop; the window
+        /// <summary>Make an HWND a drop target. The OS holds the interface alive until RevokeDragDrop; the window
         /// must belong to the calling thread.</summary>
         [DllImport("ole32.dll")]
         public static extern int RegisterDragDrop(IntPtr hwnd, [MarshalAs(UnmanagedType.Interface)] Ole.IDropTarget dropTarget);

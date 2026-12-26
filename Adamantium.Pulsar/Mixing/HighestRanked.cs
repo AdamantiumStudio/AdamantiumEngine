@@ -11,7 +11,7 @@ internal sealed class HighestRanked(int room)
 
     public void Clear() => Count = 0;
 
-    /// <summary>How many of those kept rank above <paramref name="rank"/>.</summary>
+    /// <summary>How many of those held rank above <paramref name="rank"/>.</summary>
     public int CountAbove(long rank)
     {
         var count = 0;

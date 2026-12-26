@@ -194,12 +194,12 @@ public partial class AudioEngineTests
         Assert.That(after[^2], Is.EqualTo(1).Within(Exact));
     }
 
-    // Removed with its bus, it is no longer kept by the engine.
+    // Removed with its bus, it is no longer held by the engine.
     [Test]
     public void ABusRemoved_LetsGoOfItsProcessor()
     {
         var bus = _engine.AddBus(BusId.Master);
-        var kept = Give(bus);
+        var given = Give(bus);
         Render(512);
 
         _engine.RemoveBus(bus);
@@ -208,7 +208,7 @@ public partial class AudioEngineTests
         GC.WaitForPendingFinalizers();
         GC.Collect();
 
-        Assert.That(kept.IsAlive, Is.False);
+        Assert.That(given.IsAlive, Is.False);
     }
 
     // What was last set on it; nothing once taken off, or once the bus is gone - its place taken by another too.

@@ -92,7 +92,7 @@ public class ComputedMassTests
     }
 
     [Test]
-    public void ACenterTurnedOn_StartsAtTheCollidersMiddle_AndOnePlacedIsKept()
+    public void ACenterTurnedOn_StartsAtTheCollidersMiddle_AndOnePlacedStays()
     {
         var body = Body(out var box);
         box.Position = new Vector3F(0, 2, 0);

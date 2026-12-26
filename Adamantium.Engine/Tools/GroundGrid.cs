@@ -91,7 +91,7 @@ public class GroundGrid : ToolsProcessor
     }
 
     // First in the frame, under the whole scene: what stands on the ground covers it, see-through things included. The
-    // lines take their place as they are drawn, from the camera drawing them: placed in Update, they kept the eye of
+    // lines take their place as they are drawn, from the camera drawing them: placed in Update, they held the eye of
     // before a camera moved later in the frame, and showed beside the cells the shader drew from the eye of now.
     public override void DrawUnderlay(ToolsOverlayProcessor overlay)
     {
@@ -176,7 +176,7 @@ public class GroundGrid : ToolsProcessor
             }
 
             var met = ray.Position + ray.Direction * along;
-            if (nearest is not { } kept || Vector3F.Dot(met, heading) < Vector3F.Dot(kept, heading))
+            if (nearest is not { } best || Vector3F.Dot(met, heading) < Vector3F.Dot(best, heading))
             {
                 nearest = met;
             }

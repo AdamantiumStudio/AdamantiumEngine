@@ -32,7 +32,7 @@ public class ColliderShapeTests
 
         Assert.That((capsule.Capsule.End - capsule.Capsule.Start).X, Is.GreaterThan(0));
         Assert.That((capsule.Capsule.End - capsule.Capsule.Start).Y, Is.EqualTo(0f));
-        Assert.That(capsule.IsFitted, Is.False, "an axis given by hand is kept");
+        Assert.That(capsule.IsFitted, Is.False, "an axis given by hand stays");
     }
 
     [Test]

@@ -19,7 +19,7 @@ public partial class PhysicsServiceTests
 {
     // Ghosts pass through the default layer: a ghost falls through the ground, a box beside it rests on it.
     [Test]
-    public void ABodyOnALayerKeptApart_FallsThroughTheGround()
+    public void ABodyOnASeparatedLayer_FallsThroughTheGround()
     {
         UseSteppedPhysics();
         _physics.Project = Ghostly();
@@ -40,7 +40,7 @@ public partial class PhysicsServiceTests
 
     // A collider of its own layer on a body of the default one: that part passes through, the body falls.
     [Test]
-    public void AColliderOnALayerKeptApart_PassesThroughTheGround()
+    public void AColliderOnASeparatedLayer_PassesThroughTheGround()
     {
         UseSteppedPhysics();
         _physics.Project = Ghostly();
@@ -439,7 +439,7 @@ public partial class PhysicsServiceTests
             Assert.That(SettingsRefusal("<ProjectPhysics MaxStepsPerAdvance=\"0\" />"),
                 Is.EqualTo(PhysicsSettingsProblem.NoStepsPerAdvance));
             Assert.That(SettingsRefusal("<ProjectPhysics BodiesSleep=\"false\" TimeToSleep=\"-5\" />"),
-                Is.EqualTo(PhysicsSettingsProblem.TimeToSleepOutOfRange), "kept with sleeping off, to come back on");
+                Is.EqualTo(PhysicsSettingsProblem.TimeToSleepOutOfRange), "refused with sleeping off too");
             Assert.That(Refusal(() => ProjectPhysics.Read(Stream("<ProjectPhysics StepRate=\"many\" />"))).Problem,
                 Is.EqualTo(PhysicsFileProblem.ValueNotRead), "a project's physics, with a value that is no number");
         });
@@ -507,7 +507,7 @@ public partial class PhysicsServiceTests
     }
 
     // A file of the second version is read by its own frictions, a first version's Friction in it left alone wherever it
-    // stands; a file naming no version is of the first. A blank surface is none, one written with spaces is kept without.
+    // stands; a file naming no version is of the first. A blank surface is none, one written with spaces is stored without.
     [Test]
     public void ASecondVersionMaterial_IsReadByItsOwnFrictions_AndItsSurfaceTrimmed()
     {

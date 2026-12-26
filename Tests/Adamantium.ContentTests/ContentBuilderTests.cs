@@ -331,7 +331,7 @@ public class ContentBuilderTests
     }
 
     [Test]
-    public void AnAssetFileOfAnotherFormatVersion_IsKeptAsItIs_WithAWarning()
+    public void AnAssetFileOfAnotherFormatVersion_IsLeftAsItIs_WithAWarning()
     {
         Write("Models/triangle.obj", Triangle);
         Build("Models/triangle.obj");
@@ -512,7 +512,7 @@ public class ContentBuilderTests
     }
 
     [Test]
-    public void ACompanionAnotherAssetStillWrites_IsKept()
+    public void ACompanionAnotherAssetStillWrites_Stays()
     {
         Directory.CreateDirectory(_output);
         File.WriteAllText(Path.Combine(_output, "x.aemf"), "x");
@@ -845,8 +845,8 @@ public class ContentBuilderTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Imported, Has.Count.EqualTo(1), "the model was imported again");
-            var kept = ModelEditsSerializer.Deserialize(AssetFile.Read(asset, AssetFileSection.Edits).Edits);
-            Assert.That(kept.Parts[""].Body.Mass, Is.EqualTo(50));
+            var carried = ModelEditsSerializer.Deserialize(AssetFile.Read(asset, AssetFileSection.Edits).Edits);
+            Assert.That(carried.Parts[""].Body.Mass, Is.EqualTo(50));
         });
     }
 
@@ -875,13 +875,13 @@ public class ContentBuilderTests
         }
 
         var pictured = ContentBuilder.WriteThumbnail(_project, asset, [1, 2, 3], File.GetLastWriteTimeUtc(asset));
-        var keptThroughThePicture = AssetFile.Read(asset, AssetFileSection.Edits).Edits;
+        var throughThePicture = AssetFile.Read(asset, AssetFileSection.Edits).Edits;
         var edited = ContentBuilder.WriteEdits(_project, asset, BodyOnTheRoot());
 
         Assert.Multiple(() =>
         {
             Assert.That(pictured, Is.True);
-            Assert.That(keptThroughThePicture, Is.EqualTo(new byte[] { 0xC1 }));
+            Assert.That(throughThePicture, Is.EqualTo(new byte[] { 0xC1 }));
             Assert.That(edited, Is.True);
             var replaced = ModelEditsSerializer.Deserialize(AssetFile.Read(asset, AssetFileSection.Edits).Edits);
             Assert.That(replaced.Parts[""].Body.Mass, Is.EqualTo(50));

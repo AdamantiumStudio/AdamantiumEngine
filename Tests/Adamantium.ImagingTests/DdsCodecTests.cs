@@ -9,7 +9,7 @@ using Image = Adamantium.Imaging.Image;
 namespace Adamantium.ImagingTests;
 
 /// <summary>
-/// The DDS codec against Pillow - masked pixels read as it reads them, compressed blocks kept as the file has them -
+/// The DDS codec against Pillow - masked pixels read as it reads them, compressed blocks left as the file has them -
 /// and against files laid out by hand as the DDS guide says, every part filled with its own number: mip chains, a
 /// cube, an array in a DX10 header, a volume. Written and read back, every part stays where it was.
 /// </summary>
@@ -28,7 +28,7 @@ public class DdsCodecTests
     [TestCase("dxt1", PixelFormat.BC1_RGBA_UNORM_BLOCK, 128)]
     [TestCase("dxt5", PixelFormat.BC3_UNORM_BLOCK, 128)]
     [TestCase("bc3-dx10", PixelFormat.BC3_UNORM_BLOCK, 148)]
-    public void CompressedBlocks_AreKeptAsTheFileHasThem(string name, PixelFormat format, int header)
+    public void CompressedBlocks_StayAsTheFileHasThem(string name, PixelFormat format, int header)
     {
         var file = File.ReadAllBytes(Asset(name + ".dds"));
 
@@ -241,7 +241,7 @@ public class DdsCodecTests
 
     // Refused, the image leaves a file already there as it was.
     [Test]
-    public void MoreLayersThanDirect3DHas_AreNotWritten_AndTheFileThereIsKept()
+    public void MoreLayersThanDirect3DHas_AreNotWritten_AndTheFileThereStays()
     {
         using var image = Image.New2D(1, 1, PixelFormat.R8G8B8A8_UNORM, 2049);
         var path = Path.Combine(TestContext.CurrentContext.WorkDirectory, "many-layers.dds");

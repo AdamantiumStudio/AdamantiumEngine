@@ -187,7 +187,7 @@ internal sealed class MetalEffectPassShaders : IEffectPassShaders
         }
         catch (NSErrorException refusal)
         {
-            // Kept: applying the pass throws it from now on, and it is not compiled again each frame.
+            // Remembered: applying the pass throws it from now on, and it is not compiled again each frame.
             UnsupportedReason = $"{_name}: {refusal.Message}";
             throw new NotSupportedException(UnsupportedReason, refusal);
         }

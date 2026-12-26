@@ -102,7 +102,7 @@ public class PhysicsFilesTests
     [Test]
     public void AWriteThatFails_LeavesTheFileThereWas_AndNoTraceBeside()
     {
-        var path = Path.Combine(_folder.FullName, "kept.txt");
+        var path = Path.Combine(_folder.FullName, "settings.txt");
         File.WriteAllText(path, "before");
 
         Assert.Throws<InvalidOperationException>(() => AtomicFile.Write(path, stream =>

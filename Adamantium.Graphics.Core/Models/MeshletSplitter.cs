@@ -108,7 +108,7 @@ internal sealed class MeshletSplitter
     // Without the triangles that cover nothing, and those with a corner that is no point: a file may name one.
     private static int[] KeepSound(ReadOnlySpan<int> triangles, int points)
     {
-        var kept = new List<int>(triangles.Length);
+        var sound = new List<int>(triangles.Length);
         for (var corner = 0; corner + 2 < triangles.Length; corner += 3)
         {
             var first = triangles[corner];
@@ -117,13 +117,13 @@ internal sealed class MeshletSplitter
             if (first != second && second != third && third != first
                 && first < points && second < points && third < points)
             {
-                kept.Add(first);
-                kept.Add(second);
-                kept.Add(third);
+                sound.Add(first);
+                sound.Add(second);
+                sound.Add(third);
             }
         }
 
-        return [.. kept];
+        return [.. sound];
     }
 
     private void FindNeighbors()

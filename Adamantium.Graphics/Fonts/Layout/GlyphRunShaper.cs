@@ -490,7 +490,7 @@ internal sealed class GlyphRunShaper
     }
 
     // A short text set apart from the text, as a ruby annotation: in the font, or the fallback's font for what it lacks;
-    // kept for the layouts after this one.
+    // cached for the layouts after this one.
     internal List<(IFont Font, ShapedGlyph Glyph, int Cluster)> ShapeAlone(string text, IFont font, string language,
         bool vertical, TextLayoutOptions options, out bool pending)
     {

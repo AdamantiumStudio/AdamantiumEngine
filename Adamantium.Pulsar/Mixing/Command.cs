@@ -39,7 +39,7 @@ internal struct Command
 
     public Listener Listener;
 
-    /// <summary>Where a bus's frames are kept.</summary>
+    /// <summary>Where a bus's frames are stored.</summary>
     public PlayedFrames Played;
 
     public RecordedFrames Recorded;

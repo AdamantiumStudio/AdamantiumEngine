@@ -7,7 +7,7 @@ internal static class PolygonClipping
     /// <paramref name="normal"/> and offset <paramref name="limit"/>, and gives its corner count.</summary>
     public static int ClipBehind(Vector3F[] input, int count, Vector3F[] output, Vector3F normal, float limit)
     {
-        var kept = 0;
+        var written = 0;
         for (var index = 0; index < count; index++)
         {
             var start = input[index];
@@ -15,12 +15,12 @@ internal static class PolygonClipping
             var startDistance = Vector3F.Dot(normal, start) - limit;
             var endDistance = Vector3F.Dot(normal, end) - limit;
             if (startDistance <= 0)
-                output[kept++] = start;
+                output[written++] = start;
 
             if ((startDistance < 0 && endDistance > 0) || (startDistance > 0 && endDistance < 0))
-                output[kept++] = start + (end - start) * (startDistance / (startDistance - endDistance));
+                output[written++] = start + (end - start) * (startDistance / (startDistance - endDistance));
         }
 
-        return kept;
+        return written;
     }
 }

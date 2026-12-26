@@ -6,8 +6,8 @@ using System.Xml.Serialization;
 
 namespace Adamantium.Engine.Scenes;
 
-/// <summary>A component on something put in a scene, kept by its type and the values of its fields as the file writes
-/// them: one of the game's or a mod's code, or one of the engine's that no section of an entry keeps. Kept as it is when
+/// <summary>A component on something put in a scene, saved by its type and the values of its fields as the file writes
+/// them: one of the game's or a mod's code, or one of the engine's that no section of an entry keeps. Left as it is when
 /// its type is not loaded - the code not built, the mod off - so the scene does not lose it.</summary>
 public sealed class SceneComponent
 {

@@ -57,16 +57,16 @@ internal static class PdfRangeFlattener
 
         for (var segment = 0; segment < segments;)
         {
-            var kept = owner[segment];
+            var current = owner[segment];
             var last = segment;
-            while (last + 1 < segments && owner[last + 1] == kept)
+            while (last + 1 < segments && owner[last + 1] == current)
             {
                 last++;
             }
 
-            if (kept >= 0)
+            if (current >= 0)
             {
-                pieces.Add((points[segment], points[last + 1] - 1, kept));
+                pieces.Add((points[segment], points[last + 1] - 1, current));
             }
 
             segment = last + 1;

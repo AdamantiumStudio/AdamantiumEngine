@@ -168,13 +168,13 @@ public class MemoryFallbackTests
         {
             Assert.That(afterShared, Is.EqualTo(withShared), "the shared block stays");
             Assert.That(withLarge - withShared, Is.GreaterThanOrEqualTo(80 * Chunk));
-            Assert.That(whileFramesMayReadIt, Is.EqualTo(withLarge), "kept until the frames in flight are done");
+            Assert.That(whileFramesMayReadIt, Is.EqualTo(withLarge), "still there until the frames in flight are done");
             Assert.That(allocator.BytesInBlocks, Is.EqualTo(withShared), "the large one's block went back");
         });
     }
 
     /// <summary>Shared blocks left empty go back to the driver once the frames in flight are done with them, but one,
-    /// kept for the next allocation: a peak would otherwise hold its memory for the life of the device.</summary>
+    /// reserved for the next allocation: a peak would otherwise hold its memory for the life of the device.</summary>
     [Test]
     public void SharedBlocksLeftEmpty_GoBackToTheDriver_ButOne()
     {

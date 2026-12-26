@@ -682,7 +682,7 @@ namespace Adamantium.Fonts
                 }
             }
 
-            var kept = new HashSet<(Vector2<double> Start, Vector2<double> End)>();
+            var seen = new HashSet<(Vector2<double> Start, Vector2<double> End)>();
             var pieces = new List<(double At, Vector2<double> Point)>();
             for (var i = 0; i < segments.Length; i++)
             {
@@ -715,7 +715,7 @@ namespace Adamantium.Fonts
                 {
                     var start = pieces[k - 1].Point;
                     var end = pieces[k].Point;
-                    if (start != end && IsBoundary(segments, start, end, out var filledOnLeft) && kept.Add((start, end)))
+                    if (start != end && IsBoundary(segments, start, end, out var filledOnLeft) && seen.Add((start, end)))
                     {
                         merged.Add(filledOnLeft == fillsOnLeft
                             ? new LineSegment2D(start, end)

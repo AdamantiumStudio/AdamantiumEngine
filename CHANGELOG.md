@@ -60,7 +60,7 @@ and are put here at a release.
 - Physics layers: a `PhysicsSimulation`'s 64 `Layers` (`PhysicsLayers`) are named with `Define` - layer 0 is the
   default, every body's unless told - and `SetCollides` says which pass through each other, from the next step; the
   pairs that stop colliding let go at once. A body is on `BodySettings.Layer`, put on another with `SetLayer` and read
-  with `LayerOf`; a part has a layer of its own with `BodyPart.Layer`, kept when the body's changes. A query meets only
+  with `LayerOf`; a part has a layer of its own with `BodyPart.Layer`, left when the body's changes. A query meets only
   the layers of its `QueryFilter.Layers` (`LayerMask`), all unless told.
 - Physics contact events and triggers: `PhysicsSimulation.Contacts` tells the touches of two parts begun and ended
   (`ContactEventArgs`, `ContactChange`) in the steps the last `Update` - or `Stop`, `Step`, `Advance` - read: which bodies
@@ -77,7 +77,7 @@ and are put here at a release.
   gathers a filter for a ray, cast or overlap; `World()` (`WorldActions`)
   sets gravity and layers, wakes an area, sets off an explosion, steps, starts, pauses and stops. New on the simulation:
   `WakeUp(area)`, and `ApplyRadialImpulse(center, radius, strength)`, fading to none at the radius.
-- Physics searches: `PhysicsSimulation.Find()` (`BodyFinder`) walks the bodies the last step read, kept by ready
+- Physics searches: `PhysicsSimulation.Find()` (`BodyFinder`) walks the bodies the last step read, filtered by ready
   conditions - `Dynamic`, `Kinematic`, `Static`, `Awake`, `Asleep`, `OnLayers`, `Except`, `Heavier`, `Within` a box or a
   sphere by the center of mass - and by `Where`: a filter struct of the caller's own (`IBodyFilter`), called straight;
   a static lambda with its data; or any lambda, as `where` of the query syntax gives it (`BodyView` is what they see).
@@ -118,7 +118,7 @@ and are put here at a release.
   `RigidBody.MaterialPath` names the body's - the default material for none - and `Collider.MaterialPath` a collider's
   own, its body's for none; the game's physics reads each file once a game, and one it cannot read is said in the log
   and left to the default.
-- Physics layers of a project: a `.aphysics` (`ProjectPhysics`: `Layers`, the pairs kept `Apart`, `Gravity`,
+- Physics layers of a project: a `.aphysics` (`ProjectPhysics`: `Layers`, the pairs that stay `Apart`, `Gravity`,
   `StepRate`; its steps and gravity win over the service's `Settings` and `Gravity` when given) given to the game's
   physics as `IPhysicsService.Project` before a game, and to a game host as `UniverseLaunch.ProjectPhysicsPath`. `RigidBody.Layer` and `Collider.Layer` name a body's and a collider's layer - the
   default and the body's for none, and for a name the project has not, said in the log. A query of the game's physics
@@ -126,11 +126,11 @@ and are put here at a release.
   `PhysicsLayers.TryFind` and `TryDefine` are new.
 - Trigger colliders: `Collider.IsTrigger` makes a collider only tell what enters and leaves it; it weighs nothing in
   `RigidBody.ComputedMass` either.
-- A collider's trigger, layer and material are kept in a scene (`<Collider Trigger Layer Material>`) and in a model's
+- A collider's trigger, layer and material are saved in a scene (`<Collider Trigger Layer Material>`) and in a model's
   edits (`PartEdits.ColliderTraits`, `ColliderTraits`); a body's material and layer likewise (`<Body Material Layer>`,
   `BodyEdits.MaterialPath`, `BodyEdits.Layer`). `PhysicsSettings` is a record, so a copy with a value told otherwise is
   made by `with`.
-- `TriangleMeshCollisionShape.Indices`: the triangles kept, as they are wound.
+- `TriangleMeshCollisionShape.Indices`: the triangles held, as they are wound.
 - `PdfStandardSecurityHandler.KeyBits`: how long an encrypted PDF's key is - 40 to 128 bits for RC4, 128 or 256 for
   AES - what a viewer says of the file's encryption. `PdfDocument.IsOpenedWithPassword` tells whether a password
   opened the file - typed, carried to the file saved again, or in the read options - not the empty one a file that
@@ -157,7 +157,7 @@ and are put here at a release.
 - `PhysicsSimulation`: the physics as a game uses it, with no ECS. Bodies and joints are named by `BodyId` and
   `JointId`, added from `BodySettings` (one shape or `BodyPart`s, a `PhysicsMaterial`, the caller's own data per body
   and part) and `JointSettings` (`JointLimits`, `JointMotor`, `JointSpring`). Every action - impulses, velocities,
-  forces kept until set again, poses, `MoveKinematic`, kind, shape, parts, material, limits, motors - is checked when
+  forces lasting until set again, poses, `MoveKinematic`, kind, shape, parts, material, limits, motors - is checked when
   asked and done at the start of the next `Step`, in order; what is read (`PoseOf`, velocities, `MassOf`, `StatusOf`,
   `RefusalOf`) is what the last step left. A body the core will not take is `PhysicsStatus.Refused`, with the reason.
   Queries - `RayCast` (nearest, or every body into a span), `CastShape`, `Overlap` into a span - give the body and
@@ -187,7 +187,7 @@ and are put here at a release.
   the pipe to serve on. `GraphicsAdapter.DeviceUuid` names the GPU the same in every process.
 
 - `WorldPosition`: a point of the world, the type every far-reaching position will take - double inside for now, so
-  what it is kept in can change without the code around it. A position moves by a float or double vector, two differ
+  what it is stored in can change without the code around it. A position moves by a float or double vector, two differ
   by a double one, `OffsetFrom` gives the way from a near origin in float - a frame's own numbers - and `Lerp`
   blends two.
 
@@ -228,10 +228,10 @@ and are put here at a release.
   what they share - `ConnectedBody`, the entity whose body (its own or the one above it) it holds to or none for the
   world, the `Anchor` in its entity's space, `CollideConnected`. A copied joint held to an entity copied with it is
   held to that copy. `PhysicsService` asks the physics for each joint once its bodies are there, anew when it changes,
-  and the physics adds it again when one of its bodies is made anew. Joints inside a model are kept in the model's
+  and the physics adds it again when one of its bodies is made anew. Joints inside a model are saved in the model's
   edits (`PartEdits.Joints`, `JointEdits`, the other part by path); joints between a scene's entries in the scene
   (`ScenePlacement.Joints`, a `Joint` element each, the other entry by id), put back as they were when a game stops.
-  `PhysicsParts.SetJoint` gives a joint (its kind's own component replaced, other kinds kept), `RemoveJointsNotIn`
+  `PhysicsParts.SetJoint` gives a joint (its kind's own component replaced, other kinds left), `RemoveJointsNotIn`
   takes off the rest, `JointOf` reads one back.
 - PDF: `PdfDocument.TakePasswordFrom` tries the password an earlier document was given - opened with or authenticated
   later - on its file saved again (`Continues`), so a viewer showing the saved file asks for it no more. A file that
@@ -249,7 +249,7 @@ and are put here at a release.
 - PDF: `PdfDocument.CollectFonts` and `PdfPage.CollectFonts` - the fonts a document uses, in page resources and their
   graphics states, forms, tiling patterns, soft-mask groups, Type 3 fonts' own resources and annotation appearances,
   each once and with the pages that use it (`PdfDocumentFont`), a page's own first; `PdfDocument.FileSize`.
-- `SceneSnapshot.KeepChanges` leaves the scene as a game left it and gives `KeptChanges`: what changed, joined and was
+- `SceneSnapshot.KeepChanges` leaves a scene as a game left it and gives `RecordedChanges`: what changed, joined and was
   taken out since the snapshot, with how the scene stood then and now - `PutBefore` and `PutAfter` put either back, an
   undo of keeping what a game did and its redo. The snapshot's state is a `SceneState` of its own, taken at either end.
 - Surfaces in the physics: `TriangleMeshCollisionShape`, a level's or a building's triangles, and
@@ -285,13 +285,13 @@ and are put here at a release.
   `SceneCollider.Shape` (`ColliderShapeEdits`; null for a fitted, unscaled collider), the scene's as attributes each
   written only when it is not a new collider's own. `Collider.GetShape` reads them, `SetShape` gives them all at once;
   `PhysicsParts.SetShape` checks them first - false, logged, for values not finite, sizes below zero, an axis not known
-  or a rotation of zero. They are given only to a collider of the kind they were kept for. A game stopped sizes a
+  or a rotation of zero. They are given only to a collider of the kind they were saved for. A game stopped sizes a
   shape's collider back as the scene keeps it, the same collider.
 - `IUniverse` gives what `Universe` has and a host needs: the frame statistics `Fps`, `RenderFps`, `DrawTimeMs` and
   `GpuTimeMs`, and `CreateAssetService`, an asset service of its own that loads as the universe's does.
 - `PhysicsService` follows the scene while a game plays, not only at its start. A rigid body given during the game, or
   on an entity enabled again, becomes a body - at once when the game pushes it in the same frame; one taken off,
-  disabled or taken out of the world leaves. A body is changed where it stands, its contacts kept: put where it was
+  disabled or taken out of the world leaves. A body is changed where it stands, its contacts preserved: put where it was
   moved by hand - a static one follows its parents - and given its new kind, settings or shape when a collider is
   edited or a part hung under it or given a body of its own; it is made anew only once its entity hangs elsewhere in
   the tree. A change that alters none of these, such as selecting the entity, leaves the body as it is. It looks once
@@ -300,7 +300,7 @@ and are put here at a release.
   back when it stops, and the service runs before the others (`PhysicsService.UpdatePriority`), so the entities it
   stands are placed in the same frame.
 - `IPhysicsWorld` changes a body where it stands: `Change` gives it a whole description's kind, shape, weight and
-  material at once, checked as a whole first; `SetKind` (from rest), `SetShape` (its origin kept, its contacts found
+  material at once, checked as a whole first; `SetKind` (from rest), `SetShape` (its origin staying, its contacts found
   anew), `SetMass`, `SetMaterial` (its contacts at once), `SetDamping`, `SetGravityScale` and `SetCanSleep` one at a
   time. A change the body cannot take throws and leaves it as it was. `BodyDescription.AreWeighedAlike` tells whether
   two masses and densities weigh a body alike; a static or kinematic body's weight is not looked at until it is made
@@ -325,7 +325,7 @@ and are put here at a release.
   and the part's path in the model (`ModelPartPath.UidOf`, `ModelPartPath.Child`), so what refers to a part by its
   id - a scene's editor section, a selection - finds it again; another copy of the model has other ids. The parts are
   made in the file's order, no longer the reverse: a part exported after its namesakes leaves their paths and ids. An
-  edit of the model kept for one of several parts of one name now finds the part counted from the file's start.
+  edit of the model saved for one of several parts of one name now finds the part counted from the file's start.
 
 - `EditorDisplay.ShowsIcon` asks for an entity's icon even where its meshes are drawn - a group's or a marked
   entity's - so it can be taken by in the view; an entity hidden, itself or by an owner, still shows none.
@@ -347,7 +347,7 @@ and are put here at a release.
   is used through `IPhysicsWorld`, for dependency injection and for other worlds - a client's, a replay, a test's.
   Bodies are added from a `BodyDescription` - static, kinematic or dynamic; a `SphereCollisionShape`,
   `CapsuleCollisionShape`, `BoxCollisionShape`, `ConvexHullCollisionShape` (the hull of a set of points, or of a
-  `ConvexHull` built already, at most `MaxCorners` - 256 - of them kept as far out as they reach, its triangles in one
+  `ConvexHull` built already, at most `MaxCorners` - 256 - of them chosen as far out as they reach, its triangles in one
   plane one face; its mass, center and axes found from its volume), `CylinderCollisionShape` (along Y, a wheel or a
   barrel; spinning about its axis it sweeps nothing), or a `CompoundCollisionShape` of them standing together (each
   `CompoundPart` colliding on its own, with a contact and normal of its own; the mass of all of them, its center and
@@ -376,12 +376,12 @@ and are put here at a release.
   commands - velocities and impulses at the next step; a body's force (`SetForce`), felt at every step until set
   again; gravity - and each frame stands the entities between the last two steps, parents before children. Down is
   +Y, so the service's gravity is too; that of its `Settings` is not used. What it moves is recorded as the scene's
-  changes, so the scene kept before the game comes back.
+  changes, so the scene as it was before the game comes back.
 - A built model keeps each mesh's convex hull (the mesh row's version 3): found at every import, and taken as it is
   when the model loads, so a hull collider no longer hulls every point of its mesh then - 94 ms for 100,000 points.
   Models built before still load, their hulls found from their points. `ConvexHull.FromBuilt` takes a solid hull's
   corners and triangles as a file keeps them.
-- A model's edits made in the editor are kept in its asset file, in a section of their own (`AssetFileSection.Edits`,
+- A model's edits made in the editor are saved in its asset file, in a section of their own (`AssetFileSection.Edits`,
   `AssetFile.Edits`, written by `ModelEditsSerializer`), and a new import of the model carries them over as they are;
   `ContentBuilder.WriteEdits` puts them in. `ModelEdits` holds them by part, by `ModelPartPath` - the names from the
   model's root, "Frame/Wheel[1]", an unnamed part counted, "[0]": a part's collider (`ColliderKind` - a box, sphere,
@@ -419,11 +419,11 @@ and are put here at a release.
 - `IGameService.ComponentEdited` (`GameService.OnComponentEdited`), told by `GameRun.TellComponentEdited`: a component
   of the scene played was changed by the editor, playing or paused - the service brings up to date what it makes of
   it, so a change shows while the game stands. For the editor to follow a game component's property, it must set through `SetProperty`.
-- A scene's state kept and put back: `SceneSnapshot.Take(scene)` keeps what the scene file holds (`SceneCapture`) and
+- A scene's state taken and put back: `SceneSnapshot.Take(scene)` keeps what the scene file holds (`SceneCapture`) and
   how each entity stands - placed, named, enabled, shown, under which entity and where; `Restore` puts back only what
   changed since, as `Scene.Changes` recorded it: entities changed (a value of their components, their name, shown or
   enabled, a component put on or taken off, their place among their siblings or owner), joined and taken out.
-  `NotifyUpdated` stays a request to draw again and records nothing. Joined ones go unless kept, those taken out come back as the same objects,
+  `NotifyUpdated` stays a request to draw again and records nothing. Joined ones go unless retained, those taken out come back as the same objects,
   those changed get their state and their game components back through `SceneBuilder`, which builds and puts
   back with one code. The views' own cameras are left out. What Play in the editor keeps instead of a copy of the scene.
 
@@ -456,11 +456,11 @@ and are put here at a release.
   it shows none, so the icon no longer stands over the body hung under a pivot. A group keeps its icon.
 - `Scene.Components` (`SceneComponents`): the scene's components by type, each type packed in an array of its own, so
   services select what they need without walking every tree. `Of<T>()` gives the components of `T` or a derived type,
-  `CountOf<T>()` how many. `Select(query)` gives those of a `ComponentQuery<T>` - made once and kept by a service -
+  `CountOf<T>()` how many. `Select(query)` gives those of a `ComponentQuery<T>` - made once and held by a service -
   whose entities also have a component of each type given with `With<U>()`, any number of them; it walks the type of
   the fewest components. Walked with `foreach` through struct enumerators, nothing allocated. An entity disabled, or
   under a disabled one, is skipped, as a tree walk skips what is under a disabled entity; `IsEnabled` is not passed
-  down. Kept as trees come into a scene and leave it, as components are added and taken off, and -
+  down. Updated as trees come into a scene and leave it, as components are added and taken off, and -
   at the world's next sync, from whatever thread the owner changed - as branches are hung under its entities or taken
   off; a component taken out during a walk leaves a gap closed when the walk ends. On the world's thread. Measured on
   10 000 entities, one in a hundred with the component: 3.7 us against 507 us for a tree walk, 0 bytes against 56 KB.
@@ -508,12 +508,12 @@ and are put here at a release.
   as the errata measure it) laid on the coordinates - as the material's base color texture, replacing or modulating
   its color. The cameras of views and of scene display parameters become cameras named after them, placed in their
   occurrence; their lights - ambient, point, directional and spot, of three colors as the errata have them - lights;
-  markup texts are kept on their nodes' mesh data with their font, size and place. What it leaves out of the model's
+  markup texts are stored on their nodes' mesh data with their font, size and place. What it leaves out of the model's
   drawing - items of exact geometry alone, by name, texture levels other than the diffuse one, pictures of raw pixels,
   the drawing of markup text - is listed in `UnsupportedFeatures`; what it reads as the file says or has no place for -
   the exact geometry beside the tessellation drawn, hidden and removed entities, what a view or a scene sets beyond its
   camera and lights - in `Remarks`.
-- `ConverterBase.Remarks` and `ModelConverter.Remarks`: what an import read as the file says, kept out of sight as the
+- `ConverterBase.Remarks` and `ModelConverter.Remarks`: what an import read as the file says, left out of sight as the
   file asks, or had no place for in the scene data - nothing of what the model shows is missing for them, so they are
   not `UnsupportedFeatures`. The U3D import's hidden nodes and what its views set beyond their cameras are remarks too.
   The content pipeline's `ModelImporter` logs them as messages, not warnings.
@@ -568,15 +568,15 @@ and are put here at a release.
   `world.Satellites.Get<IWorldCode>()`. `WorldCode.GetMadeTypes<T>(assemblies, constructorParameters)`: what a build
   brings, asked before it is given to a world. `SceneCode.Replace(world, leaving, arriving)`: moves the
   game's components of every scene of a world from one build of its code to the next, through their scene entries -
-  their fields' values kept, an entry whose type the new code lacks kept as it was. `SceneBuilder.Problems` and the
-  result of `Replace` (`GameComponentProblem`): the components whose code threw; their entries are kept. `Entity(owner, name, uid)`: an entity
+  their fields' values preserved, an entry whose type the new code lacks left as it was. `SceneBuilder.Problems` and the
+  result of `Replace` (`GameComponentProblem`): the components whose code threw; their entries stay. `Entity(owner, name, uid)`: an entity
   with a given id.
 - `LightTemplate.Build` and `CameraTemplate.Build`: make an entity the caller made into a light or a camera.
   `CameraType.Parse`: the type its `ToString` names.
 - `[MovedFrom("Game.Turret")]` (`Adamantium.Engine.Scenes`): a full name a component's class had before. A world's code finds the class by it when
   no class has that name now, so a component renamed or moved keeps the values its scenes gave it, and a scene saved
   again writes the new name; two classes claiming one former name take nothing. `SceneCode.Load(entity, entry, type)`:
-  makes an entry kept for a component whose code is not loaded a component of another type, with the fields that type
+  makes an entry held for a component whose code is not loaded a component of another type, with the fields that type
   has. `SceneCode.Add(entity, type)`: puts a new component of the game's code on an entity, and leaves the entity as it
   was when the component's code throws; `SceneCode.Remove(entity, entry)` takes off the entry of one whose code is not
   loaded. `UnloadedGameComponents` keeps its entries unchanged once made - another one takes
@@ -608,7 +608,7 @@ and are put here at a release.
   `OffscreenOutput.ReadFrame` waits for the frames of its own device, not for the whole GPU.
 - `IUniverseWatcher.Invalidate(output)`: a frame of one output alone. The services that asked the universe for frames -
   `TransformService` and the screenshots - ask its watcher.
-- `ContentBuilder.WriteThumbnail`: a picture put into an asset file, the rest of the file kept, under the content
+- `ContentBuilder.WriteThumbnail`: a picture put into an asset file, the rest of the file unchanged, under the content
   project's lock, unless the file was written again since the picture was taken of it. `BuildResult.Imported`: the
   assets a build imported (`ImportedAsset`), each with why (`ImportReason`) and whether the asset file it replaced had
   a thumbnail - which the new one has not.
@@ -617,7 +617,7 @@ and are put here at a release.
   tool can offer them without knowing the importer; `ContentBuilder.GetSettings`, `GetImporterName` and
   `ImporterNames`. The model importer reads four: `Scale` - the whole model from its root - `UpAxis` (as the file says,
   Y or Z), `Normals` (from the file, computed where it has none, or always computed) and `Animations` (the clips
-  imported or left out, the skin kept in its bind pose); a value it cannot take is warned about (ACB011) and its default
+  imported or left out, the skin left in its bind pose); a value it cannot take is warned about (ACB011) and its default
   taken. `ModelConverter.ImportFile` takes a `ConversionConfig`, which gains `SourceUpAxis` and `RecalculateNormals`.
 - `ContentBuilder.SetDefaultParameters`: what a source with no asset file yet is imported with, for an asset the
   manifest gives no settings. `ContentBuilder.ImportAsset`: one asset of a manifest imported anew, up to date or not,
@@ -769,7 +769,7 @@ and are put here at a release.
   draw at a time is all it takes (`MainGraphicsDevice.MaxDrawIndirectCount`).
 
 - Paragraph borders, as Word's (`ParagraphAttributes.BorderTop`, `BorderBottom`, `BorderLeft`, `BorderRight`,
-  `ParagraphBorder`): the room a line above or below takes is kept round the text - at the top of a frame too, where
+  `ParagraphBorder`): the room a line above or below takes is reserved round the text - at the top of a frame too, where
   the spacing is not - the side lines stand in the margins, and paragraphs one after another with the same borders and
   margins share one frame. The lines come as `TextAdornmentKind.Border` adornments, drawn as the text's other lines;
   `TextLayout.TextBottom` is where the text ends, the last line's room below it counted. Horizontal text only.
@@ -792,7 +792,7 @@ and are put here at a release.
 - `MainGraphicsDevice.ReleaseRetired`: what was retired and no frame can read any more is disposed between frames too;
   what was retired just before a scene went still was held until something drew again.
 
-- `TextLayout.GlyphsAsked`: the atlas and the revision a layout's glyphs were last asked of, kept by the layout itself -
+- `TextLayout.GlyphsAsked`: the atlas and the revision a layout's glyphs were last asked of, held by the layout itself -
   a renderer marks it once it has asked the atlas for them and asks again only when either changed. A label redrawn
   every frame where it moved costs a comparison, not a table lookup.
 
@@ -828,7 +828,7 @@ and are put here at a release.
   written for it. `GameComponents` of a file before is read into `Components`; the format is version 2, so an engine
   that reads 1 refuses the file rather than drop them, and a file is always written in this engine's version. Renamed
   with it: `SceneGameComponent` to `SceneComponent`, `UnloadedGameComponents` to `UnloadedComponents`. `SceneCode.Add`
-  and `Load` take the engine's components kept by type as well; `SceneCode.IsSavedByType` says which those are.
+  and `Load` take the engine's components saved by type as well; `SceneCode.IsSavedByType` says which those are.
 - A joint's limits are never the wrong way round: `HingeJoint.LowerAngle`, `SliderJoint.LowerLimit` and
   `DistanceJoint.MinDistance` set past the other limit take it along, and the other way. Before, such a joint was
   refused when its scene was read, and lost.
@@ -867,7 +867,7 @@ and are put here at a release.
   by one; nothing turns a vector into a point unasked. A camera's `LookAt` and a distance joint's `ConnectedAnchor`,
   each a point or a direction by case, stay vectors for now. A `WorldPosition`'s `X`, `Y` and `Z` are set one by one,
   as an inspector's fields type them, and `WorldPosition.Parse` reads one; a game component's `WorldPosition`
-  property is kept in the scene as a vector's is. Still double inside: the step before 128-bit fixed point.
+  property is saved in the scene as a vector's is. Still double inside: the step before 128-bit fixed point.
 - The core's query results are `WorldRayHit` and `WorldShapeHit` - with `Part` - for `RayHit` and `ShapeHit` now
   name those of `PhysicsSimulation`, by `BodyId`.
 
@@ -936,7 +936,7 @@ and are put here at a release.
   interpolated across its square, hundreds of cells wide, which drifted and fought a face lying on the ground far off -
   pushed back by half its change across the pixel and a few steps of the buffer, so such a face stays in front in every
   sample at any angle, and still hides what is below it. `DrawFlatBehindScene` is now `DrawFlatUnderScene`.
-- `IGraphicsDevice.DepthBiasClamp`: the limit of a draw's depth bias, kept when the device enabled the depthBiasClamp
+- `IGraphicsDevice.DepthBiasClamp`: the limit of a draw's depth bias, honored when the device enabled the depthBiasClamp
   feature (`GraphicsAdapter.SupportsDepthBiasClamp`, `MainGraphicsDevice.IsDepthBiasClampEnabled`).
 - Which faces a surface shows is its material's: `Material.Faces` (`MaterialFaces`: both, the default; front; back), as
   `SceneData.Material.Faces` brings it from an import - glTF's `doubleSided` both, else front - and a scene's shape
@@ -954,7 +954,7 @@ and are put here at a release.
 - `LightManager` and `EntityIcons` read the scene's component index instead of walking its trees: the lights from
   `Components.Of<Light>()` as the outputs settle, new lists only when the lights or their kinds changed; the icons from
   the lights, cameras and markers. A light or an icon under a disabled entity is skipped, as the index skips it. The
-  lights kept stay in their order when one goes, so a renderer's cap does not swap which ones are drawn.
+  lights that remain stay in their order when one goes, so a renderer's cap does not swap which ones are drawn.
 - Renamed after the service that runs them: `EditorProcessor` is `ToolsProcessor` - a part of what `ToolsService` runs
   each frame, drawing over the scene and letting a click select what it drew - and `EditorOverlayProcessor` is
   `ToolsOverlayProcessor`. `ToolProcessor`, the one pointer tool in use, is `PointerTool`, so the two no longer differ
@@ -962,7 +962,7 @@ and are put here at a release.
 - `Entity.GetComponent<T>()` looks for each type once and keeps the answer until the entity's components change: 13
   times faster on entities of six components, still without a lock and without allocating. `GetInChildren` and
   `GetAllInChildren` walk with pooled stacks instead of a new one each call.
-- `Scene.Cameras` is kept by the scene's components index: a camera given to an entity already in the scene joins it,
+- `Scene.Cameras` is updated by the scene's components index: a camera given to an entity already in the scene joins it,
   and an entity whose last camera is taken off leaves it.
 - `Entity` takes its owner last in its constructor, once its components are made.
 - `EntityServiceManager.Update`: a service whose `SleepsWhenUpdateFails` is true - every `GameService` - is logged
@@ -988,9 +988,9 @@ and are put here at a release.
   imported with the manifest's every time, which were none for an asset the manifest did not set up.
 - Geometry coordinates round to one step, 4 decimals (`MathHelper.Coordinates`), a value halfway between two steps
   away from zero. Before, each place rounded by a number of its own:
-  - `MeshContour` kept 5 decimals;
-  - `Shapes.Rectangle` - its corners and the points of its rounded corners - and `Polygon.FillDirect` kept 3;
-  - meshes, ellipses, glyph outlines and the triangulator's cut points kept 4, some rounding a halfway value to even.
+  - `MeshContour` rounded to 5 decimals;
+  - `Shapes.Rectangle` - its corners and the points of its rounded corners - and `Polygon.FillDirect` to 3;
+  - meshes, ellipses, glyph outlines and the triangulator's cut points to 4, some rounding a halfway value to even.
 
   Contours now keep a decimal less; rectangles and `FillDirect` keep a decimal more.
 - `GeometryOverlay.Combine` takes less time. Rings of the two areas that keep clear of one another
@@ -1108,7 +1108,7 @@ and are put here at a release.
 - The physics' step allocates nothing without the JIT's optimizations too, as in Debug: GJK's and EPA's tables of
   constants were spans made by reflection on every call there (940 KB per 240 steps on a height field), and the solved
   contacts were walked through an interface, boxing the enumerator each step. Tests hold the warmed step of nine scenes
-  - all but a sleeping one kept awake, so collision and the solvers run - the queries where they meet something and a
+  - all but a sleeping one held awake, so collision and the solvers run - the queries where they meet something and a
   body's changes at no bytes, in CI also with the JIT's optimizations off.
 - Adamantium.Vulkan 1.3.1, Slang 1.1.2 and Spirv 2.0.2: an empty string in a structure's field (an empty application
   name, say) no longer runs past the marshaling buffer.
@@ -1167,7 +1167,7 @@ and are put here at a release.
   Creo assembly in inches holding millimeter parts through such occurrences came out with those parts 25.4 times too
   big - the head of Tetra4D's flashlight sample filled the view.
 - A light whose kind changed moves to its new list in `LightManager` (it stayed in the old one till another light came
-  or went) and gets its new kind's icon in `EntityIcons` (it kept the old one, rays and all).
+  or went) and gets its new kind's icon in `EntityIcons` (it still had the old one, rays and all).
 - `PickRay.FromCamera` aims through the middle of the depth range, not the far plane: with a far plane all but at
   infinity, the point unprojected there went to infinity at some turns of the view, and the ray's direction came out
   NaN or pointing back - a click picked nothing, and the wheel moved a camera to NaN, the view going black.
@@ -1185,7 +1185,7 @@ and are put here at a release.
   camera, its view gone while no frame runs - a scene's tab behind another - was written as a camera of the scene, and
   the editor marked the scene changed.
 - `SceneBuilder`: a game component or a shape whose code throws as it is made no longer fails the whole scene - its
-  entry is kept as it was read; a second component of one type on an entity is kept as it was read instead of dropped,
+  entry stays as it was read; a second component of one type on an entity stays as read instead of being dropped,
   so writing the scene back no longer loses it.
 - A game component whose code throws as it is put on an entity - its `Initialize` - keeps its scene entry, and the
   components and entities after it still load or move to new code; before, the throw ended the whole move.
@@ -1197,8 +1197,8 @@ and are put here at a release.
   `Initializing` are `[Browsable(false)]`).
 - `MeshGeometryCache` lets a mesh's GPU buffers go itself once the mesh was not drawn for a while
   (`ReleaseUnused`, called each frame by the processors that draw; `KeepUnused`, five seconds by default) - when no
-  other mesh kept has the same content and no frame in flight draws with them - instead of keeping every mesh ever
-  drawn, and its buffers, for as long as the processor lived: a model taken out of the scene kept its geometry on the
+  other cached mesh has the same content and no frame in flight draws with them - instead of keeping every mesh ever
+  drawn, and its buffers, for as long as the processor lived: a model taken out of the scene left its geometry on the
   GPU. `Clear` lets go of all at once.
 - A Wavefront `.obj` whose faces name positions alone, or positions and texture coordinates without normals, is read
   corner by corner as written; its indices were read one or two to a corner instead of three, and the model came out
@@ -1282,7 +1282,7 @@ and are put here at a release.
   refused no longer leaves a device waiting for it for good when it is let go.
 - A texture is never given memory of a type its image does not allow; where none of them has the properties asked
   for, making it throws.
-- A paragraph's shading and borders keep to a column narrower than the width it is laid at: a strip kept out down a
+- A paragraph's shading and borders keep to a column narrower than the width it is laid at: a strip closed off down a
   line's whole height, from an edge in, is that column's edge, and a paragraph running on from a narrow column into a
   wide one is shaded and framed as wide as each, its side lines going on with no line across where it widens. The band
   stood as wide as the widest column over the text beside it.
@@ -1323,7 +1323,7 @@ and are put here at a release.
   a window's opacity.
 - `ColorBlendEquations.TimesSourceAlpha`: what is drawn already, color and alpha alike, times the source alpha - a
   premultiplied target faded as a whole.
-- Text set inside any shape, and flowing round one (`TextShape`: closed contours, even-odd, crossing or not, kept
+- Text set inside any shape, and flowing round one (`TextShape`: closed contours, even-odd, crossing or not, with
   `Padding` from; a row's stretches are exact - the slice across its middle, less or with every edge it crosses):
   `TextLayout.Shape` fills the shape with lines - each row takes the stretches inside it all the way down the row,
   short at a circle's top and bottom, long across its middle, on both sides of a ring's hole; without frames the
@@ -1331,7 +1331,7 @@ and are put here at a release.
   frames flows round as it does round rectangles. Horizontal lines.
 - `TextPath`: a line of laid out text along a path with all that drawing it takes in one place, for a UI element, a
   map's label or a control in a 3D scene alike (`TextPathOptions`): where it stands (`TextPathAlignment`, an offset
-  along and across), kept upright on a path running left, round a closed path across its seam - a path ending where it
+  along and across), held upright on a path running left, round a closed path across its seam - a path ending where it
   starts, to within a thousandth of its length, is closed too - at a scale; text longer than the path clipped to the
   letters on it as SVG's `textPath` does, going on past its ends straight the way they run, cut with an ellipsis
   where it leaves the path at either end (the cut text laid out as the whole was, the ellipsis styled as the letter
@@ -1431,9 +1431,9 @@ and are put here at a release.
   projection, a field of view in degrees, collinearity, spherical blends of perpendicular rotations, the angles of a
   rotation looking straight up or down, a mirror's decomposition, the inverse of a matrix whose elements lie far from
   one or far apart - a far translation in float, a small 2D scale.
-- `Adamantium.Mathematics` batches: `Vector3<T>.TransformCoordinate` and `TransformNormal` over points kept as
+- `Adamantium.Mathematics` batches: `Vector3<T>.TransformCoordinate` and `TransformNormal` over points stored as
   separate arrays of X, Y and Z, eight floats or four doubles at a time in 256-bit SIMD, four or two in 128-bit (SSE,
-  NEON); `Vector3.Narrow` brings points of a world kept in double near a camera as float for the GPU, the subtraction
+  NEON); `Vector3.Narrow` brings points of a world held in double near a camera as float for the GPU, the subtraction
   done in double. Each point comes out as the same number as alone, on every processor; Half goes one by one.
 - `Adamantium.Mathematics` colors and vertex values: `Color` (R8G8B8A8), `ColorBGRA` (B8G8R8A8), `Color3F`,
   `Color4F` and `Bool4` (four 32-bit truths). A fraction becomes a byte as UNORM does - clamped, rounded to the
@@ -1449,7 +1449,7 @@ and are put here at a release.
   angles between directions (from the arctangent, exact near 0 and π), `MathHelper.Polyline` for length, even
   resampling, winding and convexity, `MathHelper.Curves` for Bézier spans of any degree, quadratic B-splines, NURBS and
   arcs, appended to a list the caller keeps and sampled at their parameter's exact steps, the NURBS to its end.
-  `BoundingFrustum<T>` is a value now, its planes and corners kept inline; an endless far plane keeps everything ahead
+  `BoundingFrustum<T>` is a value now, its planes and corners stored inline; an endless far plane keeps everything ahead
   inside, its corners at infinity along the edges, and the tests by corners - support point, plane, frustum - take them
   as such. `OrientedBoundingBox<T>` answers in its own axes as an axis-aligned box does - touching is meeting, a NaN
   is outside, a box turned inside out holds nothing - and meets other boxes, segments and frustums by their separating
@@ -1531,14 +1531,14 @@ and are put here at a release.
 - `JpegDecoder.ComponentsAreRgb`: three components taken as RGB as they are, as TIFF stores JPEG of RGB data.
 - `JpegImage(width, height, format, pixels)`: the picture made from its pixels.
 - `ColorQuantizer.Quantize(rgba, width, height, maxColors, dither)`: RGBA pixels in a palette of up to 256 colors
-  (`QuantizedImage`: the palette, an index a pixel, the transparent index). Few enough colors are kept exactly; more
+  (`QuantizedImage`: the palette, an index a pixel, the transparent index). Few enough colors are stored exactly; more
   are cut into boxes one cut at a time - the cut, across a channel at a value, that lowers the squared error most -
   the boxes' means refined by k-means over the colors, and pixels mapped to the nearest with Floyd–Steinberg error
   diffusion if asked. On photographs of 800 to 3840 pixels it comes within 46.5 to 47.9 dB of them undithered and
   41.7 to 44.8 dithered, where Pillow's median cut comes within 42.8 to 44.6 and ImageMagick 7 within 43.3 to 44.0.
   Its time goes with the colors a picture has: written as GIF, a 3840×1920 photograph takes 0.6 s undithered and
   1.0 dithered, a 3840×2160 one of a million colors 1.4 and 2.6 - Pillow 1.7 and 2.7, ImageMagick 3.1 and 3.9.
-- `ImageDownscaler.FitWithin`: pixels shrunk to fit a size, the aspect kept - each the average of the area it covers,
+- `ImageDownscaler.FitWithin`: pixels shrunk to fit a size, the aspect intact - each the average of the area it covers,
   colors weighted by alpha so transparent pixels lend them none, sRGB ones averaged as light - for 8- and 16-bit
   gray, RGB and RGBA in either order; read a row at a time in bands on every core, nothing the source's size made.
 - `GifImage.Read`, `GifImage.Frames` (`GifFrame`: place, delay, `GifDisposal`) and `GifImage.Comments`;
@@ -1690,7 +1690,7 @@ and are put here at a release.
   call. Image descriptors take whole slots of the heap for it, and the device enables `runtimeDescriptorArray` and
   non-uniform indexing of sampled images.
 - `DynamicAabbTree<T>`: a bounding volume hierarchy of moving boxes - leaves grown by a margin, inserted where they add
-  the least surface, kept balanced by rotations - with a ray query. `SceneIndex`, kept by `TransformService` frame by
+  the least surface, balanced by rotations - with a ray query. `SceneIndex`, updated by `TransformService` frame by
   frame, holds every mesh entity's box in the world; `Picking.PickMeshes` asks it for the meshes a ray passes near
   instead of walking every entity, and tests them nearest first, stopping once the next box is past the nearest hit.
   A skinned part's box comes from its joints alone (`Skin.WorldBounds`): each point within the reach it had of its
@@ -1820,7 +1820,7 @@ and are put here at a release.
   `Skin.PosedBounds` a box round them found without posing them, which a ray is tried against first; `Skin.Intersect`
   looks through a triangle tree of the skin's own that `TriangleTree.Refit` lays on the posed points.
 - `Entity.Duplicate` gives the copy's skin its own copied joints and its clips their copied nodes
-  (`ICloneableComponent.CloneReferences`); an entity outside what was copied is kept as it is.
+  (`ICloneableComponent.CloneReferences`); an entity outside what was copied is left as it is.
 - Animation of nodes: `AnimationComponent.Clips`, `CurrentClip` (bindable, choosing one starts it), `ClipNames`,
   `Duration`, and `Targets` - the entities a clip poses by their node's key; a clip with targets poses them each frame
   (`Pose`, `Sample`), a joint and a wheel alike, through `Transform.SetPose`, which stands an entity as a node is posed
@@ -1926,7 +1926,7 @@ and are put here at a release.
   finds no room has every text drawn build again and mark its images; a few frames and a quarter of a second later -
   however many windows draw - the unmarked ones give their
   cells, a layer left empty goes to images of any size, and an image let go lands again under its old program when
-  text draws it. When the drawn ones take more, the atlas grows past the budget. The atlas kept every image it was
+  text draws it. When the drawn ones take more, the atlas grows past the budget. The atlas held on to every image it was
   ever asked for: a thousand of Noto's took some 250 MB.
 - `ComposerItem.Penalty(width, cost, flagged, after)` and `ComposerItem.After`: what a break there adds to the line
   after it, as TeX's discretionary break - the rest of a word set again by itself. Such a break counts toward
@@ -1989,7 +1989,7 @@ and are put here at a release.
 - `IGraphicsDevice.DepthBiasConstantFactor` and `DepthBiasSlopeFactor`: how far `DepthBiasEnabled` moves what is drawn
   in depth.
 
-- `ProceduralShape`, the parameters a shape's mesh is generated from, kept on its entity to change later:
+- `ProceduralShape`, the parameters a shape's mesh is generated from, stored on its entity to change later:
   `RectangleShape`, `EllipseShape`, `PolygonShape`, `ArcShape`, `LineShape`, `PlaneShape` - flat, sized along two axes -
   and `CubeShape`, `SphereShape`, `CylinderShape`, `ConeShape`, `CapsuleShape`, `TorusShape`, `TubeShape`,
   `TeapotShape` - sized along three - each with its `Tessellation`, passed to the generator as it is, and its own
@@ -2132,7 +2132,7 @@ and are put here at a release.
 
 - Paragraphs of their own in one layout, as a page has them. U+2029 (PARAGRAPH SEPARATOR) ends a line and a paragraph;
   `AttributedText.SetParagraph` gives a range its `ParagraphAttributes`: its alignment, its margins from the left and
-  right edges, the room above and below it (between two only the larger is kept, none above the first nor at the top
+  right edges, the room above and below it (between two only the larger applies, none above the first nor at the top
   of a frame), its first line's indent (negative hangs it out into the margin; at the right in a right-to-left
   paragraph; a drop cap takes its place) and the height of its lines (larger text may still grow one). What it leaves
   unset comes from the layout, and a value that is no number counts as none. Line breaking by paragraph,
@@ -2425,7 +2425,7 @@ and are put here at a release.
   chooses it and checked against HarfBuzz's PNGs and extents; a font with images and no outlines loads. Such a glyph is
   one quad of its paint program, whose one step samples a color atlas of its own: premultiplied cells sized to the
   image by powers of two (Noto's 136×128 takes 256×128), each with its own mips, read trilinear at the level the size
-  asks for and kept inside the cell. Images are decoded on a worker and land as outline glyphs do. Vector color
+  asks for and confined to the cell. Images are decoded on a worker and land as outline glyphs do. Vector color
   ('COLR') wins over images where a font has both.
 - 'COLR' version 1 at a variable font's axis values: every variable paint takes its deltas (the variation store, through
   the delta-set index map) - solid colors' alpha, gradients' points, radii and angles, color stops' offsets and alpha,
@@ -2475,7 +2475,7 @@ and are put here at a release.
   0.1.0-alpha.5 and `Adamantium.Vulkan.Slang` 1.1.0, which the generator loads; `Adamantium.Wayland` and
   `Adamantium.DBus` are in its list of packages.
 - `AdamantiumCollection(params T[])` made no storage for its items and threw on the first one.
-- `TextLayout.Revision` moved on before the new glyphs were in place, so whoever read it then kept the old glyphs as
+- `TextLayout.Revision` moved on before the new glyphs were in place, so whoever read it then took the old glyphs for
   the new revision's.
 - On .NET Standard 2.0, writing a generic struct - a `Matrix4x4<float>` - into a `DataBuffer` threw "The specified Type
   must not be a generic type": its native size was always asked of marshaling. It is measured as on .NET 6 and later:
@@ -2512,20 +2512,20 @@ and are put here at a release.
 - The teapot's normals where a patch closes to a point - the top of the lid's knob, the middle of the bottom - no
   longer lie flat at some sizes and tessellations: whether the surface's tangents vanish there is judged by the
   patch's size.
-- `ContentManager`: `Unload(type, name)` looked for the asset under another key than `Load` kept it by, and found
-  nothing; the key compared names ignoring case and hashed them with it; loads of one kept asset at the same time each
-  read it, and two of a type with no reader registered yet could fail on registering it. A kept asset is read once now,
+- `ContentManager`: `Unload(type, name)` looked for the asset under another key than `Load` stored it by, and found
+  nothing; the key compared names ignoring case and hashed them with it; loads of one cached asset at the same time each
+  read it, and two of a type with no reader registered yet could fail on registering it. A cached one is read once now,
   loads at the same time waiting for it; a failed load is read again next time; `Unload` disposes an asset still being
   read once it is. `Load` throws `AssetNotFoundException` and `NotSupportedException` as it says, not wrapped in an
   `AggregateException`; a reader is given the load's options (`ContentReaderParameters.Options`), which were never set.
 - `VertexUtils`: the vertex input of a structure, worked out on several render threads at once, could corrupt the
-  cache it is kept in; the inputs follow the fields' declaration order by their metadata, and a static field is no
+  cache it is stored in; the inputs follow the fields' declaration order by their metadata, and a static field is no
   longer taken for one.
 - `SpriteEffects` is a set of flags, as `FlipBoth` makes it.
 - A Collada skin bends. Its joints are nodes of the model, which the skin names by their IDs, found by their sids
   under the controller's `skeleton`; the bind shape, read in the order the file writes it, is taken into each inverse
   bind matrix; the clip moves the joints' nodes. It went through `AnimationController`, whose matrices nothing read,
-  and stood unbent. A joint the scene lacks is reported and kept.
+  and stood unbent. A joint the scene lacks is reported and retained.
 - Collada import: a node with no transform of its own stood where the node read before it stood, in the same file or
   the one imported before; a joint with no id, sid or name, a morph controller, a skin with no weights, or two skins of
   one mesh failed the import - the morph and the extra skins are reported and left out now; a mesh on a joint hangs
@@ -2541,7 +2541,7 @@ and are put here at a release.
 - A character no family of a font fallback's list has - Hebrew or Arabic on a Linux whose fonts for them are not
   among the families listed there - was drawn as the missing-glyph box though a font installed for it had it. The
   fallback goes on to the collection's other families now, those sharing most words of the text's family name first.
-- An effect that could not be made - a pass whose resources a descriptor model or the device cannot take - kept the
+- An effect that could not be made - a pass whose resources a descriptor model or the device cannot take - held the
   shaders of the passes made before it.
 - On the descriptor heap a storage buffer nobody bound wrote no heap index, so the shader read whatever buffer heap
   slot 0 held, and the pass did not report it unbound. It reads a buffer of zeros now
@@ -2562,7 +2562,7 @@ and are put here at a release.
 - The effect generator's messages stood at no place and named the file twice; a compile error now stands at its line
   and column. A technique A with a pass BC and a technique AB with a pass C - or a parameter named as a pass - made two
   properties of one name, and the generated class did not compile; that is now an error naming both.
-- Every effect compile - hot reload, the effect generator in the IDE - kept its Slang session, about 150 MB of
+- Every effect compile - hot reload, the effect generator in the IDE - never freed its Slang session, about 150 MB of
   native memory each; it is freed when the compile ends.
 - A pass with a vertex shader and no pixel shader drew with the pixel shader the pass before it left bound.
 - Dark text on a light background had a gray rim round bold letters and stepped slanted edges on large letters at 100%
@@ -2618,7 +2618,7 @@ and are put here at a release.
   signed: a shader reading them as `int4` broke the vertex-input rules.
 - `IRawBitmap.TotalSizeInBytes` counted a compressed format's texels as pixels; it counts whole blocks.
 - `PropertyKeyCollection` never took an enum for one: it asked whether the `Type` object was an enum, which it never
-  is. Enum values are kept as their underlying integers now, as `EffectPropertyCollection` keeps them.
+  is. Enum values are stored as their underlying integers now, as `EffectPropertyCollection` keeps them.
 - Writing a BMP of fewer than 40 bytes of pixels wrote past the end of its buffer and could bring the process down:
   a header was copied in after the file's headers for nothing. It is gone, and the headers' native memory is freed.
 - A BMP of 24 bits whose rows are not a multiple of 4 bytes came out wrong both ways: it was written with the padding
@@ -2684,7 +2684,7 @@ and are put here at a release.
   ownership of the descriptor, so the producer's own were consumed. Importing the surface again, as a resize of the view
   showing a universe does, failed with `VK_ERROR_INVALID_EXTERNAL_HANDLE` and the window stopped drawing; the producer
   also closed the descriptors a second time. The import hands Vulkan a copy (`PosixInterop.Dup`).
-- A window's Vulkan surface outlived it: surfaces were kept, by window handle, until the instance went. A swapchain
+- A window's Vulkan surface outlived it: surfaces were held, by window handle, until the instance went. A swapchain
   presenter now holds its surface and lets go of it when disposed (`IGraphicsDevice.ReleaseSurface`), after its
   swapchain; the last to let go destroys it. A `wl_surface` is memory libwayland frees, and a window opened after
   another could get the closed one's address - and with it the old surface, made for a window that no longer existed.
@@ -2698,7 +2698,7 @@ and are put here at a release.
   at the left, its caret with it; it stands where a line of text would: at the right, in the middle or at the left, a
   justified one at its last line's place.
 - An entity moved while a camera was not looked through stayed at its old place through that camera once it was: the
-  world matrix kept for it still counted as computed. A moved entity now forgets them all
+  world matrix cached for it still counted as computed. A moved entity now forgets them all
   (`Transform.ForgetComputedMetadata`).
 - Picking a skinned mesh posed the skin of every part from the start, composing the parents of every joint, and took a
   collection lock for every child it walked: the pointer over two animated models cost the frame about 10 ms. It now
@@ -2741,7 +2741,7 @@ and are put here at a release.
   model - stayed where it was. It now leaves its owner with its tree, announced by `EntityRemoved`, and a camera
   following it leaves the world with it. `InputService.UserControlledEntity` is let go of once it, or what holds it,
   leaves the world: the camera keys followed it into nothing.
-- `Mesh.Optimize` left tangents on the old vertex numbering when it kept them; it now carries them, and keeps apart
+- `Mesh.Optimize` left tangents on the old vertex numbering when it preserved them; it now carries them, and keeps apart
   vertices that differ in what it does not weigh - tangents it keeps, attributes beyond, morph targets.
 - A baked mesh with tangents and no bitangents came back without its tangents. A mesh given tangents or normals now
   derives its bitangents, `cross(normal, tangent) * w`, whenever it has both a vertex.
@@ -2779,7 +2779,7 @@ and are put here at a release.
   lay, and came out a wall of stripes or a band faded at both ends with its axis broken off. Its lines drawn edge-on
   show only in a perspective, where they fold into one line toward the horizon; a flat view squeezed them into a band.
 - The ground grid's lines take their place as they are drawn, from the camera drawing them; placed in the tools'
-  update, they kept the eye of before a camera moved later in the frame, and doubled beside the cells.
+  update, they still had the eye of before a camera moved later in the frame, and doubled beside the cells.
 - Picking what to place onto - a camera's host - outlines what the click would take, and with Alt takes the whole a
   part belongs to, its root (`PlacementTool.Under`); nothing showed which part was meant, and a model's root could not
   be picked in the scene.
@@ -2814,7 +2814,7 @@ and are put here at a release.
   `Mesh.CalculateNormals` points normals out of the front, the side a triangle is clockwise on screen from, as the GPU
   takes it; they pointed out of the back - into a cube, down from a plane. An imported model is wound with the front
   its file meant clockwise (`ConverterBase` turns the winding round after the axis change, into the engine's axes):
-  it kept the file's counter-clockwise front, and showed its inside once its back was culled. The scene's shading hid
+  it had the file's counter-clockwise front, and showed its inside once its back was culled. The scene's shading hid
   all of this, turning a normal to the eye and culling nothing; the editor's lit overlay pass does not turn it.
   An arc going counter-clockwise faces the camera too, its inner point first. A mirror keeps the front outside:
   `Mesh.ApplyTransform` turns the triangles back over, `Mesh.ReverseWinding` turns a strip over too (its first point
@@ -2830,7 +2830,7 @@ and are put here at a release.
   where its control points meet, in place of ones averaged off its triangles.
 - A new `Material` is an opaque gray (`Material.DefaultDiffuseColor`), and one imported with no diffuse color of its
   own - its diffuse given as a texture, say - keeps it: it was clear black, which an inspector shows as nothing and a
-  color picked for it kept clear. Such a material no longer follows `ForwardPlusRenderingProcessor.UntexturedColor`,
+  color picked for it left clear. Such a material no longer follows `ForwardPlusRenderingProcessor.UntexturedColor`,
   the same gray, which only a material with a black diffuse still takes.
 - A new `SphereShape` is a UV sphere: its `Type` was none of the kinds - drawn as a UV sphere, but shown as nothing.
 - A capsule made by `ShapeTemplate` is held by a `CapsuleCollider` (`ProceduralShape.CreateCollider`); it was a box.
@@ -2850,7 +2850,7 @@ and are put here at a release.
   point (`FocusDistance` follows), so going flat and back keeps what it looks at as large.
 - A free camera turns as an editor's does: about the world's vertical, and up or down about its own right short of
   straight up or down, so its horizon stays level; its turns about its own axes gathered a roll, and it toppled over.
-  An isometric one only goes round the point it looks at, its angle down kept, and takes no roll.
+  An isometric one only goes round the point it looks at, its angle down unchanged, and takes no roll.
 - A ring of the rotation and pivot tools turns, near it, by the angle the pointer goes round the ring's center in the
   ring's own plane, so following the ring round turns a whole turn a loop, tilted or not and however fast; past two
   radii, by the pointer's way along the ring's tangent where it left, as fast however far it is pulled. By the tangent
@@ -2875,7 +2875,7 @@ and are put here at a release.
   property inherited: such a glyph drew no fill.
 - A word hyphenated is set again in its two halves, each by itself: a hyphenation point inside a ligature (of-fice,
   the ffi one glyph) is a place to break, where it was passed over, and an Arabic letter before the break takes its
-  final form and the one after its initial form, where they kept the forms joining them across it. Paragraph breaking
+  final form and the one after its initial form, where they held the forms joining them across it. Paragraph breaking
   weighs the halves as they come out; CJK punctuation in them stays trimmed as it was, and a word with a ruby base is
   cut as it is, spread to its annotation. A line finds its hyphen by the word's own widths and sets again only the
   half at its end, not one at every hyphenation point.
@@ -2915,12 +2915,12 @@ and are put here at a release.
   merely ended so, `BlueTint.fxh`.
 
 - A mesh drawn through more than one cache - the scene and the editor's overlay - is uploaded again by each when it
-  changes: the first to upload cleared the mesh's `IsModified` for all, so the selection outline kept the old shape.
+  changes: the first to upload cleared the mesh's `IsModified` for all, so the selection outline held the old shape.
   `RenderGeometry` keeps the `Mesh.Version` it uploaded, makes new buffers for a changed mesh and hands the old ones
   to `AddToDeferDisposeQueue` - it destroyed them, and wrote into a live vertex buffer, while a frame in flight could
   still draw with them - and draws nothing for a mesh with no points.
 
-- A shown collider follows a shape made again (`Collider.RefreshShownGeometry`); it kept the old box.
+- A shown collider follows a shape made again (`Collider.RefreshShownGeometry`); it still had the old box.
 
 - A first-person camera riding on its host stays on it: `InputService` took it off the host the first frame it was
   looked through, as it takes off a camera free again.
@@ -3060,7 +3060,7 @@ and are put here at a release.
   line, so `"\n\ntext"` centered stood at the left.
 - An output taken out of a universe is freed - its presenter, its device and a render target's shared surfaces -
   once the device has finished the frames that used it, and a paused universe takes its removed outputs out too. They
-  were kept until the universe shut down, and while it was paused they stayed in it, holding their host's controls.
+  were held until the universe shut down, and while it was paused they stayed in it, holding their host's controls.
   Taking the main output out hands `MainOutput` to the next one, or to none. A pause with nothing taken out touches no
   output: resuming goes on with the same outputs and their resources.
 - Shader hot reload no longer loses a save that lands within one tick of the file clock after the one compiled before:
@@ -3069,7 +3069,7 @@ and are put here at a release.
   before a save was taken to compile no longer puts that save back on the list.
 - A texture or sampler an effect declares but has no live resource for reads the stand-in descriptor, not heap slot 0
   or a freed slot. A parameter never set wrote no index at all, so its shader read slot 0; once the texture
-  there was freed, the next draw lost the device. Setting a parameter to null kept the slot of what it held before, as
+  there was freed, the next draw lost the device. Setting a parameter to null left the slot of what it held before, as
   did a resource disposed while still set. `SetResource(null)` now unbinds. The warning about an unbound resource says
   the pass reads the stand-in; it no longer claims the draw is skipped.
 
@@ -3086,7 +3086,7 @@ and are put here at a release.
     and the process crashed. A render device now takes itself off the list as it is disposed.
   - **Nothing shared holds it any longer.** `RenderingProcessor` no longer subscribes to the graphics device service; its
     handlers did nothing. `RenderingService` unsubscribes when it is removed or its universe shuts down
-    (`UnloadContent`), and `UniversePlatform` when it is disposed. Each of the three kept a shut-down universe in memory,
+    (`UnloadContent`), and `UniversePlatform` when it is disposed. Each of the three held a shut-down universe in memory,
     with its scene and meshes, for as long as the application ran.
   - `MainGraphicsDevice.UpdateDevice` lists the new device once. It used to be listed twice, and also under the old
     device's id.
@@ -3123,14 +3123,14 @@ and are put here at a release.
   first line. A line with nothing to draw is left where it is.
 
 - A retired GPU resource waited for every render device to begin new frames, so one device that stopped drawing - an
-  off-screen one between two bakes - kept every resource retired after it, and everything those referenced, for the
+  off-screen one between two bakes - held back every resource retired after it, and everything those referenced, for the
   life of the application. A device with no frame in flight (`IGraphicsDevice.HasNoFramesInFlight`) no longer holds
   them back; one in the middle of recording a frame still does.
 
 - Decoding an animated GIF threw away about a gigabyte for a 200-frame 960x540 animation: the LZW decoder grew a list
-  for every frame and a list for every code, every frame kept its index stream until all of them were done, and every
+  for every frame and a list for every code, every frame held its index stream until all of them were done, and every
   frame drawn over a part of the one before copied the whole picture's indices first. The decoder writes each frame's
-  indices once, at their final size, the newest frame's stream is the only one kept, and the next frame is laid over
+  indices once, at their final size, the newest frame's stream is the only one retained, and the next frame is laid over
   it in place. The pixels are the same, to the byte. `IRawBitmap.CopyFrame` writes a frame into the caller's buffer
   without the decoder keeping it, so an animation read frame by frame (`GifImage` does it in one pass) needs one
   frame's worth of memory instead of all of them.
@@ -3192,7 +3192,7 @@ and are put here at a release.
   three; corners keep their channels, sharp for a bold that moves the contour out.
 - A point on the line of a corner's edge, beyond the corner, could take the distance to the glyph's outline with the
   wrong sign, drawing a dot well outside the glyph (Cascadia Code's geometric shapes, such as ◆): the two edges at the corner
-  were equally near but for the last digits, and only one was kept.
+  were equally near but for the last digits, and only one was considered.
 - `FeatureInfo.DefaultFeatureState` said Off for features shaping applies to all text unasked (`liga`, `kern`,
   `calt`, `locl`, `mark`…) and On for `size`, which shaping never applies. It comes from the shaper's own list now
   (`TextShaper.DefaultFeatures`), and `FeatureInfo.Create` no longer takes a default state.
@@ -3210,8 +3210,8 @@ and are put here at a release.
   its lookup found only the first character of a range.
 - Letters drawn from overlapping contours lost pieces: in Cascadia Code and Mono `n h m u a r 3 4 5` were cut and `w`
   vanished. Variable fonts and the static fonts made from them draw a stem and an arch as separate contours, and the
-  overlaps were removed by flipping an "inside" flag at each crossing. A contour piece is now kept where the glyph is
-  filled on one side of it and empty on the other, by the nonzero rule; an edge two contours share is kept once.
+  overlaps were removed by flipping an "inside" flag at each crossing. A contour piece now stays where the glyph is
+  filled on one side of it and empty on the other, by the nonzero rule; an edge two contours share stays once.
 - One glyph that could not be rasterized dropped every glyph of its batch, so all the text asking for letters in that
   frame drew blank. `TextureAtlasGenerator` now leaves that glyph out, as one without an outline, and names it in
   `Typeface.ErrorMessages`; the rest of the batch lands.
@@ -3221,7 +3221,7 @@ and are put here at a release.
 - Thin slivers of other letters at the edges of glyphs, mostly at fractional sizes. Atlas cells lie edge to edge and a
   glyph's quad reached the very edge of its cell, so the texture filter mixed in the neighboring cell's field. The quad
   now stops half a texel inside its cell.
-- Text in a second font drew the first font's letters. `FontAtlasStore` kept one atlas per set of rasterization
+- Text in a second font drew the first font's letters. `FontAtlasStore` held one atlas per set of rasterization
   parameters, whatever the font, and glyphs are found in it by index, so a glyph of the second font got the picture the
   first font has at that index. Every font now shares one atlas (32 MB of video memory each, so one per font would not
   scale) and a glyph is found in it by its typeface and index (`GlyphTextureData.Key`, `Typeface.Id`): `FontAtlas` is
@@ -3263,7 +3263,7 @@ and are put here at a release.
 
 - `OutputCursor.SizeEWE` and `NativeCursors.SizeEWE` are renamed `SizeWE`, the west-east resize arrow, as `SizeNS` is the
   north-south one.
-- No state is kept per thread. `AdamantiumDependencyContainer` carries the chain it is resolving down the resolution,
+- No state is stored per thread. `AdamantiumDependencyContainer` carries the chain it is resolving down the resolution,
   so a circular dependency is still found and two resolving at once never read each other's; a constructor given the
   container resolves on that chain while it runs, so a loop through it is found too. A Wayland connection keeps what
   one of its handlers threw, and that connection's dispatch rethrows it; reading the socket does not.
@@ -3275,7 +3275,7 @@ and are put here at a release.
   textures it reads. A source linked in from outside the project gets its asset file in the intermediate folder:
   nothing is written outside the project. It imports only when there is no asset file yet, the one there cannot be read, or the source (by
   its hash) or its settings changed: not when only the engine, its format or its importer did. A file of a format
-  version this engine does not read is kept as it is with warning ACB009; one of an older version it reads, with
+  version this engine does not read is left as it is with warning ACB009; one of an older version it reads, with
   warning ACB010; both stay warnings where warnings are errors. An asset file is written whole or not at all. Every
   file the build imports is an `AssetFile`: an `IContentWriter` writes its body, and the build adds the header and the
   `AssetSource` - the source's path and hash, the importer, the settings, the engine's version and the files beside it
@@ -3313,7 +3313,7 @@ and are put here at a release.
   `RectangleF`...) are aliases a project declares itself (`global using Vector3F =
   Adamantium.Mathematics.Vector3<float>;`). Methods that took `ref` arguments and gave `out` results take and return
   values. `Camera.Frustum` is a value: rebuilt as the view or projection changes, never null. The colliders' shapes are
-  `IConvexShape<float>`; `Bounds` is kept in double and made a box, an oriented box or a sphere only with
+  `IConvexShape<float>`; `Bounds` is stored in double and made a box, an oriented box or a sphere only with
   `ToBoundingBox`, `ToOrientedBoundingBox` and `ToBoundingSphere`. A capsule checks itself against a frustum
   (`BoundingCapsule.Within`), and a capsule or a hull meets the other volumes from its own side. Markup reads a
   `Vector2` from "x y" or "x,y" through the type's own `Parse`, and a `Color` through its parser.
@@ -3415,7 +3415,7 @@ and are put here at a release.
 - GIF is read and written by a new codec, written from GIF89a. It reads GIF87a and GIF89a: global and local color
   tables, interlacing, transparency, every disposal - cleared to transparent, as browsers do - frames placed anywhere
   and cut to the screen, the loop count (`NumberOfReplays`, once when the file does not say) and the comments; frames
-  are decoded when asked for and composed on two kept canvases and one saved every 16 frames, as APNG's are. Against
+  are decoded when asked for and composed on two reused canvases and one saved every 16 frames, as APNG's are. Against
   Pillow 12 and ffmpeg 8 every frame of the test files comes out the same, pixel for pixel, and LZW of every code
   size, 1 to 11, as giflib reads it. A file cut off, or with a block of no kind GIF has, keeps the frames before, and
   a frame its data ends early; frames are read a row at a time, so one of any size costs only what the screen shows
@@ -3546,7 +3546,7 @@ and are put here at a release.
   `Adamantium.Vulkan.Slang` and `Adamantium.Vulkan.Spirv` 1.1.0 - Slang 2026.17 and SPIRV-Cross from Vulkan SDK
   1.4.363.0, each platform's libraries under `runtimes/<rid>/native`. The generator loads them with `dlopen` on Linux
   and `LoadLibraryW` on Windows, takes the Slang runtime from that folder of the package, and points the bindings'
-  imports at what it loaded. The libraries it extracts come from the packages at build time instead of copies kept in
+  imports at what it loaded. The libraries it extracts come from the packages at build time instead of copies stored in
   the repository; where the compiler gives the generator no location, they go to a folder of its version in the temp
   directory.
 - `Skin.FillPalette` fills a `Span<Matrix4x4F>`, so a palette can be written straight into a frame's buffer of them.
@@ -3799,5 +3799,5 @@ and are put here at a release.
 - The feature application `TextShaper` replaced: `GlyphLayoutContainer`, `IGlyphSubstitutions`, `IGlyphPositioning`,
   `GlyphLayoutData`, `GlyphPosition`, `Glyph.Layout`, `IFont.NotDefLayoutData`, `Feature.Apply`, `Feature.IsEnabled`,
   `FeatureService.EnableFeature` / `ApplyFeature`, and the `SubstituteGlyphs` / `PositionGlyph` methods of lookup
-  subtables. They applied one feature at a time with the enabled state kept in the font, and had no implementation for
+  subtables. They applied one feature at a time with the enabled state stored in the font, and had no implementation for
   contextual subtables.

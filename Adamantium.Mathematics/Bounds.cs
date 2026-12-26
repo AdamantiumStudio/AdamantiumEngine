@@ -3,7 +3,7 @@
 namespace Adamantium.Mathematics
 {
    /// <summary>
-   /// The bounds of something in a world kept in double: a box turned by <see cref="Orientation"/> around
+   /// The bounds of something in a world held in double: a box turned by <see cref="Orientation"/> around
    /// <see cref="Center"/>, and the radius of the sphere fitted inside it. Made float - a box, an oriented box, a
    /// sphere - only on request, as that loses precision far from the origin.
    /// </summary>

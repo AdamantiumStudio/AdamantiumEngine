@@ -455,11 +455,11 @@ namespace Adamantium.Fonts
                        "@" + at.ToString("R", CultureInfo.InvariantCulture) + (opticalSize ? "|opsz" : "");
             lock (movingInstances)
             {
-                foreach (var kept in movingInstances)
+                foreach (var made in movingInstances)
                 {
-                    if (kept.Name == name)
+                    if (made.Name == name)
                     {
-                        return kept.Font;
+                        return made.Font;
                     }
                 }
             }

@@ -85,7 +85,7 @@ namespace Adamantium.Engine.CompilerTests
         }
 
         [Test]
-        public void Bitangents_AreKeptWhenTheyAreNotDerivable()
+        public void Bitangents_StayWhenTheyAreNotDerivable()
         {
             // A mesh whose bitangents came from somewhere else must not have them replaced by the rebuild
             var mesh = Mesh([new Vector3<double>(0, 0, 0), new Vector3<double>(1, 0, 0), new Vector3<double>(0, 1, 0)]);
@@ -174,7 +174,7 @@ namespace Adamantium.Engine.CompilerTests
                 "points set anew are hulled anew");
         }
 
-        // A mesh row an engine wrote before the hull was kept - version 2, its last field missing - still reads, its hull
+        // A mesh row an engine wrote before the hull was stored - version 2, its last field missing - still reads, its hull
         // then found from its points.
         [Test]
         public void AMeshOfTheVersionWithoutItsHull_StillReads()

@@ -177,7 +177,7 @@ public sealed class ProjectPhysics
     /// when there is nothing.</summary>
     internal PhysicsFileException FindProblem()
     {
-        // The time to sleep is kept with sleeping off too, to come back when it is turned on: so it is checked either way.
+        // The time to sleep is saved with sleeping off too, to come back when it is turned on: so it is checked either way.
         if (!float.IsFinite(TimeToSleep))
             return PhysicsFileException.Refused(PhysicsFileProblem.TimeToSleepNotFinite);
         if (TimeToSleep < 0)

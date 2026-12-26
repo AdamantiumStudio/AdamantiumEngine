@@ -42,8 +42,8 @@ for (const line of fs.readFileSync(wordsPath, "utf8").split(/\r?\n/)) {
     }
   }
 
-  const kept = points.filter((point) => point >= left && point <= word.length - right);
-  output += `${language}\t${word}\t${kept.join(",")}\n`;
+  const allowed = points.filter((point) => point >= left && point <= word.length - right);
+  output += `${language}\t${word}\t${allowed.join(",")}\n`;
 }
 
 fs.writeFileSync(expectedPath, output);

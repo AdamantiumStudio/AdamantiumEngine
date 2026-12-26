@@ -4,7 +4,7 @@ using QuantumBinding.Utils;
 
 namespace Adamantium.Graphics.Metal;
 
-/// <summary>What a rendering is begun with: its targets and what becomes of them. Kept and filled anew for each, so that
+/// <summary>What a rendering is begun with: its targets and what becomes of them. Reused, filled anew for each, so that
 /// a frame's renderings make no garbage.</summary>
 internal sealed class MetalPass : IDisposable
 {

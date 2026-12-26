@@ -73,17 +73,17 @@ public class CameraLockedOrbitTests
     [TestCase(20)]
     [TestCase(134.11729431152344)]
     [TestCase(900)]
-    public void MadeAgainOfWhatWasKept_ItStandsWhereItWasKept(double radius)
+    public void MadeAgainOfWhatWasSaved_ItStandsWhereItWasSaved(double radius)
     {
         var (_, subject, camera) = BehindAParkedCar(radius);
         CatchUpAfterADrive(subject, camera);
-        var kept = camera.Owner.Transform.Position;
+        var saved = camera.Owner.Transform.Position;
         var (_, _, again) = BehindAParkedCar(radius);
         again.Rotation = camera.Rotation;
-        again.Owner.Transform.Position = kept;
+        again.Owner.Transform.Position = saved;
         again.Update(new AppTime { FrameTime = 0.016 });
 
-        Assert.That(again.Owner.Transform.Position, Is.EqualTo(kept));
+        Assert.That(again.Owner.Transform.Position, Is.EqualTo(saved));
     }
 
     // Round something as large as a planet a couple of meters are a move still, not the rounding of a large orbit.

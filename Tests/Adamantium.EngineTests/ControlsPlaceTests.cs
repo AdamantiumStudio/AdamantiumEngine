@@ -15,7 +15,7 @@ using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>A plate's place: kept in its model's edits and stood under its part as the model is made; chosen in an
+/// <summary>A plate's place: saved in its model's edits and stood under its part as the model is made; chosen in an
 /// editor's view as an entity - by a click, by a frame - while its controls are pressed with Alt held.</summary>
 [TestFixture]
 public class ControlsPlaceTests

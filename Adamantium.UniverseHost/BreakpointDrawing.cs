@@ -7,7 +7,7 @@ namespace Adamantium.UniverseHost;
 /// <summary>Draws the world where a debugger holds the game, on a thread of its own (<see cref="UniverseHostThreads.Drawing"/>),
 /// as the viewer asks while the game stands: a stop reached, a size given, a surface asked for. The debugger lets it run
 /// with the link while every other thread of the game is held, the universe's own among them. Let go on, the game is not
-/// kept waiting for it - a drawing may wait for a collection that cannot run until the game does - so it may end beside
+/// left waiting for it - a drawing may wait for a collection that cannot run until the game does - so it may end beside
 /// the game's first step; the universe's drawing lock keeps it from ever drawing beside the game's own drawing.</summary>
 internal sealed class BreakpointDrawing : IDisposable
 {

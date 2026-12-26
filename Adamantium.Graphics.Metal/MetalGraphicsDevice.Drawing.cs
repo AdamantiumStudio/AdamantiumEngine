@@ -231,15 +231,15 @@ internal sealed partial class MetalGraphicsDevice
         }
     }
 
-    /// <summary>Copies into the array kept where it fits: draws change these too often for a new one each time.</summary>
-    private static void Refill<T>(ref T[] kept, ReadOnlySpan<T> values)
+    /// <summary>Copies into the same array where it fits: draws change these too often for a new one each time.</summary>
+    private static void Refill<T>(ref T[] target, ReadOnlySpan<T> values)
     {
-        if (kept.Length != values.Length)
+        if (target.Length != values.Length)
         {
-            kept = new T[values.Length];
+            target = new T[values.Length];
         }
 
-        values.CopyTo(kept);
+        values.CopyTo(target);
     }
 
     private void OpenPendingRendering()

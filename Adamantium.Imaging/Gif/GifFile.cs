@@ -8,7 +8,7 @@ namespace Adamantium.Imaging.Gif;
 
 /// <summary>A GIF file's structure (GIF89a and GIF87a): the logical screen, the color tables, each image with its
 /// graphic control and where its data lies, the comments and the loop count. Frames are decoded from it on demand.
-/// What a file has after it breaks off is passed over, the frames before kept.</summary>
+/// What a file has after it breaks off is passed over, the frames before retained.</summary>
 internal sealed class GifFile
 {
     /// <summary>The most indices a byte of LZW codes makes: a 12-bit code of a 4095-long string, 8/12 of it a byte.

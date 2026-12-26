@@ -72,35 +72,35 @@ public class MeshContour
 
     public void SetPoints(IEnumerable<Vector2<double>> points, bool generateSegments = true)
     {
-        var kept = points is Vector2<double>[] given ? (Vector2<double>[])given.Clone() : points.ToArray();
-        for (var i = 0; i < kept.Length; i++)
+        var distinct = points is Vector2<double>[] given ? (Vector2<double>[])given.Clone() : points.ToArray();
+        for (var i = 0; i < distinct.Length; i++)
         {
-            kept[i] = MathHelper.Coordinates.Round(kept[i]);
+            distinct[i] = MathHelper.Coordinates.Round(distinct[i]);
         }
 
         var count = 0;
         // Check for duplicating points going together and remove them
-        for (int i = 0; i < kept.Length - 1; i++)
+        for (int i = 0; i < distinct.Length - 1; i++)
         {
-            var p1 = kept[i];
-            var p2 = kept[i + 1];
+            var p1 = distinct[i];
+            var p2 = distinct[i + 1];
             if (p1 != p2)
             {
-                kept[count++] = p1;
+                distinct[count++] = p1;
             }
 
-            if (i + 1 == kept.Length - 1 && count > 0 && (!IsGeometryClosed || p2 != kept[0]))
+            if (i + 1 == distinct.Length - 1 && count > 0 && (!IsGeometryClosed || p2 != distinct[0]))
             {
-                kept[count++] = p2;
+                distinct[count++] = p2;
             }
         }
 
-        if (count != kept.Length)
+        if (count != distinct.Length)
         {
-            Array.Resize(ref kept, count);
+            Array.Resize(ref distinct, count);
         }
 
-        Points = kept;
+        Points = distinct;
         Segments?.Clear();
         if (generateSegments)
         {

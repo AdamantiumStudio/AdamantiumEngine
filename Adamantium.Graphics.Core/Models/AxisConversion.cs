@@ -36,7 +36,7 @@ public static class AxisConversion
             {
                //(x, y, -z)
                case UpAxis.Y_UP_LH: return Axes(1, 0, 0, 0, 1, 0, 0, 0, -1);
-               //(-x, -y, z): up to -Y, the front kept - a half turn round Z, not a mirror
+               //(-x, -y, z): up to -Y, the front unchanged - a half turn round Z, not a mirror
                case UpAxis.Y_DOWN_RH: return Axes(-1, 0, 0, 0, -1, 0, 0, 0, 1);
             }
             break;

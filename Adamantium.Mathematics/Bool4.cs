@@ -5,7 +5,7 @@ using System.Runtime.InteropServices;
 namespace Adamantium.Mathematics;
 
 /// <summary>
-/// Four truths kept as four 32-bit numbers, 1 for true and 0 for false - a vertex value of the format R32G32B32A32 UINT.
+/// Four truths stored as four 32-bit numbers, 1 for true and 0 for false - a vertex value of the format R32G32B32A32 UINT.
 /// Equality goes by the truths: any number but 0 is true.
 /// </summary>
 [StructLayout(LayoutKind.Sequential)]

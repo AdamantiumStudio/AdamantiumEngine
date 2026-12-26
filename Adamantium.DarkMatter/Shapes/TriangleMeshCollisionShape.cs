@@ -34,7 +34,7 @@ public sealed class TriangleMeshCollisionShape : SurfaceCollisionShape
 
         var welded = new Dictionary<Vector3F, int>();
         var weldedOf = new int[vertices.Count];
-        var kept = new List<Vector3F>();
+        var distinct = new List<Vector3F>();
         for (var index = 0; index < vertices.Count; index++)
         {
             // A vertex that is not finite is refused only once a triangle stands on it.
@@ -47,16 +47,16 @@ public sealed class TriangleMeshCollisionShape : SurfaceCollisionShape
 
             if (!welded.TryGetValue(vertex, out var at))
             {
-                at = kept.Count;
+                at = distinct.Count;
                 welded.Add(vertex, at);
-                kept.Add(vertex);
+                distinct.Add(vertex);
                 _boundingRadius = MathF.Max(_boundingRadius, vertex.Length());
             }
 
             weldedOf[index] = at;
         }
 
-        _vertices = [.. kept];
+        _vertices = [.. distinct];
         var corners = new List<int>(indices.Count);
         var normals = new List<Vector3F>(indices.Count / 3);
         var seen = new HashSet<MeshTriangle>(indices.Count / 3);
@@ -69,7 +69,7 @@ public sealed class TriangleMeshCollisionShape : SurfaceCollisionShape
             if (first == second || second == third || third == first || normal == Vector3F.Zero)
                 continue;
 
-            // A side met from both sides already, a double-sided mesh's back is the triangle once more: kept once,
+            // A side met from both sides already, a double-sided mesh's back is the triangle once more: taken once,
             // its edges stay inside the surface.
             if (!seen.Add(MeshTriangle.Of(first, second, third)))
                 continue;
@@ -97,7 +97,7 @@ public sealed class TriangleMeshCollisionShape : SurfaceCollisionShape
     /// <summary>The corners, those that stood at one place made one.</summary>
     public IReadOnlyList<Vector3F> Vertices => _vertices;
 
-    /// <summary>The triangles kept, three indices of <see cref="Vertices"/> each, wound as given.</summary>
+    /// <summary>The triangles taken, three indices of <see cref="Vertices"/> each, wound as given.</summary>
     public IReadOnlyList<int> Indices => _corners;
 
     /// <summary>Whether it is a piece of a larger surface, the next piece past its rim.</summary>

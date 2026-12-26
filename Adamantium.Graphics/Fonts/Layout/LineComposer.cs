@@ -1430,7 +1430,7 @@ internal sealed class LineComposer
         }
 
         // Each ruby's annotation shaped in its base's font (or the fallback's); a base narrower than it spread to its
-        // width - the room around each of its clusters, or only around the whole of a joined script - and kept on one
+        // width - the room around each of its clusters, or only around the whole of a joined script - and held on one
         // line. A base ends at a hard break in it, and starts after the letters a drop cap took.
         List<Ruby> SetUpRubies()
         {

@@ -120,7 +120,7 @@ namespace Adamantium.Core.Collections
                 new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Move, item, to, from));
         }
 
-        private List<T> _clearing;   // the items a Clear() is about to drop - kept only while it is being reported
+        private List<T> _clearing;   // the items a Clear() is about to drop - held only while it is being reported
 
         // A Clear() is reported as a Remove WITH the items, so a mirror can unwind per-item state; they are copied here,
         // before the wipe, and only when someone listens.

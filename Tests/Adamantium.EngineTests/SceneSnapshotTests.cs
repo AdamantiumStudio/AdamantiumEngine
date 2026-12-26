@@ -14,7 +14,7 @@ using NUnit.Framework;
 namespace Adamantium.EngineTests;
 
 /// <summary>A scene's state taken and put back - what Play in the editor does: what changed since goes back, the same
-/// objects; what joined goes, unless kept; only what changed is put back.</summary>
+/// objects; what joined goes, unless retained; only what changed is put back.</summary>
 [TestFixture]
 public class SceneSnapshotTests
 {
@@ -96,7 +96,7 @@ public class SceneSnapshotTests
         var car = Named("Car");
         var camera = Named("Chase").GetComponent<Camera>();
         Drive(camera, 5);
-        var was = Kept(car);
+        var was = Saved(car);
 
         var snapshot = SceneSnapshot.Take(_scene);
         car.Transform.Position = new WorldPosition(900, -1, 400);
@@ -107,7 +107,7 @@ public class SceneSnapshotTests
         _world.ForceUpdate();
         Drive(camera, 60);
 
-        Assert.That(Kept(car), Is.EqualTo(was));
+        Assert.That(Saved(car), Is.EqualTo(was));
     }
 
     private static void Drive(Camera camera, int frames)
@@ -116,13 +116,13 @@ public class SceneSnapshotTests
             camera.Update(new AppTime { FrameTime = 0.004 + frame % 7 * 0.003 });
     }
 
-    private static (Vector3<double> Place, Quaternion<double> Turn, double Distance) Kept(Entity car)
+    private static (Vector3<double> Place, Quaternion<double> Turn, double Distance) Saved(Entity car)
     {
         var camera = SceneCapture.Capture([car]).Cameras.Single();
         return (camera.Position, camera.Rotation, camera.Distance);
     }
 
-    // A component of the engine's kept by type goes back as a game's does: the one the scene had gets its values, the
+    // A component of the engine's saved by type goes back as a game's does: the one the scene had gets its values, the
     // one a game added goes.
     [Test]
     public void AnInspectorComponentOfTheEngine_GoesBack_AndOneAddedInAGameGoes()
@@ -196,10 +196,10 @@ public class SceneSnapshotTests
         });
     }
 
-    // What a game did, kept: the scene stays as it left it; put before, it is as it was - what joined gone, what was
+    // What a game did, held: the scene stays as it left it; put before, it is as it was - what joined gone, what was
     // taken out back; put after again, as the game left it.
     [Test]
-    public void ChangesKept_PutBeforeAndAfter()
+    public void ChangesRecorded_PutBeforeAndAfter()
     {
         var snapshot = SceneSnapshot.Take(_scene);
         _group.Transform.Position = new WorldPosition(9, 9, 9);
@@ -210,11 +210,11 @@ public class SceneSnapshotTests
         _world.EntityManager.RemoveEntity(_lamp);
         _world.ForceUpdate();
 
-        var kept = snapshot.KeepChanges();
+        var changes = snapshot.KeepChanges();
         _world.ForceUpdate();
-        var keptAsLeft = InScene(made) && !InScene(_lamp) && _group.Transform.Position == new WorldPosition(9, 9, 9);
+        var stillAsLeft = InScene(made) && !InScene(_lamp) && _group.Transform.Position == new WorldPosition(9, 9, 9);
 
-        kept.PutBefore();
+        changes.PutBefore();
         _world.ForceUpdate();
         var groupBefore = _group.Transform.Position;
         var speedBefore = _body.GetComponent<Pushed>().Speed;
@@ -222,12 +222,12 @@ public class SceneSnapshotTests
         var lampBefore = InScene(_lamp);
         var intensityBefore = _lamp.GetComponent<Light>().Intensity;
 
-        kept.PutAfter();
+        changes.PutAfter();
         _world.ForceUpdate();
 
         Assert.Multiple(() =>
         {
-            Assert.That(keptAsLeft, Is.True, "kept as the game left it");
+            Assert.That(stillAsLeft, Is.True, "still as the game left it");
             Assert.That(groupBefore, Is.EqualTo(new WorldPosition(1, 0, 0)));
             Assert.That(speedBefore, Is.EqualTo(2));
             Assert.That(madeBefore, Is.False, "what joined, gone");
@@ -255,23 +255,23 @@ public class SceneSnapshotTests
         Assert.That((_scene.Environment.Time, _scene.Environment.TimeSpeed), Is.EqualTo((5d, 10d)));
     }
 
-    // Kept, the time alone is a change, put before and after as the entities are.
+    // Recorded, the time alone is a change, put before and after as the entities are.
     [Test]
-    public void TheScenesTimeKept_IsPutBeforeAndAfter()
+    public void TheScenesTimeRecorded_IsPutBeforeAndAfter()
     {
         var nothing = SceneSnapshot.Take(_scene).KeepChanges().HasChanges;
         var snapshot = SceneSnapshot.Take(_scene);
         _scene.Environment.Time = 9;
 
-        var kept = snapshot.KeepChanges();
-        kept.PutBefore();
+        var changes = snapshot.KeepChanges();
+        changes.PutBefore();
         var before = _scene.Environment.Time;
-        kept.PutAfter();
+        changes.PutAfter();
 
         Assert.Multiple(() =>
         {
             Assert.That(nothing, Is.False);
-            Assert.That(kept.HasChanges, Is.True);
+            Assert.That(changes.HasChanges, Is.True);
             Assert.That(before, Is.Zero);
             Assert.That(_scene.Environment.Time, Is.EqualTo(9));
         });
@@ -317,10 +317,10 @@ public class SceneSnapshotTests
         });
     }
 
-    // A layer renamed while a game's changes are kept: put back either way, the bodies and colliders name the new one -
+    // A layer renamed while a game's changes are held: put back either way, the bodies and colliders name the new one -
     // those changed, and one taken out that comes back.
     [Test]
-    public async Task ChangesKept_ThroughALayerRenamed_NameTheNewLayer()
+    public async Task ChangesRecorded_ThroughALayerRenamed_NameTheNewLayer()
     {
         var file = new SceneFile();
         file.Shapes.Add(new SceneShape
@@ -342,22 +342,22 @@ public class SceneSnapshotTests
         crate.GetComponent<RigidBody>().Mass = 9;
         _world.EntityManager.RemoveEntity(lost);
         _world.ForceUpdate();
-        var kept = snapshot.KeepChanges();
+        var changes = snapshot.KeepChanges();
         _world.ForceUpdate();
-        var namedBefore = kept.NamesLayer("Ghosts");
+        var namedBefore = changes.NamesLayer("Ghosts");
 
-        // The scene shown is renamed by its editor; what is kept, here.
+        // The scene shown is renamed by its editor; what is recorded, here.
         crate.GetComponent<RigidBody>().Layer = "Spirits";
         crate.GetComponent<Collider>().Layer = "Spirits";
-        kept.RenameLayer("Ghosts", "Spirits");
-        kept.PutBefore();
+        changes.RenameLayer("Ghosts", "Spirits");
+        changes.PutBefore();
         _world.ForceUpdate();
 
         Assert.Multiple(() =>
         {
             Assert.That(namedBefore, Is.True);
-            Assert.That(kept.NamesLayer("Ghosts"), Is.False);
-            Assert.That(kept.NamesLayer("Spirits"), Is.True);
+            Assert.That(changes.NamesLayer("Ghosts"), Is.False);
+            Assert.That(changes.NamesLayer("Spirits"), Is.True);
             Assert.That(crate.GetComponent<RigidBody>().Mass, Is.Not.EqualTo(9), "put back");
             Assert.That(crate.GetComponent<RigidBody>().Layer, Is.EqualTo("Spirits"));
             Assert.That(crate.GetComponent<Collider>().Layer, Is.EqualTo("Spirits"));
@@ -381,11 +381,11 @@ public class SceneSnapshotTests
         await new SceneBuilder(_scene, new CountingAssets()).Build(file);
         _world.ForceUpdate();
         var plain = Named("Plain").GetComponent<BoxCollider>();
-        var kept = Named("Sized").GetComponent<BoxCollider>();
+        var sizedBox = Named("Sized").GetComponent<BoxCollider>();
         var snapshot = SceneSnapshot.Take(_scene);
         plain.Size = new Vector3F(5);
         plain.Position = new Vector3F(1, 0, 0);
-        kept.Size = new Vector3F(7);
+        sizedBox.Size = new Vector3F(7);
         _world.ForceUpdate();
 
         snapshot.Restore();
@@ -482,7 +482,7 @@ public class SceneSnapshotTests
     }
 
     [Test]
-    public void AnEntityKept_Stays_WithWhatStandsInIt()
+    public void AnEntityRetained_Stays_WithWhatStandsInIt()
     {
         var snapshot = SceneSnapshot.Take(_scene);
         var spawned = new Entity(null, "Spawned");
@@ -610,7 +610,7 @@ public class SceneSnapshotTests
     }
 
     // What is generated is its maker's - a terrain's pieces - which goes on making, showing and taking them out by
-    // itself: put back, or kept and put before and after, a scene touches none of it.
+    // itself: put back, or recorded and put before and after, a scene touches none of it.
     [TestCase(false)]
     [TestCase(true)]
     public void WhatIsGenerated_StaysAsItsMakerLeftIt(bool keepsChanges)
@@ -629,12 +629,12 @@ public class SceneSnapshotTests
 
         if (keepsChanges)
         {
-            var kept = snapshot.KeepChanges();
-            kept.PutBefore();
+            var changes = snapshot.KeepChanges();
+            changes.PutBefore();
             _world.ForceUpdate();
-            kept.PutAfter();
+            changes.PutAfter();
             _world.ForceUpdate();
-            kept.PutBefore();
+            changes.PutBefore();
         }
         else
         {

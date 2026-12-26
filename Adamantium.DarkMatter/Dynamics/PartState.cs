@@ -23,13 +23,13 @@ internal struct PartState
     /// <summary>The material the part's contacts meet by: its own, or its body's.</summary>
     public PhysicsMaterial Material;
 
-    /// <summary>Whether <see cref="Material"/> is the part's own, kept when the body's changes.</summary>
+    /// <summary>Whether <see cref="Material"/> is the part's own, unchanged when the body's changes.</summary>
     public bool HasOwnMaterial;
 
     /// <summary>The index of the layer it collides on: its own, or its body's.</summary>
     public int Layer;
 
-    /// <summary>Whether <see cref="Layer"/> is the part's own, kept when the body's changes.</summary>
+    /// <summary>Whether <see cref="Layer"/> is the part's own, unchanged when the body's changes.</summary>
     public bool HasOwnLayer;
 
     /// <summary>Whether the part only tells what enters and leaves it.</summary>

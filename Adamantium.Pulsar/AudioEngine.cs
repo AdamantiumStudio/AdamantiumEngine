@@ -20,7 +20,7 @@ public sealed partial class AudioEngine : IAudioRenderer, IDisposable
     private readonly Stack<int> _freeSounds = [];
     // 1 while the commands are applied or a block is rendered.
     private int _mixing;
-    // Of each bus whose frames are kept, the last before its volume.
+    // Of each bus whose frames are recorded, the last before its volume.
     private readonly PlayedFrames[] _busPlayed;
     // Of each bus, the processor last set on it.
     private readonly IBusProcessor[] _busProcessors;
@@ -232,7 +232,7 @@ public sealed partial class AudioEngine : IAudioRenderer, IDisposable
     }
 
     /// <summary>How fast it plays at its pitch, from 0.25 to 4: its sound laid in pieces, as a player plays faster or
-    /// slower. Played so once, it is kept so at 1 - its sound as it is, a few milliseconds of it read ahead.</summary>
+    /// slower. Played so once, it stays so at 1 - its sound as it is, a few milliseconds of it read ahead.</summary>
     public void SetSpeed(VoiceId voice, float speed)
     {
         CheckSpeed(speed);
@@ -547,7 +547,7 @@ public sealed partial class AudioEngine : IAudioRenderer, IDisposable
         }
     }
 
-    /// <summary>Of a bus whose frames are kept (<see cref="RecordPlayed"/>), the last mixed into it, before its volume and
+    /// <summary>Of a bus whose frames are recorded (<see cref="RecordPlayed"/>), the last mixed into it, before its volume and
     /// its mute, as many as <paramref name="frames"/> holds (stereo, side by side), up to <see cref="PlayedCapacity"/>;
     /// how many there were. For what shows the sound - a spectrum, a level meter. None of a bus that keeps none, is
     /// gone, or is no bus of this engine's.</summary>
@@ -560,7 +560,7 @@ public sealed partial class AudioEngine : IAudioRenderer, IDisposable
         }
     }
 
-    /// <summary>From now on, the frames mixed into <paramref name="bus"/> are kept before its volume, and what plays
+    /// <summary>From now on, the frames mixed into <paramref name="bus"/> are stored before its volume, and what plays
     /// through it is mixed however quiet it is heard - silent, but there to be shown; ranked by how loud it is heard,
     /// it gives its place up first.</summary>
     internal void RecordPlayed(BusId bus)

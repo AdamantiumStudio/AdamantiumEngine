@@ -145,7 +145,7 @@ public class BidiTests
     private static void Check(BidiResolver resolver, string[] levels, int[] order, string name, List<string> failures)
     {
         var line = resolver.LineLevels(0, levels.Length);
-        var kept = new List<int>();
+        var remaining = new List<int>();
         for (var i = 0; i < levels.Length; i++)
         {
             var expected = levels[i];
@@ -166,10 +166,10 @@ public class BidiTests
                 return;
             }
 
-            kept.Add(i);
+            remaining.Add(i);
         }
 
-        var visual = BidiResolver.Reorder(kept.Select(i => line[i]).ToArray()).Select(k => kept[k]).ToArray();
+        var visual = BidiResolver.Reorder(remaining.Select(i => line[i]).ToArray()).Select(k => remaining[k]).ToArray();
         if (!visual.SequenceEqual(order))
         {
             failures.Add($"{name}: order {string.Join(" ", visual)}, expected {string.Join(" ", order)}");

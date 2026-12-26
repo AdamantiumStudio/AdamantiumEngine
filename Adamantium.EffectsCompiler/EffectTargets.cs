@@ -6,9 +6,9 @@ namespace Adamantium.EffectsCompiler;
 [Flags]
 public enum EffectTargets
 {
-    /// <summary>SPIR-V for Vulkan, kept in <see cref="EffectData.Shader.Bytecode"/>.</summary>
+    /// <summary>SPIR-V for Vulkan, stored in <see cref="EffectData.Shader.Bytecode"/>.</summary>
     Spirv = 1,
 
-    /// <summary>WGSL for WebGPU, kept in <see cref="EffectData.Shader.Wgsl"/>; the source sees <c>ADAMANTIUM_WGSL</c> defined.</summary>
+    /// <summary>WGSL for WebGPU, stored in <see cref="EffectData.Shader.Wgsl"/>; the source sees <c>ADAMANTIUM_WGSL</c> defined.</summary>
     Wgsl = 2
 }

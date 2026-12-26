@@ -3,7 +3,7 @@ using NUnit.Framework;
 namespace Adamantium.Pulsar.Tests;
 
 /// <summary>Ogg files of libvorbis and of ffmpeg's own Vorbis coder, against libvorbisfile's decoding of each, the
-/// reference: kept as 16-bit FLAC, so within half a step of 16 bits, and what two decoders' rounding leaves. FLAC in Ogg
+/// reference: stored as 16-bit FLAC, so within half a step of 16 bits, and what two decoders' rounding leaves. FLAC in Ogg
 /// against the native file of the same samples.</summary>
 [TestFixture]
 public class OggTests

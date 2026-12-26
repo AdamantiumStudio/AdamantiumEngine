@@ -66,7 +66,7 @@ public class TransformStayInWorldTests
         Assert.That((inGroup - standing).Length(), Is.LessThan(1e-6), $"moved by {(inGroup - standing).Length()} m");
     }
 
-    // Its shape is its own: a pivot turned under an uneven scale, a mirror - kept as they are, only the group's turn and
+    // Its shape is its own: a pivot turned under an uneven scale, a mirror - left as they are, only the group's turn and
     // even scale joining in.
     [TestCase(false)]
     [TestCase(true)]
@@ -86,10 +86,10 @@ public class TransformStayInWorldTests
         world.ForceUpdate();
         var standing = entity.Transform.GetWorldMatrixF();
 
-        var kept = entity.Transform.StayInWorldUnder(group);
+        var stays = entity.Transform.StayInWorldUnder(group);
         world.EntityManager.SetOwner(entity, group);
 
-        Assert.That(kept, Is.True);
+        Assert.That(stays, Is.True);
         AssertSame(entity.Transform.GetWorldMatrixF(), standing, mirrored ? "mirrored" : "pivot turned");
     }
 
@@ -101,11 +101,11 @@ public class TransformStayInWorldTests
         var entity = new Entity(null, "Entity");
         entity.Transform.Position = new WorldPosition(1, 2, 3);
 
-        var kept = entity.Transform.StayInWorldUnder(group);
+        var stays = entity.Transform.StayInWorldUnder(group);
 
         Assert.Multiple(() =>
         {
-            Assert.That(kept, Is.False);
+            Assert.That(stays, Is.False);
             Assert.That(entity.Transform.Position, Is.EqualTo(new WorldPosition(1, 2, 3)));
         });
     }

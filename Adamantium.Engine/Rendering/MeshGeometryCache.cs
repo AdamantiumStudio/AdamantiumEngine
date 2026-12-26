@@ -18,7 +18,7 @@ namespace Adamantium.Engine.Rendering;
 /// vertices and indices share one set of buffers, found by a hash of what would be uploaded, so their copies draw as one
 /// instanced call. A mesh is hashed again only when its version moves. The cache owns the buffers and lets them go
 /// itself: <see cref="ReleaseUnused"/>, called once a frame by whoever draws, drops the meshes not drawn for
-/// <see cref="KeepUnused"/>, and a buffer goes once no mesh kept shares it and no frame in flight draws with it;
+/// <see cref="KeepUnused"/>, and a buffer goes once no cached mesh shares it and no frame in flight draws with it;
 /// <see cref="Clear"/> drops every mesh at once. Owned and disposed by the processor that draws with it, and used from its
 /// thread alone.
 /// </summary>

@@ -13,7 +13,7 @@ using Serilog;
 namespace Adamantium.Engine.Scenes;
 
 /// <summary>
-/// Something put together once - an entity with all it holds and their settings - and kept in a file of its own
+/// Something put together once - an entity with all it holds and their settings - and saved in a file of its own
 /// (<c>.aprefab</c>), a scene file of one root, to be put in any scene any number of times. A scene writes of each copy
 /// (<see cref="ScenePrefab"/>) only what it has otherwise, so what changes in the prefab changes in its copies. The ids of
 /// a copy's entries follow from the prefab's and the copy's root, the same each time the scene is read.
@@ -90,11 +90,11 @@ public sealed class Prefab
             scene.Parts[ids.Of(model)] = paths;
         }
 
-        var kept = of?.File.Entries().First(entry => entry.Uid == of.Root);
+        var savedRoot = of?.File.Entries().First(entry => entry.Uid == of.Root);
         top.Parent = null;
         top.Position = Vector3<double>.Zero;
-        if (kept != null)
-            CopyPlace(kept, top);
+        if (savedRoot != null)
+            CopyPlace(savedRoot, top);
 
         // The root is found by the file's own id.
         scene.Uid = root;

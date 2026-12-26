@@ -30,7 +30,7 @@ internal sealed class Joint
     public Vector3F PointOnFirst;
     public Vector3F PointOnSecond;
 
-    /// <summary>Where a joint to the world holds it: the world's point stands here, kept as closely far from the
+    /// <summary>Where a joint to the world holds it: the world's point stands here, held as closely far from the
     /// origin as near it.</summary>
     public WorldPosition WorldAnchor;
 

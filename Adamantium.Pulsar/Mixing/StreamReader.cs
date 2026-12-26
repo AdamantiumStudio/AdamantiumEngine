@@ -77,7 +77,7 @@ internal static class StreamReader
         return frame;
     }
 
-    // As SoundReader's: two kept apart from many.
+    // As SoundReader's: two separate from many.
     private static int ReadStereo(ref Voice voice, long step, Span<float> samples, long left, long readable)
     {
         var source = voice.Stream.Samples;

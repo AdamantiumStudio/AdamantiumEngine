@@ -85,7 +85,7 @@ public class CameraZoomTests
     }
 
     [Test]
-    public void AFlatFreeCamera_ZoomsFar_ItsFocusKept()
+    public void AFlatFreeCamera_ZoomsFar_ItsFocusUnchanged()
     {
         var camera = NewCamera();
         camera.ProjectionTransitionTime = 0;

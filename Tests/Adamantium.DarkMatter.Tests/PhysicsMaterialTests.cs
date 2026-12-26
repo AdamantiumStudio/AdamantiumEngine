@@ -104,7 +104,7 @@ public class PhysicsMaterialTests
         Assert.Multiple(() =>
         {
             Assert.That(sliding, Is.InRange(0.5f, 3.5f), "slowed by the floor's own, still sliding");
-            Assert.That(simulation.LinearVelocityOf(onRubber).X, Is.LessThan(0.05f), "its own kept");
+            Assert.That(simulation.LinearVelocityOf(onRubber).X, Is.LessThan(0.05f), "still its own");
             Assert.That(simulation.LinearVelocityOf(onFloor).X, Is.EqualTo(sliding).Within(0.05f), "the floor's taken");
         });
     }

@@ -5,7 +5,7 @@ using Adamantium.Imaging.Icc;
 namespace Adamantium.Imaging.Jpeg2000;
 
 /// <summary>A JPEG 2000 picture as RGBA: the full one decoded at once, its smaller resolutions as mip levels and its
-/// coarser qualities as quality levels, each decoded from the same data once, when first asked for, and kept. Its
+/// coarser qualities as quality levels, each decoded from the same data once, when first asked for, and cached. Its
 /// levels are not a GPU mip chain - a JPEG 2000 resolution is the ceiling of the half, a mip the floor - so the
 /// texture it describes has one level.</summary>
 public sealed class Jpeg2000Bitmap : IRawBitmap

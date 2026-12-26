@@ -72,7 +72,7 @@ internal sealed record LaidOutText
     public double DropCapBottom { get; init; }
 
     // The frame a drop cap - with the line below its paragraphs' frame - did not fit in: its paragraph is tried in the
-    // frames after, as Word moves it, and kept where the cap is set and fits.
+    // frames after, as Word moves it, and stays where the cap is set and fits.
     internal int? DropCapFrameOver { get; init; }
 
     public Size<double> Size { get; init; }

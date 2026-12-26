@@ -9,7 +9,7 @@ internal enum BodyMarks
 {
     None = 0,
 
-    /// <summary>The slot is in the world's list of marked bodies; kept while the slot is free, so it is listed once.
+    /// <summary>The slot is in the world's list of marked bodies; held while the slot is free, so it is listed once.
     /// </summary>
     Listed = 1,
 

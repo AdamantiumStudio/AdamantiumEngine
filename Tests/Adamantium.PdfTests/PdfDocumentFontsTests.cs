@@ -8,7 +8,7 @@ using NUnit.Framework;
 
 namespace Adamantium.PdfTests;
 
-/// <summary>The fonts a document uses, wherever they are kept - page resources, a form (one that holds itself), a Type 3
+/// <summary>The fonts a document uses, wherever they are stored - page resources, a form (one that holds itself), a Type 3
 /// font's own resources, an annotation's appearance - each once, with its pages; and the file's size.</summary>
 public class PdfDocumentFontsTests
 {

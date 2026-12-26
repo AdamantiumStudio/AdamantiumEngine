@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace Adamantium.DarkMatter.Dynamics;
 
-/// <summary>Two parts of two bodies whose boxes in the broad phase overlap, kept from step to step so the impulses of
+/// <summary>Two parts of two bodies whose boxes in the broad phase overlap, held from step to step so the impulses of
 /// the last step start the next one. Each body links its contacts in a list of its own.</summary>
 internal sealed class Contact
 {
@@ -21,7 +21,7 @@ internal sealed class Contact
     /// part; null for a contact of two convex parts or for the pair itself.</summary>
     public Contact Holder;
 
-    /// <summary>The contacts of a part and a surface, one for each way the triangles touched face, kept by their pair.
+    /// <summary>The contacts of a part and a surface, one for each way the triangles touched face, held by their pair.
     /// </summary>
     public List<Contact> Pieces;
 
@@ -49,7 +49,7 @@ internal sealed class Contact
     /// friction until it slows down again. A new touch is held.</summary>
     public bool IsSliding;
 
-    /// <summary>The turn the pair resists, kept from step to step; the axes it is resisted about - the rolling axis
+    /// <summary>The turn the pair resists, carried from step to step; the axes it is resisted about - the rolling axis
     /// alone, or the tangents - and the masses of the pair's turn about each.</summary>
     public Vector3F RollingImpulse;
     public Vector3F RollingFirstAxis;
@@ -57,7 +57,7 @@ internal sealed class Contact
     public float RollingFirstMass;
     public float RollingSecondMass;
 
-    /// <summary>Whether one of the parts is a trigger: met only where they overlap, and kept in the world's lists of
+    /// <summary>Whether one of the parts is a trigger: met only where they overlap, and held in the world's lists of
     /// triggers, apart from the pairs that push.</summary>
     public bool IsTrigger;
 

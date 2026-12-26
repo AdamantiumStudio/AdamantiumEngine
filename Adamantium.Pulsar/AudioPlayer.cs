@@ -101,7 +101,7 @@ public sealed partial class AudioPlayer : IDisposable
     /// <see cref="Position"/> is.</summary>
     public TimeSpan Buffered => _playback?.Buffered ?? TimeSpan.Zero;
 
-    /// <summary>0 is silence, 1 as it is; half to begin with. Kept within those.</summary>
+    /// <summary>0 is silence, 1 as it is; half to begin with. Limited to those.</summary>
     [Bindable(Coerce = nameof(CoerceVolume))]
     public partial float Volume { get; set; }
 

@@ -9,7 +9,7 @@ using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>BORDERS of paragraphs: the room their lines take above and below the text, kept at the top of a frame too;
+/// <summary>BORDERS of paragraphs: the room their lines take above and below the text, reserved at a frame's top too;
 /// the lines drawn as adornments, the side ones in the margins; paragraphs one after another with the same borders in
 /// one frame.</summary>
 [TestFixture]
@@ -63,7 +63,7 @@ public class ParagraphBorderTests
     private static double Bottom(TextLayout layout, int line) => layout.GetLine(line).Top + layout.GetLine(line).Height;
 
     [Test]
-    public void TheLinesRoomIsKeptAboveTheFirstLineAndBelowTheLast()
+    public void TheLinesRoomIsReservedAboveTheFirstLineAndBelowTheLast()
     {
         var plain = Lay(Paragraphs(("one", new ParagraphAttributes())));
         var boxed = Lay(Paragraphs(("one", Boxed())));
@@ -237,7 +237,7 @@ public class ParagraphBorderTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(moved.DropCapLength, Is.GreaterThan(0), "the cap kept");
+            Assert.That(moved.DropCapLength, Is.GreaterThan(0), "still with the cap");
             Assert.That(moved.GetCaretRect(new CaretPosition(0), 0).X, Is.GreaterThanOrEqualTo(200), "in the next");
             Assert.That(stays.DropCapLength, Is.GreaterThan(0));
             Assert.That(stays.GetCaretRect(new CaretPosition(0), 0).X, Is.LessThan(160), "fitting, it stays");
@@ -440,7 +440,7 @@ public class ParagraphBorderTests
     }
 
     [Test]
-    public void AtTheTopOfAFrameTheLinesRoomIsKept_TheSpacingIsNot()
+    public void AtTheTopOfAFrameTheLinesRoomStays_TheSpacingDoesNot()
     {
         var line = Lay(new AttributedText("x")).GetLine(0).Height;
         RectangleF[] frames =

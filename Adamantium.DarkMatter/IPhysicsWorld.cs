@@ -48,7 +48,7 @@ internal interface IPhysicsWorld
     /// body taken out takes its joints with it.</summary>
     JointHandle Add(JointDescription description);
 
-    /// <summary>Takes <paramref name="joint"/> out of the world; its bodies wake, and collide again if it kept them
+    /// <summary>Takes <paramref name="joint"/> out of the world; its bodies wake, and collide again if it barred them
     /// from it.</summary>
     void Remove(JointHandle joint);
 
@@ -114,7 +114,7 @@ internal interface IPhysicsWorld
 
     /// <summary>Weighs <paramref name="body"/> by <paramref name="mass"/> in kilograms, or by
     /// <paramref name="density"/> when the mass is zero, its center of mass at <paramref name="centerOfMass"/> or its
-    /// shape's middle for none, as <see cref="BodyDescription"/> does; kept, and not looked at, for a body that is not
+    /// shape's middle for none, as <see cref="BodyDescription"/> does; held, and not looked at, for a body that is not
     /// dynamic until it is. A dynamic body and what touches it wake.</summary>
     void SetMass(BodyHandle body, float mass, float density, Vector3F? centerOfMass = null);
 

@@ -316,7 +316,7 @@ without its `HVAR` and layout tables, and with the phantom-point variations of o
 https://github.com/notofonts/hebrew, used only by the tests. Copyright 2022 The Noto Project Authors, under the SIL
 Open Font License 1.1, whose text is `LICENSE-NotoSansHebrew.txt` beside it. `NotoSansHebrew-NoGpos.subset.ttf` beside
 it is a modified version of that font, made for the tests: its Hebrew letters, points and presentation forms, without
-its `GPOS` table. `NotoSansHebrew-DfltGpos.subset.ttf` is another: the same characters, its `GPOS` kept for the `DFLT`
+its `GPOS` table. `NotoSansHebrew-DfltGpos.subset.ttf` is another: the same characters, its `GPOS` left for the `DFLT`
 script only.
 
 ---

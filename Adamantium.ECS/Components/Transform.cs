@@ -47,7 +47,7 @@ namespace Adamantium.ECS.Components
             }
         }
 
-        /// <summary>Marks the world matrix kept for every camera as no longer computed, so a camera not looked through
+        /// <summary>Marks the world matrix held for every camera as no longer computed, so a camera not looked through
         /// when the entity moved computes it again once it is.</summary>
         public void ForgetComputedMetadata()
         {
@@ -507,7 +507,7 @@ namespace Adamantium.ECS.Components
 
         /// <summary>Stands the entity in its parent as a model's node is posed - an animation's key, say: scaled by
         /// <paramref name="baseScale"/> (the user's <see cref="ScaleFactor"/> on top) and turned about its own origin, then
-        /// moved to <paramref name="position"/>. Its pivot stays where it is on it, and only moves the position kept.</summary>
+        /// moved to <paramref name="position"/>. Its pivot stays where it is on it, and only moves the position stored.</summary>
         public void SetPose(WorldPosition position, Quaternion<double> rotation, Vector3F baseScale)
         {
             Rotation = rotation;
@@ -520,7 +520,7 @@ namespace Adamantium.ECS.Components
         /// <summary>Where this entity stands in its parent: scaled and turned about its pivot, then moved to its position.</summary>
         public Matrix4x4F GetLocalMatrixF() => ComposeLocalMatrix<float>();
 
-        /// <summary>As <see cref="GetLocalMatrixF"/>, in double: the position as it is kept, not rounded to float.</summary>
+        /// <summary>As <see cref="GetLocalMatrixF"/>, in double: the position as it is stored, not rounded to float.</summary>
         public Matrix4x4<double> GetLocalMatrix() => ComposeLocalMatrix<double>();
 
         // Scaled and turned about the pivot, then moved to the position: one formula for either precision.
@@ -534,7 +534,7 @@ namespace Adamantium.ECS.Components
         /// <summary>
         /// Rewrites this entity's position, rotation and scale for <paramref name="newOwner"/> - null for none - so that
         /// it stays where it stands in the world once it hangs there; called before the owner changes. The turn and even
-        /// scale between the two owners join the entity's own, its shape - pivot, uneven or mirrored scale - kept; an
+        /// scale between the two owners join the entity's own, its shape - pivot, uneven or mirrored scale - intact; an
         /// uneven scale between them is taken as its mean. False, and the transform untouched, when no transform could
         /// keep it: between owners one of which is flattened or mirrored against the other.
         /// </summary>

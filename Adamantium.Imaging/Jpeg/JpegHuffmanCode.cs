@@ -37,7 +37,7 @@ internal sealed class JpegHuffmanCode
         Assign(size, bits);
     }
 
-    // K.2: the code length of each symbol, and of the one kept back; false when one passes 32 bits.
+    // K.2: the code length of each symbol, and of the one held back; false when one passes 32 bits.
     private static bool Lengths(int[] counts, out int[] size)
     {
         var frequency = new long[257];
@@ -46,7 +46,7 @@ internal sealed class JpegHuffmanCode
             frequency[i] = counts[i];
         }
 
-        // One code point kept back, so no code is all ones.
+        // One code point held back, so no code is all ones.
         frequency[256] = 1;
         size = new int[257];
         var others = new int[257];

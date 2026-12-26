@@ -13,7 +13,7 @@ public sealed class SceneBody
 {
     private static readonly RigidBody Defaults = new();
 
-    // A kind this engine does not know, kept as read so the entry is written back as it was.
+    // A kind this engine does not know, held as read so the entry is written back as it was.
     private string _unknownKind;
 
     /// <summary>How it moves; null for a kind this engine does not know, which leaves the body out.</summary>

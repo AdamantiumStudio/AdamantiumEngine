@@ -41,7 +41,7 @@ public class EntityIcons : ToolsProcessor
     private readonly Entity groupIcon = new GroupIconTemplate().BuildEntity(null, "Group");
     private readonly Dictionary<string, Entity> _ownLooks = new(StringComparer.Ordinal);
     private readonly Dictionary<Entity, Entity> iconOf = new();
-    // Whether an entity is seen by a mesh, worked out once a frame; the walk's lists are kept so it allocates nothing.
+    // Whether an entity is seen by a mesh, worked out once a frame; the walk's lists are held so it allocates nothing.
     private readonly Dictionary<Entity, bool> lookThisFrame = new();
     private readonly Stack<Entity> looking = new();
     private readonly List<Entity> walked = new();

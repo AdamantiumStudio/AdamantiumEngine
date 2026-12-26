@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Adamantium.Apple.ObjectiveC;
 
-/// <summary>The managed object an instance of a class made by <see cref="ObjCClassBuilder"/> stands for, kept in that
+/// <summary>The managed object an instance of a class made by <see cref="ObjCClassBuilder"/> stands for, held in that
 /// instance's own instance variable - no table of instances.</summary>
 public static unsafe class ObjCManagedObject
 {

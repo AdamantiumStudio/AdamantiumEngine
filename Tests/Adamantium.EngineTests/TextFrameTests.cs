@@ -70,7 +70,7 @@ public class TextFrameTests
         }
     }
 
-    // The underline is drawn from the line's baseline; a line moved into a later column by a part of a pixel kept its
+    // The underline is drawn from the line's baseline; a line moved into a later column by a part of a pixel had its
     // letters rounded where it was set.
     [Test]
     public void InEveryColumn_TheLettersStandOnTheirLinesBaseline()

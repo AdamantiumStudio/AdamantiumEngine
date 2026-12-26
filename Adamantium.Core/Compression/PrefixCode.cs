@@ -8,7 +8,7 @@ namespace Adamantium.Core.Compression;
 
 /// <summary>A prefix code - Huffman's, as JPEG, JBIG2, MP3, Vorbis and PRC store theirs - decoded from the bits that
 /// come next: a look-up of up to 9 of them, and, for a longer code, one in a table of its own for each further 9. How
-/// a format assigns its codes is its own; <see cref="TryCanonical"/> is the way most do. A value, kept within its
+/// a format assigns its codes is its own; <see cref="TryCanonical"/> is the way most do. A value, stored within its
 /// holder: decoding reads its table with no object between. One left default is no code, and is not decoded by.
 /// </summary>
 public readonly struct PrefixCode

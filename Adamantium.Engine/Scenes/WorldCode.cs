@@ -30,20 +30,20 @@ public sealed class WorldCode : IWorldCode
 
         lock (_lock)
         {
-            var kept = new List<Assembly>(_assemblies.Count + arriving.Count);
+            var remaining = new List<Assembly>(_assemblies.Count + arriving.Count);
             foreach (var assembly in _assemblies)
             {
                 if (!Contains(leaving, assembly))
-                    kept.Add(assembly);
+                    remaining.Add(assembly);
             }
 
             foreach (var assembly in arriving)
             {
-                if (!kept.Contains(assembly))
-                    kept.Add(assembly);
+                if (!remaining.Contains(assembly))
+                    remaining.Add(assembly);
             }
 
-            _assemblies = kept;
+            _assemblies = remaining;
             _found.Clear();
             _formerNames.Clear();
         }

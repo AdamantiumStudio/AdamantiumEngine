@@ -27,7 +27,7 @@ public static class ComponentFields
         {
             if (Contains(taken, property.Name))
             {
-                Log.Logger.Warning("Scene: {Type}.{Field} is named as the entry's own attribute; it is not kept",
+                Log.Logger.Warning("Scene: {Type}.{Field} is named as the entry's own attribute; it is not saved",
                     component.GetType().FullName, property.Name);
                 continue;
             }

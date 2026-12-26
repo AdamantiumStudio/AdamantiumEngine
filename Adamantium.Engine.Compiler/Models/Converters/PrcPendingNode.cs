@@ -5,7 +5,7 @@ namespace Adamantium.Engine.Compiler.Models.Converters;
 
 /// <summary>A node waiting to be placed: a product occurrence or a representation item, the file structure it lies
 /// in, the model it goes under, the style it inherits, the occurrence it hangs under, where its parent stands in the
-/// world and the inclusive filters that kept an entity above it.</summary>
+/// world and the inclusive filters that let an entity above it stay.</summary>
 internal sealed class PrcPendingNode
 {
     private PrcPendingNode(PrcFileStructure structure, int occurrence, PrcRepresentationItem item, SceneData.Model parent,

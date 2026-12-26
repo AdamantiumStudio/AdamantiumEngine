@@ -411,7 +411,7 @@ namespace Adamantium.ECS.Components
         ///Angles must be in degrees. A free camera turns as an editor's does: about the world's vertical, and up or down
         ///about its own right short of straight up or down, so its horizon stays level (so do <see cref="RotateRight"/>
         ///and <see cref="RotateUp"/>). <see cref="IsIsometric"/>, it only goes round the point it looks at, its angle
-        ///down kept, and <see cref="RotateForward"/> leaves it.
+        ///down unchanged, and <see cref="RotateForward"/> leaves it.
         ///</remarks>
         public abstract void RotateRelativeXY(float angleX, float angleY);
 

@@ -65,7 +65,7 @@ namespace Adamantium.Engine.CompilerTests
 
         /// <summary>The engine's axes are right-handed, as its cameras show them, and so are the files': the way in is a
         /// turn. A reflection showed every imported model as its mirror image - text read backwards, a left-hand drive
-        /// car right-hand drive - while the winding it turned round kept the faces looking right.</summary>
+        /// car right-hand drive - while the winding it turned round left the faces looking right.</summary>
         [Test]
         public void TheWayIntoTheEngine_IsATurn_NotAMirror([ValueSource(nameof(IntoTheEngine))] (UpAxis From, UpAxis To) pair)
         {

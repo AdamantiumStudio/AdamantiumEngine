@@ -9,7 +9,7 @@ namespace Adamantium.Engine.GraphicsTests;
 /// <summary>
 /// A retired resource waits for the frames in flight of every render device. A device that is not drawing - an
 /// off-screen one between two bakes - has nothing in flight, so it must not hold the resource back: waiting for it to
-/// begin a frame it may never begin kept every retired resource of the application, and all they referenced, for good.
+/// begin a frame it may never begin held every retired resource of the application, and all they referenced, for good.
 /// </summary>
 [TestFixture]
 public class RetireIdleDeviceTests

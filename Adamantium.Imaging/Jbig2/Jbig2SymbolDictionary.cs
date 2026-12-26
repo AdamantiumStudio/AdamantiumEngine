@@ -176,8 +176,8 @@ internal sealed class Jbig2SymbolDictionary
             ? tables.Dequeue()
             : throw new InvalidDataException("A JBIG2 segment uses a Huffman table it does not refer to.");
 
-    private static byte[] Contexts(byte[] kept, int count) =>
-        kept != null && kept.Length == count ? (byte[])kept.Clone() : new byte[count];
+    private static byte[] Contexts(byte[] saved, int count) =>
+        saved != null && saved.Length == count ? (byte[])saved.Clone() : new byte[count];
 
     private static void Collective(Jbig2BitReader bits, Jbig2HuffmanTable sizeTable, List<int> widths,
         int totalWidth, int height, List<Jbig2Bitmap> newSymbols, int classFirst, List<Jbig2Bitmap> symbols,

@@ -66,14 +66,14 @@ public readonly ref struct StepActions
             _stepper.SetPose(body, handle, pose);
     }
 
-    /// <summary>Sets the velocity of <paramref name="body"/>, kept past a move to a pose asked before.</summary>
+    /// <summary>Sets the velocity of <paramref name="body"/>, in force past a move to a pose asked before.</summary>
     public void SetLinearVelocity(BodyId body, Vector3F velocity)
     {
         if (FindMoving(body, out var handle))
             _stepper.SetLinearVelocity(body, handle, velocity);
     }
 
-    /// <summary>Sets the spin of <paramref name="body"/>, kept past a move to a pose asked before.</summary>
+    /// <summary>Sets the spin of <paramref name="body"/>, in force past a move to a pose asked before.</summary>
     public void SetAngularVelocity(BodyId body, Vector3F velocity)
     {
         if (FindMoving(body, out var handle))

@@ -9,7 +9,7 @@ using System.Xml.Linq;
 namespace Adamantium.Imaging.Tiff;
 
 /// <summary>GDAL's tags: the value meaning "no data" (GDAL_NODATA, text) and its metadata (GDAL_METADATA, XML of
-/// items, each of the dataset or of one band; an item of a named domain is kept as "domain:name").</summary>
+/// items, each of the dataset or of one band; an item of a named domain is stored as "domain:name").</summary>
 internal static partial class TiffGdalMetadata
 {
     /// <summary>The no-data value of <paramref name="directory"/>; null when it has none or it is not a number.

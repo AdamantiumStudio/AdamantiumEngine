@@ -6,7 +6,7 @@ namespace Adamantium.DarkMatter;
 /// and the body passed by, one of each, the last told.</summary>
 internal readonly struct FindConditions
 {
-    // Each kind kept, as a bit of its value; none for every kind.
+    // Each kind let through, as a bit of its value; none for every kind.
     public int Kinds { get; init; }
     public bool AwakeOnly { get; init; }
     public bool AsleepOnly { get; init; }

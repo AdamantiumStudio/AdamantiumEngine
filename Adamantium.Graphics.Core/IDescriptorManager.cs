@@ -5,7 +5,7 @@ namespace Adamantium.Graphics.Core;
 /// <summary>The descriptor heap or the descriptor sets of one logical device, shared by its render devices.</summary>
 public interface IDescriptorManager : IDisposable
 {
-    /// <summary>Where <paramref name="texture"/> is in a shader's texture array of no length; kept until it is
+    /// <summary>Where <paramref name="texture"/> is in a shader's texture array of no length; reserved until it is
     /// disposed.</summary>
     uint TextureIndex(ITexture texture);
 

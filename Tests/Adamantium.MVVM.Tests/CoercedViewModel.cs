@@ -2,7 +2,7 @@ using System;
 
 namespace Adamantium.MVVM.Tests;
 
-/// <summary>[Bindable] with Coerce - a value kept within bounds, a value refused - and with ComparesByReference, on
+/// <summary>[Bindable] with Coerce - a value limited to bounds, a value refused - and with ComparesByReference, on
 /// partial properties and on a field.</summary>
 public partial class CoercedViewModel : AdamantiumViewModel
 {

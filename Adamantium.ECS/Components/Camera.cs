@@ -329,7 +329,7 @@ namespace Adamantium.ECS.Components
                 return;
 
             // Moved into the ground, or the ground risen over it: lifted straight up onto it - the move along the ground is
-            // kept, so the camera slides along it and climbs it.
+            // preserved, so the camera slides along it and climbs it.
             var up = (_zenith ?? WorldUp).As<double>();
             var position = entity.Transform.Position;
             var over = Vector3<double>.Dot(position - ground, up);
@@ -686,8 +686,8 @@ namespace Adamantium.ECS.Components
             leftAlone = 0;
             returning = false;
             var steepness = OrbitSteepness(newRotation);
-            var kept = Math.Clamp(steepness, -MaxOrbitSteepness, MaxOrbitSteepness);
-            rotationToSync = Pitched(newRotation, (kept - steepness) * SteepnessPerPitch(newRotation));
+            var limited = Math.Clamp(steepness, -MaxOrbitSteepness, MaxOrbitSteepness);
+            rotationToSync = Pitched(newRotation, (limited - steepness) * SteepnessPerPitch(newRotation));
         }
 
         private bool IsAtLookedAt(WorldPosition focus, double depth)
@@ -954,7 +954,7 @@ namespace Adamantium.ECS.Components
 
         public override void Update(AppTime appTime)
         {
-            // Built in Initialize only, the projections kept the field of view and planes a camera was made with, while
+            // Built in Initialize only, the projections held the field of view and planes a camera was made with, while
             // whatever reads ZNear or ZFar directly moved on with an edit.
             if (ProjectionStale && initialized && Width > 0 && Height > 0)
             {
@@ -1085,7 +1085,7 @@ namespace Adamantium.ECS.Components
 
         private bool InPlayedScene => Owner?.Scene is { IsPlayed: true };
 
-        // Before a turn by hand in the game: where it stood behind its subject is kept, once, to swing back to.
+        // Before a turn by hand in the game: where it stood behind its subject is remembered, once, to swing back to.
         private void HoldRest()
         {
             if (InPlayedScene && restOrbit == null)
@@ -1336,7 +1336,7 @@ namespace Adamantium.ECS.Components
             }
 
             OrbitBack(out var rotMatrix);
-            // Kept as it is, the up of a view looking down would lean as the view turns to another side.
+            // Left as it is, the up of a view looking down would lean as the view turns to another side.
             var wasLevel = MathF.Abs(AlongAxis(rotMatrix, 1, Down)) < LeanTolerance && AlongAxis(rotMatrix, 2, Down) >= 0;
             var up = wasLevel ? Down : new Vector3F(rotMatrix.M12, rotMatrix.M22, rotMatrix.M32);
             var direction = back / distance;
@@ -1877,8 +1877,8 @@ namespace Adamantium.ECS.Components
             var now = OrbitSteepness(Rotation);
             var slope = SteepnessPerPitch(Rotation);
             var after = now + slope * degrees;
-            var kept = Math.Clamp(after, Math.Min(now, -MaxOrbitSteepness), Math.Max(now, MaxOrbitSteepness));
-            return (kept - now) * slope;
+            var limited = Math.Clamp(after, Math.Min(now, -MaxOrbitSteepness), Math.Max(now, MaxOrbitSteepness));
+            return (limited - now) * slope;
         }
 
         // Whether pitching up by a degree makes a locked orbit steeper, 1, or less so, -1.

@@ -295,14 +295,14 @@ public sealed class ConvexHullCollisionShape : CollisionShape
         }
 
         // A sharp corner is cut deeper than the radius: the radius shrinks till the first core cutting none deeper.
-        ConvexHull kept = null;
+        ConvexHull shrunk = null;
         for (var attempt = 0; attempt < 3 && radius > 0; attempt++)
         {
             var drawnIn = MoveFacesIn(hull, middle, radius);
             if (drawnIn == null)
                 break;
 
-            // Corners split where faces moved apart: kept to MaxCorners, as many as each query may walk.
+            // Corners split where faces moved apart: limited to MaxCorners, as many as each query may walk.
             if (drawnIn.Vertices.Count > MaxCorners)
                 drawnIn = ConvexHull.FromPoints(PickFarthest(drawnIn));
 
@@ -318,7 +318,7 @@ public sealed class ConvexHullCollisionShape : CollisionShape
 
             if (deepestCut <= requested * 1.001)
             {
-                kept = drawnIn;
+                shrunk = drawnIn;
                 fitted = (float)radius;
                 break;
             }
@@ -326,10 +326,10 @@ public sealed class ConvexHullCollisionShape : CollisionShape
             radius *= requested / deepestCut;
         }
 
-        if (kept == null)
+        if (shrunk == null)
             return false;
 
-        core = HullFaces.Build(kept, size, ContactFlatness);
+        core = HullFaces.Build(shrunk, size, ContactFlatness);
         return true;
     }
 
@@ -369,7 +369,7 @@ public sealed class ConvexHullCollisionShape : CollisionShape
     }
 
     // The corners farthest along the six axes, then along ever finer spreads of directions over the sphere, up to
-    // MaxCorners: the kept ones reach every way the hull does.
+    // MaxCorners: the chosen ones reach every way the hull does.
     private static List<Vector3F> PickFarthest(ConvexHull hull)
     {
         var corners = new List<Vector3F>(MaxCorners);
@@ -402,7 +402,7 @@ public sealed class ConvexHullCollisionShape : CollisionShape
                     met.Add(corner);
             }
 
-            // The whole spread fits: kept, and a finer one tried; it does not: every so many of it fill what is left.
+            // The whole spread fits: taken, and a finer one tried; it does not: every so many of it fill what is left.
             if (corners.Count + met.Count <= MaxCorners)
             {
                 foreach (var corner in met)

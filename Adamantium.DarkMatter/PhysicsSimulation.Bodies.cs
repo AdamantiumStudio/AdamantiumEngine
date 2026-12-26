@@ -39,7 +39,7 @@ public sealed partial class PhysicsSimulation
     // The caller's own of a body of one shape, before any is given: shared, as it is never written.
     private static readonly object[] OnePart = [null];
 
-    /// <summary>The bodies added and not taken out, in no order kept; good until the next add or removal.</summary>
+    /// <summary>The bodies added and not taken out, in no set order; good until the next add or removal.</summary>
     public ReadOnlySpan<BodyId> Bodies => CollectionsMarshal.AsSpan(_liveBodies);
 
     /// <summary>The touches of two parts begun and ended - a trigger entered and left among them - in the steps read
@@ -341,7 +341,7 @@ public sealed partial class PhysicsSimulation
     }
 
     /// <summary>Weighs <paramref name="body"/> by <paramref name="mass"/> in kilograms, or by
-    /// <paramref name="density"/> in kilograms per cubic meter when the mass is zero; kept for a body not dynamic until
+    /// <paramref name="density"/> in kilograms per cubic meter when the mass is zero; held for a body not dynamic until
     /// it is; its center of mass at <paramref name="centerOfMass"/>, in its own axes, or its parts' middle for none.
     /// </summary>
     public void SetMass(BodyId body, float mass, float density, Vector3F? centerOfMass = null)

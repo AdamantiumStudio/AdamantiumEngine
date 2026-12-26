@@ -3,7 +3,7 @@ namespace Adamantium.DarkMatter;
 /// <summary>What a query of a <see cref="PhysicsSimulation"/> passes by.</summary>
 public readonly struct QueryFilter
 {
-    // Kept as the layers passed by, so a filter left as it is meets them all.
+    // Stored as the layers passed by, so a filter left as it is meets them all.
     private readonly ulong _passedLayers;
 
     /// <summary>A body passed by: the car a wheel is cast from, say; none for none.</summary>

@@ -33,7 +33,7 @@ public class MeshMergeTests
     }
 
     [Test]
-    public void Merge_TextureCoordinates_OfSomeParts_AreKeptInStep()
+    public void Merge_TextureCoordinates_OfSomeParts_StayInStep()
     {
         var textured = Triangle(withNormals: false).SetUVs(0, [new Vector2F(0, 0), new Vector2F(1, 0), new Vector2F(0, 1)]);
 

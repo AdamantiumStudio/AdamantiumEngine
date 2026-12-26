@@ -476,7 +476,7 @@ public class ConvexHullTests
         Assert.That(hull.ComputeMass(1).Mass, Is.EqualTo(4f / 3 * MathF.PI).Within(0.2f), "nearly the ball's volume");
     }
 
-    // A face of many corners clipped by the ground: the points kept spread over all of it, not the first few round it.
+    // A face of many corners clipped by the ground: the points left spread over all of it, not the first few round it.
     [TestCase(32)]
     [TestCase(100)]
     public void ManyCorneredFaceOnTheGround_KeepsPointsSpreadOverIt(int sides)

@@ -93,7 +93,7 @@ public static class Vector4
         }
 
         /// <summary><paramref name="vector"/>'s X, Y and Z turned by <paramref name="rotation"/>, which is taken to be of
-        /// length one; W is kept.</summary>
+        /// length one; W stays as it is.</summary>
         public static Vector4<T> Transform(Vector4<T> vector, Quaternion<T> rotation) =>
             new(Vector3<T>.Transform((Vector3<T>)vector, rotation), vector.W);
 
@@ -129,7 +129,7 @@ public static class Vector4
         }
 
         /// <summary>Writes <paramref name="source"/> made perpendicular to one another, in order, into
-        /// <paramref name="destination"/> (modified Gram-Schmidt); lengths are kept.</summary>
+        /// <paramref name="destination"/> (modified Gram-Schmidt); lengths are preserved.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="destination"/> is shorter than
         /// <paramref name="source"/>.</exception>
         public static void Orthogonalize(Span<Vector4<T>> destination, params ReadOnlySpan<Vector4<T>> source)

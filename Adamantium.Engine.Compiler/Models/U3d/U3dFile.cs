@@ -232,16 +232,16 @@ internal sealed class U3dFile
                 Tell("2D glyph modifiers (text drawn as outlines) are read past: their glyphs are left out");
                 return false;
             case U3dBlockTypes.SubdivisionModifier:
-                Tell("subdivision modifiers are read past: meshes are kept as the file gives them, not subdivided");
+                Tell("subdivision modifiers are read past: meshes stay as the file gives them, not subdivided");
                 return false;
             case U3dBlockTypes.AnimationModifier:
-                Tell("animation modifiers are read past: the scene is kept at rest");
+                Tell("animation modifiers are read past: the scene stays at rest");
                 return false;
             case U3dBlockTypes.BoneWeightModifier:
                 Tell("bone weight modifiers are read past: meshes are not bound to their skeletons");
                 return false;
             case U3dBlockTypes.ClodModifier:
-                Tell("CLOD modifiers (the level of detail to show) are read past: meshes are kept at the full resolution read");
+                Tell("CLOD modifiers (the level of detail to show) are read past: meshes stay at the full resolution read");
                 return false;
             case U3dBlockTypes.MotionResource:
                 Tell("motion resources (key-frame animation) are read past");

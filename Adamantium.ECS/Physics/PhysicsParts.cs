@@ -209,7 +209,7 @@ public static class PhysicsParts
 
         var own = JointOfKind(entity, joint.Kind);
         var target = own ?? MakeJoint(joint.Kind);
-        // Given as kept, it works: one a game turned off is turned on again.
+        // Given as saved, it works: one a game turned off is turned on again.
         target.IsEnabled = true;
         target.ConnectedBody = connected;
         target.Anchor = joint.Anchor;
@@ -250,23 +250,23 @@ public static class PhysicsParts
         return true;
     }
 
-    /// <summary>Takes off <paramref name="entity"/>'s joints of kinds no edits of <paramref name="kept"/> name - all of
+    /// <summary>Removes <paramref name="entity"/>'s joints of kinds no edits of <paramref name="wanted"/> name - all of
     /// them for none.</summary>
-    public static void RemoveJointsNotIn(Entity entity, IReadOnlyList<JointEdits> kept)
+    public static void RemoveJointsNotIn(Entity entity, IReadOnlyList<JointEdits> wanted)
     {
         ArgumentNullException.ThrowIfNull(entity);
         foreach (var joint in entity.GetComponents<Joint>())
         {
-            if (!Names(kept, joint.Kind))
+            if (!Names(wanted, joint.Kind))
                 entity.RemoveComponent(joint);
         }
     }
 
-    private static bool Names(IReadOnlyList<JointEdits> kept, DarkMatter.JointKind kind)
+    private static bool Names(IReadOnlyList<JointEdits> wanted, DarkMatter.JointKind kind)
     {
-        for (var index = 0; kept != null && index < kept.Count; index++)
+        for (var index = 0; wanted != null && index < wanted.Count; index++)
         {
-            if (kept[index]?.Kind == kind)
+            if (wanted[index]?.Kind == kind)
                 return true;
         }
 

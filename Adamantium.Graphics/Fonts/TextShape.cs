@@ -7,7 +7,7 @@ namespace Adamantium.Graphics.Fonts;
 /// <summary>
 /// A shape text is set inside (<see cref="TextLayout.Shape"/>) or flows round (<see cref="TextLayout.ExclusionShapes"/>),
 /// in the layout's units: closed <see cref="Contours"/>, filled even-odd - a ring's hole is outside it, and contours may
-/// cross - kept <see cref="Padding"/> away from. A row of text takes the stretches across that are inside the shape all
+/// cross - held <see cref="Padding"/> away from. A row of text takes the stretches across that are inside the shape all
 /// the way down the row, or that nothing of the shape reaches. The contours are not to change once given; a shape is
 /// asked of one layout at a time.
 /// </summary>
