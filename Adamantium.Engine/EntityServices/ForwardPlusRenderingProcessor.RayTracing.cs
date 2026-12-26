@@ -197,7 +197,7 @@ public partial class ForwardPlusRenderingProcessor
     private int DrawByRays(ulong paletteAddress) =>
         rayTracedView.Draw(palettes.AsSpan(0, paletteMatrices), paletteAddress, ActiveCamera, ViewLights,
             frameLights.AsSpan(0, (int)ViewLights.Count), background.Skybox ?? background.EnvironmentReflection,
-            ViewEnvironment.Intensity, background.SkyFromWorld, highDynamicRange ? MathF.Pow(2f, exposure) : 1f);
+            ViewEnvironment.Intensity, background.SkyFromWorld, ShownBrighter);
 
     // Counts the frame in the picture and asks for the next: a still scene asks for none, and the picture is not clear
     // yet.

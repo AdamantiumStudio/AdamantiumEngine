@@ -1,0 +1,12 @@
+using Adamantium.Graphics.Core;
+
+namespace Adamantium.Engine.Rendering;
+
+/// <summary>A sky a derived scene's processor draws its own way, as the scene's physically based surfaces take their
+/// light from it in place of the ambient light. <see cref="Version"/> grows with every other look of the sky: the views
+/// of a scene share one environment map, made of the newest.</summary>
+/// <param name="Cube">The sky along each way, in linear light, laid out as a cube file is - +Y up, +X right, +Z ahead -
+/// on the view's device, all its levels filled.</param>
+/// <param name="Source">What the sky is of, the same for every view of it.</param>
+/// <param name="Version">Which look of the sky the cube holds.</param>
+public sealed record SkyLight(ITexture Cube, object Source, long Version);

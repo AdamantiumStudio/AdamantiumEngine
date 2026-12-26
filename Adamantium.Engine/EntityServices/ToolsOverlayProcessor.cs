@@ -202,11 +202,28 @@ public class ToolsOverlayProcessor : RenderingProcessor
         {
             for (var i = 0; i < parts.Count; i++)
             {
-                parts[i] = parts[i] with { Color = target.ToTargetColorSpace(parts[i].Color) };
+                parts[i] = parts[i] with { Color = UnderScene(target, parts[i].Color) };
             }
         }
 
         DrawParts(ActiveCamera.ViewProjectionMatrix, false, Look.Flat);
+    }
+
+    // A color as it is on the screen, in the space of the target under the scene and however the scene is exposed.
+    private Vector4F UnderScene(IRenderTarget target, Vector4F color)
+    {
+        var there = target.ToTargetColorSpace(color);
+        var processors = AssociatedService.Processors;
+        for (var i = 0; i < processors.Count; i++)
+        {
+            if (processors[i] is ForwardPlusRenderingProcessor scene)
+            {
+                var darker = 1 / scene.ShownBrighter;
+                return new Vector4F(there.X * darker, there.Y * darker, there.Z * darker, there.W);
+            }
+        }
+
+        return there;
     }
 
     /// <summary>
@@ -274,11 +291,11 @@ public class ToolsOverlayProcessor : RenderingProcessor
             grid.ShownCellPointsOrDefault * pointPixels));
         // Under the scene, in the color space of the target it is drawn into.
         var target = GraphicsDevice.CurrentRenderTarget;
-        gridEffect.MinorColor.SetValue(target.ToTargetColorSpace(grid.MinorColor));
-        gridEffect.MajorColor.SetValue(target.ToTargetColorSpace(grid.MajorColor));
-        gridEffect.AxisXColor.SetValue(target.ToTargetColorSpace(grid.AxisXColor));
-        gridEffect.AxisZColor.SetValue(target.ToTargetColorSpace(grid.AxisZColor));
-        gridEffect.FloorColor.SetValue(target.ToTargetColorSpace(grid.ShowsFloor ? grid.FloorColor : Vector4F.Zero));
+        gridEffect.MinorColor.SetValue(UnderScene(target, grid.MinorColor));
+        gridEffect.MajorColor.SetValue(UnderScene(target, grid.MajorColor));
+        gridEffect.AxisXColor.SetValue(UnderScene(target, grid.AxisXColor));
+        gridEffect.AxisZColor.SetValue(UnderScene(target, grid.AxisZColor));
+        gridEffect.FloorColor.SetValue(UnderScene(target, grid.ShowsFloor ? grid.FloorColor : Vector4F.Zero));
         gridEffect.GridGroundPass.Apply();
 
         // Clamped, not clipped, at the far plane: with the eye far off the ground runs on past it, drawn at the farthest
