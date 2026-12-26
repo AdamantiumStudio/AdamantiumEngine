@@ -7,9 +7,9 @@ using Adamantium.Multiverse;
 
 namespace Adamantium.Engine.Rendering;
 
-/// <summary>A scene's skybox as its PBR surfaces take light from it - a cube of the light round each normal and one of
-/// what is mirrored at each roughness - shared by every view of the scene: the first that needs them draws them, the
-/// others wait for them.</summary>
+/// <summary>A scene's sky - its skybox, or one drawn otherwise - as its PBR surfaces take light from it - a cube of the
+/// light round each normal and one of what is mirrored at each roughness - shared by every view of the scene: the first
+/// that needs them draws them, the others wait for them.</summary>
 internal sealed class EnvironmentMap
 {
     // The light round a normal changes slowly and is small; the mirrored skybox is sharp at its first level.
@@ -27,7 +27,8 @@ internal sealed class EnvironmentMap
     private IGraphicsDevice home;
     private TimelineSemaphore timeline;
     private ulong madeAt;
-    private ITexture source;
+    private object source;
+    private long version;
     private TextureCube irradiance;
     private TextureCube reflection;
 
@@ -39,10 +40,12 @@ internal sealed class EnvironmentMap
         universeStopping = (_, _) => Release();
     }
 
-    /// <summary>The cubes of <paramref name="skybox"/> the frame <paramref name="device"/> is recording reads. True when
-    /// they are new: that frame draws them, before its pass, and signals them made as it is submitted; else, when another
-    /// view's frame made them, this one waits for them. None once the scene is removed or its universe stops.</summary>
-    public bool Take(IGraphicsDevice device, ITexture skybox, out ITexture irradianceCube, out ITexture reflectionCube)
+    /// <summary>The cubes of <paramref name="sky"/>, its look <paramref name="look"/> or a newer one, the frame
+    /// <paramref name="device"/> is recording reads. True when they are new: that frame draws them, before its pass,
+    /// and signals them made as it is submitted; else, when another view's frame made them, this one waits for them.
+    /// None once the scene is removed or its universe stops.</summary>
+    public bool Take(IGraphicsDevice device, object sky, long look, out ITexture irradianceCube,
+        out ITexture reflectionCube)
     {
         lock (sync)
         {
@@ -63,10 +66,10 @@ internal sealed class EnvironmentMap
                 madeAt = 0;
             }
 
-            var made = irradiance == null || !ReferenceEquals(source, skybox);
+            var made = irradiance == null || !ReferenceEquals(source, sky) || look > version;
             if (made)
             {
-                Make(device, skybox);
+                Make(device, sky, look);
             }
             else
             {
@@ -79,7 +82,7 @@ internal sealed class EnvironmentMap
         }
     }
 
-    /// <summary>Lets go of the cubes, once no frame in flight reads them: the scene has no skybox now.</summary>
+    /// <summary>Lets go of the cubes, once no frame in flight reads them: the scene has no sky now.</summary>
     public void Clear()
     {
         lock (sync)
@@ -88,12 +91,13 @@ internal sealed class EnvironmentMap
         }
     }
 
-    // New cubes for the frame being recorded to draw, which signals them made as it is submitted; the cubes of the skybox
+    // New cubes for the frame being recorded to draw, which signals them made as it is submitted; the cubes of the sky
     // before let go of once no frame in flight reads them.
-    private void Make(IGraphicsDevice device, ITexture skybox)
+    private void Make(IGraphicsDevice device, object sky, long look)
     {
         RetireCubes();
-        source = skybox;
+        source = sky;
+        version = look;
         irradiance = TextureCube.New(home, IrradianceWidth, 1, PixelFormat.R16G16B16A16_SFLOAT, "Environment light");
         reflection = TextureCube.New(home, ReflectionWidth, ReflectionLevels, PixelFormat.R16G16B16A16_SFLOAT,
             "Environment reflections");

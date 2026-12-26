@@ -18,7 +18,9 @@ namespace Adamantium.Engine.EntityServices;
 /// The very first thing in an output's frame: the <see cref="Adamantium.ECS.Components.Skybox"/> of the scene a
 /// <see cref="ForwardPlusRenderingProcessor"/> draws, behind everything else - an editor's ground grid too, which lies
 /// over it - and the scene's environment map the PBR surfaces are lit by, drawn from the skybox by the first view that
-/// needs it. A skybox naming an asset gets its cube loaded here. The scene's processor attaches it beside itself.
+/// needs it. Without a skybox, the map is of the sky the scene's processor draws itself
+/// (<see cref="ForwardPlusRenderingProcessor.SkyLight"/>). A skybox naming an asset gets its cube loaded here. The
+/// scene's processor attaches it beside itself.
 /// </summary>
 public sealed class SceneBackgroundProcessor : RenderingProcessor
 {
@@ -54,6 +56,9 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
     /// <summary>The scene's skybox this frame: none without one, with one that is not a cube, or once the scene has no
     /// environment map - removed, or its universe stopped.</summary>
     internal ITexture Skybox { get; private set; }
+
+    /// <summary>Whether the scene is lit by a sky this frame - its skybox, or the one its processor draws.</summary>
+    internal bool HasSky => irradiance != null;
 
     /// <summary>How bright the skybox is this frame, as a background and as a light.</summary>
     internal float SkyboxStrength { get; private set; }
@@ -106,17 +111,31 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         var skybox = IsCube(shown?.Texture) ? shown.Texture : null;
         irradiance = null;
         reflection = null;
-        if (skybox != null && map != null && map.Take(GraphicsDevice, skybox, out irradiance, out reflection))
+        if (skybox != null)
         {
-            DrawEnvironmentMap(skybox, irradiance, reflection);
+            TakeMap(skybox, skybox, 0);
         }
-        else if (skybox == null)
+        else if (scene.SkyLight is { Cube.IsDisposed: false } sky)
+        {
+            SkyboxStrength = 1;
+            SkyFromWorld = CubeFromSky;
+            TakeMap(sky.Cube, sky.Source, sky.Version);
+        }
+        else
         {
             map?.Clear();
         }
 
         // A scene removed, or its universe stopped, has no map to light by: drawn as without a skybox.
         Skybox = irradiance != null ? skybox : null;
+    }
+
+    private void TakeMap(ITexture cube, object source, long version)
+    {
+        if (map != null && map.Take(GraphicsDevice, source, version, out irradiance, out reflection))
+        {
+            DrawEnvironmentMap(cube, irradiance, reflection);
+        }
     }
 
     /// <summary>Opens the scene's frame - its high dynamic range target, when it has one - then draws the skybox over the
