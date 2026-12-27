@@ -396,17 +396,11 @@ public class CameraSteeringTests
         Assert.That(double.IsFinite(moved) && moved < camera.Velocity, Is.True, $"moved {moved} m in a frame, {camera.Type}");
     }
 
-    // A frame as Frame makes it, a surface told of first - the camera updated once, by the input, as the universe does.
     private void FrameTelling(double surface, double sight = double.PositiveInfinity)
     {
         camera.TellSurface(surface);
         camera.TellSight(sight);
-        universe.EntityWorld.ForceUpdate();
-        universe.Settle();
-        output.Frame();
-        universe.Satellites.Get<InputActions>().Update(output.Input, output.Input);
-        input.Update(new AppTime { FrameTime = 1.0 / 60 });
-        transforms.Update(new AppTime());
+        Frame();
     }
 
     private void Frame()
@@ -417,7 +411,6 @@ public class CameraSteeringTests
         // As a universe does each frame: the actions read off the output, which takes both the keyboard and the pointer.
         universe.Satellites.Get<InputActions>().Update(output.Input, output.Input);
         input.Update(new AppTime { FrameTime = 1.0 / 60 });
-        camera.Update(new AppTime { FrameTime = 1.0 / 60 });
-        transforms.Update(new AppTime());
+        transforms.Update(new AppTime { FrameTime = 1.0 / 60 });
     }
 }

@@ -425,7 +425,6 @@ public class CameraOrbitInputTests
         output.Frame();
         universe.Satellites.Get<InputActions>().Update(output.Input, output.Input);
         input.Update(new AppTime { FrameTime = 1.0 / 60 });
-        camera.Update(new AppTime { FrameTime = 1.0 / 60 });
-        transforms.Update(new AppTime());
+        transforms.Update(new AppTime { FrameTime = 1.0 / 60 });
     }
 }

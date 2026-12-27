@@ -187,7 +187,8 @@ public class InputService : EntityService
     /// <summary>
     /// The mouse turns and zooms the camera of the output under the pointer - with the middle button down, a free one is
     /// dragged across its screen plane with the pointer, as far as the plane it looks at moves - the keys and gamepad drive the camera of
-    /// the output taking the keyboard - which may be another output, or none. Every visible camera is updated either way.
+    /// the output taking the keyboard - which may be another output, or none. It only steers them:
+    /// the <see cref="TransformService"/> updates every camera.
     /// </summary>
     public override void Update(AppTime appTime)
     {
@@ -218,29 +219,8 @@ public class InputService : EntityService
         }
 
         GlideZoom(appTime);
-        var cameras = observatory.CurrentCameras;
-        for (int i = 0; i < cameras.Count; i++)
-        {
-            cameras[i].Update(appTime);
-            TakeOffWhenFree(cameras[i]);
-        }
-
-        UpdateIdleCameras(appTime);
     }
 
-    // At a breakpoint: the cameras take a size given and a move the game made meanwhile - no time goes by.
-    public override void UpdateAtBreakpoint()
-    {
-        var cameras = observatory.CurrentCameras;
-        for (int i = 0; i < cameras.Count; i++)
-        {
-            cameras[i].Update(default);
-        }
-
-        UpdateIdleCameras(default);
-    }
-
-    // The cameras of the scenes shown that no output looks through - one traveling to its subject, say.
     private void FollowSteering(AppTime appTime)
     {
         var steered = SteeredSceneCamera();
@@ -331,21 +311,6 @@ public class InputService : EntityService
         return true;
     }
 
-    private void UpdateIdleCameras(AppTime appTime)
-    {
-        foreach (var scene in observatory.ShownScenes)
-        {
-            var cameras = scene.Cameras;
-            for (int i = 0; i < cameras.Count; i++)
-            {
-                if (cameras[i].GetComponent<Camera>() is { } camera && !Contains(observatory.CurrentCameras, camera))
-                {
-                    camera.Update(appTime);
-                }
-            }
-        }
-    }
-
     private static bool Contains(IReadOnlyList<Camera> cameras, Camera camera)
     {
         for (int i = 0; i < cameras.Count; i++)
@@ -357,19 +322,6 @@ public class InputService : EntityService
         }
 
         return false;
-    }
-
-    // A camera free again - its travel over, its subject gone, the user's choice - comes off its subject where it stands;
-    // a first-person camera rides on its host for good.
-    private void TakeOffWhenFree(CameraBase camera)
-    {
-        var entity = camera.Owner;
-        if (entity?.Owner == null || camera.Type.IsThirdPerson() || camera.Type == CameraType.FirstPerson) return;
-
-        var scene = entity.Scene;
-        entity.Transform.Position = entity.Transform.WorldPosition;
-        EntityWorld.EntityManager.RemoveOwner(entity);
-        EntityWorld.EntityManager.AddEntity(entity, scene);
     }
 
     private void HandlePointer(Camera currentCamera)
