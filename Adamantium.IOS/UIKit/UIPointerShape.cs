@@ -27,8 +27,8 @@ public static unsafe class UIPointerShape
         ((delegate* unmanaged<IntPtr, IntPtr, CGRect, double, IntPtr>)ObjCRuntime.MessageSend)(Class, RoundedSelector,
             rectangle, cornerRadius);
 
-    /// <summary>The outline <paramref name="path"/> (<see cref="UIBezierPath"/>), the top left corner of its bounds
-    /// where the pointer is; autoreleased.</summary>
+    /// <summary>The outline <paramref name="path"/> (<see cref="UIBezierPath"/>), its own zero point where the pointer
+    /// is; autoreleased.</summary>
     public static IntPtr Create(IntPtr path) =>
         ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr>)ObjCRuntime.MessageSend)(Class, PathSelector, path);
 }

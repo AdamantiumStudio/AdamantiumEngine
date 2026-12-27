@@ -33,6 +33,7 @@
 		<ProjectReference Include="..\Adamantium.DarkMatter\Adamantium.DarkMatter.csproj" />
 		<ProjectReference Include="..\Adamantium.MVVM\Adamantium.MVVM.csproj" />
 		<ProjectReference Include="..\Adamantium.MVVM.Generators\Adamantium.MVVM.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+		<ProjectReference Include="..\Adamantium.MessagePack.Generators\Adamantium.MessagePack.Generators.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
 	</ItemGroup>
 
 	<ItemGroup>

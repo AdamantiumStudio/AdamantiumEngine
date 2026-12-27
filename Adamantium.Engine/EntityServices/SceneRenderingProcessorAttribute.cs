@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Runtime.Loader;
+using Adamantium.Core.Reflection;
 using Serilog;
 
 namespace Adamantium.Engine.EntityServices;
@@ -48,7 +49,7 @@ public sealed class SceneRenderingProcessorAttribute : Attribute
                     found.Add(named.ProcessorType);
             }
 
-            foreach (var reference in assembly.GetReferencedAssemblies())
+            foreach (var reference in AssemblyReferences.Get(assembly))
             {
                 if (IsOfThePlatform(reference) || !seen.Add(reference.FullName))
                     continue;

@@ -3,6 +3,8 @@ using System.Linq;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Mathematics;
+using MessagePack;
+using MessagePack.Resolvers;
 using NUnit.Framework;
 
 namespace Adamantium.Engine.CompilerTests
@@ -125,16 +127,16 @@ namespace Adamantium.Engine.CompilerTests
         {
             // A mesh row written the way an older - or newer - engine would: the shape is fine, the version is not
             var buffer = new System.Buffers.ArrayBufferWriter<byte>();
-            var writer = new MessagePack.MessagePackWriter(buffer);
+            var writer = new MessagePackWriter(buffer);
             writer.WriteArrayHeader(17);
             writer.Write(99);
             for (var i = 1; i < 17; i++) writer.WriteNil();
             writer.Flush();
 
-            var error = Assert.Throws<MessagePack.MessagePackSerializationException>(() =>
+            var error = Assert.Throws<MessagePackSerializationException>(() =>
             {
-                var reader = new MessagePack.MessagePackReader(buffer.WrittenMemory);
-                new MeshFormatter().Deserialize(ref reader, MessagePack.MessagePackSerializerOptions.Standard);
+                var reader = new MessagePackReader(buffer.WrittenMemory);
+                new MeshFormatter().Deserialize(ref reader, MessagePackSerializerOptions.Standard);
             });
 
             Assert.That(FullText(error), Does.Contain("Re-bake"),
@@ -179,19 +181,19 @@ namespace Adamantium.Engine.CompilerTests
         [Test]
         public void AMeshOfTheVersionWithoutItsHull_StillReads()
         {
-            var options = MessagePack.MessagePackSerializerOptions.Standard.WithResolver(
-                MessagePack.Resolvers.ContractlessStandardResolver.Instance);
+            var options = MessagePackSerializerOptions.Standard.WithResolver(
+                ContractlessStandardResolver.Instance);
             var points = new[] { new Vector3<double>(0, 0, 0), new Vector3<double>(1, 0, 0), new Vector3<double>(0, 1, 0), new Vector3<double>(0, 0, 1) };
             var current = new System.Buffers.ArrayBufferWriter<byte>();
-            var writer = new MessagePack.MessagePackWriter(current);
+            var writer = new MessagePackWriter(current);
             new MeshFormatter().Serialize(ref writer, Mesh(points), options);
             writer.Flush();
 
             // The same row, its version 2 and the hull - its corners, then its triangles' tag and blob - left off.
             const int hullFields = 3;
             var older = new System.Buffers.ArrayBufferWriter<byte>();
-            var olderWriter = new MessagePack.MessagePackWriter(older);
-            var reader = new MessagePack.MessagePackReader(current.WrittenMemory);
+            var olderWriter = new MessagePackWriter(older);
+            var reader = new MessagePackReader(current.WrittenMemory);
             var fields = reader.ReadArrayHeader();
             reader.ReadInt32();
             olderWriter.WriteArrayHeader(fields - hullFields);
@@ -202,7 +204,7 @@ namespace Adamantium.Engine.CompilerTests
             }
 
             olderWriter.Flush();
-            var olderReader = new MessagePack.MessagePackReader(older.WrittenMemory);
+            var olderReader = new MessagePackReader(older.WrittenMemory);
             var loaded = new MeshFormatter().Deserialize(ref olderReader, options);
 
             Assert.That(loaded.Points, Is.EqualTo(points));

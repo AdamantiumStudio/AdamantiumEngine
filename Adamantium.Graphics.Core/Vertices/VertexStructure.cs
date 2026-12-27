@@ -54,8 +54,8 @@ public sealed class VertexStructure
     private static VertexInput[] InputsOf(Type type) => type
         .GetFields(BindingFlags.Instance | BindingFlags.Public)
         .Where(field => !field.IsInitOnly)
-        .OrderBy(field => field.MetadataToken)
         .Select(field => new VertexInput(FormatOf(field), (uint)Marshal.OffsetOf(type, field.Name).ToInt32()))
+        .OrderBy(input => input.Offset)
         .ToArray();
 
     private static PixelFormat FormatOf(FieldInfo field)
