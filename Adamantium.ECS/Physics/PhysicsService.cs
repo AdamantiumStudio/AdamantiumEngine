@@ -175,6 +175,13 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
     }
 
     /// <inheritdoc/>
+    public bool TryFindFrame(Entity source, out ReferenceFrame frame)
+    {
+        frame = ReferenceFrame.World;
+        return source != null && FindProcessor() is { } processor && processor.TryFindFrame(source, out frame);
+    }
+
+    /// <inheritdoc/>
     public void AddStepHook(IStepHook hook)
     {
         ArgumentNullException.ThrowIfNull(hook);

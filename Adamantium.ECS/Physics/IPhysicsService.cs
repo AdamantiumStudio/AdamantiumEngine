@@ -117,6 +117,9 @@ public interface IPhysicsService : IGameService
     /// remembered from the start.</summary>
     bool TryFindBody(Entity entity, out BodyId body);
 
+    /// <summary>The frame of reference what a gravity source pulls stands in; false while it has none.</summary>
+    bool TryFindFrame(Entity source, out ReferenceFrame frame);
+
     /// <summary>Has <paramref name="hook"/> told of each step of the game playing, before the step is solved, on the
     /// thread that steps (<see cref="IStepHook"/>): what pushes the bodies by rules of its own, a vehicle's wheels say.
     /// It goes with the game's simulation when the game stops; added from the world's thread, it is first told of the

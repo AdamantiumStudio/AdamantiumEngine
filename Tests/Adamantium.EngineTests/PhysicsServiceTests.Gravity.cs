@@ -148,6 +148,35 @@ public partial class PhysicsServiceTests
         });
     }
 
+    [Test]
+    public void AStepHook_IsToldOfABodyInItsGlobesFrame()
+    {
+        UseSteppedPhysics();
+        var globe = AddGlobe(1);
+        var near = AddBox("Near", new WorldPosition(StandOver(globe, Vector3<double>.UnitX, 1100)), 0.5);
+        var far = AddBox("Far", new WorldPosition(StandOver(globe, Vector3<double>.UnitX, 1e7)), 0.5);
+        Assert.That(_physics.TryFindFrame(globe, out _), Is.False, "no game plays");
+        Play();
+        Frames(0.1);
+
+        Assert.That(_physics.TryFindFrame(globe, out var frame), Is.True);
+        _physics.TryFindBody(near, out var held);
+        _physics.TryFindBody(far, out var loose);
+        var (ofHeld, ofLoose) = (new FrameHook(held), new FrameHook(loose));
+        _physics.AddStepHook(ofHeld);
+        _physics.AddStepHook(ofLoose);
+        Frames(0.1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ofHeld.Frame, Is.EqualTo(frame));
+            Assert.That(ofLoose.Frame, Is.EqualTo(ReferenceFrame.World));
+            Assert.That(ofLoose.Step, Is.EqualTo(ofHeld.Step).And.GreaterThan(0), "one step for all");
+            Assert.That(frame, Is.Not.EqualTo(ReferenceFrame.World));
+            Assert.That(_physics.TryFindFrame(near, out _), Is.False, "it pulls nothing");
+        });
+    }
+
     // While its ground is still being made nothing falls through where it will be; once made, the game goes on.
     [TestCase(false)]
     [TestCase(true)]
