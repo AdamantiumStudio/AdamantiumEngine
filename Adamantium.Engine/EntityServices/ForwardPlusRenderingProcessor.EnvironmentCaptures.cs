@@ -189,7 +189,7 @@ public partial class ForwardPlusRenderingProcessor
             }
 
             device.FillMipmaps(capture.Snapshot);
-            background.DrawEnvironmentMap(capture.Snapshot, capture.Irradiance, capture.Reflection);
+            background.DrawEnvironmentMap(capture.Snapshot, capture.Irradiance, capture.Reflection, Vector3F.Zero);
         }
         finally
         {

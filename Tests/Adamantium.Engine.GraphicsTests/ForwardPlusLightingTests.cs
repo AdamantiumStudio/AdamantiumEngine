@@ -17,6 +17,7 @@ using Adamantium.Multiverse;
 using NUnit.Framework;
 using engine::Adamantium.Engine.EntityServices;
 using engine::Adamantium.Engine.Managers;
+using engine::Adamantium.Engine.Rendering;
 using engine::Adamantium.Engine.Templates;
 using engine::Adamantium.Engine.Templates.Lights;
 using engine::Adamantium.Engine.Tools;
@@ -209,6 +210,37 @@ public partial class ForwardPlusLightingTests
         var expected = (int)(255 * (1.055 * Math.Pow(0.8, 1 / 2.4) - 0.055));
 
         Assert.That(face, Is.InRange(expected - 12, expected + 12), $"the face sends back the skybox's {expected}");
+    }
+
+    // Light besides the sky's falls on a matt surface and is mirrored by none: under a dark sky the paint is lit by it,
+    // and a polished metal is as dark as the sky.
+    [TestCase(0f, 1f, true)]
+    [TestCase(1f, 0f, false)]
+    public void LightBesidesTheSkys_FallsOnSurfaces_AndIsMirroredByNone(float metal, float rough, bool isLit)
+    {
+        _texture = TextureCube.OfColor(_rendering.GraphicsDevice, new Vector4F(0f, 0f, 0f, 1f));
+        _rendering.DetachProcessor(_processor);
+        _processor = new SkyLitSceneProcessor(new SkyLight(_texture, this, 1) { LightBesides = new Vector3F(0.5f) });
+        _rendering.AttachProcessor(_processor);
+        var eye = _output.Camera;
+        eye.Owner.Transform.Position = new WorldPosition(0, 0, -4);
+        eye.SetFreeLookAt(WorldPosition.Zero);
+        var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
+        cube.AddComponent(new Material
+        {
+            Lighting = LightingModel.PBR, DiffuseColor = Vector4F.One, MetallicFactor = metal, RoughnessFactor = rough
+        });
+        _universe.EntityWorld.EntityManager.AddEntity(cube, _universe.EntityWorld.MainScene);
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            RunFrame();
+        }
+
+        var pixels = Pixels(_output.ReadFrame(), $"forward-plus-light-besides-{metal}.png");
+        var start = PixelStart(_output.Camera, new WorldPosition(0, 0, -0.5));
+        var face = (pixels[start] + pixels[start + 1] + pixels[start + 2]) / 3;
+
+        Assert.That(face, isLit ? Is.GreaterThan(150) : Is.LessThan(12));
     }
 
     // The environment map faces the way its skybox does: under a studio skybox, light overhead and dark below, a cube's

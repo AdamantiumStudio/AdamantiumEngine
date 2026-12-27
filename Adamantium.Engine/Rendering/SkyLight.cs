@@ -1,4 +1,5 @@
 using Adamantium.Graphics.Core;
+using Adamantium.Mathematics;
 
 namespace Adamantium.Engine.Rendering;
 
@@ -9,4 +10,9 @@ namespace Adamantium.Engine.Rendering;
 /// on the view's device, all its levels filled.</param>
 /// <param name="Source">What the sky is of, the same for every view of it.</param>
 /// <param name="Version">Which look of the sky the cube holds.</param>
-public sealed record SkyLight(ITexture Cube, object Source, long Version);
+public sealed record SkyLight(ITexture Cube, object Source, long Version)
+{
+    /// <summary>The light surfaces have from every side besides the sky's, linear, as bright as a sky of it all round
+    /// would be: mirrored by none. A night's ground is seen by it under a sky as dark as a night's.</summary>
+    public Vector3F LightBesides { get; init; }
+}
