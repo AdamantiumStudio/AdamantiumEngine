@@ -46,6 +46,54 @@ struct LightReach
     float3 radiance;
 };
 
+// How close to a shade's edge it gives way to what is past it, as a share of its side.
+static const float LightShadeEdge = 0.06f;
+
+// What hangs high over a scene in the way of a directional light: a square across it of how much gets through, a texel a
+// straight way of it (LightShade in C#). Places are in view space.
+struct LightShade
+{
+    float* texels;
+    uint side;
+    // How much gets through where the square does not reach.
+    float past;
+    // Where across and down the square a place lies, 0 to 1, and how high it is: the place along xyz, and w.
+    float4 across;
+    float4 down;
+    float4 height;
+    // How high what shades begins and ends.
+    float bottom;
+    float top;
+    uint2 reserved;
+
+    // How much of the light gets through to a position.
+    float Through(float3 position)
+    {
+        float high = dot(height.xyz, position) + height.w;
+        if (high >= top)
+        {
+            return 1.0f;
+        }
+
+        float2 spot = float2(dot(across.xyz, position) + across.w, dot(down.xyz, position) + down.w);
+        float2 inside = min(spot, 1.0f - spot);
+        float within = saturate(min(inside.x, inside.y) / LightShadeEdge);
+        float through = past;
+        if (within > 0.0f)
+        {
+            float2 at = clamp(spot * side - 0.5f, 0.0f, side - 1.001f);
+            uint2 first = uint2(at);
+            float2 part = at - float2(first);
+            uint index = first.y * side + first.x;
+            float low = lerp(texels[index], texels[index + 1], part.x);
+            float next = lerp(texels[index + side], texels[index + side + 1], part.x);
+            through = lerp(past, lerp(low, next, part.y), within);
+        }
+
+        return lerp(through, 1.0f, saturate((high - bottom) / max(top - bottom, 1e-6f)));
+    }
+};
+
 // A light in view space. Directional lights come first in the list.
 struct ClusterLight
 {
@@ -59,7 +107,10 @@ struct ClusterLight
     // The radius of what gives the light, in meters; of a directional light the tangent of half the angle it is seen
     // across.
     float sourceSize;
-    uint reserved;
+    // Whether a shade stands in a directional light's way, and that.
+    uint isShaded;
+    LightShade* shade;
+    uint2 reserved;
 
     // What the light sends to a position: a directional light the same everywhere; a point or spot light fading out
     // towards its range and, for a spot, its cone.
@@ -70,6 +121,11 @@ struct ClusterLight
         {
             reach.toLight = -directionCosInner.xyz;
             reach.radiance = colorCosOuter.rgb;
+            if (isShaded != 0u)
+            {
+                reach.radiance *= shade[0].Through(position);
+            }
+
             return reach;
         }
 
