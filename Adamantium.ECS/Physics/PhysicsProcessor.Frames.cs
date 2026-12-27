@@ -38,6 +38,13 @@ public partial class PhysicsProcessor
         }
     }
 
+    internal bool TryFindFrame(Entity source, out ReferenceFrame frame)
+    {
+        var link = FindFrameOf(source);
+        frame = link?.Frame ?? ReferenceFrame.World;
+        return link != null;
+    }
+
     private void FollowFrames()
     {
         _framesChanged = _framesCarried;

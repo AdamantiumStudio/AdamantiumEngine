@@ -17,12 +17,17 @@ public readonly ref struct StepActions
     /// <summary>How long the step is, in seconds.</summary>
     public float StepSeconds => _stepper.World.StepSeconds;
 
+    public long StepNumber => _stepper.StepNumber;
+
     /// <summary>The pull of gravity where <paramref name="body"/>'s center of mass is, in meters per second squared.
     /// </summary>
     public Vector3F GravityOf(BodyId body) => _stepper.World.GetGravity(_stepper.FindHandle(body));
 
     /// <summary>Whether the simulation holds <paramref name="body"/> in this step.</summary>
     public bool Contains(BodyId body) => _stepper.HasBody(body);
+
+    /// <summary>The frame of reference <paramref name="body"/> is in, in whose axes it is told of here.</summary>
+    public ReferenceFrame FrameOf(BodyId body) => new(_stepper.World.GetFrame(_stepper.FindHandle(body)));
 
     public BodyKind KindOf(BodyId body) => _stepper.World.GetKind(_stepper.FindHandle(body));
 
