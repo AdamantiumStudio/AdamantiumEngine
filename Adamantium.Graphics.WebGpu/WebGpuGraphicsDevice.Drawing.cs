@@ -165,13 +165,7 @@ internal sealed partial class WebGpuGraphicsDevice
             return;
         }
 
-        if (!_isIndexBufferDrawn)
-        {
-            var indices = _indexBuffer.WebGpu;
-            _pass.SetIndexBuffer(indices.Handle, GpuIndexFormat.Uint32, indices.Offset, indices.DeviceMemoryBytes);
-            _isIndexBufferDrawn = true;
-        }
-
+        SetDrawnIndexBuffer();
         _pass.DrawIndexed(indexCount, instanceCount, firstIndex, vertexOffset, firstInstance);
     }
 
@@ -193,6 +187,33 @@ internal sealed partial class WebGpuGraphicsDevice
         {
             _pass.DrawIndirect(counts.Handle, counts.Offset + offset + (ulong)i * stride);
         }
+    }
+
+    public void DrawIndexedIndirect(IBuffer vertexBuffer, IBuffer indexBuffer, IBuffer indirectBuffer, ulong offset = 0)
+    {
+        SetVertexBuffer(vertexBuffer);
+        SetIndexBuffer(indexBuffer);
+        if (!PrepareDraw())
+        {
+            return;
+        }
+
+        SetDrawnIndexBuffer();
+        var counts = indirectBuffer.WebGpu;
+        _pass.DrawIndexedIndirect(counts.Handle, counts.Offset + offset);
+    }
+
+    // The index buffer given to the pass, unless it is there already.
+    private void SetDrawnIndexBuffer()
+    {
+        if (_isIndexBufferDrawn)
+        {
+            return;
+        }
+
+        var indices = _indexBuffer.WebGpu;
+        _pass.SetIndexBuffer(indices.Handle, GpuIndexFormat.Uint32, indices.Offset, indices.DeviceMemoryBytes);
+        _isIndexBufferDrawn = true;
     }
 
     public void Dispatch(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1)

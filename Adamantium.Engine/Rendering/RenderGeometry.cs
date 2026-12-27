@@ -73,6 +73,26 @@ public sealed class RenderGeometry : DisposableObject
         }
     }
 
+    /// <summary>How many indices <see cref="DrawIndirect"/> draws: the first count of its arguments.</summary>
+    public uint IndexCount => _indexBuffer == null ? 0 : (uint)_indexBuffer.ElementCount;
+
+    /// <summary>The same with the counts of an indexed draw read from <paramref name="arguments"/> at
+    /// <paramref name="offset"/> (<see cref="IDynamicStateDevice.DrawIndexedIndirect"/>). Nothing is drawn without
+    /// indices, nor as a wireframe on a card that draws no triangle as its edges.</summary>
+    public void DrawIndirect(IGraphicsDevice device, in RenderState state, IBuffer arguments, ulong offset)
+    {
+        if (_vertexBuffer == null || _vertexBuffer.IsDisposed || !HasIndices
+            || state.WireFrame && !device.MainDevice.IsFillModeNonSolidEnabled)
+        {
+            return;
+        }
+
+        device.VertexType = VertexType;
+        device.PrimitiveTopology = state.TopologyOverride ?? Topology;
+        state.Apply(device, state.WireFrame ? FillMode.Wireframe : FillMode.Solid);
+        device.DrawIndexedIndirect(_vertexBuffer, _indexBuffer, arguments, offset);
+    }
+
     /// <summary>Its triangles in meshlets, for mesh shaders: there once <see cref="PrepareMeshlets"/> is called.
     /// </summary>
     public MeshletGeometry Meshlets { get; private set; }

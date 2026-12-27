@@ -199,6 +199,11 @@ public interface IDynamicStateDevice
     /// <see cref="IMainGraphicsDevice.MaxDrawIndirectCount"/> draws at once.</summary>
     void DrawIndirect(IBuffer indirectBuffer, ulong offset, uint drawCount, uint stride = 16);
 
+    /// <summary>An indexed draw whose five counts - indices, instances, the first index, the vertex offset, the first
+    /// instance - come from <paramref name="indirectBuffer"/> at <paramref name="offset"/>, 20 bytes. A first instance
+    /// other than zero needs <see cref="IMainGraphicsDevice.IsMultiDrawIndirectEnabled"/>.</summary>
+    void DrawIndexedIndirect(IBuffer vertexBuffer, IBuffer indexBuffer, IBuffer indirectBuffer, ulong offset = 0);
+
     /// <summary>A buffer memory barrier on the current frame's command buffer.</summary>
     void BufferBarrier(IBuffer buffer, PipelineStages srcStage, MemoryAccess srcAccess,
         PipelineStages dstStage, MemoryAccess dstAccess);

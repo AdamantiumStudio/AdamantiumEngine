@@ -98,6 +98,11 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         => topology == PrimitiveType.LineStrip || topology == PrimitiveType.TriangleStrip
             || topology == PrimitiveType.TriangleFan || topology == PrimitiveType.LineStripWithAdjacency
             || topology == PrimitiveType.TriangleStripWithAdjacency;
+
+    // The counts of a draw read from a buffer: four, or five of an indexed one.
+    private const uint IndirectSize = 4 * sizeof(uint);
+    private const uint IndexedIndirectSize = 5 * sizeof(uint);
+
     private readonly List<VertexLayout> _vertexLayouts = [];
     private VertexLayout _vertexLayout;
     private VertexLayout _cVertexLayout;
@@ -2607,7 +2612,8 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
     // What Vulkan asks of an indirect draw, refused here with a reason rather than left to the driver: as many draws as the
     // device takes at once, commands on four-byte boundaries, a stride a command fits in, and every command inside the
     // buffer.
-    private void CheckIndirect(IBuffer indirectBuffer, ulong offset, uint drawCount, uint stride)
+    private void CheckIndirect(IBuffer indirectBuffer, ulong offset, uint drawCount, uint stride,
+        uint size = IndirectSize)
     {
         if (drawCount > MainDevice.MaxDrawIndirectCount)
         {
@@ -2617,9 +2623,10 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         }
 
         if (offset % 4 != 0) throw new ArgumentException($"An indirect offset of {offset} is not a multiple of 4.", nameof(offset));
-        if (drawCount > 1 && (stride < 16 || stride % 4 != 0))
-            throw new ArgumentException($"A stride of {stride} holds no command of 16 bytes on a 4-byte boundary.", nameof(stride));
-        if (drawCount > 0 && offset + (drawCount - 1) * (ulong)stride + 16 > indirectBuffer.TotalSize)
+        if (drawCount > 1 && (stride < size || stride % 4 != 0))
+            throw new ArgumentException($"A stride of {stride} holds no command of {size} bytes on a 4-byte boundary.",
+                nameof(stride));
+        if (drawCount > 0 && offset + (drawCount - 1) * (ulong)stride + size > indirectBuffer.TotalSize)
             throw new ArgumentException($"{drawCount} commands from {offset} reach past the buffer's {indirectBuffer.TotalSize} bytes.",
                 nameof(drawCount));
     }
@@ -2652,6 +2659,32 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         var commandBuffer = CurrentCommandBuffer;
         SetDrawingState(commandBuffer);
         commandBuffer.DrawIndirect(indirectBuffer.GetBuffer(), offset, drawCount, stride);
+    }
+
+    public void DrawIndexedIndirect(IBuffer vertexBuffer, IBuffer indexBuffer, IBuffer indirectBuffer, ulong offset = 0)
+    {
+        CheckIndirect(indirectBuffer, offset, 1, IndexedIndirectSize, IndexedIndirectSize);
+        CheckDrawKind(isMeshTaskDraw: false);
+        if (_hashing)
+        {
+            HashDrawState();
+            Hash(0xD8);
+            HashBuffer(vertexBuffer);
+            HashBuffer(indexBuffer);
+            HashBuffer(indirectBuffer);
+            Hash(offset);
+            if (_swallowing)
+            {
+                _stateInitialized = true;
+                return;
+            }
+        }
+
+        var commandBuffer = CurrentCommandBuffer;
+        SetDrawingState(commandBuffer);
+        BindVertexBuffer(commandBuffer, vertexBuffer);
+        commandBuffer.BindIndexBuffer(indexBuffer.GetBuffer(), 0, IndexType.Uint32);
+        commandBuffer.DrawIndexedIndirect(indirectBuffer.GetBuffer(), offset, 1, IndexedIndirectSize);
     }
 
     /// <summary>Buffer memory barrier on the current frame's command buffer (synchronization2). Used to make a compute
