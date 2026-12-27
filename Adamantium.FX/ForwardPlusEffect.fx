@@ -21,6 +21,9 @@
 uint AccumulatedTexture;
 uint CoverageTexture;
 
+// How deep the last slice goes: what lies past the clusters' far reads its list, so it reaches all there is to see.
+static const float PastTheLastSlice = 1e18f;
+
 float SliceDepth(uint slice)
 {
     return exp(slice / ClusterDepth.z + ClusterDepth.w);
@@ -42,7 +45,7 @@ void AssignLightsCS(uint3 tid : SV_DispatchThreadID)
 
     // A flat view also sees behind the camera: its first slice reaches back as far as the last reaches ahead.
     float zNear = z == 0 && ClusterW.y > 0.0f ? -ClusterDepth.y : SliceDepth(z);
-    float zFar = SliceDepth(z + 1);
+    float zFar = z == ClusterZ - 1 ? PastTheLastSlice : SliceDepth(z + 1);
     float wNear = zNear * ClusterW.x + ClusterW.y;
     float wFar = zFar * ClusterW.x + ClusterW.y;
     float2 a = (float2(x, y) / float2(ClusterX, ClusterY) * 2.0f - 1.0f) * InverseScale;

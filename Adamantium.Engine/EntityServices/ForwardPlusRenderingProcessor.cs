@@ -124,7 +124,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// <summary>The color of a surface that has neither a texture nor a diffuse color.</summary>
     public Vector3F UntexturedColor { get; set; } = new(0.75f, 0.75f, 0.75f);
 
-    /// <summary>How far from the camera the clusters reach; a point or spot light beyond it lights nothing.</summary>
+    /// <summary>How far from the camera the clusters are sliced; what lies beyond has the last slice's lights.
+    /// </summary>
     public float ClusterFar { get; set; } = 500f;
 
     /// <summary>The lights of the last frame, directional ones included.</summary>
