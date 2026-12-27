@@ -113,13 +113,13 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         reflection = null;
         if (skybox != null)
         {
-            TakeMap(skybox, skybox, 0);
+            TakeMap(skybox, skybox, 0, Vector3F.Zero);
         }
         else if (scene.SkyLight is { Cube.IsDisposed: false } sky)
         {
             SkyboxStrength = 1;
             SkyFromWorld = CubeFromSky;
-            TakeMap(sky.Cube, sky.Source, sky.Version);
+            TakeMap(sky.Cube, sky.Source, sky.Version, sky.LightBesides);
         }
         else
         {
@@ -130,11 +130,11 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         Skybox = irradiance != null ? skybox : null;
     }
 
-    private void TakeMap(ITexture cube, object source, long version)
+    private void TakeMap(ITexture cube, object source, long version, Vector3F lightBesides)
     {
         if (map != null && map.Take(GraphicsDevice, source, version, out irradiance, out reflection))
         {
-            DrawEnvironmentMap(cube, irradiance, reflection);
+            DrawEnvironmentMap(cube, irradiance, reflection, lightBesides);
         }
     }
 
@@ -176,12 +176,14 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
     }
 
     /// <summary>The cubes PBR surfaces take light from, drawn from a <paramref name="source"/> cube - the skybox, or what
-    /// an environment capture took: the light round each normal, then what each level's roughness mirrors. Outside
-    /// rendering.</summary>
-    internal void DrawEnvironmentMap(ITexture source, ITexture irradianceCube, ITexture reflectionCube)
+    /// an environment capture took: the light round each normal, with <paramref name="lightBesides"/> from every side,
+    /// then what each level's roughness mirrors. Outside rendering.</summary>
+    internal void DrawEnvironmentMap(ITexture source, ITexture irradianceCube, ITexture reflectionCube,
+        Vector3F lightBesides)
     {
         effect.Skybox.SetResource(source);
         effect.SkyboxSampler.SetResource(SamplerStates.LinearClampToEdge);
+        effect.LightBesides.SetValue(lightBesides);
         effect.Roughness.SetValue(0f);
         effect.FaceStep.SetValue(1f / irradianceCube.Width);
         DrawIntoLevel(irradianceCube, 0, effect.SkyboxIrradiancePass);

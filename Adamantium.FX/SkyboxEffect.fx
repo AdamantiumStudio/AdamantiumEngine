@@ -20,6 +20,8 @@ uint FlatView;
 // One over the width of the environment map's level drawn, and the roughness that level mirrors at.
 float FaceStep;
 float Roughness;
+// Light that falls on surfaces from every side besides the skybox's, seen in no reflection.
+float3 LightBesides;
 
 // A pixel of one face of the environment map's level drawn.
 struct FACE_PIXEL
@@ -81,7 +83,7 @@ float4 Irradiance_PS(FACE_PIXEL input) : SV_TARGET
         sum += SkyboxAlong(AroundNormal(local, normal), cosine / Pi);
     }
 
-    return float4(sum / Samples, 1.0f);
+    return float4(sum / Samples + LightBesides, 1.0f);
 }
 
 // The skybox as a surface of the roughness mirrors it, looked at straight along its normal: the directions round the
