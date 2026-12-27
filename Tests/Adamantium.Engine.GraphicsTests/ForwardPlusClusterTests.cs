@@ -44,6 +44,18 @@ public class ForwardPlusClusterTests
     }
 
     [Test]
+    public void ALightPastTheClustersFar_IsListedInTheLastSlicesClustersItReaches()
+    {
+        var (counts, _) = AssignLights(0, PointLight(0, 0, 4 * Far, 50));
+
+        var last = ClusterZ - 1;
+        Assert.That(counts[Cluster(8, 4, last)], Is.EqualTo(1), "what is seen past the far reads the last slice");
+        Assert.That(counts[Cluster(7, 4, last)], Is.EqualTo(1), "the tile across the center it straddles");
+        Assert.That(counts[Cluster(0, 4, last)], Is.Zero, "the last slice, far to the left");
+        Assert.That(counts[Cluster(8, 4, last - 1)], Is.Zero, "the same tile, the slice before the last");
+    }
+
+    [Test]
     public void ALightListsItsOwnIndex_AfterTheOthers()
     {
         var (counts, lists) = AssignLights(0, PointLight(-8, 0, 12, 1), PointLight(0, 0, 12, 1));
