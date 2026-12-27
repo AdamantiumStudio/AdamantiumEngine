@@ -83,6 +83,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private readonly List<MeshDrawGroup> groupsDrawn = [];
     private readonly Stack<MeshDrawGroup> spareGroups = new();
     private readonly List<MeshDrawGroup> weightedGroups = [];
+    // Whether a derived processor has taken the view's see-through layers to lay over it itself (TakeSeeThrough).
+    private bool seeThroughTaken;
     private IRenderTarget weightedSums;
     private IRenderTarget weightedCoverage;
     private readonly IRenderTarget[] weightedTargets = new IRenderTarget[2];
@@ -305,6 +307,28 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// it needs again after. Gives the draw calls it made.</summary>
     protected virtual int DrawIntoScene() => 0;
 
+    /// <summary>The view's see-through layers for <see cref="DrawIntoScene"/> to lay over the frame itself, by what
+    /// lies between the eye and them, such as the water the eye is in; they are not laid again after it. False with
+    /// none, or taken already.</summary>
+    /// <param name="sums">The layers' colors, each by its weight, in rgb, and their weights in alpha.</param>
+    /// <param name="coverage">How much they cover in x, and that times how deep in the view they lie, in meters, in y.
+    /// </param>
+    protected bool TakeSeeThrough(out ITexture sums, out ITexture coverage)
+    {
+        sums = null;
+        coverage = null;
+        if (weightedGroups.Count == 0 || seeThroughTaken)
+        {
+            return false;
+        }
+
+        DrawSeeThroughLayers();
+        seeThroughTaken = true;
+        sums = weightedSums.ResolveTexture;
+        coverage = weightedCoverage.ResolveTexture;
+        return true;
+    }
+
     /// <summary>The shape the physics takes <paramref name="entity"/> for with no <see cref="Collider"/> on it to tell -
     /// a derived processor's to give -, drawn as a collider is and when one would be; null for none.</summary>
     protected virtual ColliderOutline? OutlineWithoutCollider(Entity entity) => null;
@@ -402,6 +426,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.LinearColorSpace.SetValue(GraphicsDevice.CurrentRenderTarget.SupportsLinearColorSpace() ? 1u : 0u);
         trianglesCounted = 0;
         trianglesInScene = 0;
+        seeThroughTaken = false;
         sceneIndex = Scene?.Index;
         cameraPosition = ActiveCamera.WorldPosition;
         ChooseRays();
@@ -1247,11 +1272,17 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     // then their average laid over the frame as much as they cover it. Gives the calls made.
     private int DrawSeeThrough()
     {
-        if (weightedGroups.Count == 0)
+        if (weightedGroups.Count > 0 && !seeThroughTaken)
         {
-            return 0;
+            DrawSeeThroughLayers();
+            Composite();
         }
 
+        return weightedGroups.Count;
+    }
+
+    private void DrawSeeThroughLayers()
+    {
         var device = GraphicsDevice;
         EnsureWeightedLayers(device.CurrentRenderTarget, device.MSAALevel);
         weightedTargets[0] = weightedSums;
@@ -1272,9 +1303,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             device.TransitionToShaderRead(weightedCoverage);
             ReturnToFrame();
         }
-
-        Composite();
-        return weightedGroups.Count;
     }
 
     private void Composite()
@@ -1299,7 +1327,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         weightedSums = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
             PixelFormat.R16G16B16A16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through sums");
         weightedCoverage = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            PixelFormat.R16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through coverage");
+            PixelFormat.R16G16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through coverage");
     }
 
     // Each by the device that made it, which may no longer be the processor's.
