@@ -69,7 +69,6 @@ public class InputService : EntityService
     private double slideDepth;
     private bool orbiting;
     private Camera orbitCamera;
-    private WorldPosition orbitPivot;
     private Vector2F orbitedFrom;
     private WorldPosition orbitedTo;
     private QuaternionF orbitedRotation;
@@ -614,7 +613,7 @@ public class InputService : EntityService
         if (!orbiting || camera != orbitCamera || byPan != orbitingByPan ||
             byPan && (at != orbitedFrom || camera.WorldPosition != orbitedTo || HasTurned(camera.Rotation, orbitedRotation)))
         {
-            orbitPivot = PointUnder(camera, at);
+            camera.OrbitPivot = PointUnder(camera, at);
             orbitCamera = camera;
             orbitedFrom = at;
             orbitingByPan = byPan;
@@ -623,7 +622,8 @@ public class InputService : EntityService
 
         if (action.IsDown)
         {
-            camera.Orbit(orbitPivot, pitch, yaw, observatory.PointerOutput?.OrbitStyle ?? CameraOrbitStyle.Turntable);
+            var about = camera.OrbitPivot ?? PointUnder(camera, at);
+            camera.Orbit(about, pitch, yaw, observatory.PointerOutput?.OrbitStyle ?? CameraOrbitStyle.Turntable);
             orbitedTo = camera.WorldPosition;
             orbitedRotation = camera.Rotation;
         }

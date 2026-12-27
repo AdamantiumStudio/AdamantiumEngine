@@ -88,6 +88,35 @@ public class CameraOrbitInputTests
         });
     }
 
+    // A planet that flies takes its camera along each frame: the point the orbit goes about goes with them.
+    [Test]
+    public void ThePivot_GoesAlong_WhenTheCameraIsCarriedInTheMiddleOfTheOrbit()
+    {
+        var cube = new Entity(null, "Cube");
+        cube.Transform.Position = new WorldPosition(0, 0, 20);
+        cube.AddComponent(new MeshData { Mesh = Shapes.Cube.GenerateGeometry(GeometryType.Solid, 2.0, 2.0, 2.0) });
+        universe.EntityWorld.EntityManager.AddEntity(cube);
+        output.Pointer = new Vector2F(400, 300);
+        Frame();
+        output.Key(Keys.LeftAlt, InputType.Down);
+        output.Button(MouseButton.Right, InputType.Down);
+        Frame();
+        var away = new Vector3<double>(5000, 0, 0);
+        for (int i = 1; i <= 5; i++)
+        {
+            var from = cube.Transform.Position;
+            cube.Transform.Position = from + away;
+            camera.Carry(from, cube.Transform.Position, Quaternion<double>.Identity);
+            output.Pointer = new Vector2F(400 + 20 * i, 300 + 8 * i);
+            output.Move(20, 8);
+            Frame();
+        }
+
+        var face = cube.Transform.Position - new Vector3<double>(0, 0, 1);
+        Assert.That((camera.Owner.Transform.Position - face).Length(), Is.EqualTo(29).Within(0.1),
+            "as far from the cube that took it along");
+    }
+
     // The pivot is taken as the chord goes down, before the drag moves: a flick that leaves the cube at once still
     // orbits about the point of it the pointer was on.
     [Test]

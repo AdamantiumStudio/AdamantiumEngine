@@ -258,6 +258,9 @@ namespace Adamantium.ECS.Components
         /// in it, it is lifted straight up onto it, so it slides along the ground. None, and nothing holds it up.</summary>
         public WorldPosition? Ground { get; set; }
 
+        /// <summary>The point an orbit under way goes about; it goes along when the camera is carried.</summary>
+        public WorldPosition? OrbitPivot { get; set; }
+
         /// <summary>How far, in meters, a camera is held over a ground told it (<see cref="TellGround"/>): clear of its
         /// near plane.</summary>
         public const double GroundClearance = 0.3;
@@ -763,6 +766,7 @@ namespace Adamantium.ECS.Components
             flightTarget = flightTarget is { } target ? Carried(target) : null;
             center = center is { } middle ? Carried(middle) : null;
             Ground = Ground is { } ground ? Carried(ground) : null;
+            OrbitPivot = OrbitPivot is { } about ? Carried(about) : null;
             if (turn.IsIdentity)
                 return;
 
