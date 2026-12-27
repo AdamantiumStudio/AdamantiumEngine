@@ -717,6 +717,52 @@ namespace Adamantium.Engine.GraphicsTests
 
         }
 
+        [Test]
+        public void DrawIndexedIndirect_DrawsTheIndicesItsArgumentsName()
+        {
+            using var device = GpuFixture.CreateRenderDevice();
+            using var draw = Effect.CompileFromFile(Path.Combine("EffectsData", "StrokeDraw.fx"), device);
+            using var points = Adamantium.Graphics.Buffer.Vertex.New(device,
+                new Vector2F[] { new(4, 4), new(28, 4), new(28, 28), new(4, 28), new(60, 60) });
+            // The first three, a triangle at the far corner, are passed over.
+            using var indices = Adamantium.Graphics.Buffer.Index.New(device, new[] { 4, 1, 3, 0, 1, 2, 0, 2, 3 });
+            using var arguments = Adamantium.Graphics.Buffer.New(device, new uint[] { 77, 6, 1, 3, 0, 0 },
+                BufferUsageFlags.IndirectBuffer, MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.DeviceLocal);
+            draw.Parameters["Projection"].SetValue(Matrix4x4.CreateOrthoOffCenter<float>(0, 64, 0, 64, 0, 100000));
+            draw.Parameters["StrokeColor"].SetValue(new Vector4F(1, 1, 1, 1));
+
+            using var presenter = device.CreatePresenter(
+                new PresentationParameters(PresenterType.RenderTarget, 64, 64, IntPtr.Zero), "indexed_indirect");
+            device.ClearColor = Colors.Black;
+            device.SetRenderTargets(presenter.RenderTarget);
+            device.SetDepthBuffer(presenter.DepthBuffer);
+            device.MSAALevel = presenter.MSAALevel;
+            device.Presenter = presenter;
+            device.CullMode = CullMode.None;
+            device.ColorBlendEnabled = false;
+            Assert.That(device.BeginDraw(), Is.True);
+            device.SetViewports(new Viewport<float>(0, 0, 64, 64, 0, 1));
+            device.SetScissors(new Rectangle<int>(0, 0, 64, 64));
+            device.VertexType = typeof(StrokeVertex);
+            device.PrimitiveTopology = PrimitiveType.TriangleList;
+            draw.Techniques[0].Passes[0].Apply();
+            device.DrawIndexedIndirect(points, indices, arguments, sizeof(uint));
+            device.EndDraw();
+            device.Submit();
+            presenter.Present();
+            device.FrameEnded();
+            device.DeviceWaitIdle();
+
+            using var image = presenter.RenderTarget.ResolveTexture.ToImage(0, 0);
+            var pixels = new byte[64 * 64 * 4];
+            Marshal.Copy(image.DataPointer, pixels, 0, pixels.Length);
+            var lit = 0;
+            for (var at = 0; at < 64 * 64; at++)
+                lit += pixels[at * 4] > 127 ? 1 : 0;
+
+            Assert.That(lit, Is.EqualTo(24 * 24).Within(50));
+        }
+
         // One-pass GPU dash cutting against the CPU walk: (0,0)-(100,0) with [20 on, 10 off] gives 4 pieces = 24 vertices,
         // and half-thickness 5 makes the first quad x in [0,20], y in [-5,5].
         [Test]

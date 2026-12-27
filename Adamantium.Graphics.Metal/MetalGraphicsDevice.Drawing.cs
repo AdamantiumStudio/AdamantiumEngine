@@ -14,6 +14,7 @@ internal sealed partial class MetalGraphicsDevice
 {
     private const uint IndexSize = sizeof(uint);
     private const uint IndirectSize = 4 * sizeof(uint);
+    private const uint IndexedIndirectSize = 5 * sizeof(uint);
 
     private readonly MetalArguments _vertexArguments;
     private readonly MetalArguments _taskArguments;
@@ -182,6 +183,21 @@ internal sealed partial class MetalGraphicsDevice
         }
     }
 
+    public void DrawIndexedIndirect(IBuffer vertexBuffer, IBuffer indexBuffer, IBuffer indirectBuffer, ulong offset = 0)
+    {
+        CheckIndirect(indirectBuffer, offset, 1, IndexedIndirectSize, IndexedIndirectSize);
+        SetVertexBuffer(vertexBuffer);
+        SetIndexBuffer(indexBuffer);
+        if (!PrepareDraw())
+        {
+            return;
+        }
+
+        var indices = _indexBuffer.Metal.Memory;
+        _pass.DrawIndexedPrimitives(GetPrimitive(), IndexType.UInt32, indices.Address, indices.Size,
+            indirectBuffer.Metal.Memory.Address + offset);
+    }
+
     public void DrawMeshTasks(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1)
     {
         CheckPassApplied();
@@ -210,20 +226,21 @@ internal sealed partial class MetalGraphicsDevice
     }
 
     /// <summary>Refuses what would read past the buffer: Metal does so with no word of it.</summary>
-    private static void CheckIndirect(IBuffer commands, ulong offset, uint drawCount, uint stride)
+    private static void CheckIndirect(IBuffer commands, ulong offset, uint drawCount, uint stride,
+        uint size = IndirectSize)
     {
         if (offset % 4 != 0)
         {
             throw new ArgumentException($"An indirect offset of {offset} is not a multiple of 4.", nameof(offset));
         }
 
-        if (drawCount > 1 && (stride < IndirectSize || stride % 4 != 0))
+        if (drawCount > 1 && (stride < size || stride % 4 != 0))
         {
-            throw new ArgumentException($"A stride of {stride} holds no command of 16 bytes on a 4-byte boundary.",
+            throw new ArgumentException($"A stride of {stride} holds no command of {size} bytes on a 4-byte boundary.",
                 nameof(stride));
         }
 
-        if (offset + (drawCount - 1) * (ulong)stride + IndirectSize > commands.TotalSize)
+        if (offset + (drawCount - 1) * (ulong)stride + size > commands.TotalSize)
         {
             throw new ArgumentException(
                 $"{drawCount} commands from {offset} reach past the buffer's {commands.TotalSize} bytes.",
