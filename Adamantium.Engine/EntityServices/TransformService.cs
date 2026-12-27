@@ -12,8 +12,9 @@ using Serilog;
 
 namespace Adamantium.Engine.EntityServices;
 
-/// <summary>Updates the cameras of the scenes shown, then places what is in those scenes for the cameras looking at
-/// them. Made after the <see cref="InputService"/>, where there is one, it shows the input of the same frame.</summary>
+/// <summary>Plays the animations of the scenes shown and updates their cameras, then places what is in those scenes for
+/// the cameras looking at them. Made after the <see cref="InputService"/>, where there is one, it shows the input of the
+/// same frame.</summary>
 public class TransformService : EntityService
 {
     private IUniverse universe;
@@ -54,15 +55,39 @@ public class TransformService : EntityService
     private void UpdateShownScenes(AppTime appTime, bool runs)
     {
         universe.CollectShownScenes(shownScenes);
+        if (runs)
+        {
+            PlayAnimations(appTime);
+        }
+
         UpdateCurrentCameras(appTime, runs);
         UpdateIdleCameras(appTime);
         foreach (var scene in shownScenes)
         {
-            UpdateScene(scene, appTime, runs);
+            UpdateScene(scene);
         }
 
         shownScenes.Clear();
         currentCameras.Clear();
+    }
+
+    private void PlayAnimations(AppTime appTime)
+    {
+        // Before the cameras: one may ride on, or look at, what an animation moves.
+        foreach (var scene in shownScenes)
+        {
+            try
+            {
+                foreach (var animation in scene.Components.Of<AnimationComponent>())
+                {
+                    animation.Update(appTime);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Error(ex, "Playing the animations of the scene {Scene} failed", scene.Name);
+            }
+        }
     }
 
     private void UpdateCurrentCameras(AppTime appTime, bool runs)
@@ -106,7 +131,7 @@ public class TransformService : EntityService
         EntityWorld.EntityManager.AddEntity(entity, scene);
     }
 
-    private void UpdateScene(Scene scene, AppTime appTime, bool animates)
+    private void UpdateScene(Scene scene)
     {
         try
         {
@@ -117,7 +142,7 @@ public class TransformService : EntityService
             index.BeginFrame();
             foreach (var entity in scene.RootEntities)
             {
-                Transform(entity, appTime, animates);
+                Transform(entity);
             }
 
             IndexSkins();
@@ -135,7 +160,7 @@ public class TransformService : EntityService
         }
     }
         
-    private void Transform(Entity entity, AppTime appTime, bool animates)
+    private void Transform(Entity entity)
     {
         entity.TraverseInDepth(current =>
         {
@@ -214,11 +239,6 @@ public class TransformService : EntityService
                         childTransform.IsWorldDirty = true;
                     }
                 }
-            }
-
-            if (animates)
-            {
-                current.GetComponent<AnimationComponent>()?.Update(appTime);
             }
         });
     }
