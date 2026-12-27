@@ -220,13 +220,15 @@ DEPTH_PIXEL DepthSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceI
 // A see-through pixel, in any order with the others over it (weighted blended order-independent transparency, McGuire
 // and Bavoil 2013): its color and alpha, weighted, summed into the first target; its alpha laid over the coverage in the
 // second, 1 - the product of (1 - alpha). The weight, their equation (7), favours the near layers at the scale of metres;
-// it stops at 300 and a layer's light at 16, so a dozen bright layers at the eye still fit a half float.
+// it stops at 300 and a layer's light at 16, so a dozen bright layers at the eye still fit a half float. How deep in
+// the view it lies, as far as a half float goes, is laid over beside the coverage, as much as it covers: for what lies
+// between the eye and it.
 WEIGHTED_PIXEL Weighted(float3 lit, float alpha, float viewDepth)
 {
     float depth = abs(viewDepth);
     float weight = alpha * clamp(10.0f / (1e-5f + pow(depth / 5.0f, 2.0f) + pow(depth / 200.0f, 6.0f)), 1e-2f, 3e2f);
     WEIGHTED_PIXEL output;
     output.accumulated = float4(min(lit, 16.0f) * alpha, alpha) * weight;
-    output.coverage = float4(alpha, 0.0f, 0.0f, alpha);
+    output.coverage = float4(alpha, alpha * min(depth, 6e4f), 0.0f, alpha);
     return output;
 }
