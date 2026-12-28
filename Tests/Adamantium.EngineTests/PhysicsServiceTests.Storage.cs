@@ -369,6 +369,33 @@ public partial class PhysicsServiceTests
         });
     }
 
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ALayerDefinedInPlay_CollidesWithItselfOnlyIfAsked_AndGoesWithTheGame(bool collides)
+    {
+        UseSteppedPhysics();
+        Assert.That(_physics.TryDefineLayer("Trees", collides, out _), Is.False, "no game plays");
+        var ground = MakeBox("Ground", new WorldPosition(0, 0, 0), 0.5);
+        ground.GetComponent<RigidBody>().Kind = BodyKind.Static;
+        _world.EntityManager.AddEntity(ground, _world.MainScene);
+        var box = MakeBox("Box", new WorldPosition(0, -1.2, 0), 0.5);
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        Play();
+        var isDefined = _physics.TryDefineLayer("Trees", collides, out var layer);
+        var isSame = _physics.TryDefineLayer("Trees", !collides, out var again) && again == layer;
+        ground.GetComponent<RigidBody>().Layer = "Trees";
+        box.GetComponent<RigidBody>().Layer = "Trees";
+        for (var frame = 0; frame < 60; frame++)
+            Frame(FrameSeconds);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isDefined && isSame, Is.True);
+            Assert.That(box.Transform.WorldPosition.Y, collides ? Is.LessThan(-0.9) : Is.GreaterThan(1));
+        });
+    }
+
     [Test]
     public void AProjectsPhysicsFile_IsReadAsWritten()
     {
