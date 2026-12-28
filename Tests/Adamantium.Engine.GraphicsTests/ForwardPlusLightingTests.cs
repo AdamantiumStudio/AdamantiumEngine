@@ -243,6 +243,47 @@ public partial class ForwardPlusLightingTests
         Assert.That(face, isLit ? Is.GreaterThan(150) : Is.LessThan(12));
     }
 
+    // A sky of a quarter of the light, four times as strong, lights as the whole one does.
+    [Test]
+    public void AStrongerSky_LightsAsABrighterOneDoes()
+    {
+        var dim = FaceUnder(0.2f, 1);
+        var strong = FaceUnder(0.2f, 4);
+        var bright = FaceUnder(0.8f, 1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(strong, Is.EqualTo(bright).Within(4));
+            Assert.That(dim, Is.LessThan(bright - 40));
+        });
+
+        int FaceUnder(float sky, float strength)
+        {
+            _texture = TextureCube.OfColor(_rendering.GraphicsDevice, new Vector4F(sky, sky, sky, 1f));
+            _rendering.DetachProcessor(_processor);
+            _processor = new SkyLitSceneProcessor(new SkyLight(_texture, _texture, 1) { Strength = strength });
+            _rendering.AttachProcessor(_processor);
+            var eye = _output.Camera;
+            eye.Owner.Transform.Position = new WorldPosition(0, 0, -4);
+            eye.SetFreeLookAt(WorldPosition.Zero);
+            var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
+            cube.AddComponent(new Material
+            {
+                Lighting = LightingModel.PBR, DiffuseColor = Vector4F.One, MetallicFactor = 0, RoughnessFactor = 1
+            });
+            _universe.EntityWorld.EntityManager.AddEntity(cube, _universe.EntityWorld.MainScene);
+            for (var frame = 0; frame < Frames; frame++)
+            {
+                RunFrame();
+            }
+
+            var pixels = Pixels(_output.ReadFrame(), $"forward-plus-sky-{sky}-{strength}.png");
+            var start = PixelStart(_output.Camera, new WorldPosition(0, 0, -0.5));
+            _texture.Dispose();
+            return pixels[start + 1];
+        }
+    }
+
     // The environment map faces the way its skybox does: under a studio skybox, light overhead and dark below, a cube's
     // top seen from above and in front is brighter than its front - matt, gathering the light round its normal, or a
     // mirror, the top reflecting the light above and the front the floor.

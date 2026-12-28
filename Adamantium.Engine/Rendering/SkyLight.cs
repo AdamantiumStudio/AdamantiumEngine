@@ -15,4 +15,8 @@ public sealed record SkyLight(ITexture Cube, object Source, long Version)
     /// <summary>The light surfaces have from every side besides the sky's, linear, as bright as a sky of it all round
     /// would be: mirrored by none. A night's ground is seen by it under a sky as dark as a night's.</summary>
     public Vector3F LightBesides { get; init; }
+
+    /// <summary>How many times as bright as the cube the light is now, for what comes and goes from frame to frame - a
+    /// flash of lightning: nothing is made anew for it.</summary>
+    public float Strength { get; init; } = 1;
 }

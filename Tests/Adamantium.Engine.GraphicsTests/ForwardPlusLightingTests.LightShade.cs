@@ -1,4 +1,5 @@
 extern alias engine;
+using System;
 using System.Linq;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
@@ -16,6 +17,25 @@ namespace Adamantium.Engine.GraphicsTests;
 
 public partial class ForwardPlusLightingTests
 {
+    // Under fog and no clouds: no texels, and a share of the light lost under the top alone.
+    [TestCase(2f, 0.95f, false)]
+    [TestCase(2f, 0f, true)]
+    [TestCase(-2f, 0.95f, true)]
+    public void AShadeOfNoTexels_DimsWhatIsUnderItsTop(float top, float dimmed, bool isLit)
+    {
+        var lit = BrightnessUnder(() => new LightShade
+        {
+            Side = 1,
+            Past = 1,
+            Across = new Vector4F(0, 0, 0, 3),
+            Bottom = top - 1,
+            Top = top,
+            Dimmed = dimmed
+        }, $"dimmed-{top}-{dimmed}");
+
+        Assert.That(lit, isLit ? Is.GreaterThan(150) : Is.LessThan(60));
+    }
+
     // A shade that lets nothing through where it reaches: the sunlit top is dark under it, lit over it, and where it
     // does not reach as light as it says it is past it.
     [TestCase(0.5f, 0f, 1f, false)]
@@ -39,8 +59,16 @@ public partial class ForwardPlusLightingTests
             Top = top
         };
 
+        var lit = BrightnessUnder(Shade, $"{across}-{height}-{past}");
+
+        Assert.That(lit, isLit ? Is.GreaterThan(150) : Is.LessThan(30));
+    }
+
+    // How bright a sunlit cube's top is under the shade.
+    private double BrightnessUnder(Func<LightShade> shade, string name)
+    {
         _rendering.DetachProcessor(_processor);
-        _processor = new ShadedSunSceneProcessor(Shade);
+        _processor = new ShadedSunSceneProcessor(shade);
         _rendering.AttachProcessor(_processor);
         var eye = _output.Camera;
         eye.Owner.Transform.Position = new WorldPosition(0, -12, -16);
@@ -60,10 +88,8 @@ public partial class ForwardPlusLightingTests
             RunFrame();
         }
 
-        var pixels = Pixels(_output.ReadFrame(), $"forward-plus-shade-{across}-{height}-{past}.png");
-        var lit = FaceBrightness(pixels, _output.Camera, new WorldPosition(0, -0.5, 0), Vector3<double>.UnitX,
+        var pixels = Pixels(_output.ReadFrame(), $"forward-plus-shade-{name}.png");
+        return FaceBrightness(pixels, _output.Camera, new WorldPosition(0, -0.5, 0), Vector3<double>.UnitX,
             Vector3<double>.UnitZ).Average();
-
-        Assert.That(lit, isLit ? Is.GreaterThan(150) : Is.LessThan(30));
     }
 }
