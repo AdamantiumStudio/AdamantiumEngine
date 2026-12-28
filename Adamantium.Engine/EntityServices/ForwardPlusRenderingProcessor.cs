@@ -266,7 +266,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         mirrorsByRays = ReflectionLevel != ReflectionLevel.Off && environment?.HasTracedReflections == true;
         exposure = highDynamicRange ? environment.Exposure + SkyExposure : 0;
         glow = environment?.Glow ?? 0;
+        // A capture is lit with no shadows by maps: they stand round the frame's own eye.
+        shadowAddress = 0;
         TakeEnvironmentCaptures();
+        PrepareSunShadows(camera);
         LightCount = PrepareView(camera, Window.Viewport);
         if (Scene is { } scene)
         {
@@ -520,8 +523,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
                 if (light.Type == LightType.Directional && ShadeOf(light, camera) is { } shade)
                 {
                     frameLights[count].Shade = GraphicsDevice.UploadFrameData<LightShade>([shade]);
-                    frameLights[count].IsShaded = 1;
+                    frameLights[count].IsShaded = ClusterLight.InShade;
                 }
+
+                GiveShadow(light, ref frameLights[count]);
 
                 count++;
             }
@@ -1052,7 +1057,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     }
 
     private bool CanDrawMeshlets(MeshData data) =>
-        UsesMeshShaders && CanUseMeshShaders(GraphicsDevice.MainDevice)
+        UsesMeshShaders && !castingShadows && CanUseMeshShaders(GraphicsDevice.MainDevice)
         && data is { RenderMode: not MeshRenderMode.Skinned, IsWireFrame: false, TopologyOverride: null };
 
     private uint IndexOf(ITexture texture) =>
@@ -1525,6 +1530,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         ReleaseWeightedLayers();
         ReleaseSceneLight();
         ReleaseCaptures();
+        ReleaseShadowMaps();
         toneMapEffect?.Dispose();
         geometryCache?.Dispose();
         particles?.Dispose();

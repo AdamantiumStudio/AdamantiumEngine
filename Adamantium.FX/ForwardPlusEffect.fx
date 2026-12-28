@@ -7,6 +7,7 @@
 #include "Includes/MeshPixel.fxh"
 #include "Includes/Meshlets.fxh"
 #include "Includes/ClusteredLights.fxh"
+#include "Includes/ShadowCaster.fxh"
 #include "Includes/SimpleLighting.fxh"
 #include "Includes/PBRLighting.fxh"
 #include "Includes/Rays.fxh"
@@ -74,6 +75,21 @@ void AssignLightsCS(uint3 tid : SV_DispatchThreadID)
 [shader("fragment")]
 void Depth_PS()
 {
+}
+
+[shader("fragment")]
+float4 Shadow_PS(DEPTH_PIXEL input) : SV_TARGET
+{
+    return ShadowOf(input.position.z);
+}
+
+// A masked surface casts its shadow with its holes in it.
+[shader("fragment")]
+float4 ShadowMasked_PS(LIT_PIXEL input) : SV_TARGET
+{
+    float4 shadow = ShadowOf(input.position.z);
+    clip(BaseColorOf(input).a - input.alphaCutoff);
+    return shadow;
 }
 
 [shader("fragment")]
@@ -211,6 +227,30 @@ technique ForwardPlus
     {
         VertexShader = DepthSkinned_VS;
         PixelShader = Depth_PS;
+    }
+
+    pass Shadow
+    {
+        VertexShader = Depth_VS;
+        PixelShader = Shadow_PS;
+    }
+
+    pass SkinnedShadow
+    {
+        VertexShader = DepthSkinned_VS;
+        PixelShader = Shadow_PS;
+    }
+
+    pass MaskedShadow
+    {
+        VertexShader = Lit_VS;
+        PixelShader = ShadowMasked_PS;
+    }
+
+    pass SkinnedMaskedShadow
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = ShadowMasked_PS;
     }
 
     pass Colored

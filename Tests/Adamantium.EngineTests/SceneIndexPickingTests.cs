@@ -114,6 +114,36 @@ public class SceneIndexPickingTests
         });
     }
 
+    // The shadows drawn every few frames alone are drawn anew by it.
+    [Test]
+    public void TheIndex_CountsWhatComesMovesAndGoes_AndNothingAtRest()
+    {
+        var index = universe.EntityWorld.MainScene.Index;
+        Frame();
+        Frame();
+        var before = index.Changes;
+        Frame();
+        var atRest = index.Changes;
+
+        var cube = Cube("Moved", new WorldPosition(36, 0, -5), 1);
+        universe.EntityWorld.EntityManager.AddEntity(cube);
+        Frame();
+        var come = index.Changes;
+        cube.Transform.Position = new WorldPosition(37, 0, -5);
+        Frame();
+        var moved = index.Changes;
+        universe.EntityWorld.EntityManager.RemoveEntity(cube);
+        Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(atRest, Is.EqualTo(before));
+            Assert.That(come, Is.GreaterThan(atRest));
+            Assert.That(moved, Is.GreaterThan(come));
+            Assert.That(index.Changes, Is.GreaterThan(moved));
+        });
+    }
+
     private static Entity Cube(string name, WorldPosition at, double size, Entity owner = null)
     {
         var cube = new Entity(owner, name);

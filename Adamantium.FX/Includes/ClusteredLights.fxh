@@ -96,6 +96,93 @@ struct LightShade
     }
 };
 
+// How close to a shadow map's edge it gives way to the wider one after it, as a share of its side.
+static const float ShadowEdge = 0.06f;
+// How far around a place its shadow is read, in texels.
+static const float ShadowReach = 2.0f;
+
+// One of the squares round the eye the shadows of a directional light are drawn into (ShadowCascade in C#): how near the
+// light the first thing on each straight way of it is. Places are in view space.
+struct ShadowCascade
+{
+    // Where across and down the square a place lies, 0 to 1, and how near the light it is, the greater the nearer: the
+    // place along xyz, and w.
+    float4 across;
+    float4 down;
+    float4 near;
+    // Its texture among meshTextures, and how many texels a side it has.
+    uint map;
+    uint side;
+    // From which nearness to which places take their shadow from it: farther along the light not all that casts one
+    // there is drawn.
+    float2 between;
+
+    // How much of the light passes what is drawn, to a place on the square: the mean of nine readings a texel apart,
+    // each between its four texels.
+    float Past(float2 spot, float depth)
+    {
+        float2 at = spot * side - 0.5f;
+        float2 first = floor(at);
+        float2 part = at - first;
+        int2 corner = int2(first) - 1;
+        float4 columns = float4(1.0f - part.x, 1.0f, 1.0f, part.x);
+        float4 rows = float4(1.0f - part.y, 1.0f, 1.0f, part.y);
+        float past = 0.0f;
+        for (uint row = 0u; row < 4u; row++)
+        {
+            float4 stands;
+            [unroll]
+            for (uint column = 0u; column < 4u; column++)
+            {
+                stands[column] = meshTextures[NonUniformResourceIndex(map)]
+                    .Load(int3(corner + int2(column, row), 0)).r;
+            }
+
+            past += dot(select(stands > depth, float4(0.0f, 0.0f, 0.0f, 0.0f), columns), 1.0f) * rows[row];
+        }
+
+        return past / 9.0f;
+    }
+};
+
+// The shadows of a directional light, drawn from it (SunShadow in C#): square after square, each wider and coarser.
+struct SunShadow
+{
+    ShadowCascade* cascades;
+    uint count;
+    // How much of the light a shadow holds back.
+    float share;
+
+    // How much of the light comes to a position past all that casts a shadow; past the widest square all of it.
+    float Past(float3 position)
+    {
+        float past = 0.0f;
+        float left = 1.0f;
+        for (uint i = 0u; i < count && left > 0.0f; i++)
+        {
+            ShadowCascade cascade = cascades[i];
+            float2 spot = float2(dot(cascade.across.xyz, position) + cascade.across.w,
+                dot(cascade.down.xyz, position) + cascade.down.w);
+            float depth = dot(cascade.near.xyz, position) + cascade.near.w;
+            float2 inside = min(spot, 1.0f - spot);
+            float along = min(depth - cascade.between.x, cascade.between.y - depth)
+                / (cascade.between.y - cascade.between.x);
+            float within = saturate((min(min(inside.x, inside.y), along) - ShadowReach / cascade.side) / ShadowEdge);
+            if (within > 0.0f)
+            {
+                past += left * within * cascade.Past(spot, depth);
+                left *= 1.0f - within;
+            }
+        }
+
+        return lerp(1.0f, past + left, share);
+    }
+};
+
+// What stands in a directional light's way (ClusterLight in C#).
+static const uint InShade = 1u;
+static const uint InShadow = 2u;
+
 // A light in view space. Directional lights come first in the list.
 struct ClusterLight
 {
@@ -109,23 +196,34 @@ struct ClusterLight
     // The radius of what gives the light, in meters; of a directional light the tangent of half the angle it is seen
     // across.
     float sourceSize;
-    // Whether a shade stands in a directional light's way, and that.
+    // What stands in a directional light's way: InShade and InShadow, and those.
     uint isShaded;
     LightShade* shade;
-    uint2 reserved;
+    SunShadow* shadow;
 
     // What the light sends to a position: a directional light the same everywhere; a point or spot light fading out
     // towards its range and, for a spot, its cone.
     LightReach ReachAt(float3 position)
+    {
+        return ReachAt(position, position);
+    }
+
+    // The same, its shadow taken at another place: out of what a surface shades itself by its own way.
+    LightReach ReachAt(float3 position, float3 shadowed)
     {
         LightReach reach;
         if (kind == LightKind.Directional)
         {
             reach.toLight = -directionCosInner.xyz;
             reach.radiance = colorCosOuter.rgb;
-            if (isShaded != 0u)
+            if ((isShaded & InShade) != 0u)
             {
                 reach.radiance *= shade[0].Through(position);
+            }
+
+            if ((isShaded & InShadow) != 0u)
+            {
+                reach.radiance *= shadow[0].Past(shadowed);
             }
 
             return reach;
