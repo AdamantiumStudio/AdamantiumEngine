@@ -24,6 +24,9 @@ public sealed class SceneIndex
     /// <summary>How many entities the index holds.</summary>
     public int Count => entries.Count;
 
+    /// <summary>Goes up as an entity comes, goes, moves or takes another mesh.</summary>
+    public long Changes { get; private set; }
+
     /// <summary>Starts a frame of <see cref="Place"/> and <see cref="MarkSeen"/>.</summary>
     public void BeginFrame()
     {
@@ -53,12 +56,17 @@ public sealed class SceneIndex
     {
         if (entries.TryGetValue(entity, out var entry))
         {
+            // A bent one is placed every frame, moved or not.
+            if (!entry.Box.Equals(box) || !ReferenceEquals(entry.Mesh, mesh) || entry.Version != mesh.Version)
+                Changes++;
+
             tree.Move(entry.Handle, box);
-            entries[entity] = new Entry(entry.Handle, mesh, mesh.Version, frame, bent);
+            entries[entity] = new Entry(entry.Handle, mesh, mesh.Version, frame, bent, box);
             return;
         }
 
-        entries.Add(entity, new Entry(tree.Add(box, entity), mesh, mesh.Version, frame, bent));
+        Changes++;
+        entries.Add(entity, new Entry(tree.Add(box, entity), mesh, mesh.Version, frame, bent, box));
     }
 
     /// <summary>The box <paramref name="entity"/> stands in, grown a little past its mesh's; false when the index does not
@@ -88,6 +96,7 @@ public sealed class SceneIndex
 
         foreach (var entity in unseen)
         {
+            Changes++;
             tree.Remove(entries[entity].Handle);
             entries.Remove(entity);
         }
@@ -104,5 +113,6 @@ public sealed class SceneIndex
         return CollectionsMarshal.AsSpan(found);
     }
 
-    private readonly record struct Entry(int Handle, Mesh Mesh, int Version, int Seen, bool Bent);
+    private readonly record struct Entry(int Handle, Mesh Mesh, int Version, int Seen, bool Bent,
+        BoundingBox<double> Box);
 }

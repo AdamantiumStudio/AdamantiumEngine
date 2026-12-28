@@ -31,8 +31,8 @@ public partial class ForwardPlusRenderingProcessor
     /// view drawn another way.</summary>
     public int RayTracedFrames { get; private set; }
 
-    /// <summary>Whether the lights whose shadows are on cast them in the view, where the device traces rays; one set to
-    /// <see cref="ViewDisplay.RayTraced"/> has the shadows of those lights either way.</summary>
+    /// <summary>Whether the lights whose shadows are on cast them by rays in the view, where the device traces them;
+    /// one set to <see cref="ViewDisplay.RayTraced"/> has the shadows of those lights either way.</summary>
     public bool CastsShadows { get; set; } = true;
 
     /// <summary>Which of the reflections a scene asks for the view has, where the device traces rays; one set to
@@ -69,11 +69,13 @@ public partial class ForwardPlusRenderingProcessor
         }
     }
 
-    // Which of the view's lights that cast shadows the light is, from 1; 0 where it casts none, or there are as many
-    // before it as can be. In the usual frame one that lights nothing of the view has shadows in mirrors alone.
+    // Which of the view's lights that cast shadows the light is, from 1; 0 where it casts none, has them by maps, or
+    // there are as many before it as can be. In the usual frame one that lights nothing of the view has shadows in
+    // mirrors alone.
     private uint NumberShadows(Light light, Camera camera)
     {
-        if (!light.IsWithShadows)
+        var shadows = ShadowsOf(light);
+        if (shadows == LightShadows.None)
         {
             return 0;
         }
@@ -84,7 +86,7 @@ public partial class ForwardPlusRenderingProcessor
             return (uint)++shadowsCast;
         }
 
-        if (!CastsShadows)
+        if (!CastsShadows || shadows == LightShadows.ByMaps)
         {
             return 0;
         }

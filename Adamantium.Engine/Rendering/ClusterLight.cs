@@ -27,6 +27,12 @@ public struct ClusterLight
     /// <summary>xyz: the way it shines; w: the cosine of its cone's inner half-angle.</summary>
     public Vector4F DirectionCosInner;
 
+    /// <summary>An <see cref="IsShaded"/>: <see cref="Shade"/> stands in the light's way.</summary>
+    public const uint InShade = 1;
+
+    /// <summary>An <see cref="IsShaded"/>: what <see cref="Shadow"/> holds stands in the light's way.</summary>
+    public const uint InShadow = 2;
+
     /// <summary>What kind of light it is: <see cref="Point"/>, <see cref="Spot"/> or <see cref="Directional"/>.</summary>
     public uint Kind;
 
@@ -38,13 +44,13 @@ public struct ClusterLight
     /// is seen across. 0 for a sharp shadow.</summary>
     public float SourceSize;
 
-    /// <summary>Whether something in <see cref="Shade"/> stands in its way: 1, or 0 for nothing. A directional light's
-    /// alone.</summary>
+    /// <summary>What stands in its way: <see cref="InShade"/> and <see cref="InShadow"/>, or 0 for nothing. A
+    /// directional light's alone.</summary>
     public uint IsShaded;
 
     /// <summary>The address on the drawing device of the <see cref="LightShade"/> it comes through.</summary>
     public ulong Shade;
 
-    /// <summary>Unused: as the shaders lay it out.</summary>
-    public ulong Reserved;
+    /// <summary>The address on the drawing device of the <see cref="SunShadow"/> cast in it.</summary>
+    public ulong Shadow;
 }
