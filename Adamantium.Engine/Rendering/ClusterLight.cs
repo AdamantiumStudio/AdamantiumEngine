@@ -38,5 +38,13 @@ public struct ClusterLight
     /// is seen across. 0 for a sharp shadow.</summary>
     public float SourceSize;
 
-    public uint Reserved;
+    /// <summary>Whether something in <see cref="Shade"/> stands in its way: 1, or 0 for nothing. A directional light's
+    /// alone.</summary>
+    public uint IsShaded;
+
+    /// <summary>The address on the drawing device of the <see cref="LightShade"/> it comes through.</summary>
+    public ulong Shade;
+
+    /// <summary>Unused: as the shaders lay it out.</summary>
+    public ulong Reserved;
 }

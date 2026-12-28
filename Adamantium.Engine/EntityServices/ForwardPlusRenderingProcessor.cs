@@ -350,6 +350,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// draws, over the scene's own <see cref="SceneEnvironment.Exposure"/>: as an eye gets used to a dusk.</summary>
     protected virtual float SkyExposure => 0;
 
+    /// <summary>What a derived processor hangs over the scene in the way of the directional <paramref name="light"/>,
+    /// told in the view space of <paramref name="camera"/>, for the scene's meshes to be shaded by; null for nothing.
+    /// Asked for before each view is drawn.</summary>
+    protected virtual LightShade? ShadeOf(Light light, Camera camera) => null;
+
     /// <summary>How many times brighter than it is the light of the frame being drawn is shown.</summary>
     internal float ShownBrighter => MathF.Pow(2f, exposure);
 
@@ -511,7 +516,14 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             if (light.IsEnabled && light.Owner is { Visible: true })
             {
                 frameLights[count] = light.ToClusterLight(camera);
-                frameLights[count++].ShadowNumber = NumberShadows(light, camera);
+                frameLights[count].ShadowNumber = NumberShadows(light, camera);
+                if (light.Type == LightType.Directional && ShadeOf(light, camera) is { } shade)
+                {
+                    frameLights[count].Shade = GraphicsDevice.UploadFrameData<LightShade>([shade]);
+                    frameLights[count].IsShaded = 1;
+                }
+
+                count++;
             }
         }
 

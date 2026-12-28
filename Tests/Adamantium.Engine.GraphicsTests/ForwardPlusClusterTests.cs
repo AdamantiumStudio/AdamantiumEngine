@@ -21,7 +21,7 @@ public class ForwardPlusClusterTests
     private const int ClusterZ = 24;
     private const int ClusterCount = ClusterX * ClusterY * ClusterZ;
     private const int MaxLightsPerCluster = 128;
-    private const int FloatsPerLight = 16;
+    private const int FloatsPerLight = 20;
     private const float Near = 0.1f;
     private const float Far = 100f;
 
@@ -79,7 +79,7 @@ public class ForwardPlusClusterTests
         (int)((MathF.Log(depth) - MathF.Log(Near)) * ClusterZ / MathF.Log(Far / Near));
 
     private static float[] PointLight(float x, float y, float z, float range) =>
-        [x, y, z, range, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0];
+        [x, y, z, range, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
     private static (int[] Counts, int[] Lists) AssignLights(int directional, params float[][] lights)
     {
