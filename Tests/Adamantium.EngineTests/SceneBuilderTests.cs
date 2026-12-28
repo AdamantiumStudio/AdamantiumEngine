@@ -792,7 +792,8 @@ public class SceneBuilderTests
         scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Car" });
         scene.Cameras.Add(new SceneCamera
         {
-            Uid = 2, Name = "Chase", Parent = 1, Type = CameraType.ThirdPersonLocked, ReturnsOnItsOwn = false
+            Uid = 2, Name = "Chase", Parent = 1, Type = CameraType.ThirdPersonLocked, ReturnsOnItsOwn = false,
+            IsGameCamera = true
         });
 
         var entities = await Build(scene);
@@ -802,6 +803,7 @@ public class SceneBuilderTests
         {
             Assert.That(entities.Single(entity => entity.Name == "Chase").GetComponent<Camera>().ReturnsOnItsOwn, Is.False);
             Assert.That(back.Cameras.Single().ReturnsOnItsOwn, Is.False);
+            Assert.That(back.Cameras.Single().IsGameCamera, Is.True);
         });
     }
 

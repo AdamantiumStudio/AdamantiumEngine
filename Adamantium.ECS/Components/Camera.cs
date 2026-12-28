@@ -4,13 +4,15 @@ using Adamantium.ECS.Components.Extensions;
 using Adamantium.ECS.Components;
 using Adamantium.Graphics.Core;
 using Adamantium.Mathematics;
+using Adamantium.MVVM;
 
 namespace Adamantium.ECS.Components
 {
     /// <summary>
     /// Component represents camera
     /// </summary>
-    public class Camera : CameraBase
+    [ViewModel]
+    public partial class Camera : CameraBase
     {
         // Clip depth turned back from reversed - the near plane at 1 - to the 0-to-1 a frustum is taken from: z becomes
         // w - z, so the same volume with its near and far planes where a frustum looks for them.
@@ -142,6 +144,17 @@ namespace Adamantium.ECS.Components
         /// <see cref="ReturnDelay"/>; off, it stays where it was turned - to watch from the side - until
         /// <see cref="ReturnBehind"/> brings it back.</summary>
         public bool ReturnsOnItsOwn { get; set; } = true;
+
+        [Bindable]
+        public partial bool IsGameCamera { get; set; }
+
+        partial void OnIsGameCameraChanged(bool value)
+        {
+            if (value && Owner?.Scene is { } scene)
+            {
+                scene.GameCamera = this;
+            }
+        }
 
         // Where in its orbit it stood behind its subject before it was turned by hand in the game, and how long since;
         // and whether it was told to swing back now.
