@@ -55,6 +55,8 @@ namespace Adamantium.ECS.Components
         // share of what is left stops short of it in float.
         private const float SettledTurn = 1e-5f;
         private WorldPosition? standingGround;
+        private WorldPosition? flownTo;
+        private WorldPosition liftedTo;
         private double sightTold = double.PositiveInfinity;
         private double _sight = double.PositiveInfinity;
         private SightUnder? _sightUnder;
@@ -355,6 +357,12 @@ namespace Adamantium.ECS.Components
             if (standingGround is not { } ground || Owner == null || RidesOnSubject)
                 return;
 
+            if (flownTo is { } wanted && moveToObjectDone)
+            {
+                SettleWhereFlown(wanted, ground);
+                return;
+            }
+
             // Moved into the ground, or the ground risen over it: lifted straight up onto it - the move along the ground is
             // preserved, so the camera slides along it and climbs it.
             var up = (_zenith ?? WorldUp).As<double>();
@@ -362,6 +370,28 @@ namespace Adamantium.ECS.Components
             var over = Vector3<double>.Dot(position - ground, up);
             if (over < 0)
                 Standing = position - up * over;
+        }
+
+        private void SettleWhereFlown(WorldPosition wanted, WorldPosition ground)
+        {
+            if ((Standing - liftedTo).LengthSquared() > 1e-6)
+            {
+                flownTo = null;
+                return;
+            }
+
+            if (LookAtObject is { } subject && flightTarget is { } aimed
+                && MeasureInWorld(subject, out var now, out _))
+            {
+                wanted += now - aimed;
+                flownTo = wanted;
+                flightTarget = now;
+            }
+
+            var up = (_zenith ?? WorldUp).As<double>();
+            var over = Vector3<double>.Dot(wanted - ground, up);
+            Standing = over < 0 ? wanted - up * over : wanted;
+            liftedTo = Standing;
         }
 
         /// <summary>
@@ -794,6 +824,8 @@ namespace Adamantium.ECS.Components
             lastStanding = Carried(lastStanding);
             startingOffset = Carried(startingOffset);
             endingPosition = Carried(endingPosition);
+            flownTo = flownTo is { } flown ? Carried(flown) : null;
+            liftedTo = Carried(liftedTo);
             turnPivot = Carried(turnPivot);
             flightTarget = flightTarget is { } target ? Carried(target) : null;
             center = center is { } middle ? Carried(middle) : null;
@@ -862,6 +894,7 @@ namespace Adamantium.ECS.Components
             heldBack = 0;
             pace = 1;
             startingOffset = Standing;
+            flownTo = null;
             endingPosition = position;
             flightTarget = null;
             center = null;
@@ -877,6 +910,7 @@ namespace Adamantium.ECS.Components
             heldBack = 0;
             pace = 1;
             startingOffset = Standing;
+            flownTo = null;
             var away = MeasureInWorld(lookAtObject, out var target, out var size) ? FramingDistance(size) : UnframedDistance;
             flightTarget = target;
             // A turn still under way goes on as the flight's own.
@@ -953,6 +987,7 @@ namespace Adamantium.ECS.Components
             if (!moveToObjectDone)
             {
                 moveToDuration += Paced(appTime.FrameTime * 1000);
+                FollowFlightTarget();
                 var weight = Math.Min(moveToDuration / moveTime, 1);
                 if (flightTarget != null && flightTurnTo != flightTurnFrom)
                     Rotation = weight < 1 ? QuaternionF.Slerp(flightTurnFrom, flightTurnTo, Eased(weight)) : flightTurnTo;
@@ -963,11 +998,25 @@ namespace Adamantium.ECS.Components
                 if (moveToDuration >= moveTime)
                 {
                     Standing = endingPosition;
+                    flownTo = flightTarget != null ? endingPosition : null;
+                    liftedTo = Standing;
                     moveToObjectDone = true;
                     moveToDuration = 0;
                     SetFreeCamera();
                 }
             }
+        }
+
+        private void FollowFlightTarget()
+        {
+            if (flightTarget is not { } aimed || LookAtObject is not { } subject
+                || !MeasureInWorld(subject, out var now, out _))
+            {
+                return;
+            }
+
+            endingPosition += now - aimed;
+            flightTarget = now;
         }
 
         // Where a jump's camera is a share of the way through its flight, eased in and out: round the target, its distance

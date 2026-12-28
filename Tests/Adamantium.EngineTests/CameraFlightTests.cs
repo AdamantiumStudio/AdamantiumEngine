@@ -53,6 +53,75 @@ public class CameraFlightTests
         });
     }
 
+    // What stands on ground settles as finer ground comes in under it, while the camera is on its way.
+    [Test]
+    public void ABodyThatMovesDuringAJump_IsStraightAheadAtItsEnd()
+    {
+        var camera = NewCamera();
+        var body = NewBody(new WorldPosition(30, 0, 20));
+        camera.JumpToObject(body, FlightMilliseconds);
+        Frames(camera, FlightMilliseconds / 2);
+
+        body.Transform.Position += new Vector3<double>(4, -3, 2);
+        Frames(camera, FlightMilliseconds);
+
+        Assert.That(AheadOf(camera, body), Is.EqualTo(camera.FocusDistance).Within(1e-4).Percent);
+    }
+
+    // Coarse ground stands over the place flown to; the finer ground that comes in a moment later does not.
+    [Test]
+    public void GroundThatLiftedAJumpsEnd_OnceLower_LetsTheCameraDownToTheBody()
+    {
+        var camera = NewCamera();
+        var body = NewBody(new WorldPosition(30, 0, 20));
+        // Up is minus Y: the ground five meters over where the camera flies to.
+        camera.Ground = new WorldPosition(0, -5, 0);
+        camera.JumpToObject(body, FlightMilliseconds);
+        Frames(camera, FlightMilliseconds + 100);
+        var lifted = camera.WorldPosition.Y;
+
+        camera.Ground = new WorldPosition(0, 5, 0);
+        Frames(camera, 100);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(lifted, Is.EqualTo(-5).Within(1e-6), "the ground lifts it at first");
+            Assert.That(AheadOf(camera, body), Is.EqualTo(camera.FocusDistance).Within(1e-4).Percent);
+        });
+    }
+
+    [Test]
+    public void ACameraMovedAfterItsJumpWasLifted_StaysWhereItWasMoved()
+    {
+        var camera = NewCamera();
+        var body = NewBody(new WorldPosition(30, 0, 20));
+        camera.Ground = new WorldPosition(0, -5, 0);
+        camera.JumpToObject(body, FlightMilliseconds);
+        Frames(camera, FlightMilliseconds + 100);
+
+        camera.Owner.Transform.Position += new Vector3<double>(1, 0, 0);
+        var moved = camera.Owner.Transform.Position;
+        camera.Ground = new WorldPosition(0, 5, 0);
+        Frames(camera, 100);
+
+        Assert.That(camera.Owner.Transform.Position, Is.EqualTo(moved));
+    }
+
+    private static Camera NewCamera() =>
+        new CameraTemplate().BuildEntity(null, "Camera", new WorldPosition(0, 0, -10), Vector3<double>.ForwardLH,
+            -Vector3<double>.Up, 800, 600, 0.1f, float.PositiveInfinity).GetComponent<Camera>();
+
+    private static Entity NewBody(WorldPosition at)
+    {
+        var body = new Entity(null, "Body");
+        body.Transform.Position = at;
+        body.AddComponent(new MeshData { Mesh = Shapes.Cube.GenerateGeometry(GeometryType.Solid, 1.0, 1.0, 1.0) });
+        return body;
+    }
+
+    private static double AheadOf(Camera camera, Entity body) =>
+        Vector3<double>.Dot(body.Transform.Position - camera.WorldPosition, camera.Forward);
+
     // The orientation cube after a jump: round the middle of the body, however big - it turned about a point that many
     // degrees of the field of view times the body's size ahead, and threw the camera off a planet for good.
     [TestCase(1.0)]

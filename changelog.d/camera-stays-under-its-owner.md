@@ -1,3 +1,8 @@
+### Fixed
+
+- A camera's flight to an object ends on the object also when it moved on the way, and when ground that came in coarse
+  lifted the flight's end: the camera comes down to the place it flew to as finer ground comes in.
+
 ### Changed
 
 - A free camera put under an entity stays under it: it goes and turns with its owner, and flies, orbits and is sent
