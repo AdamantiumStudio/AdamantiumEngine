@@ -11,6 +11,11 @@ public static unsafe class NSURL
     private static readonly IntPtr UrlWithStringSelector = ObjCRuntime.RegisterSelector("URLWithString:");
     private static readonly IntPtr FilePathUrlSelector = ObjCRuntime.RegisterSelector("filePathURL");
     private static readonly IntPtr PathSelector = ObjCRuntime.RegisterSelector("path");
+    private static readonly IntPtr StartAccessSelector =
+        ObjCRuntime.RegisterSelector("startAccessingSecurityScopedResource");
+
+    private static readonly IntPtr StopAccessSelector =
+        ObjCRuntime.RegisterSelector("stopAccessingSecurityScopedResource");
 
     /// <summary>The URL of the file at <paramref name="path"/>, its letters as they are: NSURL's own takes them apart into
     /// letter and accent.</summary>
@@ -35,6 +40,13 @@ public static unsafe class NSURL
         var file = parsed == IntPtr.Zero ? IntPtr.Zero : NSObject.Send(parsed, FilePathUrlSelector);
         return file == IntPtr.Zero ? null : NSString.ToManaged(NSObject.Send(file, PathSelector));
     }
+
+    /// <summary>Gives the application access to the file or folder at <paramref name="url"/>, chosen by the user, until
+    /// <see cref="StopAccess"/>. False when the URL carries no access.</summary>
+    public static bool StartAccess(IntPtr url) => NSObject.SendForBoolean(url, StartAccessSelector);
+
+    /// <summary>Ends one <see cref="StartAccess"/> of <paramref name="url"/>.</summary>
+    public static void StopAccess(IntPtr url) => NSObject.Send(url, StopAccessSelector);
 
     private static IntPtr SendWithText(IntPtr selector, string text)
     {
