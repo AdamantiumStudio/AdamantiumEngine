@@ -5,9 +5,9 @@ using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>A streamer keeps a source's cells made around its observers: the roots first, then those that look coarsest, a few a frame, a made
-/// parent standing in for children still being made, cells made before for a parent, and nothing held that no one wants.
-/// </summary>
+/// <summary>A streamer keeps a source's cells made around its observers: the roots first, then those that hold up what
+/// looks coarsest, a few a frame, a made parent standing in for children still being made, cells made before for a
+/// parent, and nothing held that no one wants.</summary>
 [TestFixture]
 public class CellStreamerTests
 {
@@ -29,8 +29,7 @@ public class CellStreamerTests
         Assert.That(streamer.IsComplete, Is.False);
     }
 
-    // After the root, the cells that look coarsest come first: the fine ones under the observer before the coarse ones far
-    // off, a parent still before its children.
+    // The fine cells under the observer before the coarse ones far off, a parent still before its children.
     [Test]
     public void TheCellsUnderTheObserver_AreAskedForBeforeCoarseOnesFarOff()
     {
@@ -76,6 +75,29 @@ public class CellStreamerTests
         var selected = new System.Collections.Generic.HashSet<CellKey>();
         tree.Select(At(0, 0), 1, selected);
         Assert.That(source.Shown, Is.EquivalentTo(selected));
+    }
+
+    [Test]
+    public void TheGroundUnderAnObserverComeFromAfar_GetsFinerAsItIsAskedFor()
+    {
+        var tree = new QuadTreePartition(16384, 10);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 4, MostLoading = 1000 };
+        var observer = At(100, 100);
+
+        for (var frame = 0; !streamer.IsComplete; frame++)
+        {
+            Assert.That(frame, Is.LessThan(1000));
+            streamer.Update(observer);
+            source.MakeAll();
+            streamer.Update(observer);
+            if (source.Shown.Count == 0)
+                continue;
+
+            var finestShown = source.Shown.Max(cell => cell.Level);
+            Assert.That(source.Asked.Max(cell => cell.Level), Is.LessThanOrEqualTo(finestShown + 2),
+                $"frame {frame}: finer cells asked for than could show");
+        }
     }
 
     // The cells over the chosen ones are made first: while finer ones are made, the ground shows as fine as it is ready
