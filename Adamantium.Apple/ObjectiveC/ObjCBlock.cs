@@ -3,15 +3,25 @@ using System.Runtime.InteropServices;
 
 namespace Adamantium.Apple.ObjectiveC;
 
-/// <summary>Objective-C blocks that capture nothing, or one pointer: functions the system calls back.</summary>
+/// <summary>Objective-C blocks that capture nothing, one pointer or one object: functions the system calls back.
+/// </summary>
 public static unsafe class ObjCBlock
 {
+    // Of the runtime's Block_private.h; the references are counted from the second bit on.
     private const int IsGlobal = 1 << 28;
+    private const int HasCopyDispose = 1 << 25;
+    private const int NeedsFree = 1 << 24;
+    private const int OneReference = 1 << 1;
 
-    private static readonly IntPtr GlobalClass =
-        NativeLibrary.GetExport(NativeLibrary.Load("/usr/lib/libSystem.B.dylib"), "_NSConcreteGlobalBlock");
+    private static readonly IntPtr SystemLibrary = NativeLibrary.Load("/usr/lib/libSystem.B.dylib");
+
+    private static readonly IntPtr GlobalClass = NativeLibrary.GetExport(SystemLibrary, "_NSConcreteGlobalBlock");
+
+    private static readonly IntPtr MallocClass = NativeLibrary.GetExport(SystemLibrary, "_NSConcreteMallocBlock");
 
     private static readonly Descriptor* SharedDescriptor = CreateDescriptor();
+
+    private static readonly Descriptor* OwnedDescriptor = CreateOwnedDescriptor();
 
     /// <summary>A block that calls <paramref name="function"/>, an unmanaged function taking the block first. It is there
     /// for good: made once for each function.</summary>
@@ -34,8 +44,45 @@ public static unsafe class ObjCBlock
         return block;
     }
 
+    /// <summary>A block of one call, owned by the caller (<see cref="Foundation.NSObject.Release"/>): it holds
+    /// <paramref name="target"/> for <see cref="TargetOf{T}"/> until the last who has it lets go.</summary>
+    public static IntPtr CreateOwned(IntPtr function, object target)
+    {
+        // The runtime frees it with free(), as it does one it copied itself.
+        var block = (Layout*)NativeMemory.AllocZeroed((nuint)sizeof(Layout));
+        block->Class = MallocClass;
+        block->Flags = NeedsFree | HasCopyDispose | OneReference;
+        block->Function = function;
+        block->Descriptor = OwnedDescriptor;
+        block->Context = GCHandle.ToIntPtr(GCHandle.Alloc(target));
+        return (IntPtr)block;
+    }
+
     /// <summary>What <paramref name="block"/>, one of <see cref="Create(IntPtr, IntPtr)"/>, carries.</summary>
     public static IntPtr ContextOf(IntPtr block) => ((Layout*)block)->Context;
+
+    /// <summary>What <paramref name="block"/>, one of <see cref="CreateOwned"/>, holds.</summary>
+    public static T TargetOf<T>(IntPtr block) where T : class => GCHandle.FromIntPtr(ContextOf(block)).Target as T;
+
+    /// <summary>The function of a block of the system's, which takes the block first.</summary>
+    public static IntPtr FunctionOf(IntPtr block) => ((Layout*)block)->Function;
+
+    private static Descriptor* CreateOwnedDescriptor()
+    {
+        var descriptor = CreateDescriptor();
+        descriptor->Copy = (IntPtr)(delegate* unmanaged<IntPtr, IntPtr, void>)&OnCopied;
+        descriptor->Dispose = (IntPtr)(delegate* unmanaged<IntPtr, void>)&OnDisposed;
+        return descriptor;
+    }
+
+    // Never of one on the heap already, which is only counted.
+    [UnmanagedCallersOnly]
+    private static void OnCopied(IntPtr copy, IntPtr block)
+    {
+    }
+
+    [UnmanagedCallersOnly]
+    private static void OnDisposed(IntPtr block) => GCHandle.FromIntPtr(ContextOf(block)).Free();
 
     private static Descriptor* CreateDescriptor()
     {
@@ -60,5 +107,7 @@ public static unsafe class ObjCBlock
     {
         public nuint Reserved;
         public nuint Size;
+        public IntPtr Copy;
+        public IntPtr Dispose;
     }
 }
