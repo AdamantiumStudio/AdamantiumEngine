@@ -28,6 +28,11 @@ namespace Adamantium.ECS.Components
         private WorldPosition endingPosition;
         // What a jump flies to: its distance from it shrinks by the same share each moment; null for a plain move.
         private WorldPosition? flightTarget;
+        private double paceTold = 1;
+        private double pace = 1;
+        private double heldBack;
+        private const double MostHeldBackMilliseconds = 3000;
+        private const double PaceRiseSeconds = 0.1;
         private QuaternionF flightTurnFrom;
         private QuaternionF flightTurnTo;
         private WorldPosition? center;
@@ -299,6 +304,12 @@ namespace Adamantium.ECS.Components
         public double SightDistance => _sightUnder is { } under && under.HeightOf(WorldPosition) < 0
             ? Math.Min(_sight, under.Distance)
             : _sight;
+
+        /// <summary>Slows a flight to <paramref name="share"/> of its pace this frame, a few seconds in all.</summary>
+        public void TellPace(double share)
+        {
+            paceTold = Math.Min(paceTold, Math.Clamp(share, 0, 1));
+        }
 
         /// <summary>Tells the camera it sees no farther than <paramref name="distance"/> meters this frame.</summary>
         public void TellSight(double distance)
@@ -731,6 +742,9 @@ namespace Adamantium.ECS.Components
         public WorldPosition Destination =>
             moveToObjectDone || Owner is not { Owner: null } ? WorldPosition : endingPosition;
 
+        public QuaternionF DestinationRotation =>
+            moveToObjectDone || flightTarget == null ? Rotation : flightTurnTo;
+
         /// <summary>What <see cref="JumpToObject"/> sent the camera to, on its way there and while it has that in its focus; null once it went or turned elsewhere.</summary>
         public Entity FindFocused()
         {
@@ -827,6 +841,8 @@ namespace Adamantium.ECS.Components
             moveTime = time;
             moveToObjectDone = false;
             moveToDuration = 0;
+            heldBack = 0;
+            pace = 1;
             startingOffset = Owner.Transform.Position;
             endingPosition = position;
             flightTarget = null;
@@ -840,6 +856,8 @@ namespace Adamantium.ECS.Components
             LookAtObject = lookAtObject;
             moveTime = time;
             moveToDuration = 0;
+            heldBack = 0;
+            pace = 1;
             startingOffset = Owner.Transform.Position;
             var away = MeasureInWorld(lookAtObject, out var target, out var size) ? FramingDistance(size) : UnframedDistance;
             flightTarget = target;
@@ -898,11 +916,23 @@ namespace Adamantium.ECS.Components
         private double FramingDistance(double size) =>
             (size / 2 + size / (2 * Math.Tan(float.DegreesToRadians(Fov / 2)))) * FramingMargin;
 
+        private double Paced(double milliseconds)
+        {
+            var most = heldBack < MostHeldBackMilliseconds ? paceTold : 1;
+            // Slowed at once, and picked up gradually: what is made comes in steps.
+            pace = Math.Min(most, pace + milliseconds / 1000 / PaceRiseSeconds);
+            heldBack += milliseconds * (1 - pace);
+            if (pace < 1)
+                Owner.NotifyUpdated(TimeSpan.FromMilliseconds(moveTime));
+
+            return milliseconds * pace;
+        }
+
         private void MoveToPoint(AppTime appTime)
         {
             if (!moveToObjectDone)
             {
-                moveToDuration += appTime.FrameTime * 1000;
+                moveToDuration += Paced(appTime.FrameTime * 1000);
                 var weight = Math.Min(moveToDuration / moveTime, 1);
                 if (flightTarget != null && flightTurnTo != flightTurnFrom)
                     Rotation = weight < 1 ? QuaternionF.Slerp(flightTurnFrom, flightTurnTo, Eased(weight)) : flightTurnTo;
@@ -995,6 +1025,7 @@ namespace Adamantium.ECS.Components
             }
 
             MoveToPoint(appTime);
+            paceTold = 1;
             LiftOverGround();
 
             // Whatever the camera type is. It used to tick only inside the Special branch, so the orientation gizmo
