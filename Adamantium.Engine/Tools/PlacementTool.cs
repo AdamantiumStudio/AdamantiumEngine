@@ -30,6 +30,7 @@ public sealed class PlacementTool : PointerTool
     private readonly float lowest;
     private bool finished;
     private bool onSurface;
+    private bool snapped;
     private UniverseOutput _guidedOutput;
     private Vector2F _guidedPixel;
     private bool _placeRequested;
@@ -68,6 +69,8 @@ public sealed class PlacementTool : PointerTool
     /// scene shows by an icon; null for none.</summary>
     public Entity Icon { get; init; }
 
+    public IPlacementSnap Snap { get; init; }
+
     /// <summary>The scene of the output the ghost stands over - what is placed goes into it; null while over none.
     /// </summary>
     public Scene Scene { get; private set; }
@@ -86,6 +89,7 @@ public sealed class PlacementTool : PointerTool
         Under = null;
         Scene = null;
         onSurface = false;
+        snapped = false;
         if (finished)
         {
             return;
@@ -150,7 +154,12 @@ public sealed class PlacementTool : PointerTool
         // On what the output it is placed over shows.
         var scene = _guidedOutput?.Scene ?? Tools.Scene;
         Scene = scene;
-        if (TryFindSurface(scene.RootEntities, Ground(), camera, ray, out var point, out var hit))
+        if (Snap != null && Snap.TrySnap(scene, ray, out var point))
+        {
+            onSurface = true;
+            snapped = true;
+        }
+        else if (TryFindSurface(scene.RootEntities, Ground(), camera, ray, out point, out var hit))
         {
             onSurface = true;
             if (hit != null)
@@ -180,14 +189,14 @@ public sealed class PlacementTool : PointerTool
             return;
         }
 
-        if (onSurface)
+        if (onSurface && !snapped)
         {
             var depth = Vector3<double>.Dot(point - camera.WorldPosition, camera.Forward.As<double>());
             lastDepth = IsFlat(camera) ? depth : Math.Max(depth, camera.ZNear * 2);
             depthCamera = camera;
         }
 
-        var position = RestOn(point, lowest, Turn);
+        var position = snapped ? point : RestOn(point, lowest, Turn);
         Position = position;
         var turn = Matrix4x4.CreateFromQuaternion(Turn.As<float>());
         var cameras = Tools.Observatory.CurrentCameras;

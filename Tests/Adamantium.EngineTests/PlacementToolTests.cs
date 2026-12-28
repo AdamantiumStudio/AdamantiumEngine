@@ -257,6 +257,38 @@ public class PlacementToolTests
         });
     }
 
+    [Test]
+    public void AGhostWithPlacesOfItsOwn_GoesDownThere_WhateverIsUnderThePointer()
+    {
+        var (tools, output, scene) = GuidedScene();
+        scene.LookFrom(new WorldPosition(0, -10, -20), new WorldPosition(0, -10, 0));
+        var own = new WorldPosition(5e9, -3e9, 7e9);
+        var placement = new PlacementTool(new Adamantium.ECS.Entity(null, "Dropped")) { Snap = new PlaceOfItsOwn(own) };
+        var outcome = new Outcome(placement);
+        tools.Tool = placement;
+
+        placement.Guide(output, new Vector2F(400, 10));
+        tools.Update(new Adamantium.Core.AppTime());
+        var led = placement.Position;
+        placement.PlaceWhereGuided();
+        tools.Update(new Adamantium.Core.AppTime());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(led, Is.EqualTo(own));
+            Assert.That(outcome.Placed, Is.True);
+        });
+    }
+
+    private sealed class PlaceOfItsOwn(WorldPosition place) : IPlacementSnap
+    {
+        public bool TrySnap(Adamantium.ECS.Scene scene, in PickRay ray, out WorldPosition point)
+        {
+            point = place;
+            return true;
+        }
+    }
+
     private sealed class Outcome
     {
         public Outcome(PlacementTool placement)
