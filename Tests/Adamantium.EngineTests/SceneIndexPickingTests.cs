@@ -64,6 +64,21 @@ public class SceneIndexPickingTests
         Frame();
     }
 
+    // By less than its box in the index has to spare.
+    [Test]
+    public void AMeshsOwnBox_MovesHoweverLittleItDoes()
+    {
+        var index = universe.EntityWorld.MainScene.Index;
+        var cube = cubes.Find(static one => one.Visible && one.IsEnabled);
+        Assert.That(index.TryGetMeshBox(cube, out var before), Is.True);
+
+        cube.Transform.Position += new Vector3<double>(0.01, 0, 0);
+        Frame();
+
+        Assert.That(index.TryGetMeshBox(cube, out var after), Is.True);
+        Assert.That(after.Minimum.X - before.Minimum.X, Is.EqualTo(0.01).Within(1e-5));
+    }
+
     [Test]
     public void TheIndex_FindsWhatTheWalkFinds()
     {

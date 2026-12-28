@@ -57,6 +57,10 @@ public sealed class ShadowView
     private const double LeastSetBack = 0.4;
     private const double MostSetBack = 12;
 
+    // How much of its reach it gives shadows by itself in, the wider one joining in past that (ShadowEdge in
+    // Includes/ClusteredLights.fxh, of a side, and the texels read there).
+    private const double WholeShare = 0.87;
+
     /// <summary>Whether it has been placed and drawn: nothing is read of it before.</summary>
     internal bool IsDrawn { get; set; }
 
@@ -100,6 +104,16 @@ public sealed class ShadowView
             && Vector3<double>.Dot(center, Toward) + ReachOf(half, Toward) > middle.Z - Reach;
     }
 
+    // Whether all of a box, of the world, takes its shadow from the square alone, far enough from its edges.
+    internal bool Holds(in BoundingBox<double> box)
+    {
+        var center = (box.Minimum + box.Maximum) / 2;
+        var half = (box.Maximum - box.Minimum) / 2;
+        var room = Reach * WholeShare;
+        return IsWithin(Across, middle.X, center, half, room) && IsWithin(Down, middle.Y, center, half, room)
+            && IsWithin(Toward, middle.Z, center, half, room);
+    }
+
     // How far the eye has gone since it was placed, in meters.
     internal double OffFrom(WorldPosition eye) => (eye.ToVector() - placedFrom).Length();
 
@@ -132,6 +146,9 @@ public sealed class ShadowView
 
     private static bool IsOver(Vector3<double> along, double at, Vector3<double> center, Vector3<double> half,
         double reach) => Math.Abs(Vector3<double>.Dot(center, along) - at) <= reach + ReachOf(half, along);
+
+    private static bool IsWithin(Vector3<double> along, double at, Vector3<double> center, Vector3<double> half,
+        double reach) => Math.Abs(Vector3<double>.Dot(center, along) - at) + ReachOf(half, along) <= reach;
 
     private void LookFrom(WorldPosition eye)
     {

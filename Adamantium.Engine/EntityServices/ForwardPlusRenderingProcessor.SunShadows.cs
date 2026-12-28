@@ -30,6 +30,10 @@ public partial class ForwardPlusRenderingProcessor
     private static readonly int[] ShadowMoments = [0, 0, 1, 3];
     private const double ShadowGone = 0.08;
 
+    // How far something moves, in texels of a square, before that is drawn anew at once: moved farther, it would be
+    // shaded by where it was.
+    private const double ShadowMoved = 0.25;
+
     // How far a light turns before its shadows turn with it, as a sine: they move by steps too small to see, and
     // stand still between.
     private const double ShadowTurn = 0.0004;
@@ -48,6 +52,9 @@ public partial class ForwardPlusRenderingProcessor
     private readonly IRenderTarget[] shadowMaps = new IRenderTarget[4];
     private readonly ShadowCascade[] shadowCascades = new ShadowCascade[4];
     private readonly List<ShadowCaster> shadowCasters = [];
+
+    // The boxes of the meshes in each square as it was last drawn.
+    private readonly Dictionary<Entity, BoundingBox<double>>[] shadowBoxes = [new(), new(), new(), new()];
     private IDepthStencilBuffer shadowDepth;
     private Light shadowLight;
     private Vector3<double> shadowShines;
@@ -195,20 +202,14 @@ public partial class ForwardPlusRenderingProcessor
     {
         shadowFrame++;
         var skipped = false;
-        var collected = false;
+        CollectShadowCasters();
         foreach (var view in shadowViews)
         {
             var (around, reach) = ShadowPlaceOf(camera, view.Number);
-            if (!IsShadowDue(view, camera, reach))
+            if (!IsShadowDue(view, camera, reach) && !HasAnyMovedIn(view))
             {
                 skipped = true;
                 continue;
-            }
-
-            if (!collected)
-            {
-                collected = true;
-                CollectShadowCasters();
             }
 
             EnsureShadowMap(view);
@@ -242,6 +243,24 @@ public partial class ForwardPlusRenderingProcessor
         return shadowFrame % turns == ShadowMoments[view.Number]
             || view.OffFrom(camera.WorldPosition) > ShadowGone * reach
             || (view.Toward + shadowShines).Length() > ShadowTurnAtOnce;
+    }
+
+    // Whether a mesh there has moved since the square was drawn. One whole in a narrower square is shaded, and casts
+    // its shadow, by that one.
+    private bool HasAnyMovedIn(ShadowView view)
+    {
+        var least = ShadowMoved * 2 * view.Reach / view.Side;
+        var boxes = shadowBoxes[view.Number];
+        foreach (var caster in shadowCasters)
+        {
+            if (boxes.TryGetValue(caster.Entity, out var before)
+                && ((caster.Box.Minimum - before.Minimum).Length() > least
+                    || (caster.Box.Maximum - before.Maximum).Length() > least)
+                && !shadowViews[view.Number - 1].Holds(caster.Box))
+                return true;
+        }
+
+        return false;
     }
 
     // Where the square stands from the eye, and how far it reaches: round the ball that holds its part of the view,
@@ -301,7 +320,7 @@ public partial class ForwardPlusRenderingProcessor
     private void CollectShadowCaster(Entity entity, EntityDisplay shown, SceneIndex index)
     {
         if (entity.GetComponent<MeshData>() is not { Mesh: not null, IsEnabled: true, IsDrawn: true } data
-            || !Drawn(Display, shown).Shaded || !index.TryGetBox(entity, out var box)
+            || !Drawn(Display, shown).Shaded || !index.TryGetMeshBox(entity, out var box)
             || entity.Transform.GetMetadata(Window.Camera) is not { Enabled: true, Computed: true } placing)
             return;
 
@@ -345,10 +364,15 @@ public partial class ForwardPlusRenderingProcessor
 
     private void DrawMeshShadows(ShadowView view)
     {
+        var boxes = shadowBoxes[view.Number];
+        boxes.Clear();
         foreach (var caster in shadowCasters)
         {
-            if (view.Sees(caster.Box))
-                Enqueue(caster.Entity, caster.Data, caster.Material, caster.World, false, false);
+            if (!view.Sees(caster.Box))
+                continue;
+
+            boxes[caster.Entity] = caster.Box;
+            Enqueue(caster.Entity, caster.Data, caster.Material, caster.World, false, false);
         }
 
         if (groupsDrawn.Count == 0)
@@ -391,7 +415,10 @@ public partial class ForwardPlusRenderingProcessor
     private void ForgetShadows()
     {
         foreach (var view in shadowViews)
+        {
             view.IsDrawn = false;
+            shadowBoxes[view.Number].Clear();
+        }
     }
 
     // By the device that made them, which may no longer be the processor's.
