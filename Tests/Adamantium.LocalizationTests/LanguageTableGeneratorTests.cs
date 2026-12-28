@@ -287,6 +287,95 @@ public class LanguageTableGeneratorTests
         });
     }
 
+    private static GeneratedProject LibraryOfButtons(string rootNamespace) => LanguageTableHarness.Project(new Dictionary<string, string>
+    {
+        ["ButtonStrings.en.alang"] = """
+            <Language>
+                <Phrase Key="Paste" Text="Paste"/>
+                <Phrase Key="Copy" Text="Copy"/>
+                <Phrase Key="Files" Count="count" One="{count} file" Other="{count} files"/>
+                <Phrase Key="Rows" Text="Rows: {count}"/>
+            </Language>
+            """,
+        ["ButtonStrings.ru.alang"] = """
+            <Language>
+                <Phrase Key="Paste" Text="Вставить"/>
+                <Phrase Key="Copy" Text="Копировать"/>
+                <Phrase Key="Files" Text="Файлов: {count}"/>
+                <Phrase Key="Rows" Text="Строк: {count}"/>
+            </Language>
+            """,
+    }, new Dictionary<string, string> { ["RootNamespace"] = rootNamespace });
+
+    [Test]
+    public void AnApplication_OverridesALibrarysPhrase_InItsOwnBaseLanguage()
+    {
+        var library = LibraryOfButtons("Test.Overridden");
+        var application = LanguageTableHarness.Project(new Dictionary<string, string>
+        {
+            ["Localization/ButtonStrings.en.alang"] = """
+                <Language Overrides="ButtonStrings">
+                    <Phrase Key="Paste" Text="Put in"/>
+                    <Phrase Key="Rows" Count="count" One="{count} row" Other="{count} rows"/>
+                </Language>
+                """,
+        }, new Dictionary<string, string> { ["OutputType"] = "WinExe" }, [library.Reference]);
+        Assert.That(application.Errors, Is.Empty, LanguageTableHarness.Errors(application.Errors));
+
+        var table = Table(library, "Test.Overridden.ButtonStrings");
+        RuntimeHelpers.RunModuleConstructor(application.Load().ManifestModule.ModuleHandle);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(application.Warnings, Is.Empty, "a few phrases are an override, not a gap");
+            Assert.That(application.Source, Does.Not.Contain("partial class ButtonStrings"), "no table of the application's own");
+            foreach (var language in new[] { null, "en", "en-US", "de" })
+            {
+                Languages.Current = language;
+                Assert.That(Read(table, "Paste"), Is.EqualTo("Put in"), $"in {language ?? "no language"}");
+                Assert.That(Read(table, "Copy"), Is.EqualTo("Copy"), "the rest stays the library's");
+                Assert.That(Call(table, "Rows", 1), Is.EqualTo("1 row"), $"counted in {language ?? "no language"}");
+                Assert.That(Call(table, "Files", 2), Is.EqualTo("2 files"));
+            }
+
+            Languages.Current = "ru";
+            Assert.That(Read(table, "Paste"), Is.EqualTo("Вставить"), "the Russian of the library is not touched");
+            Assert.That(Call(table, "Rows", 1), Is.EqualTo("Строк: 1"));
+        });
+    }
+
+    [Test]
+    public void ABaseFileThatLooksLikeAnOverride_Warns_AndATableOfTheApplicationsOwnDoesNot()
+    {
+        var library = LibraryOfButtons("Test.Looked");
+        GeneratedProject Application(string file) => LanguageTableHarness.Project(
+            new Dictionary<string, string> { ["ButtonStrings.en.alang"] = file }, references: [library.Reference]);
+
+        var forgotten = Application("""<Language><Phrase Key="Paste" Text="Put in"/></Language>""");
+        var own = Application("""<Language><Phrase Key="Paste" Text="Put in"/><Phrase Key="Launch" Text="Launch"/></Language>""");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(forgotten.Warnings.Select(d => d.Id), Is.EqualTo(new[] { "AUL011" }));
+            Assert.That(forgotten.Warnings[0].GetMessage(), Does.Contain("Overrides=\"ButtonStrings\""), "it says what to write");
+            Assert.That(own.Warnings, Is.Empty, "a phrase the library lacks makes it a table of its own");
+            Assert.That(own.Errors, Is.Empty, LanguageTableHarness.Errors(own.Errors));
+        });
+    }
+
+    [TestCase("""<Language Overrides="NobodysStrings"><Phrase Key="Paste" Text="Put in"/></Language>""", "AUL008")]
+    [TestCase("""<Language Overrides="ButtonStrings"><Phrase Key="Launch" Text="Launch"/></Language>""", "AUL005")]
+    [TestCase("""<Language Overrides="class"><Phrase Key="Paste" Text="Put in"/></Language>""", "AUL003")]
+    [TestCase("""<Language Overides="ButtonStrings"><Phrase Key="Paste" Text="Put in"/></Language>""", "AUL004")]
+    public void AWrongOverride_IsABuildError(string file, string id)
+    {
+        var library = LibraryOfButtons("Test.Mistaken");
+        var project = LanguageTableHarness.Project(new Dictionary<string, string> { ["ButtonStrings.en.alang"] = file },
+            references: [library.Reference]);
+
+        Assert.That(project.Errors.Select(d => d.Id), Is.EqualTo(new[] { id }));
+    }
+
     private const string EnglishFiles = """
         <Language>
             <Phrase Key="Files" Count="count" One="{count} file" Other="{count} files"/>

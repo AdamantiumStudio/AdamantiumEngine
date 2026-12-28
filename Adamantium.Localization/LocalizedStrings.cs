@@ -56,9 +56,22 @@ public abstract class LocalizedStrings : INotifyPropertyChanged
         return true;
     }
 
-    private string Text(string key, object caseValue) =>
-        Translated(key, caseValue) ??
-        ((ILanguageTable)this).Find(key, _spoken ??= Answering(Languages.Current), caseValue);
+    private string Text(string key, object caseValue)
+    {
+        var translated = Translated(key, caseValue);
+        if (translated != null)
+        {
+            return translated;
+        }
+
+        // The table falls back to a language of its own, and that one may be overridden too.
+        var spoken = Spoken();
+        return Languages.TryTranslate(GetType(), spoken, key, caseValue, out var overridden)
+            ? overridden
+            : ((ILanguageTable)this).Find(key, spoken, caseValue);
+    }
+
+    private string Spoken() => _spoken ??= Answering(Languages.Current);
 
     // The value that chooses the case of a string written in cases: that of its choosing placeholder - the table's, or
     // that of a translation another assembly gave it. The values are in the order of the string's placeholders.
@@ -71,6 +84,7 @@ public abstract class LocalizedStrings : INotifyPropertyChanged
             chooser = Languages.ChooserOf(GetType(), language, key);
         }
 
+        chooser ??= Languages.ChooserOf(GetType(), Spoken(), key);
         if (chooser == null)
         {
             return null;

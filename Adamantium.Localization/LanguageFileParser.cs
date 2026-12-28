@@ -13,6 +13,11 @@ public static class LanguageFileParser
     /// <summary>The root element of a language file.</summary>
     public const string RootElement = "Language";
 
+    /// <summary>The attribute of the root element that names a library's table: the file changes that table's phrases, in
+    /// any language, the project's base one too, and makes no table of its own:
+    /// <c>&lt;Language Overrides="TextBoxStrings"&gt;</c>.</summary>
+    public const string OverridesAttribute = "Overrides";
+
     /// <summary>The element of one string of the table: <c>&lt;Phrase Key="Close" Text="Close"/&gt;</c>, or with the
     /// text inside the tag when it runs over lines.</summary>
     public const string PhraseElement = "Phrase";
@@ -90,19 +95,32 @@ public static class LanguageFileParser
         catch (XmlException e)
         {
             problems.Add(new LanguageProblem("AUL004", e.Message, Math.Max(1, e.LineNumber), Math.Max(1, e.LinePosition)));
-            return new LanguageFile(path, folder, table, language, entries, format, formatLine, problems);
+            // An editor reads a file still being typed: its root tag is whole long before the rest.
+            var named = OverriddenTableOf(content);
+            return new LanguageFile(path, folder, named ?? table, language, named != null, entries, format, formatLine, problems);
         }
 
         var root = document.Root;
         if (root == null || root.Name.LocalName != RootElement)
         {
             problems.Add(Problem("AUL004", LanguageMessages.LanguageFileRoot(RootElement, PhraseElement), root));
-            return new LanguageFile(path, folder, table, language, entries, format, formatLine, problems);
+            return new LanguageFile(path, folder, table, language, false, entries, format, formatLine, problems);
         }
 
-        foreach (var attribute in root.Attributes().Where(a => !a.IsNamespaceDeclaration))
+        foreach (var attribute in root.Attributes().Where(a => !a.IsNamespaceDeclaration && a.Name != OverridesAttribute))
         {
-            problems.Add(Problem("AUL004", LanguageMessages.LanguageRootAttribute(RootElement, attribute.Name.LocalName), attribute));
+            problems.Add(Problem("AUL004", LanguageMessages.LanguageRootAttribute(RootElement, OverridesAttribute, attribute.Name.LocalName), attribute));
+        }
+
+        var overrides = root.Attribute(OverridesAttribute);
+        if (overrides != null)
+        {
+            table = overrides.Value;
+            if (!CSharpIdentifiers.IsValid(table) || CSharpIdentifiers.IsKeyword(table))
+            {
+                problems.Add(Problem("AUL003", LanguageMessages.LanguageTableNameInvalid(table), overrides));
+                table = null;
+            }
         }
 
         foreach (var element in root.Elements())
@@ -128,7 +146,7 @@ public static class LanguageFileParser
             }
         }
 
-        return new LanguageFile(path, folder, table, language, entries, format, formatLine, problems);
+        return new LanguageFile(path, folder, table, language, overrides != null, entries, format, formatLine, problems);
     }
 
     /// <summary>The namespace a table in <paramref name="folder"/> is generated under: the root namespace and the folder,
@@ -145,6 +163,19 @@ public static class LanguageFileParser
     /// empty for a phrase whose placeholders cannot be read.</summary>
     public static IReadOnlyList<string> PlaceholdersOf(LanguageEntry entry) =>
         Placeholders.TryRead(entry, out var names, out _) ? names : [];
+
+    private static string OverriddenTableOf(string content)
+    {
+        try
+        {
+            using var reader = XmlReader.Create(new StringReader(content));
+            return reader.MoveToContent() == XmlNodeType.Element ? reader.GetAttribute(OverridesAttribute) : null;
+        }
+        catch (XmlException)
+        {
+            return null;
+        }
+    }
 
     private static void ReadEntry(XElement element, string language, List<LanguageEntry> entries, List<LanguageProblem> problems)
     {

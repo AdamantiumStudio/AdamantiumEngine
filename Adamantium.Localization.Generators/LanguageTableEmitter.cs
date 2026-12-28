@@ -49,7 +49,8 @@ internal static class LanguageTableEmitter
         var declared = new List<string>();
         var registration = new List<string>();
 
-        var groups = usable.GroupBy(f => (Folder: f.Folder.ToLowerInvariant(), f.Table));
+        // An override belongs to the library's table wherever the file lies.
+        var groups = usable.GroupBy(f => (Folder: f.IsOverride ? null : f.Folder.ToLowerInvariant(), f.Table));
         foreach (var group in groups)
         {
             var languages = new List<LanguageFile>();
@@ -64,9 +65,10 @@ internal static class LanguageTableEmitter
                 languages.Add(file);
             }
 
-            var baseFile = languages.FirstOrDefault(f => string.Equals(f.Language, settings.NeutralLanguage, StringComparison.OrdinalIgnoreCase));
+            var baseFile = languages.FirstOrDefault(f => !f.IsOverride && string.Equals(f.Language, settings.NeutralLanguage, StringComparison.OrdinalIgnoreCase));
             if (baseFile != null)
             {
+                ReportLooksLikeAnOverride(output, compilation, baseFile);
                 EmitTable(output, settings, baseFile, languages.Where(f => f != baseFile).ToList(), declared);
             }
             else
@@ -418,10 +420,12 @@ internal static class LanguageTableEmitter
         var candidates = FindTables(compilation, table);
         if (candidates.Count != 1)
         {
-            var message = candidates.Count == 0
-                ? LanguageMessages.TableNotFound(table, $"{table}.{settings.NeutralLanguage}{LanguageFileParser.Extension}",
-                    settings.NeutralLanguage)
-                : LanguageMessages.TableAmbiguous(table, string.Join(", ", candidates.Select(c => c.ToDisplayString())));
+            var message = candidates.Count > 1
+                ? LanguageMessages.TableAmbiguous(table, string.Join(", ", candidates.Select(c => c.ToDisplayString())))
+                : files[0].IsOverride
+                    ? LanguageMessages.OverriddenTableNotFound(table)
+                    : LanguageMessages.TableNotFound(table, $"{table}.{settings.NeutralLanguage}{LanguageFileParser.Extension}",
+                        settings.NeutralLanguage);
             foreach (var file in files)
             {
                 output.ReportDiagnostic(Create("AUL008", message, At(file.Path, 1, 1), true));
@@ -492,6 +496,18 @@ internal static class LanguageTableEmitter
             registration.Add($"{Localization}Languages.AddTranslation(typeof({type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat)}), " +
                              $"{Literal(file.Language)}, new global::System.Collections.Generic.Dictionary<string, string> {{ {string.Join(", ", strings)} }});");
             Declare(declared, file.Language);
+        }
+    }
+
+    private static void ReportLooksLikeAnOverride(SourceProductionContext output, Compilation compilation, LanguageFile file)
+    {
+        // A file with a phrase the library lacks is plainly a table of the project's own.
+        var known = file.Entries.Count == 0 ? null : FindTables(compilation, file.Table)
+            .FirstOrDefault(table => file.Entries.All(entry => table.GetMembers(entry.Key).Any(m => m.IsStatic)));
+        if (known != null)
+        {
+            output.ReportDiagnostic(Create("AUL011", LanguageMessages.LooksLikeAnOverride(file.Table, known.ToDisplayString(),
+                LanguageFileParser.RootElement, LanguageFileParser.OverridesAttribute), At(file.Path, 1, 1), false));
         }
     }
 
@@ -607,7 +623,7 @@ internal static class LanguageTableEmitter
             var assemblyName = assembly.Identity.Name;
             if (assemblyName.StartsWith("System", StringComparison.Ordinal) ||
                 assemblyName.StartsWith("Microsoft", StringComparison.Ordinal) ||
-                assemblyName is "mscorlib" or "netstandard")
+                assemblyName is "mscorlib" or "netstandard" || !assembly.TypeNames.Contains(name))
             {
                 continue;
             }
