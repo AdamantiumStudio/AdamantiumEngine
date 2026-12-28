@@ -352,16 +352,16 @@ namespace Adamantium.ECS.Components
 
         private void LiftOverGround()
         {
-            if (standingGround is not { } ground || Owner is not { Owner: null } entity)
+            if (standingGround is not { } ground || Owner == null || RidesOnSubject)
                 return;
 
             // Moved into the ground, or the ground risen over it: lifted straight up onto it - the move along the ground is
             // preserved, so the camera slides along it and climbs it.
             var up = (_zenith ?? WorldUp).As<double>();
-            var position = entity.Transform.Position;
+            var position = Standing;
             var over = Vector3<double>.Dot(position - ground, up);
             if (over < 0)
-                entity.Transform.Position = position - up * over;
+                Standing = position - up * over;
         }
 
         /// <summary>
@@ -584,7 +584,7 @@ namespace Adamantium.ECS.Components
             turning = true;
             turnFrom = Rotation;
             turnTo = target;
-            turnPivot = Owner.Transform.Position + ForwardOf(Rotation) * depth;
+            turnPivot = Standing + ForwardOf(Rotation) * depth;
             turnDistance = depth;
             turnElapsed = 0;
             turnTime = ProjectionTransitionTime;
@@ -602,7 +602,7 @@ namespace Adamantium.ECS.Components
             (float)(Width * PerspectiveProjection.M11 / (2 * depth)),
             (float)(Height * PerspectiveProjection.M22 / (2 * depth)));
 
-        private bool TurnsToIsometric() => Type == CameraType.Free && Owner.Owner == null;
+        private bool TurnsToIsometric() => Type == CameraType.Free;
 
         private Matrix4x4F BlendableProjection(CameraProjectionType type)
         {
@@ -619,7 +619,7 @@ namespace Adamantium.ECS.Components
         {
             if (Type == CameraType.Free)
             {
-                Owner.Transform.Position += Forward * (depth - matching);
+                Standing += Forward * (depth - matching);
                 FocusDistance = matching;
             }
             else if (Type.IsThirdPerson())
@@ -641,7 +641,7 @@ namespace Adamantium.ECS.Components
             if (Type == CameraType.Free)
             {
                 var view = Matrix4x4.CreateFromQuaternion<float>(rotation);
-                Owner.Transform.Position = turnPivot - new Vector3<double>(view.M13, view.M23, view.M33) * turnDistance;
+                Standing = turnPivot - new Vector3<double>(view.M13, view.M23, view.M33) * turnDistance;
             }
         }
         
@@ -676,7 +676,7 @@ namespace Adamantium.ECS.Components
             // A jump still under way is done at once: the turn is about what it flies to.
             if (!moveToObjectDone && flightTarget != null)
             {
-                Owner.Transform.Position = endingPosition;
+                Standing = endingPosition;
                 Rotation = flightTurnTo;
                 moveToObjectDone = true;
                 moveToDuration = 0;
@@ -687,9 +687,9 @@ namespace Adamantium.ECS.Components
             rotationTime = time;
             rotationDone = false;
             startingRotation = Rotation;
-            startingOffset = Owner.Transform.Position;
+            startingOffset = Standing;
             centerDistance = FocusDepth();
-            var focus = Owner.Transform.Position + ForwardOf(Rotation) * centerDistance;
+            var focus = Standing + ForwardOf(Rotation) * centerDistance;
             center = IsAtLookedAt(focus, centerDistance) ? focus : null;
             if (RidesOnSubject)
                 TurnRoundSubject(newRotation);
@@ -753,7 +753,7 @@ namespace Adamantium.ECS.Components
         }
 
         public WorldPosition Destination =>
-            moveToObjectDone || Owner is not { Owner: null } ? WorldPosition : endingPosition;
+            moveToObjectDone ? WorldPosition : endingPosition;
 
         public QuaternionF DestinationRotation =>
             moveToObjectDone || flightTarget == null ? Rotation : flightTurnTo;
@@ -774,9 +774,14 @@ namespace Adamantium.ECS.Components
         /// car on a planet that flies is of the car's way over the planet.</summary>
         public void Carry(WorldPosition from, WorldPosition to, Quaternion<double> turn)
         {
-            if (Owner is not { } entity)
+            if (Owner is not { } entity || GoesWithHost)
                 return;
 
+            CarryAlong(entity, from, to, turn);
+        }
+
+        private void CarryAlong(Entity entity, WorldPosition from, WorldPosition to, Quaternion<double> turn)
+        {
             WorldPosition Carried(WorldPosition point) =>
                 to + (turn.IsIdentity ? point - from : Vector3<double>.Transform(point - from, turn));
 
@@ -835,7 +840,7 @@ namespace Adamantium.ECS.Components
                     ? rotationToSync
                     : QuaternionF.Lerp(startingRotation, rotationToSync, (float)rotationDuration / rotationTime);
                 if (center is { } pivot)
-                    Owner.Transform.Position = pivot - ForwardOf(Rotation) * centerDistance;
+                    Standing = pivot - ForwardOf(Rotation) * centerDistance;
 
                 if (isLast)
                 {
@@ -856,7 +861,7 @@ namespace Adamantium.ECS.Components
             moveToDuration = 0;
             heldBack = 0;
             pace = 1;
-            startingOffset = Owner.Transform.Position;
+            startingOffset = Standing;
             endingPosition = position;
             flightTarget = null;
             center = null;
@@ -871,7 +876,7 @@ namespace Adamantium.ECS.Components
             moveToDuration = 0;
             heldBack = 0;
             pace = 1;
-            startingOffset = Owner.Transform.Position;
+            startingOffset = Standing;
             var away = MeasureInWorld(lookAtObject, out var target, out var size) ? FramingDistance(size) : UnframedDistance;
             flightTarget = target;
             // A turn still under way goes on as the flight's own.
@@ -887,6 +892,8 @@ namespace Adamantium.ECS.Components
             }
 
             endingPosition = target - forward * away;
+            LeavesHost |= RidesOnSubject;
+            viewTurnsEntity |= RidesOnSubject;
             Type = CameraType.Free;
             FocusDistance = away;
             if (ProjectionType == CameraProjectionType.Ortho)
@@ -950,12 +957,12 @@ namespace Adamantium.ECS.Components
                 if (flightTarget != null && flightTurnTo != flightTurnFrom)
                     Rotation = weight < 1 ? QuaternionF.Slerp(flightTurnFrom, flightTurnTo, Eased(weight)) : flightTurnTo;
 
-                Owner.Transform.Position = flightTarget is { } target
+                Standing = flightTarget is { } target
                     ? FlightPoint(target, weight)
                     : WorldPosition.Lerp(startingOffset, endingPosition, weight);
                 if (moveToDuration >= moveTime)
                 {
-                    Owner.Transform.Position = endingPosition;
+                    Standing = endingPosition;
                     moveToObjectDone = true;
                     moveToDuration = 0;
                     SetFreeCamera();
@@ -1400,41 +1407,6 @@ namespace Adamantium.ECS.Components
             Radius = distance;
         }
 
-        private void FollowEntityTurn()
-        {
-            if (Type == CameraType.Special && Owner.Owner == null && entityTurnKnown)
-            {
-                var turning = QuaternionF.Conjugate(Rotation);
-                if (Owner.Transform.Rotation.As<float>() != turning)
-                    Owner.Transform.Rotation = turning.As<double>();
-
-                knownEntityTurn = Owner.Transform.Rotation;
-                return;
-            }
-
-            if (Type != CameraType.Free || Owner.Owner != null)
-            {
-                entityTurnKnown = false;
-                return;
-            }
-
-            var turn = Owner.Transform.Rotation;
-            var turnedByOthers = entityTurnKnown ? turn != knownEntityTurn : !Same(turn.As<float>(), QuaternionF.Identity);
-            // The camera turns in float: the entity's double turn is the camera's if it rounds to it.
-            var cameraTurn = QuaternionF.Conjugate(Rotation);
-            if (turnedByOthers)
-            {
-                Rotation = QuaternionF.Conjugate(turn.As<float>());
-            }
-            else if (turn.As<float>() != cameraTurn)
-            {
-                Owner.Transform.Rotation = cameraTurn.As<double>();
-            }
-
-            knownEntityTurn = Owner.Transform.Rotation;
-            entityTurnKnown = true;
-        }
-
         private static bool Same(QuaternionF a, QuaternionF b) =>
             Math.Abs(QuaternionF.Dot(a, b)) > 0.99999f * a.Length() * b.Length();
 
@@ -1495,7 +1467,7 @@ namespace Adamantium.ECS.Components
         {
             if (Type == CameraType.Free)
             {
-                Owner.Transform.Position += Vector3<double>.Multiply(Right, relativeX);
+                Standing += Vector3<double>.Multiply(Right, relativeX);
             }
         }
 
@@ -1504,7 +1476,7 @@ namespace Adamantium.ECS.Components
         {
             if (Type == CameraType.Free)
             {
-                Owner.Transform.Position += Vector3<double>.Multiply(Up, relativeY);
+                Standing += Vector3<double>.Multiply(Up, relativeY);
             }
         }
 
@@ -1517,7 +1489,7 @@ namespace Adamantium.ECS.Components
             }
             else if (Type == CameraType.Free)
             {
-                Owner.Transform.Position += Vector3<double>.Multiply(Forward, relativeZ);
+                Standing += Vector3<double>.Multiply(Forward, relativeZ);
                 var focus = FocusDistance - relativeZ;
                 if (focus >= Math.Max(FocusFloor, ZNear * 2) || focus > FocusDistance)
                 {
@@ -1604,7 +1576,7 @@ namespace Adamantium.ECS.Components
             var floor = Math.Max(FocusFloor, ZNear * 2);
             var reach = Math.Max(depth, floor) / ahead;
             var step = reach * (1 - Math.Pow(ZoomStep, -notches));
-            Owner.Transform.Position += Vector3<double>.Multiply(direction, step);
+            Standing += Vector3<double>.Multiply(direction, step);
             var focus = FocusDistance - step * ahead;
             if (focus >= floor || focus > FocusDistance)
             {
@@ -1729,9 +1701,9 @@ namespace Adamantium.ECS.Components
                 }
 
                 var depth = FocusDepth();
-                var pivot = Owner.Transform.Position + ForwardOf(Rotation) * depth;
+                var pivot = Standing + ForwardOf(Rotation) * depth;
                 Rotation = QuaternionF.Multiply(Rotation, yaw);
-                Owner.Transform.Position = pivot - ForwardOf(Rotation) * depth;
+                Standing = pivot - ForwardOf(Rotation) * depth;
                 isometricRotation = Rotation;
                 return;
             }
@@ -1855,9 +1827,9 @@ namespace Adamantium.ECS.Components
 
         private void StopLeveling() => _leveling = false;
 
-        /// <summary>Whether <see cref="Orbit"/> turns this camera: a free one standing on its own - a flight or a turn
-        /// under way is dropped for it - not one riding on a host or following one.</summary>
-        public bool CanOrbit => Owner is { Owner: null } && !Type.IsThirdPerson() && Type != CameraType.FirstPerson;
+        /// <summary>Whether <see cref="Orbit"/> turns this camera: a free one, on its own or under a host - a flight
+        /// or a turn under way is dropped for it - not one that follows its host.</summary>
+        public bool CanOrbit => Owner != null && !Type.IsThirdPerson() && Type != CameraType.FirstPerson;
 
         /// <summary>Turns a free camera about <paramref name="pivot"/>, a point in the world, by
         /// <paramref name="pitchDegrees"/> up and down and <paramref name="yawDegrees"/> sideways, as
@@ -1872,8 +1844,6 @@ namespace Adamantium.ECS.Components
             }
 
             CancelTravel();
-            var entity = Owner;
-
             // Where the camera stands from the pivot, in the axes of its view: the same after the turn. In doubles: the
             // pivot may be far off, and a long drag would wear a float offset down frame by frame.
             var fromPivot = WorldPosition - pivot;
@@ -1881,7 +1851,7 @@ namespace Adamantium.ECS.Components
             Turn(pitchDegrees, yawDegrees, style);
 
             var turned = Matrix4x4F.Transpose(Matrix4x4.CreateFromQuaternion<float>(Rotation)).As<double>();
-            entity.Transform.Position = pivot + Vector3<double>.TransformNormal(inView, turned) - TravelOffset;
+            Standing = pivot + Vector3<double>.TransformNormal(inView, turned) - TravelOffset;
         }
 
         private static QuaternionF Pitched(QuaternionF rotation, float degrees) =>
@@ -2045,7 +2015,7 @@ namespace Adamantium.ECS.Components
         {
             if (Type == CameraType.Free)
             {
-                Owner.Transform.Position = position;
+                Standing = position;
             }
         }
 
@@ -2055,7 +2025,7 @@ namespace Adamantium.ECS.Components
             if (Type == CameraType.Free)
             {
                 // convert to offset world presentation (float)
-                var toLookAt = lookAt - Owner.Transform.Position;
+                var toLookAt = lookAt - Standing;
                 Vector3F up = new Vector3F(ViewMatrix.M12, ViewMatrix.M22, ViewMatrix.M32);
 
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(Vector3F.Zero, toLookAt.As<float>(), up);
@@ -2072,6 +2042,7 @@ namespace Adamantium.ECS.Components
         public override void SetFirstPersonCamera(WorldPosition position, QuaternionF objectRotation, Double faceDistance)
         {
             Type = CameraType.FirstPerson;
+            LeavesHost = false;
 
             Owner.Transform.Position = position;
             Radius = faceDistance;
@@ -2144,6 +2115,7 @@ namespace Adamantium.ECS.Components
                     Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(initialRelRotation.X));
                 }
                 Type = desiredType;
+                LeavesHost = false;
             }
         }
 
@@ -2211,6 +2183,8 @@ namespace Adamantium.ECS.Components
             {
                 ViewMatrix.Decompose(out _, out var looking, out _);
                 Rotation = looking;
+                LeavesHost = Subject != null;
+                viewTurnsEntity = true;
             }
 
             Type = CameraType.Free;
