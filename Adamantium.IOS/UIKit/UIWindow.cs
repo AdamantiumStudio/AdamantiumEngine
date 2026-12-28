@@ -22,6 +22,7 @@ public static unsafe class UIWindow
     private static readonly IntPtr InitWithSceneSelector = ObjCRuntime.RegisterSelector("initWithWindowScene:");
     private static readonly IntPtr SetSceneSelector = ObjCRuntime.RegisterSelector("setWindowScene:");
     private static readonly IntPtr SetRootSelector = ObjCRuntime.RegisterSelector("setRootViewController:");
+    private static readonly IntPtr RootSelector = ObjCRuntime.RegisterSelector("rootViewController");
     private static readonly IntPtr SetViewSelector = ObjCRuntime.RegisterSelector("setView:");
     private static readonly IntPtr SetHiddenSelector = ObjCRuntime.RegisterSelector("setHidden:");
     private static readonly IntPtr MakeKeyAndVisibleSelector = ObjCRuntime.RegisterSelector("makeKeyAndVisible");
@@ -44,6 +45,9 @@ public static unsafe class UIWindow
         NSObject.Send(window, SetRootSelector, controller);
         NSObject.Release(controller);
     }
+
+    /// <summary>The UIViewController behind the content of <see cref="SetContent"/>, owned by the window.</summary>
+    public static IntPtr ControllerOf(IntPtr window) => NSObject.Send(window, RootSelector);
 
     /// <summary>Keeps the window over all of a lower level, whichever is shown last: <see cref="AlertLevel"/>, or 0, a
     /// window's own.</summary>
