@@ -4,7 +4,7 @@
     <Phrase Key="LanguageTableNameInvalid" Text="'{table}' cannot name a table: it becomes a class name"/>
     <Phrase Key="LanguageNameInvalid" Text="'{language}' is not a language name such as en, ru or pt-BR"/>
     <Phrase Key="LanguageFileRoot" Text="A language file is &lt;{root}&gt; with &lt;{phrase} Key=&quot;...&quot;&gt; entries"/>
-    <Phrase Key="LanguageRootAttribute" Text="&lt;{root}&gt; takes no attributes; '{attribute}' is not one"/>
+    <Phrase Key="LanguageRootAttribute" Text="&lt;{root}&gt; takes one attribute, {overrides}; '{attribute}' is not it"/>
     <Phrase Key="LanguageFormatTwice" Text="A language file has one &lt;{format}&gt;"/>
     <Phrase Key="LanguageStrayElement" Text="&lt;{element}&gt; is not part of a language file: it holds &lt;{phrase}&gt; and one &lt;{format}&gt;"/>
     <Phrase Key="PhraseNeedsKey" Text="&lt;{phrase}&gt; needs a Key"/>
@@ -34,6 +34,8 @@
     <Phrase Key="LacksCase" Text="{key} lacks the case {cases} the base text gives"/>
     <Phrase Key="LacksCases" Text="{key} lacks the cases {cases} the base text gives"/>
     <Phrase Key="TableNotFound" Text="{table} has no {file} here (the base language is {language}), and no referenced assembly has a table named {table}"/>
+    <Phrase Key="OverriddenTableNotFound" Text="No referenced assembly has a table named {table} to override"/>
+    <Phrase Key="LooksLikeAnOverride" Text="This file makes a table of its own and leaves {known} as it is. To change the phrases of that one, write &lt;{root} {overrides}=&quot;{table}&quot;&gt;"/>
     <Phrase Key="TableAmbiguous" Text="{table} names more than one table: {tables}"/>
     <Phrase Key="TableHasNoKey" Text="{table} has no '{key}'"/>
     <Phrase Key="FormatsInLibrary" Text="Only an application sets how a language writes dates and numbers; a library leaves it to the application"/>

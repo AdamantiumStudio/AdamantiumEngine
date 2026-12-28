@@ -4,7 +4,7 @@
     <Phrase Key="LanguageTableNameInvalid" Text="'{table}' не может быть именем таблицы: из него получается имя класса"/>
     <Phrase Key="LanguageNameInvalid" Text="'{language}' - не имя языка вроде en, ru или pt-BR"/>
     <Phrase Key="LanguageFileRoot" Text="Языковой файл - это &lt;{root}&gt; с записями &lt;{phrase} Key=&quot;...&quot;&gt;"/>
-    <Phrase Key="LanguageRootAttribute" Text="У &lt;{root}&gt; нет атрибутов; '{attribute}' здесь не нужен"/>
+    <Phrase Key="LanguageRootAttribute" Text="У &lt;{root}&gt; один атрибут, {overrides}; '{attribute}' здесь не нужен"/>
     <Phrase Key="LanguageFormatTwice" Text="В языковом файле один &lt;{format}&gt;"/>
     <Phrase Key="LanguageStrayElement" Text="&lt;{element}&gt; не входит в языковой файл: в нём только &lt;{phrase}&gt; и один &lt;{format}&gt;"/>
     <Phrase Key="PhraseNeedsKey" Text="&lt;{phrase}&gt; нужен Key"/>
@@ -34,6 +34,8 @@
     <Phrase Key="LacksCase" Text="У {key} нет варианта {cases}, который есть в базовом тексте"/>
     <Phrase Key="LacksCases" Text="У {key} нет вариантов {cases}, которые есть в базовом тексте"/>
     <Phrase Key="TableNotFound" Text="Для {table} здесь нет {file} (базовый язык - {language}), и ни в одной подключённой сборке нет таблицы {table}"/>
+    <Phrase Key="OverriddenTableNotFound" Text="Ни в одной подключённой сборке нет таблицы {table}, которую можно изменить"/>
+    <Phrase Key="LooksLikeAnOverride" Text="Этот файл создаёт свою таблицу и не меняет {known}. Чтобы изменить фразы той таблицы, напишите &lt;{root} {overrides}=&quot;{table}&quot;&gt;"/>
     <Phrase Key="TableAmbiguous" Text="Имя {table} подходит к нескольким таблицам: {tables}"/>
     <Phrase Key="TableHasNoKey" Text="В {table} нет '{key}'"/>
     <Phrase Key="FormatsInLibrary" Text="Как язык записывает даты и числа, задаёт только приложение; библиотека оставляет это приложению"/>
