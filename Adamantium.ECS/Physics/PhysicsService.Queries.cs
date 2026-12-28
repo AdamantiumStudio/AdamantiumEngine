@@ -36,6 +36,26 @@ public sealed partial class PhysicsService
     }
 
     /// <inheritdoc/>
+    public bool TryDefineLayer(string name, bool collidesWithItself, out Layer layer)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
+        layer = default;
+        if (_simulation == null)
+            return false;
+
+        var layers = _simulation.Layers;
+        if (layers.TryFind(name, out layer))
+            return true;
+
+        if (!layers.TryDefine(name))
+            return false;
+
+        layer = layers[name];
+        layers.SetCollides(layer, layer, collidesWithItself);
+        return true;
+    }
+
+    /// <inheritdoc/>
     public bool RayCast(WorldPosition origin, Vector3F direction, float maxDistance, out EntityRayHit hit,
         in EntityQueryFilter filter = default)
     {

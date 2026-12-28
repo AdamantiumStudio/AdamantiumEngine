@@ -63,6 +63,11 @@ public interface IPhysicsService : IGameService
     /// <summary>The layer of the game playing named <paramref name="name"/>; false where there is none, or no game plays.</summary>
     bool TryFindLayer(string name, out Layer layer);
 
+    /// <summary>The layer named <paramref name="name"/>, made for the game playing alone where <see cref="Project"/>
+    /// names none; one made collides with every other, and with itself if <paramref name="collidesWithItself"/>. One
+    /// there already stays as it is. False where all layers are named, or no game plays.</summary>
+    bool TryDefineLayer(string name, bool collidesWithItself, out Layer layer);
+
     /// <summary>The velocity of <paramref name="entity"/>'s body as the last step left it, in meters per second.</summary>
     Vector3F GetLinearVelocity(Entity entity);
 
