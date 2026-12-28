@@ -83,6 +83,15 @@ public sealed class SceneIndex
         return false;
     }
 
+    /// <summary>The box of the mesh of <paramref name="entity"/> itself, which moves whenever that does; false when the
+    /// index does not hold it.</summary>
+    public bool TryGetMeshBox(Entity entity, out BoundingBox<double> box)
+    {
+        var isThere = entries.TryGetValue(entity, out var entry);
+        box = entry.Box;
+        return isThere;
+    }
+
     /// <summary>Lets go of every entity this frame did not meet: taken out of the world, or no longer a mesh.</summary>
     public void EndFrame()
     {

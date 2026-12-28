@@ -78,6 +78,37 @@ public partial class RayTracedViewTests
         Assert.That(PixelsApart(without, with, 12), Is.LessThan(Size * Size / 400));
     }
 
+    // Far enough from the eye for the wider squares, not all of which are drawn in every frame.
+    [TestCase(35)]
+    [TestCase(130)]
+    public void AMovingBox_IsShadedByWhereItIs_ByMaps(double away)
+    {
+        var light = AddShadowingLight(LightType.Directional, false);
+        var size = away / 12;
+        AddBox(new Vector3<double>(away, 0.1, away), new WorldPosition(0, size, 0), Matt(LightingModel.PBR));
+        var box = AddBox(new Vector3<double>(size, size, size), WorldPosition.Zero, Matt(LightingModel.PBR));
+        _processor.Display = ViewDisplay.Shaded;
+        _processor.HasShadowMaps = true;
+        var eye = new WorldPosition(0, -away * 0.8, -away * 0.6);
+        Draw(eye, WorldPosition.Zero, $"maps-moving-{away}-0.png");
+        for (var step = 1; step <= 5; step++)
+        {
+            box.Transform.Position = new WorldPosition(step * size * 0.3, 0, 0);
+            RunFrame();
+            var going = ReadPicture($"maps-moving-{away}-{step}.png");
+            var there = Draw(eye, WorldPosition.Zero, $"maps-moving-{away}-there.png", 10);
+
+            Assert.That(PixelsApart(going, there, 12), Is.LessThan(Size * Size / 2000), $"step {step}");
+        }
+
+        box.Transform.Position = WorldPosition.Zero;
+        light.IsWithShadows = false;
+        var without = Draw(eye, WorldPosition.Zero, $"maps-moving-{away}-off.png");
+        light.IsWithShadows = true;
+        var with = Draw(eye, WorldPosition.Zero, $"maps-moving-{away}-on.png", 10);
+        Assert.That(PixelsApart(with, without, 12), Is.GreaterThan(Size * Size / 500), "in shadow");
+    }
+
     // As near alike as two lights are, neither has a shadow by maps: the one cannot give its up at once for the
     // other's.
     [Test]
