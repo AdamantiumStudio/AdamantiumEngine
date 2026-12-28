@@ -96,6 +96,46 @@ public sealed class Scene
         }
     }
 
+    public Camera GameCamera
+    {
+        get
+        {
+            foreach (var camera in Components.Of<Camera>())
+            {
+                if (camera.IsGameCamera)
+                {
+                    return camera;
+                }
+            }
+
+            return null;
+        }
+        set
+        {
+            foreach (var other in Components.Of<Camera>())
+            {
+                if (other != value && other.IsGameCamera)
+                {
+                    other.IsGameCamera = false;
+                }
+            }
+
+            if (value is { IsGameCamera: false })
+            {
+                value.IsGameCamera = true;
+            }
+            else if (value != null)
+            {
+                RaiseGameCameraChanged();
+            }
+        }
+    }
+
+    /// <summary>Raised as a camera becomes <see cref="GameCamera"/>, on the world's thread.</summary>
+    public event EventHandler GameCameraChanged;
+
+    internal void RaiseGameCameraChanged() => GameCameraChanged?.Invoke(this, EventArgs.Empty);
+
     /// <summary>The scene's other one-of-a-kind objects - its lights.</summary>
     public Satellites Satellites { get; }
 

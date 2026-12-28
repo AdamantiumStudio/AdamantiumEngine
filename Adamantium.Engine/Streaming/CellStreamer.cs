@@ -4,13 +4,13 @@ using System.Collections.Generic;
 namespace Adamantium.Engine.Streaming;
 
 /// <summary>Keeps a <see cref="ICellSource"/>'s cells made around observers, a frame at a time
-/// (<see cref="Update"/>): the cells a <see cref="ISpacePartition"/> chooses for them - cut further where one is beside a
-/// cell more than a level finer - are made, and the cells over them -
-/// the roots first, then those that look coarsest - a few a frame; each shows once made, a parent standing in for
-/// children still being made and children made before for a parent - and no cell beside one more than a level coarser,
-/// whose edges could not meet; the rest are let go once even a partition a little
-/// finer or coarser (<see cref="Hysteresis"/>) would not want them, so nothing flickers on a border. Only what is wanted
-/// is held.</summary>
+/// (<see cref="Update"/>): the cells a <see cref="ISpacePartition"/> chooses for them - cut further where one is
+/// beside a cell more than a level finer - are made, and the cells over them - the roots first, then those without
+/// which what looks coarsest cannot show finer - a few a frame; each shows once made, a parent standing in for children
+/// still being made and children made before for a parent - and no cell beside one more than a level coarser, whose
+/// edges could not meet; the rest are let go once even a partition a little finer or coarser
+/// (<see cref="Hysteresis"/>) would not want them, so nothing flickers on a border. Only what is wanted is held.
+/// </summary>
 public sealed class CellStreamer
 {
     private readonly ISpacePartition partition;
@@ -36,6 +36,8 @@ public sealed class CellStreamer
     private readonly List<CellKey> givenWay = [];
     private readonly List<CellKey> neighbors = [];
     private readonly List<CellKey> roots = [];
+    private readonly List<CellKey> cutFinestFirst = [];
+    private readonly Dictionary<CellKey, double> errorHeldUpBy = new();
     private readonly List<(CellKey Cell, (double Error, int Level) Order)> candidates = [];
     private readonly PriorityQueue<CellKey, (double Error, int Level)> next = new();
     private readonly List<CellKey> released = [];
@@ -273,10 +275,6 @@ public sealed class CellStreamer
         }
     }
 
-    // The wanted cells not asked for yet - the roots, which cover the whole space, then those that look coarsest, the
-    // coarser of two that look alike - while room is. A cell looks coarser than the finer ones under it, so a parent still
-    // comes before its children; but the cells under an observer come before the coarse ones far off, which would hold
-    // them up level by level.
     private void AskForNext(IReadOnlyList<StreamingObserver> observers)
     {
         var loading = 0;
@@ -293,12 +291,19 @@ public sealed class CellStreamer
         candidates.Clear();
         foreach (var cell in wanted)
         {
-            if (requested.Contains(cell))
-                continue;
+            if (!requested.Contains(cell))
+                candidates.Add((cell, (0, cell.Level)));
+        }
 
-            // Each one's error worked out once; a root before any other.
-            var error = partition.TryGetParent(cell, out _) ? partition.ErrorOf(cell, observers) : double.PositiveInfinity;
-            candidates.Add((cell, (-error, cell.Level)));
+        if (candidates.Count == 0)
+            return;
+
+        WeighWhatIsHeldUp(observers);
+        for (var index = 0; index < candidates.Count; index++)
+        {
+            var cell = candidates[index].Cell;
+            var error = partition.TryGetParent(cell, out var parent) ? errorHeldUpBy[parent] : double.PositiveInfinity;
+            candidates[index] = (cell, (-error, cell.Level));
         }
 
         // Only the first few are taken: the rest are never put in order.
@@ -310,6 +315,39 @@ public sealed class CellStreamer
             MarkOver(cell);
             source.Load(cell);
         }
+    }
+
+    private void WeighWhatIsHeldUp(IReadOnlyList<StreamingObserver> observers)
+    {
+        cutFinestFirst.Clear();
+        errorHeldUpBy.Clear();
+        foreach (var cell in wanted)
+        {
+            if (partition.TryGetParent(cell, out var parent) && !errorHeldUpBy.ContainsKey(parent))
+            {
+                errorHeldUpBy.Add(parent, partition.ErrorOf(parent, observers));
+                cutFinestFirst.Add(parent);
+            }
+        }
+
+        cutFinestFirst.Sort(static (one, other) => other.Level.CompareTo(one.Level));
+        // Children show with all their siblings only, beside cells a level coarser at the most.
+        foreach (var cell in cutFinestFirst)
+        {
+            var error = errorHeldUpBy[cell];
+            HoldUp(cell, error);
+            neighbors.Clear();
+            partition.GetNeighbors(cell, neighbors);
+            foreach (var neighbor in neighbors)
+                HoldUp(neighbor, error);
+        }
+    }
+
+    private void HoldUp(CellKey cell, double error)
+    {
+        if (partition.TryGetParent(cell, out var parent) && errorHeldUpBy.TryGetValue(parent, out var known)
+            && known < error)
+            errorHeldUpBy[parent] = error;
     }
 
     // Each root shown as the chosen cells under it are, as far as they are ready.

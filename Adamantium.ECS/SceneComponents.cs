@@ -203,6 +203,11 @@ public sealed class SceneComponents
             coming.IsPlayerControlled = false;
         }
 
+        if (component is Camera { IsGameCamera: true } marked && _scene.GameCamera != null)
+        {
+            marked.IsGameCamera = false;
+        }
+
         var type = component.GetType();
         if (!_pools.TryGetValue(type, out var pool))
         {
@@ -214,6 +219,9 @@ public sealed class SceneComponents
         pool.Add(component, entity);
         if (component is CameraBase)
             _scene.Cameras.Add(entity);
+
+        if (component is Camera { IsGameCamera: true })
+            _scene.RaiseGameCameraChanged();
     }
 
     private void Remove(IComponent component)

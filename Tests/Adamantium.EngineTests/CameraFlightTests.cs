@@ -156,6 +156,43 @@ public class CameraFlightTests
         });
     }
 
+    [Test]
+    public void AJumpToldToWait_StandsUntilToldNoMore()
+    {
+        var (camera, target) = CameraAndCube();
+        camera.JumpToObject(body, 400);
+        Frames(camera, 200);
+        var stopped = camera.WorldPosition;
+        for (var frame = 0; frame < 20; frame++)
+        {
+            camera.TellPace(0);
+            Frames(camera, 1);
+        }
+
+        var waited = camera.WorldPosition;
+        Frames(camera, 600);
+        Assert.Multiple(() =>
+        {
+            Assert.That((waited - stopped).Length(), Is.LessThan(1e-9));
+            Assert.That(camera.WorldPosition, Is.EqualTo(camera.Destination));
+            Assert.That((camera.WorldPosition - target).Length(), Is.EqualTo(camera.FocusDistance).Within(1e-3).Percent);
+        });
+    }
+
+    [Test]
+    public void AJumpToldToWaitForever_StillArrives()
+    {
+        var (camera, target) = CameraAndCube();
+        camera.JumpToObject(body, 400);
+        for (var passed = 0.0; passed < 5; passed += FrameSeconds)
+        {
+            camera.TellPace(0);
+            Frames(camera, 1);
+        }
+
+        Assert.That((camera.WorldPosition - target).Length(), Is.EqualTo(camera.FocusDistance).Within(1e-3).Percent);
+    }
+
     private Entity body;
 
     private (Camera Camera, WorldPosition Target) CameraAndCube()

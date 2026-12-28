@@ -237,7 +237,7 @@ public static class SceneCapture
                 Type = camera.Type, Projection = camera.ProjectionType, FieldOfView = camera.Fov,
                 Near = camera.ZNear, Far = camera.ZFar, OrthoScale = camera.OrthoScale,
                 Distance = camera.Type.IsThirdPerson() && camera.Radius > 0 ? camera.Radius : 0,
-                ReturnsOnItsOwn = camera.ReturnsOnItsOwn,
+                ReturnsOnItsOwn = camera.ReturnsOnItsOwn, IsGameCamera = camera.IsGameCamera,
                 IsEnabled = entity.IsEnabled
             };
             return placedCamera;

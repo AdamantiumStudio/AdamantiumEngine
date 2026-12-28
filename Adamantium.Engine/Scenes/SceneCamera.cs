@@ -33,6 +33,9 @@ public sealed class SceneCamera : ScenePlacement
     [XmlAttribute]
     public bool ReturnsOnItsOwn { get; set; } = true;
 
+    [XmlAttribute]
+    public bool IsGameCamera { get; set; }
+
     /// <summary>How far a perspective camera sees; infinitely far (<c>INF</c> in the file) unless told otherwise.
     /// </summary>
     [XmlAttribute]
@@ -62,4 +65,6 @@ public sealed class SceneCamera : ScenePlacement
     public bool ShouldSerializeDistance() => Distance > 0;
 
     public bool ShouldSerializeReturnsOnItsOwn() => !ReturnsOnItsOwn;
+
+    public bool ShouldSerializeIsGameCamera() => IsGameCamera;
 }

@@ -325,6 +325,12 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
         else if (_launch.View is { } view)
             _universe.LookFrom(view);
 
+        world.MainScene.GameCameraChanged += (_, _) =>
+        {
+            if (world.MainScene.GameCamera is { } marked)
+                _universe.LookThrough(marked);
+        };
+
         _run = GameRun.Start(world.MainScene);
         // Found by its scene: what edits the game outside its frames - the editor where the debugger holds it - tells the
         // game's services of it as the editor does while it plays.
