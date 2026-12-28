@@ -98,7 +98,7 @@ public class TransformService : EntityService
             camera.Update(appTime);
             if (runs)
             {
-                TakeOffWhenFree(camera);
+                TakeOffWhenLeaving(camera);
             }
         }
     }
@@ -119,11 +119,11 @@ public class TransformService : EntityService
         }
     }
 
-    private void TakeOffWhenFree(CameraBase camera)
+    private void TakeOffWhenLeaving(CameraBase camera)
     {
-        // Its travel over, its subject gone, the user's choice; a first-person camera rides on its host for good.
+        // Sent off from what it followed; a free one put under an entity stays there and goes with it.
         var entity = camera.Owner;
-        if (entity?.Owner == null || camera.Type.IsThirdPerson() || camera.Type == CameraType.FirstPerson) return;
+        if (entity?.Owner == null || !camera.LeavesHost) return;
 
         var scene = entity.Scene;
         entity.Transform.Position = entity.Transform.WorldPosition;

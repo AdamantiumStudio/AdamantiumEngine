@@ -232,8 +232,11 @@ public static class SceneCapture
             var placedCamera = new SceneCamera
             {
                 Uid = entity.Uid, Name = entity.Name ?? "", Position = entity.Transform.Position.ToVector(),
-                // A camera's own rotation is its view, the opposite turn of the way it faces.
-                Rotation = QuaternionF.Conjugate(camera.Rotation).As<double>(),
+                // A camera's own rotation is its view, the opposite turn of the way it faces; a free one under an
+                // entity is written as it is turned in that.
+                Rotation = entity.Owner != null && camera.Type == Graphics.Core.CameraType.Free
+                    ? entity.Transform.Rotation
+                    : QuaternionF.Conjugate(camera.Rotation).As<double>(),
                 Type = camera.Type, Projection = camera.ProjectionType, FieldOfView = camera.Fov,
                 Near = camera.ZNear, Far = camera.ZFar, OrthoScale = camera.OrthoScale,
                 Distance = camera.Type.IsThirdPerson() && camera.Radius > 0 ? camera.Radius : 0,

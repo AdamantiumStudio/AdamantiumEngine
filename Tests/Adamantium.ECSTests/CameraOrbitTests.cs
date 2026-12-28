@@ -1,6 +1,7 @@
 using Adamantium.Core;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
+using Adamantium.Graphics.Core;
 using Adamantium.Mathematics;
 using NUnit.Framework;
 
@@ -300,9 +301,11 @@ public class CameraOrbitTests
     }
 
     [Test]
-    public void ACameraRidingOnAHost_DoesNotOrbit()
+    public void ACameraThatFollowsItsHost_DoesNotOrbit()
     {
-        var camera = NewCamera(new Entity(null, "Host"));
+        var host = new Entity(null, "Host");
+        var camera = NewCamera(host);
+        camera.SetThirdPersonCamera(host, Vector3F.Zero, CameraType.ThirdPersonFree, distanceToObject: 7);
         var rotation = camera.Rotation;
         var position = camera.Owner.Transform.Position;
 

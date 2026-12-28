@@ -461,6 +461,10 @@ public sealed partial class SceneBuilder
             camera.LookAt = null;
         // A camera's own rotation is its view, the opposite turn of the way it faces.
         camera.Rotation = QuaternionF.Conjugate(Rotation(entry).As<float>());
+        // A free one is turned as its entity is: under an owner, it looks from there.
+        if (entry.Type == Graphics.Core.CameraType.Free)
+            entity.Transform.Rotation = Rotation(entry);
+
         if (entry.Type.IsThirdPerson() && entry.Distance > 0)
             camera.TakeOrbitAsGiven();
     }

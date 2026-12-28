@@ -242,6 +242,9 @@ namespace Adamantium.ECS.Components
         /// distance. Ignored when an explicit distance is passed to <c>SetThirdPersonCamera</c>.</summary>
         public Double FramingMargin { get; set; } = 2;
 
+        /// <summary>Whether the camera, set free from what it followed, is to come off it into the world.</summary>
+        public bool LeavesHost { get; protected set; }
+
         /// <summary>Where the camera is IN THE WORLD. Its own <c>Transform.Position</c> is relative to its parent, and
         /// a third-person camera hangs off the object it follows - the scene is shifted by THIS one. Hung on another
         /// entity, it is still on its way there for <see cref="HostChangeTime"/>.</summary>
