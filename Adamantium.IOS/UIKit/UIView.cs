@@ -44,6 +44,8 @@ public static unsafe class UIView
     private static readonly IntPtr CommitAnimationsSelector = ObjCRuntime.RegisterSelector("commitAnimations");
     private static readonly IntPtr ConvertRectFromSelector =
         ObjCRuntime.RegisterSelector("convertRect:fromCoordinateSpace:");
+    private static readonly IntPtr SnapshotSelector =
+        ObjCRuntime.RegisterSelector("resizableSnapshotViewFromRect:afterScreenUpdates:withCapInsets:");
 
     /// <summary>A new view of <paramref name="viewClass"/> (UIView or a subclass) with <paramref name="frame"/>, owned
     /// by the caller.</summary>
@@ -68,7 +70,7 @@ public static unsafe class UIView
     /// <paramref name="curve"/> (UIViewAnimationCurve, the keyboard's own among them).</summary>
     public static void AnimateFrame(IntPtr view, CGRect frame, double seconds, nint curve)
     {
-        // Not animateWithDuration:, which takes a block that captures: ObjCBlock makes none.
+        // Not animateWithDuration:, which would want a block made for each call.
         ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr, void>)ObjCRuntime.MessageSend)(Class,
             BeginAnimationsSelector, IntPtr.Zero, IntPtr.Zero);
         ((delegate* unmanaged<IntPtr, IntPtr, double, void>)ObjCRuntime.MessageSend)(Class,
@@ -143,6 +145,12 @@ public static unsafe class UIView
     public static CGRect ConvertFromScreen(IntPtr view, CGRect rectangle, IntPtr screen) =>
         ((delegate* unmanaged<IntPtr, IntPtr, CGRect, IntPtr, CGRect>)ObjCRuntime.MessageSend)(view,
             ConvertRectFromSelector, rectangle, screen);
+
+    /// <summary>A view that shows <paramref name="part"/> of this one as the display does now, autoreleased; null where
+    /// it cannot be taken.</summary>
+    public static IntPtr CreateSnapshot(IntPtr view, CGRect part) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, CGRect, byte, UIEdgeInsets, IntPtr>)ObjCRuntime.MessageSend)(view,
+            SnapshotSelector, part, 0, default);
 
     private static CGRect SendForRectangle(IntPtr view, IntPtr selector) =>
         ((delegate* unmanaged<IntPtr, IntPtr, CGRect>)ObjCRuntime.MessageSend)(view, selector);

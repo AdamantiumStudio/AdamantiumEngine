@@ -6,7 +6,9 @@ namespace Adamantium.Apple.Foundation;
 /// <summary>Addresses, and files' URLs to and from paths.</summary>
 public static unsafe class NSURL
 {
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSURL");
+    internal static readonly IntPtr Class = ObjCFrameworks.GetClass("NSURL");
+
+    private static readonly IntPtr AbsoluteStringSelector = ObjCRuntime.RegisterSelector("absoluteString");
     private static readonly IntPtr FileUrlSelector = ObjCRuntime.RegisterSelector("fileURLWithPath:");
     private static readonly IntPtr UrlWithStringSelector = ObjCRuntime.RegisterSelector("URLWithString:");
     private static readonly IntPtr FilePathUrlSelector = ObjCRuntime.RegisterSelector("filePathURL");
@@ -29,6 +31,9 @@ public static unsafe class NSURL
 
     /// <summary>The NSURL of <paramref name="address"/>, autoreleased; null when it is no address.</summary>
     public static IntPtr Parse(string address) => SendWithText(UrlWithStringSelector, address);
+
+    /// <summary>The address of an NSURL, as <see cref="Parse"/> takes it.</summary>
+    public static string AddressOf(IntPtr url) => NSString.ToManaged(NSObject.Send(url, AbsoluteStringSelector));
 
     /// <summary>The path of an NSURL of a file.</summary>
     public static string PathOf(IntPtr url) => url == IntPtr.Zero ? null : NSString.ToManaged(NSObject.Send(url, PathSelector));
