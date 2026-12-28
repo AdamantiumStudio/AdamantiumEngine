@@ -117,7 +117,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         }
         else if (scene.SkyLight is { Cube.IsDisposed: false } sky)
         {
-            SkyboxStrength = 1;
+            SkyboxStrength = sky.Strength;
             SkyFromWorld = CubeFromSky;
             TakeMap(sky.Cube, sky.Source, sky.Version, sky.LightBesides);
         }

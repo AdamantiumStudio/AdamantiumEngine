@@ -37,6 +37,10 @@ public struct LightShade
     /// <summary>How high what shades ends: nothing over it is shaded.</summary>
     public float Top;
 
+    /// <summary>The share of the light that is lost besides, wherever a place under the top is: in a fog all of them
+    /// lie in.</summary>
+    public float Dimmed;
+
     /// <summary>Unused: as the shaders lay it out.</summary>
-    public ulong Reserved;
+    public uint Reserved;
 }

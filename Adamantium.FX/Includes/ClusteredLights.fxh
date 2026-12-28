@@ -64,7 +64,9 @@ struct LightShade
     // How high what shades begins and ends.
     float bottom;
     float top;
-    uint2 reserved;
+    // The share of the light lost besides under the top.
+    float dimmed;
+    uint reserved;
 
     // How much of the light gets through to a position.
     float Through(float3 position)
@@ -90,7 +92,7 @@ struct LightShade
             through = lerp(past, lerp(low, next, part.y), within);
         }
 
-        return lerp(through, 1.0f, saturate((high - bottom) / max(top - bottom, 1e-6f)));
+        return lerp(through * (1.0f - dimmed), 1.0f, saturate((high - bottom) / max(top - bottom, 1e-6f)));
     }
 };
 
