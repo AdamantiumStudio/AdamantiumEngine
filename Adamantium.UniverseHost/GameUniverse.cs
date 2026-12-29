@@ -6,6 +6,7 @@ using Adamantium.Engine;
 using Adamantium.Engine.EntityServices;
 using Adamantium.Engine.Managers;
 using Adamantium.Engine.Scenes;
+using Adamantium.Graphics.Core;
 using Adamantium.Multiverse;
 using Adamantium.Multiverse.Events;
 using Serilog;
@@ -26,7 +27,12 @@ public class GameUniverse : Universe
     private Camera _sceneCamera;
     private CameraView _view;
 
-    public GameUniverse(IDependencyContainer container) : base(UniverseMode.Standalone, false, container)
+    /// <param name="container">The process's, where the host registered its surfaces and windows.</param>
+    /// <param name="graphics">The devices of the application that shows the game, which the game then draws on; null for
+    /// devices of its own.</param>
+    public GameUniverse(IDependencyContainer container, IGraphicsDeviceService graphics = null)
+        : base(graphics == null ? UniverseMode.Standalone : UniverseMode.Slave, graphics?.IsInDebugMode ?? false,
+            container, graphics)
     {
         Title = "Game";
         IsFixedTimeStep = true;
@@ -50,6 +56,9 @@ public class GameUniverse : Universe
         if (_output?.OwnCamera is { } own)
             own.ShowFrom(view);
     }
+
+    /// <summary>Whether <paramref name="camera"/> is the output's own, not one of the scene's.</summary>
+    public bool IsOwnCamera(Camera camera) => camera != null && camera == _output?.OwnCamera;
 
     /// <summary>Attaches to the output's rendering the processors the game's code given now names, and the code it
     /// refers to (<see cref="SceneRenderingProcessorAttribute"/>): one of each kind not attached yet. Nothing before the
