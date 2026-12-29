@@ -28,6 +28,7 @@ namespace Adamantium.Multiverse
         private uint requestedWidth;
         private uint requestedHeight;
         private bool sizeRequested;
+        private volatile ITexture _overlaidFrame;
         private const double DrawSmoothing = 0.1;
         private long lastDraw;
 
@@ -146,6 +147,14 @@ namespace Adamantium.Multiverse
             DrawTimeMs = afresh ? milliseconds : DrawTimeMs + (milliseconds - DrawTimeMs) * DrawSmoothing;
         }
 
+        /// <summary>The picture to show: the frame drawn, or the larger one it was stretched into to be drawn over
+        /// (<see cref="Overlay"/>).</summary>
+        protected ITexture TakeDisplayedFrame(ITexture frame)
+        {
+            _overlaidFrame = Overlay?.DrawOver();
+            return _overlaidFrame ?? frame;
+        }
+
         public virtual void CopyOutput(IGraphicsDevice graphicsDevice)
         {
             if (Presenter == null)
@@ -231,6 +240,13 @@ namespace Adamantium.Multiverse
 
         public virtual async Task TakeScreenshotAsync(string path, ImageFileType fileType)
         {
+            // With what is drawn over the frame as it is shown, when that is apart from the frame.
+            if (_overlaidFrame is { } shown)
+            {
+                await Task.Run(() => shown.Save(path, fileType));
+                return;
+            }
+
             await Presenter?.TakeScreenshotAsync(path, fileType);
         }
 
@@ -420,6 +436,13 @@ namespace Adamantium.Multiverse
         /// scale are points. Its cameras carry it too.
         /// </summary>
         public float PixelsPerPoint { get; protected set; } = 1;
+
+        /// <summary>The size the frame is shown at: larger than the one it is drawn at when the host draws it smaller,
+        /// to draw faster, and stretches it. What is to stay sharp is drawn at this size.</summary>
+        public virtual OutputSize DisplaySize => new(Width, Height, PixelsPerPoint);
+
+        /// <summary>What draws over the frame at <see cref="DisplaySize"/>; null for nothing.</summary>
+        public IOutputOverlay Overlay { get; set; }
 
         /// <summary>
         /// Viewpoints this output can show. Each is a live camera in the scene, and one camera may serve several

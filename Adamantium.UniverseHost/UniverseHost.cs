@@ -127,9 +127,9 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
 
     // A size given or a surface asked for while the game stands is drawn where it stands; while it runs, its next frame
     // takes them.
-    public void Resize(uint width, uint height, float pixelsPerPoint)
+    public void Resize(OutputSize drawn, OutputSize shown)
     {
-        _output?.ResizeTo(width, height, pixelsPerPoint);
+        _output?.ResizeTo(drawn, shown);
         DrawIfStanding();
     }
 

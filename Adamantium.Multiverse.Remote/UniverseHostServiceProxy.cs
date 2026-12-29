@@ -10,12 +10,11 @@ internal sealed class UniverseHostServiceProxy(RemoteLink link) : IUniverseHostS
         link.CallAsync<object>((int)HostMethod.Launch, (ref MessagePackWriter writer) => Write(ref writer, launch),
             cancellationToken);
 
-    public void Resize(uint width, uint height, float pixelsPerPoint) =>
+    public void Resize(OutputSize drawn, OutputSize shown) =>
         link.Tell((int)HostMethod.Resize, (ref MessagePackWriter writer) =>
         {
-            writer.Write(width);
-            writer.Write(height);
-            writer.Write(pixelsPerPoint);
+            WriteSize(ref writer, drawn);
+            WriteSize(ref writer, shown);
         });
 
     public void AskFrame(ulong frame) =>
@@ -60,6 +59,13 @@ internal sealed class UniverseHostServiceProxy(RemoteLink link) : IUniverseHostS
 
     public Task StopAsync(CancellationToken cancellationToken) =>
         link.CallAsync<object>((int)HostMethod.Stop, null, cancellationToken);
+
+    private static void WriteSize(ref MessagePackWriter writer, OutputSize size)
+    {
+        writer.Write(size.Width);
+        writer.Write(size.Height);
+        writer.Write(size.PixelsPerPoint);
+    }
 
     private static void Write<T>(ref MessagePackWriter writer, T value) =>
         MessagePackSerializer.Serialize(ref writer, value, RemoteLink.Options);

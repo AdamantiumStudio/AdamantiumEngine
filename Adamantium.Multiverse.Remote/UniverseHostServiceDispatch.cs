@@ -18,7 +18,7 @@ internal sealed class UniverseHostServiceDispatch(IUniverseHostService service) 
         switch ((HostMethod)method)
         {
             case HostMethod.Resize:
-                service.Resize(arguments.ReadUInt32(), arguments.ReadUInt32(), arguments.ReadSingle());
+                service.Resize(ReadSize(ref arguments), ReadSize(ref arguments));
                 break;
             case HostMethod.AskFrame:
                 service.AskFrame(arguments.ReadUInt64());
@@ -157,6 +157,9 @@ internal sealed class UniverseHostServiceDispatch(IUniverseHostService service) 
             calledOff.Dispose();
         }
     }
+
+    private static OutputSize ReadSize(ref MessagePackReader reader) =>
+        new(reader.ReadUInt32(), reader.ReadUInt32(), reader.ReadSingle());
 
     private static T Read<T>(ref MessagePackReader reader) => MessagePackSerializer.Deserialize<T>(ref reader, RemoteLink.Options);
 }

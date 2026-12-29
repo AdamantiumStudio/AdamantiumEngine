@@ -30,6 +30,7 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
     private Rectangle<float> _inputMethodCaret;
     private bool _inputMethodEnabled = true;
     private Vector2F _pointer;
+    private OutputSize _displaySize;
     private volatile bool _pointerOver;
     private volatile bool _keyboardFocused;
     private volatile bool _newSurfaceAsked;
@@ -114,11 +115,16 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
 
     public override Vector2F PointerScreenPosition => _pointer;
 
-    /// <summary>Draws at the size the viewer shows the frames at.</summary>
-    public void ResizeTo(uint width, uint height, float pixelsPerPoint)
+    public override OutputSize DisplaySize =>
+        _displaySize.PixelsPerPoint > PixelsPerPoint ? _displaySize : base.DisplaySize;
+
+    /// <summary>Draws at the size <paramref name="drawn"/>, for a viewer that shows the frames at
+    /// <paramref name="shown"/>.</summary>
+    public void ResizeTo(OutputSize drawn, OutputSize shown)
     {
-        PixelsPerPoint = pixelsPerPoint;
-        RequestResize(width, height);
+        PixelsPerPoint = drawn.PixelsPerPoint;
+        _displaySize = shown;
+        RequestResize(drawn.Width, drawn.Height);
     }
 
     /// <summary>The viewer asks for another frame: it has shown the ones before.</summary>
@@ -195,7 +201,8 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
             producer.Release(retire: true);
         }
 
-        producer.Produce(graphicsDevice, frame, Width, Height, inDevice: false);
+        var shown = TakeDisplayedFrame(frame);
+        producer.Produce(graphicsDevice, shown, shown.Width, shown.Height, inDevice: false);
     }
 
     /// <summary>Why the frames cannot be shared with the viewer; null while they can, or before the first frame.</summary>
