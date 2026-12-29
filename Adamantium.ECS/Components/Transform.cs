@@ -605,15 +605,28 @@ namespace Adamantium.ECS.Components
         {
             // Through the parent (row vectors: local * parent), whose world this frame's top-down walk worked out
             // already; identity for a root. In double: far from the origin float would move the entity by its rounding.
-            var absoluteWorld = GetLocalMatrix() * parentWorld;
+            var local = GetLocalMatrix();
+            var absoluteWorld = local * parentWorld;
 
             // Drawn against the camera, the view turning only: the camera's world position is taken away in double, and
             // only the small way left goes to float - so the entity stands as exactly far out as near the origin.
-            var renderWorld = absoluteWorld;
-            renderWorld.TranslationVector = absoluteWorld.TranslationVector - cameraWorld.ToVector();
+            // Under an owner placed for this camera already the way is taken from the owner's: far from the origin
+            // each entity's own subtraction would round apart, and two that touch would be drawn with a gap.
+            Matrix4x4<double> renderWorld;
+            if (Owner?.Owner?.Transform is { } parent && parent.TransformData.TryGetValue(camera, out var placed)
+                && placed.Computed && placed.LastCameraPosition == cameraWorld)
+            {
+                renderWorld = local * placed.RelativeWorld;
+            }
+            else
+            {
+                renderWorld = absoluteWorld;
+                renderWorld.TranslationVector = absoluteWorld.TranslationVector - cameraWorld.ToVector();
+            }
 
             var metadata = GetMetadata(camera);
             metadata.AbsoluteWorld = absoluteWorld;
+            metadata.RelativeWorld = renderWorld;
             metadata.RelativePosition = renderWorld.TranslationVector.As<float>();
             metadata.Pivot = pivot.As<float>();
             metadata.WorldMatrixF = renderWorld.As<float>();

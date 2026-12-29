@@ -26,6 +26,8 @@ public class TransformMetaData
     // origin it keeps the place float would round. WorldMatrixF below is this less the camera's position, made float.
     public Matrix4x4<double> AbsoluteWorld { get; set; }
 
+    public Matrix4x4<double> RelativeWorld { get; set; }
+
     public Matrix4x4F WorldMatrixF { get; set; }
 
     public QuaternionF Rotation { get; set; }
