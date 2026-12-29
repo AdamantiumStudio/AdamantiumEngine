@@ -28,6 +28,11 @@ namespace Adamantium.Engine.EntityServices;
 /// </summary>
 public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 {
+    // What reads a view's lights and environment: the lit passes - some light their vertices - and the pass that sends
+    // rays ahead of them.
+    private const PipelineStages LightReaders =
+        PipelineStages.VertexShader | PipelineStages.FragmentShader | PipelineStages.ComputeShader;
+
     private const uint ClusterSlices = 24;
     private const uint ClusterCount = 16 * 9 * ClusterSlices;
     private const uint MaxLightsPerCluster = 128;
@@ -381,20 +386,19 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         // A view drawn before it this frame - a capture's face - has read the lists the pass writes anew.
         GraphicsDevice.BufferBarrier(clusterCounts[frame],
-            PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
+            LightReaders, MemoryAccess.ShaderRead,
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
         GraphicsDevice.BufferBarrier(clusterLists[frame],
-            PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
+            LightReaders, MemoryAccess.ShaderRead,
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
         effect.ForwardPlusAssignLightsPass.Apply();
         GraphicsDevice.Dispatch((ClusterCount + 63) / 64);
-        // Read by the lit passes, and by the pass that sends rays ahead of them.
         GraphicsDevice.BufferBarrier(clusterCounts[frame],
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
-            PipelineStages.FragmentShader | PipelineStages.ComputeShader, MemoryAccess.ShaderRead);
+            LightReaders, MemoryAccess.ShaderRead);
         GraphicsDevice.BufferBarrier(clusterLists[frame],
             PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
-            PipelineStages.FragmentShader | PipelineStages.ComputeShader, MemoryAccess.ShaderRead);
+            LightReaders, MemoryAccess.ShaderRead);
         return count;
     }
 
