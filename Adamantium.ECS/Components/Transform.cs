@@ -523,13 +523,16 @@ namespace Adamantium.ECS.Components
         public Matrix4x4<double> GetLocalMatrix() => ComposeLocalMatrix(Position.ToVector());
 
         // Scaled and turned about the pivot, then moved by the way given: one formula for either precision.
-        private Matrix4x4<T> ComposeLocalMatrix<T>(Vector3<T> way) where T : unmanaged, System.Numerics.IFloatingPointIeee754<T>
+        private Matrix4x4<T> ComposeLocalMatrix<T>(Vector3<T> way)
+            where T : unmanaged, System.Numerics.IFloatingPointIeee754<T>
         {
             var center = pivot.As<T>();
-            return Matrix4x4.CreateTransformation(center, pivotRotation.As<T>(), Scale.As<T>(), center, rotation.As<T>(), way);
+            return Matrix4x4.CreateTransformation(center, pivotRotation.As<T>(), Scale.As<T>(),
+                center, rotation.As<T>(), way);
         }
 
-        // Where it stands under a parent that stands as given; null for a root, whose position is the world's own, exact.
+        // Where it stands under a parent that stands as given; null for a root, whose position is the world's own,
+        // exact.
         private WorldPose PoseUnder(WorldPose? parent)
         {
             if (parent is { } placed)
@@ -588,8 +591,8 @@ namespace Adamantium.ECS.Components
                 ? metadata.World
                 : GetWorldPose();
 
-        /// <summary>Where this entity stands in the world, through its parents, and how it is turned and scaled there: a
-        /// root's origin exact however far out, a child's way from its parent taken in double.</summary>
+        /// <summary>Where this entity stands in the world, through its parents, and how it is turned and scaled there:
+        /// a root's origin exact however far out, a child's way from its parent taken in double.</summary>
         public WorldPose GetWorldPose() => PoseUnder(Owner?.Owner?.Transform?.GetWorldPose());
 
         public Matrix4x4F CalculateFinalTransform(CameraBase camera, WorldPose? parentWorld) =>
@@ -598,8 +601,8 @@ namespace Adamantium.ECS.Components
         /// <summary>As <see cref="CalculateFinalTransform(CameraBase, WorldPose?)"/>, with the camera's world position
         /// worked out once for the frame's walk.</summary>
         /// <param name="camera">The camera it is drawn for.</param>
-        /// <param name="parentWorld">Where its parent stands, worked out already by this frame's top-down walk; null for a
-        /// root.</param>
+        /// <param name="parentWorld">Where its parent stands, worked out already by this frame's top-down walk; null
+        /// for a root.</param>
         /// <param name="cameraWorld">Where the camera stands.</param>
         public Matrix4x4F CalculateFinalTransform(CameraBase camera, WorldPose? parentWorld, WorldPosition cameraWorld)
         {

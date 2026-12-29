@@ -7,7 +7,7 @@ namespace Adamantium.MathTests;
 [TestFixture]
 public class WorldPoseTests
 {
-    private static readonly WorldPosition FarOut = WorldPosition.FromNanometres(
+    private static readonly WorldPosition FarOut = WorldPosition.FromNanometers(
         Int128.Parse("1000000000000000000000000000000"), -7, Int128.Parse("-250000000000000000000000000000"));
 
     // What a pose places takes its turn and scale after its own and stands where its frame puts the way.
@@ -23,7 +23,8 @@ public class WorldPoseTests
         Assert.Multiple(() =>
         {
             Assert.That(placed.Position, Is.EqualTo(FarOut + new Vector3<double>(2, 0.5, 0)));
-            Assert.That(placed.Linear, Is.EqualTo(Matrix4x4.CreateRotationY<double>(Math.PI / 2) * Matrix4x4.CreateScale<double>(2)));
+            Assert.That(placed.Linear, Is.EqualTo(
+                Matrix4x4.CreateRotationY<double>(Math.PI / 2) * Matrix4x4.CreateScale<double>(2)));
         });
     }
 

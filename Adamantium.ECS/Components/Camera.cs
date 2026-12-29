@@ -1307,7 +1307,8 @@ namespace Adamantium.ECS.Components
             // As far as it truly stood - a scaled host stands it farther than its orbit - then lifted.
             var fromHost = Owner.Owner is { } scaled
                 ? Vector3<double>.TransformNormal(
-                    Vector3F.TransformNormal(back.As<float>(), HostTurnBack()).As<double>(), scaled.Transform.GetWorldPose().Linear)
+                    Vector3F.TransformNormal(back.As<float>(), HostTurnBack()).As<double>(),
+                        scaled.Transform.GetWorldPose().Linear)
                 : back;
             return Vector3<double>.Normalize(back) * fromHost.Length() - up * under;
         }
@@ -2145,7 +2146,8 @@ namespace Adamantium.ECS.Components
                             // Nothing measurable to frame - a subject whose bounds have not been built yet. Keep the
                             // distance we already stand at rather than collapsing the orbit onto its center.
                             var localCenter = measured ? bounds.Center : Vector3<double>.Zero;
-                            Radius = (WorldPosition - hostObject.Transform.GetWorldPose().Transform(localCenter)).Length();
+                            Radius =
+                                (WorldPosition - hostObject.Transform.GetWorldPose().Transform(localCenter)).Length();
                         }
                     }
                 }

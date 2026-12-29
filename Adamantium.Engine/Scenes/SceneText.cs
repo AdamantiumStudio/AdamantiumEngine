@@ -21,7 +21,7 @@ public static class SceneText
     public static string Format<T>(Quaternion<T> value) where T : unmanaged, IFloatingPointIeee754<T> =>
         Join(value.X, value.Y, value.Z, value.W);
 
-    /// <summary>A position as its exact meters - to the nanometre, past a double's digits - as
+    /// <summary>A position as its exact meters - to the nanometer, past a double's digits - as
     /// <see cref="WorldPosition.Parse"/> reads them back.</summary>
     public static string Format(WorldPosition position) => position.ToString(null, CultureInfo.InvariantCulture);
 

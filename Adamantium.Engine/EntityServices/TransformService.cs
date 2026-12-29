@@ -268,7 +268,8 @@ public class TransformService : EntityService
             return;
         }
 
-        // The corners turned and scaled about the entity's origin, then moved to where it stands: the index is in double.
+        // The corners turned and scaled about the entity's origin, then moved to where it stands: the index is in
+        // double.
         var world = entity.Transform.GetMetadata(camera).World;
         var linear = world.Linear;
         mesh.Bounds.ToBoundingBox().As<float>().GetCorners(corners);

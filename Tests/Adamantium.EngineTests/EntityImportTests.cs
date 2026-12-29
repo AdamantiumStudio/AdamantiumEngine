@@ -160,8 +160,9 @@ public class EntityImportTests
         Assert.Multiple(() =>
         {
             Assert.That(model.Transform.Position, Is.EqualTo(new WorldPosition(1, 2, 8)));
-            Assert.That((model.Transform.GetWorldMatrixF(WorldPosition.Zero).TranslationVector - new Vector3F(1, 2, 8)).Length(),
-                Is.LessThan(1e-4f), "the origin holds still as the model turns");
+            var origin = model.Transform.GetWorldMatrixF(WorldPosition.Zero).TranslationVector;
+            Assert.That((origin - new Vector3F(1, 2, 8)).Length(), Is.LessThan(1e-4f),
+                "the origin holds still as the model turns");
         });
     }
 

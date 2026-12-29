@@ -57,7 +57,8 @@ public class SceneBuilderTests
             Uid = 1, Name = "Robot A", Asset = RobotAsset, Position = new WorldPosition(4, 0, -2),
             Rotation = new Quaternion<double>(0, 0.7071068, 0, 0.7071068), Scale = new Vector3F(2, 2, 2)
         });
-        scene.Models.Add(new SceneModel { Uid = 2, Name = "Robot B", Asset = RobotAsset, Position = new WorldPosition(-4, 0, 0) });
+        scene.Models.Add(new SceneModel { Uid = 2, Name = "Robot B", Asset = RobotAsset,
+            Position = new WorldPosition(-4, 0, 0) });
         scene.Lights.Add(new SceneLight
         {
             Uid = 10, Name = "Lamp", Type = LightType.Spot, Parent = 1, Position = new WorldPosition(0, 3, 0),
@@ -70,10 +71,12 @@ public class SceneBuilderTests
             Uid = 20, Name = "Intro", Position = new WorldPosition(10, 4, 10), FieldOfView = 50, Near = 0.5f,
             Far = 900, Type = CameraType.ThirdPersonFree, Rotation = new Quaternion<double>(0, 0.47942555, 0, 0.87758255)
         });
-        scene.Markers.Add(new SceneMarker { Uid = 40, Name = "Props", Kind = SceneMarkerKind.Group, Position = new WorldPosition(100, 0, 0) });
+        scene.Markers.Add(new SceneMarker { Uid = 40, Name = "Props",
+            Kind = SceneMarkerKind.Group, Position = new WorldPosition(100, 0, 0) });
         var crate = new SceneShape
         {
-            Uid = 50, Name = "Crate", Type = typeof(CubeShape).FullName, Parent = 40, Position = new WorldPosition(1, 0, 0),
+            Uid = 50, Name = "Crate", Type = typeof(CubeShape).FullName,
+                Parent = 40, Position = new WorldPosition(1, 0, 0),
             Color = new Vector4F(0.5f, 0.25f, 0, 1), Scale = new Vector3F(2, 2, 2)
         };
         crate.Values.Add(new SceneValue(nameof(CubeShape.Size), "1, 0.5, 1"));
@@ -414,7 +417,8 @@ public class SceneBuilderTests
             Assert.That(intro.Rotation, Is.EqualTo(new QuaternionF(0, 0.47942555f, 0, 0.87758255f).As<double>()), "a camera turns in float");
 
             var props = back.Markers.Single();
-            Assert.That((props.Uid, props.Kind, props.Position), Is.EqualTo(((UInt128)40, SceneMarkerKind.Group, new WorldPosition(100, 0, 0))));
+            Assert.That((props.Uid, props.Kind, props.Position), Is.EqualTo(
+                ((UInt128)40, SceneMarkerKind.Group, new WorldPosition(100, 0, 0))));
             var crate = back.Shapes.Single();
             Assert.That((crate.Uid, crate.Parent, crate.Type), Is.EqualTo(((UInt128)50, (UInt128?)40, typeof(CubeShape).FullName)));
             Assert.That((crate.Position, crate.Scale, crate.Color),
@@ -464,7 +468,8 @@ public class SceneBuilderTests
             Assert.That(patrol.Route, Is.EqualTo("A, B"));
             Assert.That(patrol.Goal, Is.EqualTo(new Vector3F(1, 2, 3)));
             // Read exactly - a double literal of it would be 47 nm off.
-            Assert.That(patrol.Post, Is.EqualTo(WorldPosition.FromNanometres(1_000_000_000_001_000_000, 0, 2_000_000_000)));
+            Assert.That(patrol.Post, Is.EqualTo(
+                WorldPosition.FromNanometers(1_000_000_000_001_000_000, 0, 2_000_000_000)));
             Assert.That(patrol.Mode, Is.EqualTo(PatrolMode.Loop));
         });
     }
@@ -473,7 +478,8 @@ public class SceneBuilderTests
     public async Task AModelThatDoesNotLoad_StaysNamingItsAsset_AndTheRestOfTheSceneIsBuilt()
     {
         var scene = Sample();
-        scene.Models.Add(new SceneModel { Uid = 3, Name = "Gone", Asset = MissingAsset, Position = new WorldPosition(1, 2, 3) });
+        scene.Models.Add(new SceneModel { Uid = 3, Name = "Gone", Asset = MissingAsset,
+            Position = new WorldPosition(1, 2, 3) });
 
         await Build(scene);
         var back = SceneCapture.Capture(universe.EntityWorld.MainScene);

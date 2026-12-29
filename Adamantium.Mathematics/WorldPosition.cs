@@ -6,37 +6,37 @@ using System.Text;
 namespace Adamantium.Mathematics;
 
 /// <summary>
-/// A point of the world: where a body, an entity or a camera stands, kept as closely far from the origin as near it -
-/// whole nanometres along each axis, in 128 bits: ±1.7·10²⁹ m, more than the universe one sees. Two positions differ by
-/// a vector; a position moves by one. Written and read as exact decimal meters, nine places at most. Its meters are set
-/// one by one as a field's are typed.
+/// A point of the world: where a body, an entity or a camera stands, held as closely far from the origin as near it -
+/// whole nanometers along each axis, in 128 bits: ±1.7·10²⁹ m, more than the universe one sees. Two positions
+/// differ by a vector; a position moves by one. Written and read as exact decimal meters, nine places at most. Its
+/// meters are set one by one as a field's are typed.
 /// </summary>
 public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
 {
-    /// <summary>How many nanometres make a meter: the step a position is kept in.</summary>
-    public const double NanometresAMeter = 1e9;
+    /// <summary>How many nanometers make a meter: the step a position is held in.</summary>
+    public const double NanometersAMeter = 1e9;
 
     /// <summary>How far from the origin a position reaches along an axis, in meters.</summary>
-    public static readonly double MaxMeters = (double)Int128.MaxValue / NanometresAMeter;
+    public static readonly double MaxMeters = (double)Int128.MaxValue / NanometersAMeter;
 
-    private static readonly BigInteger MaxNanometres = (BigInteger)Int128.MaxValue;
+    private static readonly BigInteger MaxNanometers = (BigInteger)Int128.MaxValue;
 
-    // Whole meters whose nanometres, with up to a meter more, fit in a long.
+    // Whole meters whose nanometers, with up to a meter more, fit in a long.
     private const double LongMeters = 9e9;
 
     private Int128 x;
     private Int128 y;
     private Int128 z;
 
-    /// <summary>The point at <paramref name="x"/>, <paramref name="y"/> and <paramref name="z"/> meters, each rounded to
-    /// the nanometre.</summary>
+    /// <summary>The point at <paramref name="x"/>, <paramref name="y"/> and <paramref name="z"/> meters, each rounded
+    /// to the nanometer.</summary>
     /// <exception cref="ArgumentOutOfRangeException">A coordinate is not a number, endless, or beyond
     /// <see cref="MaxMeters"/>.</exception>
     public WorldPosition(double x, double y, double z)
     {
-        this.x = Nanometres(x, nameof(x));
-        this.y = Nanometres(y, nameof(y));
-        this.z = Nanometres(z, nameof(z));
+        this.x = Nanometers(x, nameof(x));
+        this.y = Nanometers(y, nameof(y));
+        this.z = Nanometers(z, nameof(z));
     }
 
     /// <summary>The point <paramref name="position"/> meters from the origin.</summary>
@@ -62,9 +62,9 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <summary>The world's origin.</summary>
     public static WorldPosition Zero => default;
 
-    /// <summary>The point <paramref name="x"/>, <paramref name="y"/> and <paramref name="z"/> nanometres from the
+    /// <summary>The point <paramref name="x"/>, <paramref name="y"/> and <paramref name="z"/> nanometers from the
     /// origin, exactly.</summary>
-    public static WorldPosition FromNanometres(Int128 x, Int128 y, Int128 z) => new(x, y, z);
+    public static WorldPosition FromNanometers(Int128 x, Int128 y, Int128 z) => new(x, y, z);
 
     /// <summary>Meters along X from the origin; far out, as closely as a double holds them.</summary>
     /// <exception cref="ArgumentOutOfRangeException">Set to what is not a number, endless, or beyond
@@ -72,7 +72,7 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     public double X
     {
         readonly get => Meters(x);
-        set => x = Nanometres(value, nameof(X));
+        set => x = Nanometers(value, nameof(X));
     }
 
     /// <summary>Meters along Y from the origin; far out, as closely as a double holds them.</summary>
@@ -81,7 +81,7 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     public double Y
     {
         readonly get => Meters(y);
-        set => y = Nanometres(value, nameof(Y));
+        set => y = Nanometers(value, nameof(Y));
     }
 
     /// <summary>Meters along Z from the origin; far out, as closely as a double holds them.</summary>
@@ -90,17 +90,17 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     public double Z
     {
         readonly get => Meters(z);
-        set => z = Nanometres(value, nameof(Z));
+        set => z = Nanometers(value, nameof(Z));
     }
 
-    /// <summary>Nanometres along X from the origin, exactly.</summary>
-    public readonly Int128 NanometresX => x;
+    /// <summary>Nanometers along X from the origin, exactly.</summary>
+    public readonly Int128 NanometersX => x;
 
-    /// <summary>Nanometres along Y from the origin, exactly.</summary>
-    public readonly Int128 NanometresY => y;
+    /// <summary>Nanometers along Y from the origin, exactly.</summary>
+    public readonly Int128 NanometersY => y;
 
-    /// <summary>Nanometres along Z from the origin, exactly.</summary>
-    public readonly Int128 NanometresZ => z;
+    /// <summary>Nanometers along Z from the origin, exactly.</summary>
+    public readonly Int128 NanometersZ => z;
 
     /// <summary>Meters along X from the origin as exact invariant text - "1000000000000.000000001" - what an editor
     /// shows every digit of; set, read as <see cref="ParseMeters"/> reads it.</summary>
@@ -138,31 +138,31 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// numbers.</summary>
     public readonly Vector3<float> OffsetFrom(WorldPosition origin) => (this - origin).As<float>();
 
-    /// <summary>The point with its meters along X set to <paramref name="meters"/>, the others kept exactly.</summary>
+    /// <summary>The point with its meters along X set to <paramref name="meters"/>, the others unchanged.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="meters"/> is not a number, endless, or beyond
     /// <see cref="MaxMeters"/>.</exception>
-    public readonly WorldPosition WithX(double meters) => new(Nanometres(meters, nameof(meters)), y, z);
+    public readonly WorldPosition WithX(double meters) => new(Nanometers(meters, nameof(meters)), y, z);
 
-    /// <summary>The point with its meters along Y set to <paramref name="meters"/>, the others kept exactly.</summary>
+    /// <summary>The point with its meters along Y set to <paramref name="meters"/>, the others unchanged.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="meters"/> is not a number, endless, or beyond
     /// <see cref="MaxMeters"/>.</exception>
-    public readonly WorldPosition WithY(double meters) => new(x, Nanometres(meters, nameof(meters)), z);
+    public readonly WorldPosition WithY(double meters) => new(x, Nanometers(meters, nameof(meters)), z);
 
-    /// <summary>The point with its meters along Z set to <paramref name="meters"/>, the others kept exactly.</summary>
+    /// <summary>The point with its meters along Z set to <paramref name="meters"/>, the others unchanged.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="meters"/> is not a number, endless, or beyond
     /// <see cref="MaxMeters"/>.</exception>
-    public readonly WorldPosition WithZ(double meters) => new(x, y, Nanometres(meters, nameof(meters)));
+    public readonly WorldPosition WithZ(double meters) => new(x, y, Nanometers(meters, nameof(meters)));
 
     /// <summary>How far past the last whole <paramref name="period"/> from the origin the point stands along each axis,
-    /// in [0, <paramref name="period"/>): taken exactly in nanometres, so it holds however far out the point is - the
-    /// period itself rounded to the nanometre.</summary>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="period"/> is not at least a nanometre.</exception>
+    /// in [0, <paramref name="period"/>): taken exactly in nanometers, so it holds however far out the point is - the
+    /// period itself rounded to the nanometer.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="period"/> is not at least a nanometer.</exception>
     public readonly Vector3<double> Remainder(double period)
     {
-        var step = Nanometres(period, nameof(period));
+        var step = Nanometers(period, nameof(period));
         if (step <= 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(period), period, "A period is at least a nanometre.");
+            throw new ArgumentOutOfRangeException(nameof(period), period, "A period is at least a nanometer.");
         }
 
         return new Vector3<double>(Meters(Remainder(x, step)), Meters(Remainder(y, step)), Meters(Remainder(z, step)));
@@ -182,16 +182,16 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <exception cref="ArgumentOutOfRangeException">A coordinate of <paramref name="offset"/> is not a number or
     /// endless, or the point it leads to lies beyond <see cref="MaxMeters"/>.</exception>
     public static WorldPosition operator +(WorldPosition position, Vector3<double> offset) =>
-        new(checked(position.x + Nanometres(offset.X, nameof(offset))),
-            checked(position.y + Nanometres(offset.Y, nameof(offset))),
-            checked(position.z + Nanometres(offset.Z, nameof(offset))));
+        new(checked(position.x + Nanometers(offset.X, nameof(offset))),
+            checked(position.y + Nanometers(offset.Y, nameof(offset))),
+            checked(position.z + Nanometers(offset.Z, nameof(offset))));
 
     /// <exception cref="ArgumentOutOfRangeException">A coordinate of <paramref name="offset"/> is not a number or
     /// endless, or the point it leads to lies beyond <see cref="MaxMeters"/>.</exception>
     public static WorldPosition operator -(WorldPosition position, Vector3<double> offset) =>
-        new(checked(position.x - Nanometres(offset.X, nameof(offset))),
-            checked(position.y - Nanometres(offset.Y, nameof(offset))),
-            checked(position.z - Nanometres(offset.Z, nameof(offset))));
+        new(checked(position.x - Nanometers(offset.X, nameof(offset))),
+            checked(position.y - Nanometers(offset.Y, nameof(offset))),
+            checked(position.z - Nanometers(offset.Z, nameof(offset))));
 
     /// <summary>The way from <paramref name="from"/> to <paramref name="to"/>: taken exactly, then made meters - as
     /// closely near each other as far from the origin.</summary>
@@ -208,8 +208,8 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
 
     public override readonly int GetHashCode() => HashCode.Combine(x, y, z);
 
-    /// <summary>The point written as its exact meters along X, Y and Z, separated by ", ", in the invariant culture - as
-    /// <see cref="Parse"/> reads it back.</summary>
+    /// <summary>The point written as its exact meters along X, Y and Z, separated by ", ", in the invariant culture -
+    /// as <see cref="Parse"/> reads it back.</summary>
     public override readonly string ToString() => ToString(null, CultureInfo.InvariantCulture);
 
     /// <summary>The point written for <paramref name="formatProvider"/>: with no <paramref name="format"/>, its exact
@@ -229,8 +229,8 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     }
 
     /// <summary>The point written as its meters along X, Y and Z - "x y z" or "x, y, z", each a decimal number in the
-    /// invariant culture, an exponent allowed - read exactly to the nanometre, past a double's digits; finer digits are
-    /// rounded half away from nought.</summary>
+    /// invariant culture, an exponent allowed - read exactly to the nanometer, past a double's digits; finer digits are
+    /// rounded half away from zero.</summary>
     /// <exception cref="FormatException">The text does not hold three numbers.</exception>
     /// <exception cref="OverflowException">A number lies beyond <see cref="MaxMeters"/>.</exception>
     public static WorldPosition Parse(string value)
@@ -246,7 +246,7 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     }
 
     /// <summary>A number of meters - a decimal number in the invariant culture, an exponent allowed - read exactly as
-    /// nanometres; finer digits are rounded half away from nought.</summary>
+    /// nanometers; finer digits are rounded half away from zero.</summary>
     /// <exception cref="FormatException">The text is not a number.</exception>
     /// <exception cref="OverflowException">The number lies beyond <see cref="MaxMeters"/>.</exception>
     public static Int128 ParseMeters(ReadOnlySpan<char> text)
@@ -293,7 +293,8 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
         var exponent = 0;
         if (at < text.Length && (text[at] == 'e' || text[at] == 'E'))
         {
-            if (!int.TryParse(text[(at + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent)
+            if (!int.TryParse(text[(at + 1)..], NumberStyles.AllowLeadingSign,
+                CultureInfo.InvariantCulture, out exponent)
                 || Math.Abs(exponent) > 1000)
             {
                 throw new FormatException($"\"{text}\" is not a number of meters.");
@@ -307,44 +308,45 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
             throw new FormatException($"\"{text}\" is not a number of meters.");
         }
 
-        // Nanometres: nine places past the point.
+        // Nanometers: nine places past the point.
         var shift = exponent - placesAfterPoint + 9;
-        BigInteger nanometres;
+        BigInteger nanometers;
         if (shift >= 0)
         {
-            nanometres = digits * BigInteger.Pow(10, shift);
+            nanometers = digits * BigInteger.Pow(10, shift);
         }
         else
         {
             var divisor = BigInteger.Pow(10, -shift);
-            nanometres = BigInteger.DivRem(digits, divisor, out var left);
+            nanometers = BigInteger.DivRem(digits, divisor, out var left);
             if (left * 2 >= divisor)
             {
-                nanometres++;
+                nanometers++;
             }
         }
 
-        if (nanometres > MaxNanometres)
+        if (nanometers > MaxNanometers)
         {
             throw new OverflowException($"{text} m lies beyond the world's {MaxMeters:E3} m.");
         }
 
-        var whole = (Int128)nanometres;
+        var whole = (Int128)nanometers;
         return negative ? -whole : whole;
     }
 
-    // Within 64 bits - 9.2·10⁹ m - through long, which the processor converts itself: the same double, rounded alike.
-    private static double Meters(Int128 nanometres) =>
-        (nanometres >= long.MinValue && nanometres <= long.MaxValue ? (long)nanometres : (double)nanometres)
-        / NanometresAMeter;
+    // Within 64 bits - 9.2·10⁹ m - through long, which the processor converts itself: the same double, rounded
+    // alike.
+    private static double Meters(Int128 nanometers) =>
+        (nanometers >= long.MinValue && nanometers <= long.MaxValue ? (long)nanometers : (double)nanometers)
+        / NanometersAMeter;
 
-    private static Int128 Remainder(Int128 nanometres, Int128 step)
+    private static Int128 Remainder(Int128 nanometers, Int128 step)
     {
-        var rest = nanometres % step;
+        var rest = nanometers % step;
         return rest < 0 ? rest + step : rest;
     }
 
-    private static Int128 Nanometres(double meters, string name)
+    private static Int128 Nanometers(double meters, string name)
     {
         if (!double.IsFinite(meters) || Math.Abs(meters) > MaxMeters)
         {
@@ -352,10 +354,10 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
                 "A position's meters are a number within the world's reach.");
         }
 
-        // Whole meters exactly, the rest rounded to the nanometre: far out a product with a billion would round away
-        // what the double holds. Within 64 bits in long, the processor's own: the same nanometres.
+        // Whole meters exactly, the rest rounded to the nanometer: far out a product with a billion would round away
+        // what the double holds. Within 64 bits in long, the processor's own: the same nanometers.
         var whole = Math.Truncate(meters);
-        var part = (long)Math.Round((meters - whole) * NanometresAMeter, MidpointRounding.AwayFromZero);
+        var part = (long)Math.Round((meters - whole) * NanometersAMeter, MidpointRounding.AwayFromZero);
         if (Math.Abs(whole) < LongMeters)
         {
             return (long)whole * 1_000_000_000 + part;
@@ -364,11 +366,11 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
         return checked((Int128)whole * 1_000_000_000 + part);
     }
 
-    // The exact meters: whole, then the nanometres past them with their trailing noughts left off.
-    private static string Exact(Int128 nanometres, NumberFormatInfo numbers)
+    // The exact meters: whole, then the nanometers past them with their trailing noughts left off.
+    private static string Exact(Int128 nanometers, NumberFormatInfo numbers)
     {
-        var negative = nanometres < 0;
-        var magnitude = negative ? -(BigInteger)nanometres : (BigInteger)nanometres;
+        var negative = nanometers < 0;
+        var magnitude = negative ? -(BigInteger)nanometers : (BigInteger)nanometers;
         var whole = BigInteger.DivRem(magnitude, 1_000_000_000, out var part);
         var text = new StringBuilder();
         if (negative)

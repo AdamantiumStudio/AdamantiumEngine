@@ -29,7 +29,7 @@ public abstract class ScenePlacement
     [XmlIgnore]
     public UInt128? Parent { get; set; }
 
-    /// <summary>Where it stands, relative to its parent: written as exact meters, read back to the nanometre.</summary>
+    /// <summary>Where it stands, relative to its parent: written as exact meters, read back to the nanometer.</summary>
     [XmlIgnore]
     public WorldPosition Position { get; set; }
 

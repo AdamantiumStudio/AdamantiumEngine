@@ -4,9 +4,9 @@ namespace Adamantium.Mathematics;
 
 /// <summary>
 /// Where something stands in the world and how it is turned and scaled there: its origin as a
-/// <see cref="WorldPosition"/>, exact however far out, and its turn and scale as a matrix with no way in it. A matrix of
-/// the whole is only ever given against an origin (<see cref="RelativeTo"/>), so no number far from the world's origin
-/// is rounded before the way from a near one is taken.
+/// <see cref="WorldPosition"/>, exact however far out, and its turn and scale as a matrix with no way in it. A matrix
+/// of the whole is only ever given against an origin (<see cref="RelativeTo"/>), so no number far from the world's
+/// origin is rounded before the way from a near one is taken.
 /// </summary>
 public readonly struct WorldPose : IEquatable<WorldPose>
 {
@@ -28,7 +28,7 @@ public readonly struct WorldPose : IEquatable<WorldPose>
     /// <summary>Where its origin stands in the world.</summary>
     public WorldPosition Position { get; }
 
-    /// <summary>How it is turned and scaled: its rows the axes of its frame in the world's, its way nought.</summary>
+    /// <summary>How it is turned and scaled: its rows the axes of its frame in the world's, its way zero.</summary>
     public Matrix4x4<double> Linear => linear;
 
     /// <summary>The pose of what <paramref name="local"/> places in this one's frame: its turn and scale after its
@@ -42,7 +42,7 @@ public readonly struct WorldPose : IEquatable<WorldPose>
     /// <summary>The direction <paramref name="local"/> of its frame, in the world's, scaled as its frame is.</summary>
     public Vector3<double> TransformNormal(Vector3<double> local) => Vector3<double>.TransformNormal(local, Linear);
 
-    /// <summary>Where <paramref name="point"/> of the world is in its frame; nought where its frame is flat.</summary>
+    /// <summary>Where <paramref name="point"/> of the world is in its frame; zero where its frame is flat.</summary>
     public Vector3<double> ToLocal(WorldPosition point)
     {
         var inverse = Matrix4x4<double>.Invert(Linear);

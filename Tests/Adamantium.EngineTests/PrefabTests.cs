@@ -65,15 +65,18 @@ public class PrefabTests
     private static SceneFile Truck()
     {
         var scene = new SceneFile();
-        var box = new SceneShape { Uid = 1, Name = "Truck", Type = typeof(CubeShape).FullName, Position = new WorldPosition(5, 1, 7) };
+        var box = new SceneShape { Uid = 1, Name = "Truck", Type = typeof(CubeShape).FullName,
+            Position = new WorldPosition(5, 1, 7) };
         box.Values.Add(new SceneValue(nameof(CubeShape.Size), "3, 2, 8"));
         scene.Shapes.Add(box);
         scene.Models.Add(new SceneModel { Uid = 2, Name = "Truck model", Parent = 1, Asset = BodyAsset });
         scene.Cameras.Add(new SceneCamera
         {
-            Uid = 3, Name = "Chase", Parent = 1, Position = new WorldPosition(0, 3, -9), FieldOfView = 60, Near = 0.1f, Far = 500
+            Uid = 3, Name = "Chase", Parent = 1, Position = new WorldPosition(0, 3, -9),
+                FieldOfView = 60, Near = 0.1f, Far = 500
         });
-        scene.Markers.Add(new SceneMarker { Uid = 4, Name = "Hook", Parent = 1, Position = new WorldPosition(0, 0, -4) });
+        scene.Markers.Add(new SceneMarker { Uid = 4, Name = "Hook", Parent = 1,
+            Position = new WorldPosition(0, 0, -4) });
         var patrol = new SceneComponent { On = 1, Type = typeof(Patrol).FullName };
         patrol.Values.Add(new SceneValue(nameof(Patrol.Speed), "15"));
         patrol.Values.Add(new SceneValue(nameof(Patrol.Route),

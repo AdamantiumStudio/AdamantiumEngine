@@ -71,8 +71,10 @@ public class TransformStayInWorldTests
 
         Assert.Multiple(() =>
         {
-            Assert.That((inGroup - standing).Length(), Is.LessThan(1e-6), $"moved by {(inGroup - standing).Length()} m");
-            Assert.That((outAgain - standing).Length(), Is.LessThan(1e-6), $"out again, moved by {(outAgain - standing).Length()} m");
+            Assert.That((inGroup - standing).Length(), Is.LessThan(1e-6),
+                $"moved by {(inGroup - standing).Length()} m");
+            Assert.That((outAgain - standing).Length(), Is.LessThan(1e-6),
+                $"out again, moved by {(outAgain - standing).Length()} m");
         });
     }
 
@@ -100,7 +102,8 @@ public class TransformStayInWorldTests
         world.EntityManager.SetOwner(entity, group);
 
         Assert.That(stays, Is.True);
-        AssertSame(entity.Transform.GetWorldMatrixF(WorldPosition.Zero), standing, mirrored ? "mirrored" : "pivot turned");
+        AssertSame(entity.Transform.GetWorldMatrixF(WorldPosition.Zero), standing,
+            mirrored ? "mirrored" : "pivot turned");
     }
 
     [Test]

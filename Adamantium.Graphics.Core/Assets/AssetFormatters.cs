@@ -9,7 +9,7 @@ namespace Adamantium.Graphics.Core.Assets;
 /// from.</summary>
 // The numbered names are held by a mesh, whose formatter is written by hand and tells of nothing it holds.
 [GeneratedFormatters(typeof(SceneData), typeof(ModelEdits), typeof(AssetSource), typeof(Dictionary<int, string>),
-    WrittenByHand = [typeof(MeshFormatter), typeof(ColorFormatter)])]
+    WrittenByHand = [typeof(MeshFormatter), typeof(ColorFormatter), typeof(WorldPositionFormatter)])]
 internal sealed partial class AssetFormatters
 {
     /// <summary>How every section of an asset file is written, whatever it holds.</summary>

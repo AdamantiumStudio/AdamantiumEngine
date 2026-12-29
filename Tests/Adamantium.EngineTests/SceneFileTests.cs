@@ -508,19 +508,21 @@ public class SceneFileTests
         }
     }
 
-    // An astronomical unit out and a nanometre on: past a double's digits, written and read back exactly.
+    // An astronomical unit out and a nanometer on: past a double's digits, written and read back exactly.
     [Test]
-    public void APositionFarOut_IsWrittenAndReadBack_ToTheNanometre()
+    public void APositionFarOut_IsWrittenAndReadBack_ToTheNanometer()
     {
         var scene = new SceneFile();
-        var far = WorldPosition.FromNanometres(Int128.Parse("149597870700000000001"), -1, Int128.Parse("1000000000000000000000000000000"));
+        var far = WorldPosition.FromNanometers(
+            Int128.Parse("149597870700000000001"), -1, Int128.Parse("1000000000000000000000000000000"));
         scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Far", Position = far });
 
         var text = Text(scene);
 
         Assert.Multiple(() =>
         {
-            Assert.That(text, Does.Contain("Position=\"149597870700.000000001, -0.000000001, 1000000000000000000000\""));
+            Assert.That(text, Does.Contain(
+                "Position=\"149597870700.000000001, -0.000000001, 1000000000000000000000\""));
             Assert.That(WriteAndRead(scene).Markers[0].Position, Is.EqualTo(far));
         });
     }

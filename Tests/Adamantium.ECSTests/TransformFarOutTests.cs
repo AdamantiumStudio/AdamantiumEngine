@@ -14,6 +14,7 @@ public class TransformFarOutTests
 
     [TestCase(1e6)]
     [TestCase(1e9)]
+    [TestCase(4.9e13)]
     [TestCase(1e21)]
     public void AHierarchyFarOut_StandsAndIsDrawnAsNearTheOrigin(double meters)
     {
@@ -26,7 +27,8 @@ public class TransformFarOutTests
 
         Assert.Multiple(() =>
         {
-            AssertNear(farChild.Transform.WorldPosition - far, nearChild.Transform.WorldPosition.ToVector(), "the child");
+            AssertNear(farChild.Transform.WorldPosition - far,
+                nearChild.Transform.WorldPosition.ToVector(), "the child");
             AssertNear(farLeaf.Transform.WorldPosition - far, nearLeaf.Transform.WorldPosition.ToVector(), "the leaf");
             AssertDrawnAlike(farLeaf.Transform.GetMetadata(scene.Camera).WorldMatrixF,
                 nearLeaf.Transform.GetMetadata(scene.Camera).WorldMatrixF);
@@ -37,7 +39,8 @@ public class TransformFarOutTests
     {
         var root = new Entity(null, "Root");
         root.Transform.Position = at;
-        root.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90)).As<double>();
+        root.Transform.Rotation =
+            Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90)).As<double>();
         root.Transform.BaseScale = new Vector3F(2);
         var child = new Entity(root, "Child");
         child.Transform.Position = new WorldPosition(1, 2, 3);
@@ -56,7 +59,7 @@ public class TransformFarOutTests
         });
     }
 
-    // A nanometre is what a position keeps.
+    // A nanometer is what a position holds.
     private static void AssertNear(Vector3<double> actual, Vector3<double> expected, string what) =>
         Assert.That((actual - expected).Length(), Is.LessThan(2e-9), $"{what}: {actual} against {expected}");
 
@@ -66,7 +69,8 @@ public class TransformFarOutTests
         {
             for (int column = 0; column < 4; column++)
             {
-                Assert.That(actual[row, column], Is.EqualTo(expected[row, column]).Within(1e-5f), $"M{row + 1}{column + 1}");
+                Assert.That(actual[row, column], Is.EqualTo(expected[row, column]).Within(1e-5f),
+                    $"M{row + 1}{column + 1}");
             }
         }
     }

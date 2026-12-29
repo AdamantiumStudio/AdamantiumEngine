@@ -984,7 +984,8 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             if (!parentWorld.Linear.Decompose(out _, out var parentRotation, out _))
                 return;
 
-            // Into the parent's axes, the way from it taken exactly: both may stand far out, the way between them small.
+            // Into the parent's axes, the way from it taken exactly: both may stand far out, the way between them
+            // small.
             var local = new WorldPosition(parentWorld.ToLocal(pose.Position));
             transform.SetPose(local, Quaternion<double>.Conjugate(parentRotation) * pose.Rotation.As<double>(),
                 transform.BaseScale);

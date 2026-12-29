@@ -25,10 +25,10 @@ public class WorldPositionTests
         });
     }
 
-    // Meters made nanometres and back through 64 bits where they fit come out as through 128 everywhere: near the origin,
-    // either side of where a long ends, and far out.
+    // Meters made nanometers and back through 64 bits where they fit come out as through 128 everywhere: near the
+    // origin, either side of where a long ends, and far out.
     [Test]
-    public void MetersAndNanometres_AreTheSame_WithinALongAndPastIt()
+    public void MetersAndNanometers_AreTheSame_WithinALongAndPastIt()
     {
         var random = new Random(7);
         var meters = new List<double> { 0.1, -0.1, 0.5e-9, -0.5e-9, 1.0000000005, 123456789.123456789, 9e9, -9e9,
@@ -41,11 +41,11 @@ public class WorldPositionTests
             foreach (var at in meters)
             {
                 var whole = Math.Truncate(at);
-                var nanometres = (Int128)whole * 1_000_000_000
+                var nanometers = (Int128)whole * 1_000_000_000
                                  + (Int128)Math.Round((at - whole) * 1e9, MidpointRounding.AwayFromZero);
                 var position = new WorldPosition(at, 0, 0);
-                Assert.That(position.NanometresX, Is.EqualTo(nanometres), $"{at:R} m in nanometres");
-                Assert.That(position.X, Is.EqualTo((double)nanometres / 1e9), $"{at:R} m back");
+                Assert.That(position.NanometersX, Is.EqualTo(nanometers), $"{at:R} m in nanometers");
+                Assert.That(position.X, Is.EqualTo((double)nanometers / 1e9), $"{at:R} m back");
             }
         });
     }
@@ -102,9 +102,9 @@ public class WorldPositionTests
         });
     }
 
-    // Kept in whole nanometres: as exactly a light year off - and past a galaxy's width - as at the origin.
+    // Held in whole nanometers: as exactly a light year off - and past a galaxy's width - as at the origin.
     [Test]
-    public void FarOut_ANanometre_IsKept()
+    public void FarOut_ANanometer_IsKept()
     {
         foreach (var far in new[] { 9.4607e15, 1e21, 1e26 })
         {
@@ -114,18 +114,19 @@ public class WorldPositionTests
             Assert.Multiple(() =>
             {
                 Assert.That(point - origin, Is.EqualTo(new Vector3<double>(1e-9, -2.5e-6, 0.125)), $"{far:E0} m out");
-                Assert.That(point.NanometresX - origin.NanometresX, Is.EqualTo((Int128)1), $"{far:E0} m out");
-                Assert.That(point.OffsetFrom(origin), Is.EqualTo(new Vector3F(1e-9f, -2.5e-6f, 0.125f)), $"{far:E0} m out");
+                Assert.That(point.NanometersX - origin.NanometersX, Is.EqualTo((Int128)1), $"{far:E0} m out");
+                Assert.That(point.OffsetFrom(origin), Is.EqualTo(new Vector3F(1e-9f, -2.5e-6f, 0.125f)),
+                    $"{far:E0} m out");
                 Assert.That(point - new Vector3<double>(1e-9, -2.5e-6, 0.125), Is.EqualTo(origin), $"{far:E0} m out");
             });
         }
     }
 
-    // Written as exact meters, read back to the nanometre - past the digits a double holds - in the invariant culture.
+    // Written as exact meters, read back to the nanometer - past the digits a double holds - in the invariant culture.
     [Test]
     public void APosition_IsWrittenAndReadBack_Exactly()
     {
-        var point = WorldPosition.FromNanometres(Int128.Parse("149597870700000000001"), -1_500_000_000, 0);
+        var point = WorldPosition.FromNanometers(Int128.Parse("149597870700000000001"), -1_500_000_000, 0);
 
         Assert.Multiple(() =>
         {
@@ -133,9 +134,10 @@ public class WorldPositionTests
             Assert.That(WorldPosition.Parse(point.ToString()), Is.EqualTo(point));
             Assert.That(WorldPosition.Parse("149597870700.000000001 -1.5 0"), Is.EqualTo(point));
             Assert.That(WorldPosition.Parse("1E+21, -2.5e-3, 0.0000000004"),
-                Is.EqualTo(WorldPosition.FromNanometres(Int128.Parse("1000000000000000000000000000000"), -2_500_000, 0)));
+                Is.EqualTo(WorldPosition.FromNanometers(
+                    Int128.Parse("1000000000000000000000000000000"), -2_500_000, 0)));
             Assert.That(WorldPosition.Parse("0.0000000005, -0.0000000005, 0.00000000049"),
-                Is.EqualTo(WorldPosition.FromNanometres(1, -1, 0)), "rounded half away from nought");
+                Is.EqualTo(WorldPosition.FromNanometers(1, -1, 0)), "rounded half away from zero");
             Assert.That(point.ToString(null, new System.Globalization.CultureInfo("ru-RU")),
                 Is.EqualTo("149597870700,000000001; -1,5; 0"));
             Assert.Throws<FormatException>(() => WorldPosition.Parse("1, 2"));
@@ -155,27 +157,28 @@ public class WorldPositionTests
         Assert.That(position, Is.EqualTo(new WorldPosition(1e9, -7.5, 3)));
     }
 
-    // One axis replaced far out keeps the others to the nanometre, past what a double holds of them.
+    // One axis replaced far out leaves the others exact to the nanometer, past what a double holds of them.
     [Test]
     public void AnAxisReplaced_KeepsTheOthersExactly()
     {
         var far = Int128.Parse("1000000000000000000000000000001");
-        var position = WorldPosition.FromNanometres(far, 5, -far);
+        var position = WorldPosition.FromNanometers(far, 5, -far);
 
         Assert.Multiple(() =>
         {
-            Assert.That(position.WithY(-2.5), Is.EqualTo(WorldPosition.FromNanometres(far, -2_500_000_000, -far)));
-            Assert.That(position.WithX(0), Is.EqualTo(WorldPosition.FromNanometres(0, 5, -far)));
-            Assert.That(position.WithZ(1), Is.EqualTo(WorldPosition.FromNanometres(far, 5, 1_000_000_000)));
+            Assert.That(position.WithY(-2.5), Is.EqualTo(WorldPosition.FromNanometers(far, -2_500_000_000, -far)));
+            Assert.That(position.WithX(0), Is.EqualTo(WorldPosition.FromNanometers(0, 5, -far)));
+            Assert.That(position.WithZ(1), Is.EqualTo(WorldPosition.FromNanometers(far, 5, 1_000_000_000)));
         });
     }
 
-    // Each axis as exact text - what an editor shows every digit of - read and written to the nanometre, the others kept.
+    // Each axis as exact text - what an editor shows every digit of - read and written to the nanometer, the others
+    // unchanged.
     [Test]
     public void AnAxisAsText_IsExact_BothWays()
     {
         var far = Int128.Parse("1000000000000000000000000000001");
-        var position = WorldPosition.FromNanometres(far, -2_500_000_000, 0);
+        var position = WorldPosition.FromNanometers(far, -2_500_000_000, 0);
         var texts = new[] { position.XText, position.YText, position.ZText };
 
         position.ZText = "-1000000000000.000000007";
@@ -184,20 +187,20 @@ public class WorldPositionTests
         Assert.Multiple(() =>
         {
             Assert.That(texts, Is.EqualTo(new[] { "1000000000000000000000.000000001", "-2.5", "0" }));
-            Assert.That(position, Is.EqualTo(WorldPosition.FromNanometres(500_000_000, -2_500_000_000,
+            Assert.That(position, Is.EqualTo(WorldPosition.FromNanometers(500_000_000, -2_500_000_000,
                 -Int128.Parse("1000000000000000000007"))));
             Assert.Throws<FormatException>(() => position.YText = "a");
             Assert.Throws<OverflowException>(() => position.YText = "1e30");
         });
     }
 
-    // The way past the last whole period is taken in nanometres: as exact a light year out as at the origin, and never
-    // below nought.
+    // The way past the last whole period is taken in nanometers: as exact a light year out as at the origin, and never
+    // below zero.
     [Test]
     public void TheRemainder_IsExactFarOut_AndNeverBelowNought()
     {
         var far = Int128.Parse("1000000000000000000000000000000");
-        var position = WorldPosition.FromNanometres(far + 250_000_000, -far - 250_000_000, 30_000_000);
+        var position = WorldPosition.FromNanometers(far + 250_000_000, -far - 250_000_000, 30_000_000);
 
         var rest = position.Remainder(0.1);
 
