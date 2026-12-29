@@ -98,7 +98,10 @@ public class InputService : EntityService
         EntityWorld.EntityManager.EntityRemoved += EntityManagerEntityRemoved;
         //audioManager = new AudioManager();
 
-        CameraActions = new InputActionMap("Camera");
+        CameraActions = new InputActionMap("Camera")
+        {
+            ShortcutModifiers = [Key(Keys.Control), Key(Keys.LeftWindows), Key(Keys.RightWindows)]
+        };
         move = CameraActions.Add("Move", InputActionType.Vector,
             InputBinding.Vector(Key(Keys.W), Key(Keys.S), Key(Keys.A), Key(Keys.D)),
             InputBinding.Stick(Pad(GamepadAxis.LeftStickX), Pad(GamepadAxis.LeftStickY)));

@@ -94,7 +94,7 @@ public sealed class InputAction
     }
 
     internal void Evaluate(in InputReader reader, HashSet<InputControl> consumed, List<InputControl> used,
-        List<InputBinding> heldChords)
+        List<InputBinding> heldChords, IReadOnlyList<InputControl> shortcutModifiers)
     {
         var wasDown = IsDown;
         var bounded = Vector2F.Zero;
@@ -106,7 +106,8 @@ public sealed class InputAction
 
         foreach (var binding in bindings)
         {
-            if (binding.IsBlocked(consumed) || !binding.ModifiersHeld(reader) || IsSuperseded(binding, heldChords))
+            if (binding.IsBlocked(consumed) || !binding.ModifiersHeld(reader) || IsSuperseded(binding, heldChords)
+                || binding.IsShortcutKey(reader, shortcutModifiers))
             {
                 continue;
             }

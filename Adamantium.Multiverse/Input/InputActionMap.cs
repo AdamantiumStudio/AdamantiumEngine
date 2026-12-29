@@ -33,6 +33,10 @@ public sealed class InputActionMap
     /// <summary>The gamepad slot its gamepad bindings read.</summary>
     public int GamepadSlot { get; set; }
 
+    /// <summary>The modifiers that make a key a shortcut of the application around: while one is held, a key binding
+    /// that does not name it is not read - S moves a camera, Ctrl+S saves and moves nothing. None by default.</summary>
+    public IReadOnlyList<InputControl> ShortcutModifiers { get; init; } = [];
+
     public IReadOnlyList<InputAction> Actions => actions;
 
     /// <summary>What its actions are on in place of what the code says; null for the code's. An action rebound by the

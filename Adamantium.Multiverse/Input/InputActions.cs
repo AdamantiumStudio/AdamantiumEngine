@@ -87,7 +87,7 @@ public sealed class InputActions
 
             foreach (var action in map.Actions)
             {
-                action.Evaluate(reader, consumed, used, heldChords);
+                action.Evaluate(reader, consumed, used, heldChords, map.ShortcutModifiers);
             }
 
             consumed.UnionWith(used);
