@@ -17,8 +17,8 @@ namespace Adamantium.UniverseHost;
 /// transforms and the game's code - none of the editor's own tools - and each output drawn as the game shows it, with the
 /// processors the libraries of the game's code bring (<see cref="SceneRenderingProcessorAttribute"/>). An application
 /// that gives a game more derives from it and adds that in <see cref="Initialize"/>, after the base's, and has the host
-/// make it (<see cref="UniverseHost(Func{IDependencyContainer, GameUniverse})"/>).</summary>
-public class GameUniverse : Universe
+/// make it (<see cref="UniverseHost(Func{IDependencyContainer, IGameUniverse})"/>).</summary>
+public class GameUniverse : Universe, IGameUniverse
 {
     // The types of scene rendering processor already attached to the output, so each is attached once.
     private readonly HashSet<Type> _attachedProcessorTypes = [];

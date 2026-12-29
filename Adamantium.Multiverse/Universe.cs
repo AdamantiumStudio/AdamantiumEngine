@@ -73,6 +73,8 @@ public class Universe : IUniverse
     private readonly Lock drawing = new();
     private int hostedLoopHolds;
     private volatile FrameMode frameMode;
+    private volatile uint frameLimit;
+    private long hostedFrameDueAt;
     private volatile bool isPaused;
     private readonly Channel<UniverseMessage> messages = Channel.CreateUnbounded<UniverseMessage>(
         new UnboundedChannelOptions { SingleReader = true, AllowSynchronousContinuations = true });
@@ -365,13 +367,13 @@ public class Universe : IUniverse
     /// <summary>
     /// Run the loop on the selected control
     /// </summary>
-    /// <param name="context">Control which will be used for creating corresponding <see cref="UniverseOutput"/> and further rendering</param>
+    /// <param name="context">Control which will be used for creating corresponding <see cref="UniverseOutput"/> and
+    /// further rendering, or an output made already</param>
     public void Run(object context)
     {
         if (IsRunning) return;
 
-        var window = CreateOutputFromContext(context);
-        Run(window);
+        Run(context as UniverseOutput ?? CreateOutputFromContext(context));
     }
 
     /// <summary>
@@ -447,6 +449,14 @@ public class Universe : IUniverse
         }
     }
 
+    /// <summary>The most frames the own loop runs a second; 0 for as many as its outputs show. Set from any thread.
+    /// </summary>
+    public UInt32 FrameLimit
+    {
+        get => frameLimit;
+        set => frameLimit = value;
+    }
+
     /// <summary>Asks for a frame of every output: what the world shows has changed. From any thread; under
     /// <see cref="Multiverse.FrameMode.OnDemand"/> the loop sleeps until something asks, under
     /// <see cref="Multiverse.FrameMode.Continuous"/> every frame draws every output and nothing is asked.</summary>
@@ -475,8 +485,34 @@ public class Universe : IUniverse
         messages.Writer.TryWrite(new UniverseMessage(null, action));
     }
 
+    // Counted from when the frame before was due, not from when it ended, so the waits' errors do not add up; a frame
+    // that took longer than its share starts the count anew.
+    private void WaitForFrameDue()
+    {
+        var limit = frameLimit;
+        if (limit == 0)
+        {
+            hostedFrameDueAt = 0;
+            return;
+        }
+
+        var step = Stopwatch.Frequency / limit;
+        var now = Stopwatch.GetTimestamp();
+        hostedFrameDueAt = Math.Clamp(hostedFrameDueAt + step, now, now + step);
+        var wait = Stopwatch.GetElapsedTime(now, hostedFrameDueAt);
+        if (wait > TimeSpan.Zero)
+        {
+            cancellationTokenSource.Token.WaitHandle.WaitOne(wait);
+        }
+    }
+
     private void RunHostedLoop()
     {
+        if (OperatingSystem.IsWindows())
+        {
+            Win32Interop.TimeBeginPeriod(1);
+        }
+
         try
         {
             OnStarted();
@@ -510,6 +546,7 @@ public class Universe : IUniverse
                 catch (Exception exception)
                 {
                     ReportFailedFrame(exception);
+                    FrameFailed?.Invoke(this, exception);
                     everyOutputAsked = true;
                     Thread.Sleep(FailedFrameBackoffMs);
                     continue;
@@ -530,6 +567,8 @@ public class Universe : IUniverse
                 {
                     Thread.Sleep(IdleHostedFrameMs);
                 }
+
+                WaitForFrameDue();
             }
         }
         catch (Exception exception)
@@ -540,6 +579,10 @@ public class Universe : IUniverse
         finally
         {
             OnStopped();
+            if (OperatingSystem.IsWindows())
+            {
+                Win32Interop.TimeEndPeriod(1);
+            }
         }
     }
 
@@ -1400,6 +1443,9 @@ public class Universe : IUniverse
 
     public event EventHandler Initialized;
     public event EventHandler FrameFinished;
+
+    /// <summary>Raised on the own loop's thread for each frame that threw: the loop tries the next one.</summary>
+    public event EventHandler<Exception> FrameFailed;
     public event EventHandler OutputsSettled;
     public event EventHandler<EventArgs> Started;
     public event EventHandler<EventArgs> ShuttingDown;
