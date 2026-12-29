@@ -1,10 +1,7 @@
-using System.Reflection;
-using System.Runtime.Loader;
 using Adamantium.Core.DependencyInjection;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.Scenes;
-using Adamantium.Graphics.Core.Assets;
 using Adamantium.Imaging;
 using Adamantium.Multiverse;
 using Adamantium.Multiverse.Input;
@@ -23,13 +20,12 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
     private readonly TaskCompletionSource _launched = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _stopping = new();
-    private readonly List<string> _codeFolders = [];
     private readonly Func<IDependencyContainer, GameUniverse> _makeUniverse;
     private UniverseViewerConnection _connection;
     private GameUniverse _universe;
     private RemoteUniverseOutput _output;
     private UniverseLaunch _launch;
-    private GameRun _run;
+    private GamePlayer _player;
     private BreakpointDrawing _drawing;
     // Whether the game stands where a debugger holds it: told by its viewer at a stop, forgotten as its loop ends a frame.
     private volatile bool _standing;
@@ -71,7 +67,6 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
         }
 
         _launch = _launchAsked.Task.Result;
-        AssemblyLoadContext.Default.Resolving += ResolveFromCodeFolders;
         try
         {
             Play();
@@ -82,7 +77,7 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
         }
         finally
         {
-            AssemblyLoadContext.Default.Resolving -= ResolveFromCodeFolders;
+            _player?.Dispose();
             _stopped.TrySetResult();
         }
 
@@ -215,14 +210,15 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
         // Before any of the game's code runs: a stop in its start is drawn too.
         if (_launch.IsDebugged)
             _drawing = new BreakpointDrawing(_universe, _output, () => _standing);
-        List<IAssetResolver> folders = [];
-        foreach (var folder in _launch.ContentFolders)
-            folders.Add(new FileSystemAssetResolver(folder));
-
-        _universe.Assets.Resolvers.InsertRange(0, folders);
-        foreach (var path in _launch.CodeAssemblies)
-            _codeFolders.Add(Path.GetDirectoryName(path));
-
+        _player = new GamePlayer(_universe, new GameLaunch
+        {
+            ScenePath = _launch.ScenePath,
+            ContentFolders = _launch.ContentFolders ?? [],
+            CodeAssemblies = _launch.CodeAssemblies ?? [],
+            Sections = _launch.Sections ?? [],
+            View = _launch.View
+        });
+        _player.ProblemFound += OnProblemFound;
         _universe.Started += OnStarted;
         _universe.ShuttingDown += OnShuttingDown;
         _universe.Stopped += OnStopped;
@@ -279,21 +275,8 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
     {
         try
         {
-            var scene = SceneFile.Read(_launch.ScenePath);
-            var assemblies = LoadCode();
-            var builder = new SceneBuilder(_universe.EntityWorld.MainScene, _universe.Assets);
-            var models = await builder.LoadModelsAsync(scene);
-            _universe.Post(() =>
-            {
-                try
-                {
-                    Start(scene, assemblies, builder, models);
-                }
-                catch (Exception exception)
-                {
-                    Fail(exception.ToString());
-                }
-            });
+            await _player.PrepareAsync();
+            _universe.Post(StartPrepared);
         }
         catch (Exception exception)
         {
@@ -301,70 +284,29 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
         }
     }
 
-    private void Start(SceneFile file, IReadOnlyList<Assembly> assemblies, SceneBuilder builder,
-        IReadOnlyDictionary<string, Adamantium.Graphics.Core.Models.SceneData> models)
+    private void StartPrepared()
     {
-        var world = _universe.EntityWorld;
-        // Before anything of the game reads its settings: each part takes its own section as it starts.
-        LaunchSections.Of(world).Set(_launch.Sections ?? []);
-        foreach (var problem in SceneCode.Replace(world, [], assemblies))
-            Console.Error.WriteLine("Game code: " + problem);
-
-        // What the libraries of the game's code draw in the scene - controls over its entities - before it is built.
-        _universe.AttachSceneRenderingProcessors();
-        builder.Build(file, models);
-        foreach (var problem in builder.Problems)
-            Console.Error.WriteLine("Scene: " + problem);
-
-        if (_output.SharingFailure is { } failure)
-            throw new NotSupportedException(failure);
-
-        world.ForceUpdate();
-        if (world.MainScene.FindGameCamera(own => own == _output.OwnCamera) is { } camera)
-            _universe.LookThrough(camera);
-        else if (_launch.View is { } view)
-            _universe.LookFrom(view);
-
-        world.MainScene.GameCameraChanged += (_, _) =>
+        try
         {
-            if (world.MainScene.GameCamera is { } marked)
-                _universe.LookThrough(marked);
-        };
+            if (_output.SharingFailure is { } failure)
+                throw new NotSupportedException(failure);
 
-        _run = GameRun.Start(world.MainScene);
-        // Found by its scene: what edits the game outside its frames - the editor where the debugger holds it - tells the
-        // game's services of it as the editor does while it plays.
-        world.MainScene.Satellites.Add(_run);
-        _launched.TrySetResult();
-    }
-
-    private List<Assembly> LoadCode()
-    {
-        List<Assembly> assemblies = [];
-        foreach (var path in _launch.CodeAssemblies)
-            assemblies.Add(AssemblyLoadContext.Default.LoadFromAssemblyPath(path));
-
-        return assemblies;
-    }
-
-    private Assembly ResolveFromCodeFolders(AssemblyLoadContext context, AssemblyName name)
-    {
-        foreach (var folder in _codeFolders)
-        {
-            var path = Path.Combine(folder, name.Name + ".dll");
-            if (File.Exists(path))
-                return context.LoadFromAssemblyPath(path);
+            _player.Start();
+            _launched.TrySetResult();
         }
-
-        return null;
+        catch (Exception exception)
+        {
+            Fail(exception.ToString());
+        }
     }
+
+    private void OnProblemFound(object sender, string problem) => Console.Error.WriteLine(problem);
 
     private void OnShuttingDown(object sender, EventArgs e)
     {
         _drawing?.Dispose();
         _drawing = null;
-        _run?.Stop();
-        _run = null;
+        _player.Stop();
         _connection.Viewer.EndUniverse();
     }
 
