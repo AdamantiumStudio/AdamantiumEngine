@@ -169,6 +169,8 @@ public class TestUniverse : IUniverse
 
     public event EventHandler FrameFinished { add { } remove { } }
 
+    public event EventHandler<Exception> FrameFailed { add { } remove { } }
+
     public event EventHandler<EventArgs> Started { add { } remove { } }
 
     public event EventHandler<EventArgs> ShuttingDown { add { } remove { } }

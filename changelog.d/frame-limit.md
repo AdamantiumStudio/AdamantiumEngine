@@ -2,6 +2,7 @@
 
 - `IUniverse.FrameLimit`: the most frames a universe on a loop of its own runs a second, set from any thread; 0, the
   default, for as many as its outputs show.
+- `IUniverse.FrameFailed`: a frame of a universe's own loop threw, and the loop goes on.
 
 ### Changed
 

@@ -41,7 +41,7 @@ public class FrameLimitTests
     {
         universe.FrameLimit = 20;
         universe.StartHostedLoop();
-        Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref frames) > 0, TimeSpan.FromSeconds(5)), "the first frame");
+        Assert.That(SpinWait.SpinUntil(() => Volatile.Read(ref frames) > 0, TimeSpan.FromSeconds(5)), "a first frame");
 
         Assert.That(FramesInASecond(), Is.InRange(10, 21));
 

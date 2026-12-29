@@ -136,6 +136,9 @@ namespace Adamantium.Multiverse
 
         public event EventHandler FrameFinished;
 
+        /// <summary>Raised on the own loop's thread for each frame that threw: the loop tries the next one.</summary>
+        public event EventHandler<Exception> FrameFailed;
+
         /// <summary>
         /// Raised once per frame, before the update, when the frame's outputs are settled: added, removed and resized.
         /// </summary>

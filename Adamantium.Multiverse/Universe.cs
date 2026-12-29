@@ -546,6 +546,7 @@ public class Universe : IUniverse
                 catch (Exception exception)
                 {
                     ReportFailedFrame(exception);
+                    FrameFailed?.Invoke(this, exception);
                     everyOutputAsked = true;
                     Thread.Sleep(FailedFrameBackoffMs);
                     continue;
@@ -1442,6 +1443,9 @@ public class Universe : IUniverse
 
     public event EventHandler Initialized;
     public event EventHandler FrameFinished;
+
+    /// <summary>Raised on the own loop's thread for each frame that threw: the loop tries the next one.</summary>
+    public event EventHandler<Exception> FrameFailed;
     public event EventHandler OutputsSettled;
     public event EventHandler<EventArgs> Started;
     public event EventHandler<EventArgs> ShuttingDown;
