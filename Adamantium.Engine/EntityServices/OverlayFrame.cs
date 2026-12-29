@@ -9,13 +9,13 @@ namespace Adamantium.Engine.EntityServices;
 
 /// <summary>An output's frame stretched to the size it is shown at, with samples and a depth buffer of its own, to draw
 /// over at full resolution. Used after the frame's rendering has ended, before it is submitted.</summary>
-public sealed class ShownFrame : IDisposable
+public sealed class OverlayFrame : IDisposable
 {
     private readonly IGraphicsDevice device;
     private readonly BlitEffect effect;
     private RenderTargetGraphicsPresenter targets;
 
-    public ShownFrame(IGraphicsDevice device)
+    public OverlayFrame(IGraphicsDevice device)
     {
         this.device = device ?? throw new ArgumentNullException(nameof(device));
         effect = new BlitEffect(device);
@@ -77,7 +77,7 @@ public sealed class ShownFrame : IDisposable
         var parameters = output.Description.ToPresentationParameters();
         parameters.Width = size.Width;
         parameters.Height = size.Height;
-        targets = new RenderTargetGraphicsPresenter(device, parameters, "Shown frame");
+        targets = new RenderTargetGraphicsPresenter(device, parameters, "Overlay frame");
     }
 
     private void ReleaseTargets()

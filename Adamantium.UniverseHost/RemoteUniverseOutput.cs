@@ -30,7 +30,7 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
     private Rectangle<float> _inputMethodCaret;
     private bool _inputMethodEnabled = true;
     private Vector2F _pointer;
-    private OutputSize _shownSize;
+    private OutputSize _displaySize;
     private volatile bool _pointerOver;
     private volatile bool _keyboardFocused;
     private volatile bool _newSurfaceAsked;
@@ -115,14 +115,15 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
 
     public override Vector2F PointerScreenPosition => _pointer;
 
-    public override OutputSize ShownSize => _shownSize.PixelsPerPoint > PixelsPerPoint ? _shownSize : base.ShownSize;
+    public override OutputSize DisplaySize =>
+        _displaySize.PixelsPerPoint > PixelsPerPoint ? _displaySize : base.DisplaySize;
 
     /// <summary>Draws at the size <paramref name="drawn"/>, for a viewer that shows the frames at
     /// <paramref name="shown"/>.</summary>
     public void ResizeTo(OutputSize drawn, OutputSize shown)
     {
         PixelsPerPoint = drawn.PixelsPerPoint;
-        _shownSize = shown;
+        _displaySize = shown;
         RequestResize(drawn.Width, drawn.Height);
     }
 
@@ -200,7 +201,7 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
             producer.Release(retire: true);
         }
 
-        var shown = TakeShownFrame(frame);
+        var shown = TakeDisplayedFrame(frame);
         producer.Produce(graphicsDevice, shown, shown.Width, shown.Height, inDevice: false);
     }
 
