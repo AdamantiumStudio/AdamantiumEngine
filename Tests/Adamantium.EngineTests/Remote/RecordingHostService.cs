@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using Adamantium.Multiverse;
 using Adamantium.Multiverse.Input;
 using Adamantium.Multiverse.Remote;
 
@@ -24,8 +25,11 @@ public class RecordingHostService : IUniverseHostService
         return Task.CompletedTask;
     }
 
-    public void Resize(uint width, uint height, float pixelsPerPoint) =>
-        Calls.Add(string.Create(CultureInfo.InvariantCulture, $"Resize {width}x{height} at {pixelsPerPoint}"));
+    public void Resize(OutputSize drawn, OutputSize shown) =>
+        Calls.Add($"Resize {Describe(drawn)}, shown {Describe(shown)}");
+
+    private static string Describe(OutputSize size) =>
+        string.Create(CultureInfo.InvariantCulture, $"{size.Width}x{size.Height} at {size.PixelsPerPoint}");
 
     public void AskFrame(ulong frame) => Calls.Add($"AskFrame {frame}");
 

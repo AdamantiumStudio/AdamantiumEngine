@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Adamantium.Engine.Scenes;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
+using Adamantium.Multiverse;
 using Adamantium.Multiverse.Input;
 using Adamantium.Multiverse.Remote;
 using NUnit.Framework;
@@ -152,7 +153,7 @@ public class UniverseHostTests
         });
         first.CloseHandles();
 
-        _connection.Host.Resize(320, 180, 1);
+        _connection.Host.Resize(new OutputSize(320, 180, 1), new OutputSize(320, 180, 1));
         _connection.Host.AskFrame(_viewer.LastFrame + 1);
         Assert.That(_viewer.Surfaces.TryTake(out var resized, Patience), Is.True, "given a surface of the new size");
         Assert.That(resized.Width, Is.EqualTo(320u));

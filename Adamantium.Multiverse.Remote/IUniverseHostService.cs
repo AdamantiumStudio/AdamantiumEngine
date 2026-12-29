@@ -12,9 +12,9 @@ public interface IUniverseHostService
     /// connection, and the host's process ends.</summary>
     Task LaunchAsync(UniverseLaunch launch, CancellationToken cancellationToken);
 
-    /// <summary>Draws at <paramref name="width"/> × <paramref name="height"/> pixels, <paramref name="pixelsPerPoint"/>
-    /// to a point.</summary>
-    void Resize(uint width, uint height, float pixelsPerPoint);
+    /// <summary>Draws at the size <paramref name="drawn"/>; the viewer shows the frames at <paramref name="shown"/>, at
+    /// which what is to stay sharp is drawn when it is the larger.</summary>
+    void Resize(OutputSize drawn, OutputSize shown);
 
     /// <summary>The viewer asks for frame <paramref name="frame"/>: it has shown the ones before.</summary>
     void AskFrame(ulong frame);

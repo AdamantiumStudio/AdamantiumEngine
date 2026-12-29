@@ -63,7 +63,7 @@ public class UniverseConnectionTests
             File.Delete(scene);
         }
 
-        host.Resize(640, 360, 1.5f);
+        host.Resize(new OutputSize(640, 360, 1.5f), new OutputSize(1280, 720, 3));
         host.AskFrame(3);
         host.MovePointer(10.5f, 20.25f, true);
         host.Focus(true);
@@ -88,7 +88,7 @@ public class UniverseConnectionTests
         Assert.That(Take(_service.Calls, 15), Is.EqualTo((string[])
         [
             "Launch .tmp",
-            "Resize 640x360 at 1.5",
+            "Resize 640x360 at 1.5, shown 1280x720 at 3",
             "AskFrame 3",
             "MovePointer 10.5,20.25 True",
             "Focus True",
@@ -196,12 +196,12 @@ public class UniverseConnectionTests
                 ThreadPool.UnsafeQueueUserWorkItem(_ => busy.Wait(), null);
             }
 
-            _viewerEnd.Host.Resize(320, 180, 1);
+            _viewerEnd.Host.Resize(new OutputSize(320, 180, 1), new OutputSize(320, 180, 1));
             _hostEnd.Viewer.ShowFrame(9);
 
             Assert.Multiple(() =>
             {
-                Assert.That(Take(_service.Calls, 1), Is.EqualTo((string[])["Resize 320x180 at 1"]));
+                Assert.That(Take(_service.Calls, 1), Is.EqualTo((string[])["Resize 320x180 at 1, shown 320x180 at 1"]));
                 Assert.That(Take(_viewer.Calls, 1), Is.EqualTo((string[])["ShowFrame 9"]));
             });
         }
