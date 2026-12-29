@@ -110,8 +110,9 @@ internal sealed class EnvironmentMap
     {
         if (timeline.Value < madeAt)
         {
-            // The rays sent ahead of the lit passes read them too.
-            device.WaitForTimeline(timeline, madeAt, PipelineStages.FragmentShader | PipelineStages.ComputeShader);
+            // The rays sent ahead of the lit passes read them too, and so do passes that light their vertices.
+            device.WaitForTimeline(timeline, madeAt, PipelineStages.VertexShader | PipelineStages.FragmentShader
+                | PipelineStages.ComputeShader);
         }
     }
 

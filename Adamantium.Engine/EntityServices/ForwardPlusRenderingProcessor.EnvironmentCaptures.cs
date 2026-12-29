@@ -335,9 +335,7 @@ public partial class ForwardPlusRenderingProcessor
     {
         if (!capturesTaken.Contains(capture) && capture.Timeline.Value < capture.CapturedValue)
         {
-            // The rays sent ahead of the lit passes read them too.
-            GraphicsDevice.WaitForTimeline(capture.Timeline, capture.CapturedValue,
-                PipelineStages.FragmentShader | PipelineStages.ComputeShader);
+            GraphicsDevice.WaitForTimeline(capture.Timeline, capture.CapturedValue, LightReaders);
         }
     }
 
