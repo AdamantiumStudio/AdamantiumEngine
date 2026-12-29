@@ -24,9 +24,7 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     // Whole meters whose nanometers, with up to a meter more, fit in a long.
     private const double LongMeters = 9e9;
 
-    private Int128 x;
-    private Int128 y;
-    private Int128 z;
+    private Vector3<Int128> nanometers;
 
     /// <summary>The point at <paramref name="x"/>, <paramref name="y"/> and <paramref name="z"/> meters, each rounded
     /// to the nanometer.</summary>
@@ -34,9 +32,7 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <see cref="MaxMeters"/>.</exception>
     public WorldPosition(double x, double y, double z)
     {
-        this.x = Nanometers(x, nameof(x));
-        this.y = Nanometers(y, nameof(y));
-        this.z = Nanometers(z, nameof(z));
+        nanometers = new Vector3<Int128>(Nanometers(x, nameof(x)), Nanometers(y, nameof(y)), Nanometers(z, nameof(z)));
     }
 
     /// <summary>The point <paramref name="position"/> meters from the origin.</summary>
@@ -54,9 +50,7 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
 
     private WorldPosition(Int128 x, Int128 y, Int128 z)
     {
-        this.x = x;
-        this.y = y;
-        this.z = z;
+        nanometers = new Vector3<Int128>(x, y, z);
     }
 
     /// <summary>The world's origin.</summary>
@@ -71,8 +65,8 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <see cref="MaxMeters"/>.</exception>
     public double X
     {
-        readonly get => Meters(x);
-        set => x = Nanometers(value, nameof(X));
+        readonly get => Meters(nanometers.X);
+        set => nanometers.X = Nanometers(value, nameof(X));
     }
 
     /// <summary>Meters along Y from the origin; far out, as closely as a double holds them.</summary>
@@ -80,8 +74,8 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <see cref="MaxMeters"/>.</exception>
     public double Y
     {
-        readonly get => Meters(y);
-        set => y = Nanometers(value, nameof(Y));
+        readonly get => Meters(nanometers.Y);
+        set => nanometers.Y = Nanometers(value, nameof(Y));
     }
 
     /// <summary>Meters along Z from the origin; far out, as closely as a double holds them.</summary>
@@ -89,18 +83,18 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <see cref="MaxMeters"/>.</exception>
     public double Z
     {
-        readonly get => Meters(z);
-        set => z = Nanometers(value, nameof(Z));
+        readonly get => Meters(nanometers.Z);
+        set => nanometers.Z = Nanometers(value, nameof(Z));
     }
 
     /// <summary>Nanometers along X from the origin, exactly.</summary>
-    public readonly Int128 NanometersX => x;
+    public readonly Int128 NanometersX => nanometers.X;
 
     /// <summary>Nanometers along Y from the origin, exactly.</summary>
-    public readonly Int128 NanometersY => y;
+    public readonly Int128 NanometersY => nanometers.Y;
 
     /// <summary>Nanometers along Z from the origin, exactly.</summary>
-    public readonly Int128 NanometersZ => z;
+    public readonly Int128 NanometersZ => nanometers.Z;
 
     /// <summary>Meters along X from the origin as exact invariant text - "1000000000000.000000001" - what an editor
     /// shows every digit of; set, read as <see cref="ParseMeters"/> reads it.</summary>
@@ -108,8 +102,8 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <exception cref="OverflowException">Set beyond <see cref="MaxMeters"/>.</exception>
     public string XText
     {
-        readonly get => Exact(x, NumberFormatInfo.InvariantInfo);
-        set => x = ParseMeters(value);
+        readonly get => Exact(nanometers.X, NumberFormatInfo.InvariantInfo);
+        set => nanometers.X = ParseMeters(value);
     }
 
     /// <summary>Meters along Y from the origin as exact invariant text; see <see cref="XText"/>.</summary>
@@ -117,8 +111,8 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <exception cref="OverflowException">Set beyond <see cref="MaxMeters"/>.</exception>
     public string YText
     {
-        readonly get => Exact(y, NumberFormatInfo.InvariantInfo);
-        set => y = ParseMeters(value);
+        readonly get => Exact(nanometers.Y, NumberFormatInfo.InvariantInfo);
+        set => nanometers.Y = ParseMeters(value);
     }
 
     /// <summary>Meters along Z from the origin as exact invariant text; see <see cref="XText"/>.</summary>
@@ -126,13 +120,13 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <exception cref="OverflowException">Set beyond <see cref="MaxMeters"/>.</exception>
     public string ZText
     {
-        readonly get => Exact(z, NumberFormatInfo.InvariantInfo);
-        set => z = ParseMeters(value);
+        readonly get => Exact(nanometers.Z, NumberFormatInfo.InvariantInfo);
+        set => nanometers.Z = ParseMeters(value);
     }
 
     /// <summary>The point as meters from the origin; far out, as closely as a double holds them - a way between two
     /// points is taken exactly by <see cref="op_Subtraction(WorldPosition, WorldPosition)"/>.</summary>
-    public readonly Vector3<double> ToVector() => new(Meters(x), Meters(y), Meters(z));
+    public readonly Vector3<double> ToVector() => new(Meters(nanometers.X), Meters(nanometers.Y), Meters(nanometers.Z));
 
     /// <summary>The way from <paramref name="origin"/> to this point in float, for a point near it: a frame's own
     /// numbers.</summary>
@@ -141,17 +135,20 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <summary>The point with its meters along X set to <paramref name="meters"/>, the others unchanged.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="meters"/> is not a number, endless, or beyond
     /// <see cref="MaxMeters"/>.</exception>
-    public readonly WorldPosition WithX(double meters) => new(Nanometers(meters, nameof(meters)), y, z);
+    public readonly WorldPosition WithX(double meters) =>
+        new(Nanometers(meters, nameof(meters)), nanometers.Y, nanometers.Z);
 
     /// <summary>The point with its meters along Y set to <paramref name="meters"/>, the others unchanged.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="meters"/> is not a number, endless, or beyond
     /// <see cref="MaxMeters"/>.</exception>
-    public readonly WorldPosition WithY(double meters) => new(x, Nanometers(meters, nameof(meters)), z);
+    public readonly WorldPosition WithY(double meters) =>
+        new(nanometers.X, Nanometers(meters, nameof(meters)), nanometers.Z);
 
     /// <summary>The point with its meters along Z set to <paramref name="meters"/>, the others unchanged.</summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="meters"/> is not a number, endless, or beyond
     /// <see cref="MaxMeters"/>.</exception>
-    public readonly WorldPosition WithZ(double meters) => new(x, y, Nanometers(meters, nameof(meters)));
+    public readonly WorldPosition WithZ(double meters) =>
+        new(nanometers.X, nanometers.Y, Nanometers(meters, nameof(meters)));
 
     /// <summary>How far past the last whole <paramref name="period"/> from the origin the point stands along each axis,
     /// in [0, <paramref name="period"/>): taken exactly in nanometers, so it holds however far out the point is - the
@@ -165,7 +162,10 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
             throw new ArgumentOutOfRangeException(nameof(period), period, "A period is at least a nanometer.");
         }
 
-        return new Vector3<double>(Meters(Remainder(x, step)), Meters(Remainder(y, step)), Meters(Remainder(z, step)));
+        return new Vector3<double>(
+            Meters(Remainder(nanometers.X, step)),
+            Meters(Remainder(nanometers.Y, step)),
+            Meters(Remainder(nanometers.Z, step)));
     }
 
     /// <summary>The point <paramref name="amount"/> of the way from <paramref name="from"/> to
@@ -182,31 +182,33 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
     /// <exception cref="ArgumentOutOfRangeException">A coordinate of <paramref name="offset"/> is not a number or
     /// endless, or the point it leads to lies beyond <see cref="MaxMeters"/>.</exception>
     public static WorldPosition operator +(WorldPosition position, Vector3<double> offset) =>
-        new(checked(position.x + Nanometers(offset.X, nameof(offset))),
-            checked(position.y + Nanometers(offset.Y, nameof(offset))),
-            checked(position.z + Nanometers(offset.Z, nameof(offset))));
+        new(checked(position.nanometers.X + Nanometers(offset.X, nameof(offset))),
+            checked(position.nanometers.Y + Nanometers(offset.Y, nameof(offset))),
+            checked(position.nanometers.Z + Nanometers(offset.Z, nameof(offset))));
 
     /// <exception cref="ArgumentOutOfRangeException">A coordinate of <paramref name="offset"/> is not a number or
     /// endless, or the point it leads to lies beyond <see cref="MaxMeters"/>.</exception>
     public static WorldPosition operator -(WorldPosition position, Vector3<double> offset) =>
-        new(checked(position.x - Nanometers(offset.X, nameof(offset))),
-            checked(position.y - Nanometers(offset.Y, nameof(offset))),
-            checked(position.z - Nanometers(offset.Z, nameof(offset))));
+        new(checked(position.nanometers.X - Nanometers(offset.X, nameof(offset))),
+            checked(position.nanometers.Y - Nanometers(offset.Y, nameof(offset))),
+            checked(position.nanometers.Z - Nanometers(offset.Z, nameof(offset))));
 
     /// <summary>The way from <paramref name="from"/> to <paramref name="to"/>: taken exactly, then made meters - as
     /// closely near each other as far from the origin.</summary>
     public static Vector3<double> operator -(WorldPosition to, WorldPosition from) =>
-        new(Meters(checked(to.x - from.x)), Meters(checked(to.y - from.y)), Meters(checked(to.z - from.z)));
+        new(Meters(checked(to.nanometers.X - from.nanometers.X)),
+            Meters(checked(to.nanometers.Y - from.nanometers.Y)),
+            Meters(checked(to.nanometers.Z - from.nanometers.Z)));
 
     public static bool operator ==(WorldPosition left, WorldPosition right) => left.Equals(right);
 
     public static bool operator !=(WorldPosition left, WorldPosition right) => !left.Equals(right);
 
-    public readonly bool Equals(WorldPosition other) => x == other.x && y == other.y && z == other.z;
+    public readonly bool Equals(WorldPosition other) => nanometers == other.nanometers;
 
     public override readonly bool Equals(object obj) => obj is WorldPosition other && Equals(other);
 
-    public override readonly int GetHashCode() => HashCode.Combine(x, y, z);
+    public override readonly int GetHashCode() => nanometers.GetHashCode();
 
     /// <summary>The point written as its exact meters along X, Y and Z, separated by ", ", in the invariant culture -
     /// as <see cref="Parse"/> reads it back.</summary>
@@ -225,7 +227,8 @@ public struct WorldPosition : IEquatable<WorldPosition>, IFormattable
                 Z.ToString(format, formatProvider));
         }
 
-        return string.Join(separator, Exact(x, numbers), Exact(y, numbers), Exact(z, numbers));
+        return string.Join(
+            separator, Exact(nanometers.X, numbers), Exact(nanometers.Y, numbers), Exact(nanometers.Z, numbers));
     }
 
     /// <summary>The point written as its meters along X, Y and Z - "x y z" or "x, y, z", each a decimal number in the
