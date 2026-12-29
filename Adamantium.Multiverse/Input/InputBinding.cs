@@ -59,6 +59,24 @@ public sealed class InputBinding
         return new InputBinding(InputBindingKind.Stick, [x, y], modifiers, scaleX, scaleY);
     }
 
+    internal bool IsShortcutKey(in InputReader reader, IReadOnlyList<InputControl> shortcutModifiers)
+    {
+        if (shortcutModifiers.Count == 0 || !Array.Exists(controls, control => control.Kind == InputControlKind.Key))
+        {
+            return false;
+        }
+
+        for (int i = 0; i < shortcutModifiers.Count; i++)
+        {
+            if (reader.Value(shortcutModifiers[i]) != 0 && !Uses(shortcutModifiers[i]))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /// <summary>Whether it names <paramref name="control"/>, as a part or as a modifier.</summary>
     public bool Uses(InputControl control)
     {

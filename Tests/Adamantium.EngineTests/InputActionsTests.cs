@@ -319,6 +319,33 @@ public class InputActionsTests
         Assert.That(() => InputControl.Parse("W"), Throws.TypeOf<FormatException>());
     }
 
+    [Test]
+    public void AKeyUnderAShortcutModifierOfItsMap_IsNotRead_UnlessItsBindingNamesTheModifier()
+    {
+        var map = new InputActionMap("Camera") { ShortcutModifiers = [InputControl.Key(Keys.Control)] };
+        actions.Add(map);
+        var back = map.Add("Back", InputActionType.Button, InputBinding.Control(InputControl.Key(Keys.S)));
+        var save = map.Add("Save", InputActionType.Button,
+            InputBinding.Control(InputControl.Key(Keys.P), modifiers: InputControl.Key(Keys.Control)));
+        var zoom = map.Add("Zoom", InputActionType.Axis, InputBinding.Control(InputControl.Mouse(MouseAxis.Wheel)));
+
+        keyboard.Key(Keys.LeftControl, InputType.Down);
+        keyboard.Key(Keys.S, InputType.Down);
+        keyboard.Key(Keys.P, InputType.Down);
+        pointer.Wheel(120);
+        Frame();
+        Assert.Multiple(() =>
+        {
+            Assert.That(back.IsDown, Is.False, "Ctrl+S is the application's, not S");
+            Assert.That(save.IsDown, Is.True);
+            Assert.That(zoom.Value, Is.Not.Zero, "the wheel is no key");
+        });
+
+        keyboard.Key(Keys.LeftControl, InputType.Up);
+        Frame();
+        Assert.That(back.IsDown, Is.True, "S alone again");
+    }
+
     private InputActionMap Map()
     {
         if (actions.Maps.Count == 0)
