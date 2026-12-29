@@ -19,13 +19,15 @@ internal sealed class MetalDepthClear(MetalMainGraphicsDevice main) : IDisposabl
         }
         """;
 
-    private static readonly MetalDepthState Writing = MetalDepthState.None with { DepthWrite = true };
+    /// <summary>The depth state it is drawn in.</summary>
+    public static readonly MetalDepthState Writing = MetalDepthState.None with { DepthWrite = true };
 
     private readonly Lock _sync = new();
     private readonly Dictionary<MetalTargetLayout, RenderPipelineState> _pipelines = [];
     private Library _library;
 
-    /// <summary>Sets the depth in <paramref name="area"/> of the rendering's targets, nothing else.</summary>
+    /// <summary>Sets the depth in <paramref name="area"/> of the rendering's targets, nothing else. The rendering is
+    /// cut to the area, in the raster state it begins with and in <see cref="Writing"/>.</summary>
     public void Draw(RenderCommandEncoder rendering, MetalTargetLayout targets, Rectangle<int> area, float depth)
     {
         // Every depth drawn falls into the range of the viewport, one number here.
@@ -33,12 +35,6 @@ internal sealed class MetalDepthClear(MetalMainGraphicsDevice main) : IDisposabl
         {
             OriginX = area.X, OriginY = area.Y, Width = area.Width, Height = area.Height, Znear = depth, Zfar = depth
         });
-        rendering.SetScissorRect(new ScissorRect
-        {
-            X = (ulong)area.X, Y = (ulong)area.Y, Width = (ulong)area.Width, Height = (ulong)area.Height
-        });
-        default(MetalRasterState).Set(rendering);
-        rendering.SetDepthStencilState(main.KnownStates.GetDepth(Writing));
         rendering.SetRenderPipelineState(GetPipeline(targets));
         rendering.DrawPrimitives(MetalPrimitiveType.Triangle, 0, 3);
     }

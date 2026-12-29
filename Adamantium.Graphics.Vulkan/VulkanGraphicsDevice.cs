@@ -1032,14 +1032,16 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     public void TransitionToRenderTarget(IRenderTarget target)
     {
+        // Read since it was drawn into, or not: samples only resolved, for one, are never read.
+        const AccessFlagBits2 usedBefore = AccessFlagBits2.ShaderReadBit | AccessFlagBits2.ColorAttachmentWriteBit;
         var commands = CurrentCommandBuffer;
-        InsertImageMemoryBarrier(commands, target, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
+        InsertImageMemoryBarrier(commands, target, usedBefore, AccessFlagBits2.ColorAttachmentWriteBit,
             ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
             ShaderReaders | PipelineStageFlagBits2.ColorAttachmentOutputBit,
             PipelineStageFlagBits2.ColorAttachmentOutputBit);
         if (!ReferenceEquals(target.ResolveTexture, target))
         {
-            InsertImageMemoryBarrier(commands, target.ResolveTexture, AccessFlagBits2.ShaderReadBit,
+            InsertImageMemoryBarrier(commands, target.ResolveTexture, usedBefore,
                 AccessFlagBits2.ColorAttachmentWriteBit, ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
                 ShaderReaders | PipelineStageFlagBits2.ColorAttachmentOutputBit,
                 PipelineStageFlagBits2.ColorAttachmentOutputBit);
@@ -1282,10 +1284,13 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
         
         var barriers = new List<ImageMemoryBarrier2>();
 
+        // What it held is thrown away, but the frame before may still be writing it.
+        const PipelineStageFlagBits2 depthTests =
+            PipelineStageFlagBits2.EarlyFragmentTestsBit | PipelineStageFlagBits2.LateFragmentTestsBit;
         var barrier = new ImageMemoryBarrier2();
-        barrier.SrcStageMask = PipelineStageFlagBits2.TopOfPipeBit;
-        barrier.SrcAccessMask = AccessFlagBits2.None;
-        barrier.DstStageMask = PipelineStageFlagBits2.EarlyFragmentTestsBit | PipelineStageFlagBits2.LateFragmentTestsBit;
+        barrier.SrcStageMask = depthTests;
+        barrier.SrcAccessMask = AccessFlagBits2.DepthStencilAttachmentWriteBit;
+        barrier.DstStageMask = depthTests;
         barrier.DstAccessMask = AccessFlagBits2.DepthStencilAttachmentWriteBit;
         barrier.OldLayout = ImageLayout.Undefined;
         barrier.NewLayout = ImageLayout.DepthStencilAttachmentOptimal;

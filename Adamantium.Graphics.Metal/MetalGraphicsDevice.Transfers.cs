@@ -82,8 +82,12 @@ internal sealed partial class MetalGraphicsDevice
             return;
         }
 
+        SetScissor(clipped);
+        SetRaster(MetalRasterState.Initial);
+        SetDepth(MetalDepthClear.Writing);
         MainDevice.DepthClear.Draw(_pass, _targetLayout, clipped, depth);
-        ForgetPassState();
+        _drawnShaders = null;
+        _drawnViewport = null;
     }
 
     public void CopyIntoLayer(ITexture source, ITexture target, uint layer)

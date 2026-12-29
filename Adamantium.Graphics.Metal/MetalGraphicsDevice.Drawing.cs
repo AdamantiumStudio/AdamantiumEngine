@@ -30,10 +30,10 @@ internal sealed partial class MetalGraphicsDevice
 
     private MetalEffectPassShaders _drawnShaders;
     private MetalPipelineState _drawnState;
-    private MetalRasterState? _drawnRaster;
-    private MetalDepthState? _drawnDepth;
+    private MetalRasterState _drawnRaster;
+    private MetalDepthState _drawnDepth;
     private Viewport<float>? _drawnViewport;
-    private Rectangle<int>? _drawnScissor;
+    private Rectangle<int> _drawnScissor;
     private uint? _drawnStencilReference;
     private bool _verticesWait;
     private bool _verticesAwaitPixels;
@@ -267,13 +267,15 @@ internal sealed partial class MetalGraphicsDevice
         }
     }
 
-    private void ForgetPassState()
+    /// <summary>Takes the state Metal begins a rendering with for the one drawn in; Metal warns of setting it again.
+    /// </summary>
+    private void BeginPassState()
     {
         _drawnShaders = null;
-        _drawnRaster = null;
-        _drawnDepth = null;
+        _drawnRaster = MetalRasterState.Initial;
+        _drawnDepth = MetalDepthState.None;
         _drawnViewport = null;
-        _drawnScissor = null;
+        _drawnScissor = new Rectangle<int>(0, 0, (int)_passSize.Width, (int)_passSize.Height);
         _drawnStencilReference = null;
     }
 
@@ -386,11 +388,7 @@ internal sealed partial class MetalGraphicsDevice
         var hasBias = DepthBiasEnabled && GetTopology() == PrimitiveTopologyClass.Triangle;
         var raster = new MetalRasterState(CullMode, FrontFace, PolygonMode, DepthClampEnable,
             hasBias ? DepthBiasConstantFactor : 0, hasBias ? DepthBiasSlopeFactor : 0, hasBias ? DepthBiasClamp : 0);
-        if (_drawnRaster != raster)
-        {
-            raster.Set(_pass);
-            _drawnRaster = raster;
-        }
+        SetRaster(raster);
 
         // As on Vulkan, a depth buffer without a stencil tests none.
         var testsDepth = _depth != null && DepthTestEnabled;
@@ -409,16 +407,41 @@ internal sealed partial class MetalGraphicsDevice
             };
         }
 
+        SetDepth(depth);
+        if (testsStencil && _drawnStencilReference != StencilReference)
+        {
+            _pass.SetStencilReferenceValue(StencilReference);
+            _drawnStencilReference = StencilReference;
+        }
+    }
+
+    private void SetRaster(in MetalRasterState raster)
+    {
+        if (_drawnRaster != raster)
+        {
+            raster.Set(_pass, _drawnRaster);
+            _drawnRaster = raster;
+        }
+    }
+
+    private void SetDepth(in MetalDepthState depth)
+    {
         if (_drawnDepth != depth)
         {
             _pass.SetDepthStencilState(MainDevice.KnownStates.GetDepth(depth));
             _drawnDepth = depth;
         }
+    }
 
-        if (testsStencil && _drawnStencilReference != StencilReference)
+    private void SetScissor(in Rectangle<int> scissor)
+    {
+        if (_drawnScissor != scissor)
         {
-            _pass.SetStencilReferenceValue(StencilReference);
-            _drawnStencilReference = StencilReference;
+            _pass.SetScissorRect(new ScissorRect
+            {
+                X = (ulong)scissor.X, Y = (ulong)scissor.Y, Width = (ulong)scissor.Width, Height = (ulong)scissor.Height
+            });
+            _drawnScissor = scissor;
         }
     }
 
@@ -456,15 +479,7 @@ internal sealed partial class MetalGraphicsDevice
             return false;
         }
 
-        if (_drawnScissor != scissor)
-        {
-            _pass.SetScissorRect(new ScissorRect
-            {
-                X = (ulong)scissor.X, Y = (ulong)scissor.Y, Width = (ulong)scissor.Width, Height = (ulong)scissor.Height
-            });
-            _drawnScissor = scissor;
-        }
-
+        SetScissor(scissor);
         return true;
     }
 

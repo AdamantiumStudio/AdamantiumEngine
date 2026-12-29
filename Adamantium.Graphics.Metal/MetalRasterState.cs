@@ -13,15 +13,40 @@ internal readonly record struct MetalRasterState(
     float DepthBiasSlope,
     float DepthBiasClamp)
 {
-    public void Set(RenderCommandEncoder rendering)
+    /// <summary>What Metal begins every rendering with.</summary>
+    public static MetalRasterState Initial { get; } =
+        new(CullMode.None, WindingOrder.Clockwise, FillMode.Solid, false, 0, 0, 0);
+
+    /// <summary>Sets what differs from <paramref name="current"/>, the state the rendering is in.</summary>
+    public void Set(RenderCommandEncoder rendering, in MetalRasterState current)
     {
-        rendering.SetCullMode(CullMode == CullMode.Front ? MetalCullMode.Front
-            : CullMode == CullMode.Back ? MetalCullMode.Back : MetalCullMode.None);
-        rendering.SetFrontFacingWinding(FrontFace == WindingOrder.Clockwise
-            ? Winding.Clockwise
-            : Winding.CounterClockwise);
-        rendering.SetTriangleFillMode(FillMode == FillMode.Solid ? TriangleFillMode.Fill : TriangleFillMode.Lines);
-        rendering.SetDepthClipMode(ClampsDepth ? DepthClipMode.Clamp : DepthClipMode.Clip);
-        rendering.SetDepthBias(DepthBias, DepthBiasSlope, DepthBiasClamp);
+        if (CullMode != current.CullMode)
+        {
+            rendering.SetCullMode(CullMode == CullMode.Front ? MetalCullMode.Front
+                : CullMode == CullMode.Back ? MetalCullMode.Back : MetalCullMode.None);
+        }
+
+        if (FrontFace != current.FrontFace)
+        {
+            rendering.SetFrontFacingWinding(FrontFace == WindingOrder.Clockwise
+                ? Winding.Clockwise
+                : Winding.CounterClockwise);
+        }
+
+        if (FillMode != current.FillMode)
+        {
+            rendering.SetTriangleFillMode(FillMode == FillMode.Solid ? TriangleFillMode.Fill : TriangleFillMode.Lines);
+        }
+
+        if (ClampsDepth != current.ClampsDepth)
+        {
+            rendering.SetDepthClipMode(ClampsDepth ? DepthClipMode.Clamp : DepthClipMode.Clip);
+        }
+
+        if (DepthBias != current.DepthBias || DepthBiasSlope != current.DepthBiasSlope ||
+            DepthBiasClamp != current.DepthBiasClamp)
+        {
+            rendering.SetDepthBias(DepthBias, DepthBiasSlope, DepthBiasClamp);
+        }
     }
 }
