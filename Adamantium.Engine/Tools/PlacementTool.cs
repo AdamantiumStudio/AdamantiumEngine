@@ -151,6 +151,13 @@ public sealed class PlacementTool : PointerTool
         }
 
         var ray = PickRay.FromCamera(camera, pointer);
+        // A degenerate view - no size, a ray of NaN for a frame - places nothing and leaves nothing behind it.
+        if (!IsFinite(ray.Ray.Position) || !IsFinite(ray.Ray.Direction))
+        {
+            onSurface = false;
+            return;
+        }
+
         // On what the output it is placed over shows.
         var scene = _guidedOutput?.Scene ?? Tools.Scene;
         Scene = scene;
@@ -179,14 +186,15 @@ public sealed class PlacementTool : PointerTool
                 lastDepth = null;
             }
 
-            point = Along(ray.Ray, camera, lastDepth ?? GroundBelowDepth(camera, pointer) ?? ViewDepth(camera));
-        }
+            // A degenerate view - no size, a depth of NaN for a frame - places nothing and leaves nothing behind it.
+            var depth = lastDepth ?? GroundBelowDepth(camera, pointer) ?? ViewDepth(camera);
+            if (!double.IsFinite(depth))
+            {
+                onSurface = false;
+                return;
+            }
 
-        // A degenerate view - no size, a ray of NaN for a frame - places nothing and leaves nothing behind it.
-        if (!point.IsFinite)
-        {
-            onSurface = false;
-            return;
+            point = Along(ray.Ray, camera, depth);
         }
 
         if (onSurface && !snapped)
@@ -305,21 +313,28 @@ public sealed class PlacementTool : PointerTool
         }
 
         var start = eye + ray.Position;
-        var along = (planeY - start.Y) / ray.Direction.Y;
+        var along = -HeightOver(start, planeY) / ray.Direction.Y;
         if (along < 0)
         {
             return false;
         }
 
         var met = start + ray.Direction.As<double>() * along;
-        if (Math.Abs(met.X - eye.X) > reach || Math.Abs(met.Z - eye.Z) > reach)
+        var across = met - eye;
+        if (Math.Abs(across.X) > reach || Math.Abs(across.Z) > reach)
         {
             return false;
         }
 
-        point = met;
+        point = met.WithY(planeY);
         return true;
     }
+
+    // How high a point stands over the plane y = planeY, taken exactly however far out it is.
+    private static double HeightOver(WorldPosition point, double planeY) => (point - point.WithY(planeY)).Y;
+
+    private static bool IsFinite(Vector3F vector) =>
+        float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
 
     /// <summary>
     /// Where a ray in render space reaches <paramref name="depth"/> ahead of the eye along its view, in the world: the
@@ -382,8 +397,7 @@ public sealed class PlacementTool : PointerTool
     /// </summary>
     public static WorldPosition UnderFocus(in Ray<float> ray, CameraBase camera, double planeY, double depth)
     {
-        var met = Along(ray, camera, depth);
-        return new WorldPosition(met.X, planeY, met.Z);
+        return Along(ray, camera, depth).WithY(planeY);
     }
 
     // A view along the ground - a flat side view, whose rays run level, or an eye standing on it - meets it ahead
@@ -394,7 +408,7 @@ public sealed class PlacementTool : PointerTool
         var planeY = GroundY(grid);
         var level = IsFlat(camera)
             ? Math.Abs(ray.Direction.Y) < 1e-6f
-            : Math.Abs(camera.WorldPosition.Y - planeY) < camera.ZNear * 2;
+            : Math.Abs(HeightOver(camera.WorldPosition, planeY)) < camera.ZNear * 2;
         if (!level)
         {
             return false;
@@ -436,7 +450,7 @@ public sealed class PlacementTool : PointerTool
         planeY = GroundY(grid);
         var layout = grid.LayoutFor(camera);
         reach = layout.Reach + layout.Center.Length();
-        return IsFlat(camera) || Math.Abs(camera.WorldPosition.Y - planeY) >= camera.ZNear * 2;
+        return IsFlat(camera) || Math.Abs(HeightOver(camera.WorldPosition, planeY)) >= camera.ZNear * 2;
     }
 
     private static Entity RootOf(Entity entity)

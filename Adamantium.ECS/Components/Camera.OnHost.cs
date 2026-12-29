@@ -28,14 +28,13 @@ namespace Adamantium.ECS.Components
 
         private static WorldPosition InSpaceOf(Entity host, WorldPosition point)
         {
-            var world = host.Transform.GetWorldMatrix();
-            var fromHost = point - new WorldPosition(world.TranslationVector);
-            world.TranslationVector = Vector3<double>.Zero;
-            return new WorldPosition(Vector3<double>.TransformNormal(fromHost, Matrix4x4<double>.Invert(world)));
+            var world = host.Transform.GetWorldPose();
+            return new WorldPosition(Vector3<double>.TransformNormal(point - world.Position,
+                Matrix4x4<double>.Invert(world.Linear)));
         }
 
         private static Quaternion<double> TurnOf(Entity host) =>
-            host != null && host.Transform.GetWorldMatrix().DecomposeUniformScale(out _, out var turn, out _)
+            host != null && host.Transform.GetWorldPose().Linear.DecomposeUniformScale(out _, out var turn, out _)
                 ? turn
                 : Quaternion<double>.Identity;
 

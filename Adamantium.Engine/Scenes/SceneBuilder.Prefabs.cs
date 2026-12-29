@@ -178,7 +178,7 @@ public sealed partial class SceneBuilder
         }
     }
 
-    private readonly record struct Placed(UInt128? Parent, Vector3<double> Position, Quaternion<double> Rotation,
+    private readonly record struct Placed(UInt128? Parent, WorldPosition Position, Quaternion<double> Rotation,
         Vector3F Scale)
     {
         public static Placed Of(ScenePlacement entry) => new(entry.Parent, entry.Position, entry.Rotation, entry switch

@@ -92,7 +92,7 @@ public sealed class Prefab
 
         var savedRoot = of?.File.Entries().First(entry => entry.Uid == of.Root);
         top.Parent = null;
-        top.Position = Vector3<double>.Zero;
+        top.Position = WorldPosition.Zero;
         if (savedRoot != null)
             CopyPlace(savedRoot, top);
 
@@ -457,12 +457,12 @@ public sealed class Prefab
                 continue;
 
             var place = Vector3.Transform(top.Position - root.Position, turn);
-            top.Position = new Vector3<double>(place.X / scale.X, place.Y / scale.Y, place.Z / scale.Z);
+            top.Position = new WorldPosition(place.X / scale.X, place.Y / scale.Y, place.Z / scale.Z);
             top.Rotation = turn * top.Rotation;
             top.Parent = root.Uid;
         }
 
-        root.Position = Vector3<double>.Zero;
+        root.Position = WorldPosition.Zero;
         root.Parent = null;
         return root.Uid;
     }

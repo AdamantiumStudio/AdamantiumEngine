@@ -543,7 +543,7 @@ public class EntityIcons : ToolsProcessor
 
     private static Matrix4x4F TurnOf(Entity target)
     {
-        var world = target.Transform.GetWorldMatrixF();
+        var world = target.Transform.GetWorldPose().Linear.As<float>();
         var turn = Matrix4x4F.Identity;
         turn.Right = Vector3F.Normalize(world.Right);
         turn.Up = Vector3F.Normalize(world.Up);

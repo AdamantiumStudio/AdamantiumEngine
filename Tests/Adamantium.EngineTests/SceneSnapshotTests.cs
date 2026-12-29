@@ -34,8 +34,9 @@ public class SceneSnapshotTests
         SceneCode.Replace(_world, [], [typeof(SceneSnapshotTests).Assembly]);
         _scene = _world.MainScene;
         var file = new SceneFile();
-        file.Markers.Add(new SceneMarker { Uid = 1, Name = "Group", Kind = SceneMarkerKind.Group, Position = new Vector3<double>(1, 0, 0) });
-        file.Markers.Add(new SceneMarker { Uid = 2, Name = "Body", Parent = 1, Position = new Vector3<double>(0, 2, 0) });
+        file.Markers.Add(new SceneMarker { Uid = 1, Name = "Group",
+            Kind = SceneMarkerKind.Group, Position = new WorldPosition(1, 0, 0) });
+        file.Markers.Add(new SceneMarker { Uid = 2, Name = "Body", Parent = 1, Position = new WorldPosition(0, 2, 0) });
         file.Lights.Add(new SceneLight { Uid = 3, Name = "Lamp", Type = LightType.Point, Intensity = 3, Range = 10 });
         var pushed = new SceneComponent { On = 2, Type = typeof(Pushed).FullName };
         pushed.Values.Add(new SceneValue(nameof(Pushed.Speed), "2"));
@@ -81,7 +82,7 @@ public class SceneSnapshotTests
         file.Markers.Add(new SceneMarker
         {
             Uid = 10, Name = "Car", Kind = SceneMarkerKind.Group,
-            Position = new Vector3<double>(965.8901459620208, -2.1077222051211217, 470.0923804532589),
+            Position = new WorldPosition(965.8901459620208, -2.1077222051211217, 470.0923804532589),
             Rotation = new Quaternion<double>(-0.0008277751676267385, 0.7253744053894925,
                 -0.003320518437274089, 0.6883460328580528)
         });
@@ -116,7 +117,7 @@ public class SceneSnapshotTests
             camera.Update(new AppTime { FrameTime = 0.004 + frame % 7 * 0.003 });
     }
 
-    private static (Vector3<double> Place, Quaternion<double> Turn, double Distance) Saved(Entity car)
+    private static (WorldPosition Place, Quaternion<double> Turn, double Distance) Saved(Entity car)
     {
         var camera = SceneCapture.Capture([car]).Cameras.Single();
         return (camera.Position, camera.Rotation, camera.Distance);
@@ -155,7 +156,7 @@ public class SceneSnapshotTests
         file.Markers.Add(new SceneMarker { Uid = 20, Name = "Post" });
         var gateEntry = new SceneMarker
         {
-            Uid = 21, Name = "Gate", Position = new Vector3<double>(1, 0, 0),
+            Uid = 21, Name = "Gate", Position = new WorldPosition(1, 0, 0),
             Body = new SceneBody { Kind = Adamantium.DarkMatter.BodyKind.Dynamic },
             Joints =
             [

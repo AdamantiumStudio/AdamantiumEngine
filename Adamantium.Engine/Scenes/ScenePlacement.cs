@@ -29,9 +29,9 @@ public abstract class ScenePlacement
     [XmlIgnore]
     public UInt128? Parent { get; set; }
 
-    /// <summary>Where it stands, relative to its parent.</summary>
+    /// <summary>Where it stands, relative to its parent: written as exact meters, read back to the nanometer.</summary>
     [XmlIgnore]
-    public Vector3<double> Position { get; set; }
+    public WorldPosition Position { get; set; }
 
     /// <summary>Which way it faces, relative to its parent.</summary>
     [XmlIgnore]
@@ -48,7 +48,7 @@ public abstract class ScenePlacement
     public string PositionText
     {
         get => SceneText.Format(Position);
-        set => Position = Vector3<double>.Parse(value);
+        set => Position = WorldPosition.Parse(value);
     }
 
     [XmlAttribute("Rotation"), EditorBrowsable(EditorBrowsableState.Never)]

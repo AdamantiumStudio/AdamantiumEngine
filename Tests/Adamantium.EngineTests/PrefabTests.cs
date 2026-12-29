@@ -65,15 +65,18 @@ public class PrefabTests
     private static SceneFile Truck()
     {
         var scene = new SceneFile();
-        var box = new SceneShape { Uid = 1, Name = "Truck", Type = typeof(CubeShape).FullName, Position = new Vector3<double>(5, 1, 7) };
+        var box = new SceneShape { Uid = 1, Name = "Truck", Type = typeof(CubeShape).FullName,
+            Position = new WorldPosition(5, 1, 7) };
         box.Values.Add(new SceneValue(nameof(CubeShape.Size), "3, 2, 8"));
         scene.Shapes.Add(box);
         scene.Models.Add(new SceneModel { Uid = 2, Name = "Truck model", Parent = 1, Asset = BodyAsset });
         scene.Cameras.Add(new SceneCamera
         {
-            Uid = 3, Name = "Chase", Parent = 1, Position = new Vector3<double>(0, 3, -9), FieldOfView = 60, Near = 0.1f, Far = 500
+            Uid = 3, Name = "Chase", Parent = 1, Position = new WorldPosition(0, 3, -9),
+                FieldOfView = 60, Near = 0.1f, Far = 500
         });
-        scene.Markers.Add(new SceneMarker { Uid = 4, Name = "Hook", Parent = 1, Position = new Vector3<double>(0, 0, -4) });
+        scene.Markers.Add(new SceneMarker { Uid = 4, Name = "Hook", Parent = 1,
+            Position = new WorldPosition(0, 0, -4) });
         var patrol = new SceneComponent { On = 1, Type = typeof(Patrol).FullName };
         patrol.Values.Add(new SceneValue(nameof(Patrol.Speed), "15"));
         patrol.Values.Add(new SceneValue(nameof(Patrol.Route),
@@ -115,7 +118,7 @@ public class PrefabTests
         {
             scene.Prefabs.Add(new ScenePrefab
             {
-                Uid = uid, Name = $"Copy {uid}", Asset = asset, Position = new Vector3<double>((double)uid, 0, 0)
+                Uid = uid, Name = $"Copy {uid}", Asset = asset, Position = new WorldPosition((double)uid, 0, 0)
             });
         }
 
@@ -196,7 +199,7 @@ public class PrefabTests
         {
             Assert.That(copy.HasChanges, Is.False, string.Join("; ", copy.Changes.Select(each => $"{each.On} {each.Type} {each.At} {each.Name}={each.Value}")));
             Assert.That(copy.Name, Is.EqualTo("Mine"));
-            Assert.That(copy.Position, Is.EqualTo(new Vector3<double>(1, 2, 3)));
+            Assert.That(copy.Position, Is.EqualTo(new WorldPosition(1, 2, 3)));
             Assert.That(saved.Entries(), Is.Empty);
             Assert.That(saved.Components, Is.Empty);
         });

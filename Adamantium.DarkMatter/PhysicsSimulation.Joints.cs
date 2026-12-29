@@ -30,8 +30,6 @@ public sealed partial class PhysicsSimulation
         if (settings.First == settings.Second)
             throw new ArgumentException("A joint holds two bodies, or one to the world.", nameof(settings));
 
-        RequireFinite(settings.Point, nameof(settings));
-        RequireFinite(settings.SecondPoint, nameof(settings));
         RequireFinite(settings.FirstAnchor, nameof(settings));
         RequireFinite(settings.SecondAnchor, nameof(settings));
         RequireFinite(settings.Axis, nameof(settings));

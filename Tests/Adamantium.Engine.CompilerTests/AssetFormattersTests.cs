@@ -27,6 +27,7 @@ public class AssetFormattersTests
             [
                 new MeshFormatter(),
                 new ColorFormatter(),
+                new WorldPositionFormatter(),
                 new GenericDictionaryFormatter<string, SceneData.Image, SceneData.ImageCollection>(),
                 new GenericDictionaryFormatter<string, SceneData.Controller, SceneData.ControllerCollection>(),
                 new GenericDictionaryFormatter<string, SceneData.Material, SceneData.MaterialCollection>(),
@@ -152,6 +153,11 @@ public class AssetFormattersTests
         if (type == typeof(Mesh))
         {
             return FilledMesh();
+        }
+
+        if (type == typeof(WorldPosition))
+        {
+            return new WorldPosition(_number + 0.25, -_number, _number * 1e12);
         }
 
         if (type.IsArray)

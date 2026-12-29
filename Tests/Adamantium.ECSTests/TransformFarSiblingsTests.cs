@@ -31,9 +31,8 @@ public class TransformFarSiblingsTests
             var shared = new Vector3<double>(1_203_433.5, 2_981_767.25, 1_077_356.125);
             var inFirst = (shared - first.Transform.Position.ToVector()).As<float>();
             var inSecond = (shared - second.Transform.Position.ToVector()).As<float>();
-            var eye = planet.Transform.GetWorldMatrix();
-            scene.Camera.Owner.Transform.Position = new WorldPosition(
-                Vector3<double>.TransformCoordinate(shared + new Vector3<double>(1.5, 2.5, 0.5), eye));
+            scene.Camera.Owner.Transform.Position =
+                planet.Transform.GetWorldPose().Transform(shared + new Vector3<double>(1.5, 2.5, 0.5));
 
             scene.Place(planet);
             var firstWorld = first.Transform.GetMetadata(scene.Camera).WorldMatrixF;

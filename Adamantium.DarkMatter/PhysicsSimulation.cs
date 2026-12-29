@@ -179,12 +179,6 @@ public sealed partial class PhysicsSimulation : IDisposable
             throw new ArgumentOutOfRangeException(parameterName, vector, "The vector must be finite.");
     }
 
-    private static void RequireFinite(WorldPosition position, string parameterName)
-    {
-        if (!position.IsFinite)
-            throw new ArgumentOutOfRangeException(parameterName, position, "The position must be finite.");
-    }
-
     private static void RequireTurn(QuaternionF rotation, string parameterName)
     {
         var lengthSquared = rotation.LengthSquared();

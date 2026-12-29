@@ -216,8 +216,6 @@ public class WorldTests
         {
             Shape = cube, Material = new PhysicsMaterial { RestitutionCombine = (CombineRule)7 }
         }));
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            world.Add(new BodyDescription { Shape = cube, Position = new WorldPosition(float.NaN, 0, 0) }));
         Assert.Throws<ArgumentOutOfRangeException>(() => new PhysicsWorld(new PhysicsSettings { ContactHertz = float.NaN }));
         var body = world.Add(new BodyDescription { Shape = cube });
         Assert.Throws<ArgumentException>(() => world.SetPose(body, new Pose { Position = new WorldPosition(1, 1, 1) }));

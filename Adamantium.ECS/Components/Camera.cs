@@ -194,7 +194,7 @@ namespace Adamantium.ECS.Components
         {
             Rotation = QuaternionF.Identity;
 
-            LookAt = Vector3<double>.ForwardLH;
+            LookDirection = Vector3<double>.ForwardLH;
             Up = -Vector3<double>.UnitY;
             Velocity = 1;
             CurrentVelocity = 0;
@@ -230,7 +230,7 @@ namespace Adamantium.ECS.Components
            Single znear, Single zfar)
         {
             Rotation = QuaternionF.Identity;
-            LookAt = lookAt;
+            LookDirection = lookAt;
             Up = up;
             Velocity = 1;
             CurrentVelocity = 0;
@@ -759,12 +759,12 @@ namespace Adamantium.ECS.Components
 
         private bool MeasureInWorld(Entity entity, out WorldPosition middle, out double size)
         {
-            var world = entity.Transform.GetWorldMatrix();
+            var pose = entity.Transform.GetWorldPose();
+            var world = pose.Linear;
             var measured = entity.TryMeasureBounds(out var bounds, Owner);
             size = (measured ? Vector3<double>.Max(bounds.Size) : 0)
                    * Math.Max(world.Right.Length(), Math.Max(world.Up.Length(), world.Backward.Length()));
-            middle = new WorldPosition(
-                Vector3<double>.TransformCoordinate(measured ? bounds.Center : Vector3<double>.Zero, world));
+            middle = pose.Transform(measured ? bounds.Center : Vector3<double>.Zero);
             return size > 0;
         }
 
@@ -947,10 +947,10 @@ namespace Adamantium.ECS.Components
                 if (host.GetComponent<IHasBounds>() is not { IsSolid: true } body)
                     continue;
 
-                var world = host.Transform.GetWorldMatrix();
+                var world = host.Transform.GetWorldPose();
                 var half = body.Bounds.HalfExtent;
-                var radius = Math.Min(half.X, Math.Min(half.Y, half.Z)) * world.Right.Length();
-                var toCenter = new WorldPosition(Vector3<double>.TransformCoordinate(body.Bounds.Center, world)) - target;
+                var radius = Math.Min(half.X, Math.Min(half.Y, half.Z)) * world.Linear.Right.Length();
+                var toCenter = world.Transform(body.Bounds.Center) - target;
                 var behind = -Vector3<double>.Dot(toCenter, way) / way.LengthSquared();
                 if (behind > 0 && (toCenter + way * Math.Min(behind, 1)).Length() < radius)
                     return Vector3<double>.Normalize(toCenter);
@@ -1143,7 +1143,7 @@ namespace Adamantium.ECS.Components
 
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
                     Vector3F.Zero,
-                    (LookAt is { } lookAt ? lookAt - Owner.Transform.Position.ToVector() : back).As<float>(),
+                    (LookPoint is { } lookAt ? lookAt - Owner.Transform.Position : back).As<float>(),
                     new Vector3F(rotMatrix.M12, rotMatrix.M22, rotMatrix.M32));
 
             }
@@ -1179,7 +1179,7 @@ namespace Adamantium.ECS.Components
             {
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
                     Vector3F.Zero,
-                    (LookAt is { } lookAt ? lookAt - Owner.Transform.Position.ToVector() : back).As<float>(),
+                    (LookPoint is { } lookAt ? lookAt - Owner.Transform.Position : back).As<float>(),
                     new Vector3F(rotMatrix.M12, rotMatrix.M22, rotMatrix.M32));
                 GetAxisFromViewMatrix();
                 UpdateFrustum();
@@ -1300,14 +1300,15 @@ namespace Adamantium.ECS.Components
 
             // Into the host's space by its whole world matrix: a scaled host scales what is put under it.
             var intoHost = Owner.Owner is { } host
-                ? Matrix4x4<double>.Invert(host.Transform.GetWorldMatrix())
+                ? Matrix4x4<double>.Invert(host.Transform.GetWorldPose().Linear)
                 : Matrix4x4<double>.Identity;
             Owner.Transform.Position += Vector3<double>.TransformNormal(up * under, intoHost);
             placedInOrbit = Owner.Transform.Position;
             // As far as it truly stood - a scaled host stands it farther than its orbit - then lifted.
             var fromHost = Owner.Owner is { } scaled
                 ? Vector3<double>.TransformNormal(
-                    Vector3F.TransformNormal(back.As<float>(), HostTurnBack()).As<double>(), scaled.Transform.GetWorldMatrix())
+                    Vector3F.TransformNormal(back.As<float>(), HostTurnBack()).As<double>(),
+                        scaled.Transform.GetWorldPose().Linear)
                 : back;
             return Vector3<double>.Normalize(back) * fromHost.Length() - up * under;
         }
@@ -1913,7 +1914,7 @@ namespace Adamantium.ECS.Components
                 return Matrix4x4F.Identity;
             }
 
-            var world = host.Transform.GetWorldMatrixF();
+            var world = host.Transform.GetWorldPose().Linear.As<float>();
             var turn = Matrix4x4F.Identity;
             turn.Right = Vector3F.Normalize(world.Right);
             turn.Up = Vector3F.Normalize(world.Up);
@@ -2037,7 +2038,7 @@ namespace Adamantium.ECS.Components
         {
             DeleteThirdPersonConfig(); // sets camera type to Free here (inside method)
 
-            LookAt = lookAt;
+            LookDirection = lookAt;
             Up = up;
             ViewMatrix = Matrix4x4.CreateLookAtLH<float>(Vector3F.Zero, lookAt.As<float>(), up.As<float>());
 
@@ -2110,7 +2111,7 @@ namespace Adamantium.ECS.Components
 
         /// <inheritdoc />
         public override void SetThirdPersonCamera(Entity hostObject, Vector3F initialRelRotation, CameraType desiredType,
-           Vector3<double>? lookAt = null, Double? distanceToObject = null)
+           WorldPosition? lookAt = null, Double? distanceToObject = null)
         {
             if (!desiredType.IsThirdPerson() || hostObject == Owner)
             {
@@ -2122,7 +2123,7 @@ namespace Adamantium.ECS.Components
             {
                 HostUpVector = EntityRotationMatrix.Up;
 
-                LookAt = lookAt;
+                LookPoint = lookAt;
                 if (desiredType.IsThirdPerson())
                 {
                     if (distanceToObject != null)
@@ -2145,8 +2146,8 @@ namespace Adamantium.ECS.Components
                             // Nothing measurable to frame - a subject whose bounds have not been built yet. Keep the
                             // distance we already stand at rather than collapsing the orbit onto its center.
                             var localCenter = measured ? bounds.Center : Vector3<double>.Zero;
-                            Radius = (WorldPosition - new WorldPosition(Vector3<double>.TransformCoordinate(localCenter,
-                                hostObject.Transform.GetWorldMatrix()))).Length();
+                            Radius =
+                                (WorldPosition - hostObject.Transform.GetWorldPose().Transform(localCenter)).Length();
                         }
                     }
                 }
@@ -2173,7 +2174,7 @@ namespace Adamantium.ECS.Components
         {
             Type = CameraType.Special;
 
-            LookAt = lookAt;
+            LookDirection = lookAt;
         }
 
         /// <inheritdoc />
@@ -2186,11 +2187,11 @@ namespace Adamantium.ECS.Components
         }
 
         /// <inheritdoc />
-        public override void SetThirdPersonLookAt(Vector3<double> lookAt)
+        public override void SetThirdPersonLookAt(WorldPosition lookAt)
         {
             if ((Type == CameraType.ThirdPersonFree) || (Type == CameraType.ThirdPersonFreeAlt))
             {
-                LookAt = lookAt;
+                LookPoint = lookAt;
             }
         }
 

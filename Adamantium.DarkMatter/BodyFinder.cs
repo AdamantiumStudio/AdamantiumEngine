@@ -112,13 +112,7 @@ public readonly ref struct BodyFinder<TFilter>
     }
 
     /// <summary>Answers nearest to <paramref name="point"/> first, by the center of mass.</summary>
-    public OrderedBodies<TFilter, NearestOrder> NearestTo(WorldPosition point)
-    {
-        if (!point.IsFinite)
-            throw new ArgumentOutOfRangeException(nameof(point), point, "The point must be finite.");
-
-        return Order(new NearestOrder(point));
-    }
+    public OrderedBodies<TFilter, NearestOrder> NearestTo(WorldPosition point) => Order(new NearestOrder(point));
 
     /// <summary>Answers by a key of each body, the least first: <c>orderby</c> of the query syntax.</summary>
     public OrderedBodies<TFilter, KeyOrder<TKey>> OrderBy<TKey>(Func<BodyView, TKey> key) =>

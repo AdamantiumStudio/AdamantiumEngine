@@ -127,7 +127,7 @@ public class CameraLockedOrbitTests
             -0.003320518437274089, 0.6883460328580528);
         camera.Type = CameraType.ThirdPersonLocked;
         camera.Radius = radius;
-        camera.LookAt = null;
+        camera.LookPoint = null;
         camera.Rotation = QuaternionF.Conjugate(new QuaternionF(-0.0742062f, 0.2863947f, 0.0222543f, 0.9549745f));
         return (world.MainScene, subject, camera);
     }

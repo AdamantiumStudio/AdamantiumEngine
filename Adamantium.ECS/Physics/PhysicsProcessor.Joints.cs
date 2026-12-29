@@ -102,8 +102,8 @@ public partial class PhysicsProcessor
         Second = request.Connected,
         Space = JointSpace.Bodies,
         FirstAnchor = request.Anchor,
-        SecondAnchor = request.ConnectedAnchor.As<float>(),
-        SecondPoint = new WorldPosition(request.ConnectedAnchor),
+        SecondAnchor = request.ConnectedAnchor,
+        SecondPoint = request.WorldAnchor,
         Axis = request.Axis,
         CollideConnected = request.CollideConnected,
         Limits = request.HasLimits ? new JointLimits(request.LowerLimit, request.UpperLimit) : null,
@@ -190,9 +190,10 @@ public partial class PhysicsProcessor
             DistanceJoint distance => request with
             {
                 ConnectedAnchor = connected != null
-                    ? (Vector3F.TransformCoordinate(distance.ConnectedAnchor.As<float>(), intoConnected)
-                       * _links[connectedKey].Parts.Scale).As<double>()
-                    : distance.ConnectedAnchor,
+                    ? Vector3F.TransformCoordinate(distance.ConnectedAnchor.As<float>(), intoConnected)
+                      * _links[connectedKey].Parts.Scale
+                    : Vector3F.Zero,
+                WorldAnchor = connected != null ? WorldPosition.Zero : distance.WorldAnchor,
                 HasLimits = distance.UsesLimits,
                 LowerLimit = distance.UsesLimits ? distance.MinDistance : 0,
                 UpperLimit = distance.UsesLimits ? distance.MaxDistance : 0,

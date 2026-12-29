@@ -34,10 +34,9 @@ namespace Adamantium.ECS.Components
         public Vector3F GetRelativePosition(WorldPosition origin) => WorldPosition.OffsetFrom(origin);
 
         /// <summary>Where this entity is IN THE WORLD: its own position composed through its parents. <see cref="Position"/>
-        /// is relative to the parent, so for anything below a root the two differ. Camera-independent, unlike
-        /// <see cref="TransformMetaData.AbsoluteWorld"/>, which the render pass records per camera. In double through every
-        /// parent, so far from the origin it keeps what float would round away.</summary>
-        public WorldPosition WorldPosition => new(GetWorldMatrix().TranslationVector);
+        /// is relative to the parent, so for anything below a root the two differ. A root's is exact however far out;
+        /// a child's way from its parent is taken in double.</summary>
+        public WorldPosition WorldPosition => GetWorldPose().Position;
 
         public void RemoveMetadata(CameraBase camera)
         {
@@ -518,17 +517,32 @@ namespace Adamantium.ECS.Components
         }
 
         /// <summary>Where this entity stands in its parent: scaled and turned about its pivot, then moved to its position.</summary>
-        public Matrix4x4F GetLocalMatrixF() => ComposeLocalMatrix<float>();
+        public Matrix4x4F GetLocalMatrixF() => ComposeLocalMatrix(Position.ToVector().As<float>());
 
-        /// <summary>As <see cref="GetLocalMatrixF"/>, in double: the position as it is stored, not rounded to float.</summary>
-        public Matrix4x4<double> GetLocalMatrix() => ComposeLocalMatrix<double>();
+        /// <summary>As <see cref="GetLocalMatrixF"/>, in double: the position as a double holds it.</summary>
+        public Matrix4x4<double> GetLocalMatrix() => ComposeLocalMatrix(Position.ToVector());
 
-        // Scaled and turned about the pivot, then moved to the position: one formula for either precision.
-        private Matrix4x4<T> ComposeLocalMatrix<T>() where T : unmanaged, System.Numerics.IFloatingPointIeee754<T>
+        // Scaled and turned about the pivot, then moved by the way given: one formula for either precision.
+        private Matrix4x4<T> ComposeLocalMatrix<T>(Vector3<T> way)
+            where T : unmanaged, System.Numerics.IFloatingPointIeee754<T>
         {
             var center = pivot.As<T>();
-            return Matrix4x4.CreateTransformation(center, pivotRotation.As<T>(), Scale.As<T>(), center, rotation.As<T>(),
-                Position.ToVector().As<T>());
+            return Matrix4x4.CreateTransformation(center, pivotRotation.As<T>(), Scale.As<T>(),
+                center, rotation.As<T>(), way);
+        }
+
+        // Where it stands under a parent that stands as given; null for a root, whose position is the world's own,
+        // exact.
+        private WorldPose PoseUnder(WorldPose? parent)
+        {
+            if (parent is { } placed)
+            {
+                return placed.Place(GetLocalMatrix());
+            }
+
+            // Turned and scaled about its pivot where it stands: the pivot's own small way, then its exact position.
+            var turned = ComposeLocalMatrix(Vector3<double>.Zero);
+            return new WorldPose(Position + turned.TranslationVector, turned);
         }
 
         /// <summary>
@@ -540,92 +554,66 @@ namespace Adamantium.ECS.Components
         /// </summary>
         public bool StayInWorldUnder(Entity newOwner)
         {
-            // In double: between owners far from the origin a float inverse would lose the entity's own small place.
-            var oldParent = Owner?.Owner?.Transform.GetWorldMatrix() ?? Matrix4x4<double>.Identity;
-            var newParent = newOwner?.Transform.GetWorldMatrix() ?? Matrix4x4<double>.Identity;
+            var oldParent = Owner?.Owner?.Transform.GetWorldPose() ?? WorldPose.Identity;
+            var newParent = newOwner?.Transform.GetWorldPose() ?? WorldPose.Identity;
             if (oldParent == newParent)
             {
                 return true;
             }
 
-            var between = oldParent * Matrix4x4<double>.Invert(newParent);
+            // The turn and scale between them about the new owner's origin, in double; where it stands, exactly.
+            var origin = newParent.Position;
+            var between = oldParent.RelativeTo(origin) * Matrix4x4<double>.Invert(newParent.RelativeTo(origin));
             if (between.Determinant() <= 1e-12 || !between.Decompose(out var scale, out var turn, out _))
             {
                 return false;
             }
 
-            var target = (GetLocalMatrix() * between).TranslationVector;
+            var standing = GetWorldPose().Position;
             Rotation = Quaternion<double>.Multiply(turn, Rotation);
             ScaleFactor *= (float)((scale.X + scale.Y + scale.Z) / 3);
-            Position = WorldPosition.Zero;
-            Position = new WorldPosition(target - GetLocalMatrix().TranslationVector);
+            var pivot = ComposeLocalMatrix(Vector3<double>.Zero).TranslationVector;
+            Position = newOwner == null
+                ? standing - pivot
+                : new WorldPosition(newParent.ToLocal(standing) - pivot);
             return true;
         }
 
         /// <summary>Where this entity stands in the world against <paramref name="origin"/>, made float once the way
         /// from it is taken in double: the frame a test between things near each other wants.</summary>
-        public Matrix4x4F GetWorldMatrixF(WorldPosition origin)
-        {
-            var world = GetWorldMatrix();
-            world.TranslationVector -= origin.ToVector();
-            return world.As<float>();
-        }
+        public Matrix4x4F GetWorldMatrixF(WorldPosition origin) => GetWorldPose().RelativeTo(origin).As<float>();
 
         /// <summary>Where this entity stands in the world as the transforms were worked out for <paramref name="camera"/>
-        /// this frame - a lookup, where <see cref="GetWorldMatrix()"/> composes every parent afresh; worked out afresh
+        /// this frame - a lookup, where <see cref="GetWorldPose()"/> composes every parent afresh; worked out afresh
         /// while there is nothing for the camera yet, or for the camera's own entity, which its walk passes by.</summary>
-        public Matrix4x4<double> GetWorldMatrix(CameraBase camera) =>
+        public WorldPose GetWorldPose(CameraBase camera) =>
             camera != null && TransformData.TryGetValue(camera, out var metadata) && metadata.Computed
-                ? metadata.AbsoluteWorld
-                : GetWorldMatrix();
+                ? metadata.World
+                : GetWorldPose();
 
-        /// <summary>Where this entity stands in the world, through its parents; the same matrix it is drawn with, made
-        /// float once at the end.</summary>
-        public Matrix4x4F GetWorldMatrixF() => GetWorldMatrix().As<float>();
+        /// <summary>Where this entity stands in the world, through its parents, and how it is turned and scaled there:
+        /// a root's origin exact however far out, a child's way from its parent taken in double.</summary>
+        public WorldPose GetWorldPose() => PoseUnder(Owner?.Owner?.Transform?.GetWorldPose());
 
-        /// <summary>As <see cref="GetWorldMatrixF()"/>, in double through every parent.</summary>
-        public Matrix4x4<double> GetWorldMatrix()
-        {
-            var world = GetLocalMatrix();
-            for (var at = Owner?.Owner; at != null; at = at.Owner)
-            {
-                world *= at.Transform.GetLocalMatrix();
-            }
-
-            return world;
-        }
-
-        public Matrix4x4F CalculateFinalTransform(CameraBase camera, in Matrix4x4<double> parentWorld) =>
+        public Matrix4x4F CalculateFinalTransform(CameraBase camera, WorldPose? parentWorld) =>
             CalculateFinalTransform(camera, parentWorld, camera.WorldPosition);
 
-        /// <summary>As <see cref="CalculateFinalTransform(CameraBase, in Matrix4x4{double})"/>, with the camera's world
-        /// position worked out once for the frame's walk.</summary>
-        public Matrix4x4F CalculateFinalTransform(CameraBase camera, in Matrix4x4<double> parentWorld,
-            WorldPosition cameraWorld)
+        /// <summary>As <see cref="CalculateFinalTransform(CameraBase, WorldPose?)"/>, with the camera's world position
+        /// worked out once for the frame's walk.</summary>
+        /// <param name="camera">The camera it is drawn for.</param>
+        /// <param name="parentWorld">Where its parent stands, worked out already by this frame's top-down walk; null
+        /// for a root.</param>
+        /// <param name="cameraWorld">Where the camera stands.</param>
+        public Matrix4x4F CalculateFinalTransform(CameraBase camera, WorldPose? parentWorld, WorldPosition cameraWorld)
         {
-            // Through the parent (row vectors: local * parent), whose world this frame's top-down walk worked out
-            // already; identity for a root. In double: far from the origin float would move the entity by its rounding.
-            var local = GetLocalMatrix();
-            var absoluteWorld = local * parentWorld;
+            var world = PoseUnder(parentWorld);
 
-            // Drawn against the camera, the view turning only: the camera's world position is taken away in double, and
-            // only the small way left goes to float - so the entity stands as exactly far out as near the origin.
-            // Under an owner placed for this camera already the way is taken from the owner's: far from the origin
-            // each entity's own subtraction would round apart, and two that touch would be drawn with a gap.
-            Matrix4x4<double> renderWorld;
-            if (Owner?.Owner?.Transform is { } parent && parent.TransformData.TryGetValue(camera, out var placed)
-                && placed.Computed && placed.LastCameraPosition == cameraWorld)
-            {
-                renderWorld = local * placed.RelativeWorld;
-            }
-            else
-            {
-                renderWorld = absoluteWorld;
-                renderWorld.TranslationVector = absoluteWorld.TranslationVector - cameraWorld.ToVector();
-            }
+            // Drawn against the camera, the view turning only: the way from the camera is taken exactly, and only that
+            // small way goes to float - so the entity stands as exactly far out as near the origin.
+            var renderWorld = world.RelativeTo(cameraWorld);
 
             var metadata = GetMetadata(camera);
-            metadata.AbsoluteWorld = absoluteWorld;
+            metadata.World = world;
             metadata.RelativeWorld = renderWorld;
             metadata.RelativePosition = renderWorld.TranslationVector.As<float>();
             metadata.Pivot = pivot.As<float>();

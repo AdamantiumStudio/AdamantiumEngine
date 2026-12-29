@@ -141,7 +141,7 @@ public static class SceneCapture
                 entry.Parent = placed?.Uid;
                 if (stands != null && stands.TryGetValue(entity, out var stood))
                 {
-                    entry.Position = stood.Position.ToVector();
+                    entry.Position = stood.Position;
                     // A camera's entry holds its view, not its entity's turn.
                     if (entry is not SceneCamera)
                         entry.Rotation = stood.Rotation;
@@ -231,7 +231,7 @@ public static class SceneCapture
 
             var placedCamera = new SceneCamera
             {
-                Uid = entity.Uid, Name = entity.Name ?? "", Position = entity.Transform.Position.ToVector(),
+                Uid = entity.Uid, Name = entity.Name ?? "", Position = entity.Transform.Position,
                 // A camera's own rotation is its view, the opposite turn of the way it faces; a free one under an
                 // entity is written as it is turned in that.
                 Rotation = entity.Owner != null && camera.Type == Graphics.Core.CameraType.Free
@@ -301,7 +301,7 @@ public static class SceneCapture
 
         entry.Uid = entity.Uid;
         entry.Name = entity.Name ?? "";
-        entry.Position = entity.Transform.Position.ToVector();
+        entry.Position = entity.Transform.Position;
         entry.Rotation = entity.Transform.Rotation;
         entry.IsEnabled = entity.IsEnabled;
         if (withPhysics && entry is not SceneLight && entity.GetComponent<UnloadedShape>() == null)
@@ -353,8 +353,9 @@ public static class SceneCapture
         for (var each = entity.Owner; each != null && each != placed; each = each.Owner)
         {
             var transform = each.Transform;
-            var scaled = position * transform.Scale.As<double>();
-            position = (transform.Position + Vector3.Transform(scaled, transform.Rotation)).ToVector();
+            // A place in the entity's own frame, turned and scaled into its parent's: in double, as near its origin.
+            var scaled = position.ToVector() * transform.Scale.As<double>();
+            position = transform.Position + Vector3.Transform(scaled, transform.Rotation);
             rotation = transform.Rotation * rotation;
             scale *= transform.Scale;
         }

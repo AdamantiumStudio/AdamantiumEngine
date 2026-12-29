@@ -78,7 +78,7 @@ public abstract class Handles
             return pivot;
         }
 
-        return new WorldPosition(Vector3<double>.TransformCoordinate(pivot.ToVector(), target.Owner.Transform.GetWorldMatrix()));
+        return target.Owner.Transform.GetWorldPose().Transform(pivot.ToVector());
     }
 
     protected static QuaternionF RotationInWorld(Entity target, QuaternionF local)
@@ -88,7 +88,7 @@ public abstract class Handles
             return local;
         }
 
-        var parent = target.Owner.Transform.GetWorldMatrixF();
+        var parent = target.Owner.Transform.GetWorldPose().Linear.As<float>();
         var basis = Matrix4x4F.Identity;
         basis.Right = Vector3F.Normalize(parent.Right);
         basis.Up = Vector3F.Normalize(parent.Up);
@@ -103,7 +103,7 @@ public abstract class Handles
             return worldVector;
         }
 
-        var inverse = Matrix4x4<double>.Invert(target.Owner.Transform.GetWorldMatrix());
+        var inverse = Matrix4x4<double>.Invert(target.Owner.Transform.GetWorldPose().Linear);
         return Vector3<double>.TransformNormal(worldVector, inverse);
     }
 

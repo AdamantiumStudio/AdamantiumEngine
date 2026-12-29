@@ -16,7 +16,6 @@ public sealed partial class PhysicsSimulation
     {
         ThrowIfDisposed();
         RequireFrameTurn(rotation);
-        RequireFinite(position, nameof(position));
         var frame = new SimulatedFrame(_frames.Count);
         frame.Move(position, rotation);
         _frames.Add(frame);
@@ -29,7 +28,6 @@ public sealed partial class PhysicsSimulation
     public void MoveFrame(ReferenceFrame frame, WorldPosition position, Quaternion<double> rotation)
     {
         RequireFrameTurn(rotation);
-        RequireFinite(position, nameof(position));
         FindOwnFrame(frame).Move(position, rotation);
     }
 
@@ -62,7 +60,6 @@ public sealed partial class PhysicsSimulation
     /// frame.</summary>
     public void SetPose(BodyId body, ReferenceFrame frame, in Pose pose)
     {
-        RequireFinite(pose.Position, nameof(pose));
         RequireTurn(pose.Rotation, nameof(pose));
         Put(body, FindToActOn(body), FindFrame(frame), pose);
     }

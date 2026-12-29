@@ -111,7 +111,7 @@ public class GroundGrid : ToolsProcessor
         var eye = camera.WorldPosition;
         var offX = layout.Center.X;
         var offZ = layout.Center.Y;
-        var center = new Vector3<double>(eye.X + offX, eye.Y, eye.Z + offZ);
+        var center = eye + new Vector3<double>(offX, 0, offZ);
         var below = (float)((float.IsFinite(PlaneY) ? PlaneY : 0) - eye.Y);
         var reach = layout.Reach;
         var cell = layout.Cell;
@@ -128,8 +128,9 @@ public class GroundGrid : ToolsProcessor
         Place(axisZ, camera, Math.Abs(center.X) < reach && axesOn > 0.01f,
             Matrix4x4.CreateScale<float>(reach) * Matrix4x4.CreateTranslation<float>((float)-eye.X, below, offZ), AxisZColor, axesOn);
 
-        var phaseX = (float)Modulo(center.X, cell);
-        var phaseZ = (float)Modulo(center.Z, cell);
+        var phase = center.Remainder(cell);
+        var phaseX = (float)phase.X;
+        var phaseZ = (float)phase.Z;
         Place(lines, camera, edgeOn > 0.01f,
             Matrix4x4.CreateScale<float>(cell, 1, cell) * Matrix4x4.CreateTranslation<float>(offX - phaseX, below, offZ - phaseZ), MajorColor, edgeOn);
     }
@@ -290,7 +291,8 @@ public class GroundGrid : ToolsProcessor
         var reach = camera.ProjectionMatrix.M44 > 0.5f
             ? FlatReach(camera)
             : Math.Min(Math.Max(Math.Abs(below) * ReachPerHeight, cell * LeastReachInCells), camera.ZFar * 0.9f);
-        var offset = new Vector2F((float)(center.X - eye.X), (float)(center.Z - eye.Z));
+        var fromEye = center - eye;
+        var offset = new Vector2F((float)fromEye.X, (float)fromEye.Z);
         var placement = Matrix4x4.CreateScale<float>(reach) * Matrix4x4.CreateRotationX<float>(MathF.PI / 2)
                         * Matrix4x4.CreateTranslation<float>(offset.X, below, offset.Y);
         var axes = new Vector2F(Math.Clamp((float)-eye.X, offset.X - 2 * reach, offset.X + 2 * reach),
@@ -312,8 +314,9 @@ public class GroundGrid : ToolsProcessor
         for (int level = 0; level < Levels; level += 2)
         {
             var next = cell * 10;
-            phases[level / 2] = new Vector4F((float)Modulo(eye.X, cell), (float)Modulo(eye.Z, cell),
-                (float)Modulo(eye.X, next), (float)Modulo(eye.Z, next));
+            var small = eye.Remainder(cell);
+            var big = eye.Remainder(next);
+            phases[level / 2] = new Vector4F((float)small.X, (float)small.Z, (float)big.X, (float)big.Z);
             cell = next * 10;
         }
     }
@@ -323,11 +326,5 @@ public class GroundGrid : ToolsProcessor
         Span<char> text = stackalloc char[32];
         value.TryFormat(text, out var length, provider: CultureInfo.InvariantCulture);
         return double.Parse(text[..length], CultureInfo.InvariantCulture);
-    }
-
-    private static double Modulo(double value, double period)
-    {
-        var rest = value % period;
-        return rest < 0 ? rest + period : rest;
     }
 }

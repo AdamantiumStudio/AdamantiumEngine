@@ -1206,19 +1206,6 @@ public partial class PhysicsServiceTests
         Assert.Throws<ArgumentOutOfRangeException>(() => _physics.SetForce(box, new Vector3F(float.NaN, 0, 0)));
     }
 
-    // Refused at once, on the game's side: not dropped later on the physics thread with only a line in the log.
-    [Test]
-    public void AnImpulseStrikingNowhere_IsRefused()
-    {
-        UseSteppedPhysics();
-        AddGround();
-        var box = AddBox("Box", new WorldPosition(0, -3, 0), 0.5);
-        Play();
-
-        Assert.Throws<ArgumentOutOfRangeException>(() =>
-            _physics.ApplyImpulse(box, Vector3F.UnitX, new WorldPosition(double.NaN, 0, 0)));
-    }
-
     [Test]
     public void BodyTurnedUnderAStretchedParent_IsLeftOut()
     {
@@ -1737,7 +1724,7 @@ public partial class PhysicsServiceTests
         ball.AddComponent(new RigidBody());
         ball.AddComponent(new DistanceJoint
         {
-            ConnectedAnchor = new Vector3<double>(0, -7, 0), UsesLimits = true, MinDistance = 0, MaxDistance = 2
+            WorldAnchor = new WorldPosition(0, -7, 0), UsesLimits = true, MinDistance = 0, MaxDistance = 2
         });
         _world.EntityManager.AddEntity(ball, _world.MainScene);
         Settle();

@@ -32,12 +32,12 @@ internal sealed class PhysicsFrameLink
 
     public Quaternion<double> Rotation { get; private set; }
 
-    /// <summary>The world as it stands in the frame now.</summary>
-    public Matrix4x4<double> FromWorld { get; private set; }
+    /// <summary>Where it stood when the entities were last stood: where one is set by hand since is told against
+    /// that.</summary>
+    public WorldPosition PositionAsPlaced { get; private set; }
 
-    /// <summary>The world as it stood in the frame when the entities were last stood: where one is set by hand since is
-    /// told against that.</summary>
-    public Matrix4x4<double> FromWorldAsPlaced { get; set; }
+    /// <summary>How it was turned when the entities were last stood.</summary>
+    public Quaternion<double> RotationAsPlaced { get; private set; }
 
     /// <summary>The number of the last look over the scene's gravity sources that found this one.</summary>
     public long SeenInLook { get; set; }
@@ -48,7 +48,21 @@ internal sealed class PhysicsFrameLink
     {
         Position = position;
         Rotation = rotation;
-        FromWorld = Matrix4x4.CreateTranslation(-position.ToVector())
-                    * Matrix4x4.CreateFromQuaternion(Quaternion<double>.Conjugate(rotation));
+    }
+
+    /// <summary>Takes where it stands now as where the entities were last stood.</summary>
+    public void TakeAsPlaced()
+    {
+        PositionAsPlaced = Position;
+        RotationAsPlaced = Rotation;
+    }
+
+    /// <summary>How <paramref name="world"/> stands in the frame - as it stands <paramref name="now"/>, or as it stood
+    /// when the entities were last stood - the way from the frame's origin taken exactly.</summary>
+    public WorldPose FromWorld(WorldPose world, bool now)
+    {
+        var inFrame = world.RelativeTo(now ? Position : PositionAsPlaced)
+                      * Matrix4x4.CreateFromQuaternion(Quaternion<double>.Conjugate(now ? Rotation : RotationAsPlaced));
+        return new WorldPose(new WorldPosition(inFrame.TranslationVector), inFrame);
     }
 }

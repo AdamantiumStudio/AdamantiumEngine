@@ -83,7 +83,6 @@ internal sealed partial class PhysicsWorld
     private bool TryStartRay(WorldPosition origin, Vector3F direction, float maxDistance, BodyHandle except,
         out Vector3F way, out int skipped)
     {
-        RequireFinite(origin, nameof(origin));
         skipped = IndexOfExcept(except);
         way = default;
         var length = direction.Length();
@@ -170,7 +169,6 @@ internal sealed partial class PhysicsWorld
             throw new ArgumentException("A mesh or a height field holds no volume to look for overlaps with.",
                 nameof(shape));
 
-        RequireFinite(pose.Position, nameof(pose));
         var origin = pose.Position;
         var placedPose = new LocalPose(Vector3F.Zero, NormalizeRotation(pose.Rotation, nameof(pose)));
         _overlapped.Clear();
@@ -252,7 +250,6 @@ internal sealed partial class PhysicsWorld
         if (!float.IsFinite(translation.X) || !float.IsFinite(translation.Y) || !float.IsFinite(translation.Z))
             throw new ArgumentOutOfRangeException(nameof(translation), translation, "A translation must be finite.");
 
-        RequireFinite(pose.Position, nameof(pose));
         var placedPose = new LocalPose(Vector3F.Zero, NormalizeRotation(pose.Rotation, nameof(pose)));
         var cast = new ShapeCast
         {

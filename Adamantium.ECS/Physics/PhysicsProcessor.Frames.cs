@@ -70,9 +70,10 @@ public partial class PhysicsProcessor
         if (link?.SeenInLook == _lookNumber)
             return;
 
-        var world = entity.Transform.GetWorldMatrix();
-        if (!(source.SurfaceRadius > 0) || !IsTurnAndEvenScale(world)
-            || !world.DecomposeUniformScale(out var scale, out var rotation, out var translation))
+        var pose = entity.Transform.GetWorldPose();
+        var world = pose.Linear;
+        if (!(source.SurfaceRadius > 0) || !IsTurnAndEvenScale(pose)
+            || !world.DecomposeUniformScale(out var scale, out var rotation, out _))
         {
             if (_toldOfUnevenSource.Add(entity.Uid))
                 Log.Logger.Warning("{Entity} has no size, or is flattened, mirrored, skewed or stretched unevenly; it "
@@ -82,7 +83,7 @@ public partial class PhysicsProcessor
         }
 
         var gravity = GravityField.TowardOrigin(source.SurfaceGravity, source.SurfaceRadius * scale);
-        var position = new WorldPosition(translation);
+        var position = pose.Position;
         var reach = source.GravityReach * scale;
         var isNew = link == null;
         if (link != null && link.Source != source)
@@ -112,7 +113,7 @@ public partial class PhysicsProcessor
 
         link.Stand(position, rotation);
         if (isNew)
-            link.FromWorldAsPlaced = link.FromWorld;
+            link.TakeAsPlaced();
         else
             _simulation.MoveFrame(link.Frame, position, rotation);
     }
@@ -139,17 +140,18 @@ public partial class PhysicsProcessor
 
         foreach (var frame in _frames)
         {
-            frame.FromWorldAsPlaced = frame.FromWorld;
+            frame.TakeAsPlaced();
         }
     }
 
     private bool MoveAhead(PhysicsFrameLink frame)
     {
-        var world = frame.Entity.Transform.GetWorldMatrix();
-        if (!IsTurnAndEvenScale(world) || !world.DecomposeUniformScale(out _, out var rotation, out var translation))
+        var pose = frame.Entity.Transform.GetWorldPose();
+        var world = pose.Linear;
+        if (!IsTurnAndEvenScale(pose) || !world.DecomposeUniformScale(out _, out var rotation, out _))
             return false;
 
-        var position = new WorldPosition(translation);
+        var position = pose.Position;
         if (frame.Position == position && frame.Rotation == rotation)
             return false;
 
@@ -187,7 +189,7 @@ public partial class PhysicsProcessor
             if (!TurnAndScaleOf(stood).Decompose(out _, out QuaternionF rotation, out _))
                 return;
 
-            pose = new Pose(new WorldPosition(stood.TranslationVector), rotation);
+            pose = new Pose(stood.Position, rotation);
         }
 
         link.ParentWorld = parentWorld;
@@ -242,7 +244,7 @@ public partial class PhysicsProcessor
             if (frame.Entity == entity)
                 continue;
 
-            var place = new WorldPosition(StandInFrame(entity, frame, kind == BodyKind.Static).TranslationVector);
+            var place = StandInFrame(entity, frame, kind == BodyKind.Static).Position;
             var pull = frame.Gravity.PullAt(place).Length();
             if (place.ToVector().Length() > frame.Reach || pull <= strongest)
                 continue;
@@ -341,21 +343,25 @@ public partial class PhysicsProcessor
 
     // How the entity - null for none - stands in the frame, null for the world: as the frame stands now, or as it stood
     // when the entities were last stood, which is where one set by hand since was set.
-    private static Matrix4x4<double> StandInFrame(Entity entity, PhysicsFrameLink frame, bool now)
+    private static WorldPose StandInFrame(Entity entity, PhysicsFrameLink frame, bool now)
     {
+        var world = entity?.Transform.GetWorldPose() ?? WorldPose.Identity;
         if (frame == null)
-            return entity?.Transform.GetWorldMatrix() ?? Matrix4x4<double>.Identity;
+            return world;
 
         var stands = Matrix4x4<double>.Identity;
         for (var at = entity; at != null; at = at.Owner)
         {
             if (at == frame.Entity)
-                return stands * frame.Scale;
+            {
+                var under = stands * frame.Scale;
+                return new WorldPose(new WorldPosition(under.TranslationVector), under);
+            }
 
             stands *= at.Transform.GetLocalMatrix();
         }
 
-        return stands * (now ? frame.FromWorld : frame.FromWorldAsPlaced);
+        return frame.FromWorld(world, now);
     }
 
     private static bool HangsUnder(Entity entity, Entity above)

@@ -120,14 +120,14 @@ public class CenterOfMassHandles : Handles
             moved = hit - origin - startOffset;
         }
 
-        var world = target.Transform.GetWorldMatrix();
+        var world = target.Transform.GetWorldPose();
         // Flattened, the entity has no place of its own for a point off it.
-        if (world.Determinant() == 0)
+        if (world.Linear.Determinant() == 0)
         {
             return;
         }
 
-        var own = Vector3<double>.TransformCoordinate((anchor + moved.As<double>()).ToVector(), Matrix4x4<double>.Invert(world));
+        var own = world.ToLocal(anchor + moved.As<double>());
         new BodyCenter(true, own.As<float>()).ApplyTo(target.GetComponent<RigidBody>());
     }
 
@@ -140,8 +140,8 @@ public class CenterOfMassHandles : Handles
             : center);
     }
 
-    private static WorldPosition CenterInWorld(Entity target, RigidBody body) => new(Vector3<double>.TransformCoordinate(
-        body.ComputedCenterOfMass.As<double>(), target.Transform.GetWorldMatrix()));
+    private static WorldPosition CenterInWorld(Entity target, RigidBody body) =>
+        target.Transform.GetWorldPose().Transform(body.ComputedCenterOfMass.As<double>());
 
     private static QuaternionF OwnAxes(Entity target) =>
         RotationInWorld(target, target.Transform.Rotation.As<float>());

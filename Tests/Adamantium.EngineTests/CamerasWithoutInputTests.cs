@@ -189,7 +189,7 @@ public class CamerasWithoutInputTests
 
     private Vector3<double> Seen(Entity host, Vector3<double> onHost)
     {
-        var point = new WorldPosition(Vector3<double>.TransformCoordinate(onHost, host.Transform.GetWorldMatrix()));
+        var point = host.Transform.GetWorldPose().Transform(onHost);
         return Vector3<double>.TransformNormal(point - camera.WorldPosition, camera.ViewMatrix.As<double>());
     }
 

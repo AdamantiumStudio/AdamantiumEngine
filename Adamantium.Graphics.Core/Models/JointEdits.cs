@@ -18,8 +18,11 @@ public sealed record JointEdits
     /// <summary>A hinge's or a slider's axis, in its part's own space.</summary>
     public Vector3F Axis { get; set; } = Vector3F.UnitY;
 
-    /// <summary>A distance joint's other end, in the connected part's own space, or in the world for none.</summary>
+    /// <summary>A distance joint's other end, in the connected part's own space.</summary>
     public Vector3F ConnectedAnchor { get; set; }
+
+    /// <summary>A distance joint's other end held to the world, for no connected part.</summary>
+    public WorldPosition WorldAnchor { get; set; }
 
     public bool CollideConnected { get; set; }
 

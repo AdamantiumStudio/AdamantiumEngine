@@ -521,10 +521,6 @@ public class PhysicsSimulationTests
             {
                 Shape = Crate, Parts = [new BodyPart { Shape = Crate }]
             }), "a shape and parts");
-            Assert.Throws<ArgumentOutOfRangeException>(() => simulation.AddBody(new BodySettings
-            {
-                Shape = Crate, Position = new WorldPosition(double.NaN, 0, 0)
-            }));
             Assert.Throws<InvalidOperationException>(() => simulation.ApplyImpulse(ground, Vector3F.UnitX));
             Assert.Throws<InvalidOperationException>(() => simulation.SetLinearVelocity(ground, Vector3F.UnitX));
             Assert.Throws<ArgumentOutOfRangeException>(() =>

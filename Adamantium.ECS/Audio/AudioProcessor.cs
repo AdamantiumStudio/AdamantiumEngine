@@ -413,10 +413,10 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         Entity entity = null;
         if (FindActiveListener() is { } listener)
         {
-            var world = listener.Owner.Transform.GetWorldMatrix();
-            position = new WorldPosition(world.TranslationVector);
+            var world = listener.Owner.Transform.GetWorldPose();
+            position = world.Position;
             var carrier = listener.GetComponent<CameraBase>() ?? listener.GetComponentInParents<CameraBase>();
-            ears = carrier != null ? EarsOf(carrier) : EarsOf(world);
+            ears = carrier != null ? EarsOf(carrier) : EarsOf(world.Linear);
             hearer = listener;
             entity = listener.Owner;
         }
@@ -431,10 +431,7 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         if (!IsAxis(ears.Right) || !IsAxis(ears.Up) || !IsAxis(ears.Forward))
             ears = new Listener();
 
-        // One somewhere not finite hears from where it was last; another taking over has not moved there.
-        if (!IsFinite(position.OffsetFrom(WorldPosition.Zero)))
-            position = _listenerPosition;
-
+        // Another taking over has not moved there.
         var velocity = _listenerPlaced && hearer == _hearer
             ? VelocityOf(_listenerPosition, position, seconds)
             : Vector3F.Zero;
@@ -486,7 +483,7 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         return null;
     }
 
-    // Where a voice is from the listener; none where that is not finite.
+    // Where a voice is from the listener.
     private VoicePlace? PlaceOf(WorldPosition position, Vector3F velocity)
     {
         var offset = position.OffsetFrom(_listenerPosition);

@@ -236,6 +236,7 @@ public static class PhysicsParts
                 break;
             case DistanceJoint distance:
                 distance.ConnectedAnchor = joint.ConnectedAnchor.As<double>();
+                distance.WorldAnchor = joint.WorldAnchor;
                 distance.UsesLimits = joint.UsesLimits;
                 distance.MinDistance = joint.LowerLimit;
                 distance.MaxDistance = joint.UpperLimit;
@@ -313,7 +314,8 @@ public static class PhysicsParts
             },
             DistanceJoint distance => edits with
             {
-                ConnectedAnchor = distance.ConnectedAnchor.As<float>(), UsesLimits = distance.UsesLimits,
+                ConnectedAnchor = distance.ConnectedAnchor.As<float>(), WorldAnchor = distance.WorldAnchor,
+                UsesLimits = distance.UsesLimits,
                 LowerLimit = distance.MinDistance, UpperLimit = distance.MaxDistance,
                 SpringHertz = distance.SpringHertz, SpringDampingRatio = distance.SpringDampingRatio
             },

@@ -29,14 +29,14 @@ public class SceneFileTests
         scene.Models.Add(new SceneModel
         {
             Uid = Robot, Name = "Robot", Asset = "Models/Robot/robot.glb",
-            Position = new Vector3<double>(4, 0, -2.5), Rotation = new Quaternion<double>(0, 0.7071, 0, 0.7071),
+            Position = new WorldPosition(4, 0, -2.5), Rotation = new Quaternion<double>(0, 0.7071, 0, 0.7071),
             Scale = new Vector3F(2, 2, 2)
         });
         scene.Models.Add(new SceneModel { Uid = Hangar, Name = "Hangar", Asset = "Models/Hangar/hangar.fbx" });
         scene.Lights.Add(new SceneLight
         {
             Uid = 10, Name = "Hangar lamp", Type = LightType.Spot, Parent = Hangar,
-            Position = new Vector3<double>(0, 6, 0), Color = new Vector3F(1, 0.9f, 0.8f), Intensity = 3, Range = 15,
+            Position = new WorldPosition(0, 6, 0), Color = new Vector3F(1, 0.9f, 0.8f), Intensity = 3, Range = 15,
             InnerSpotAngle = 20, OuterSpotAngle = 35, Shadows = true, SourceRadius = 0.2f, SourceAngle = 2
         });
         scene.Cameras.Add(new SceneCamera
@@ -54,7 +54,7 @@ public class SceneFileTests
         floor.Values.Add(new SceneValue("Size", "1, 0.1, 1"));
         scene.Shapes.Add(floor);
         scene.SpawnPoints.Add(new SceneSpawnPoint
-            { Uid = 30, Name = "Player start", Position = new Vector3<double>(0, 0, 5) });
+            { Uid = 30, Name = "Player start", Position = new WorldPosition(0, 0, 5) });
         var patrol = new SceneComponent { On = Robot, Type = "Game.Patrol" };
         patrol.Values.Add(new SceneValue("Speed", "2"));
         patrol.Values.Add(new SceneValue("Route", "A, B, C"));
@@ -400,7 +400,7 @@ public class SceneFileTests
             Assert.That(robot.Uid, Is.EqualTo(Robot));
             Assert.That(robot.Name, Is.EqualTo("Robot"));
             Assert.That(robot.Asset, Is.EqualTo("Models/Robot/robot.glb"));
-            Assert.That(robot.Position, Is.EqualTo(new Vector3<double>(4, 0, -2.5)));
+            Assert.That(robot.Position, Is.EqualTo(new WorldPosition(4, 0, -2.5)));
             Assert.That(robot.Rotation, Is.EqualTo(new Quaternion<double>(0, 0.7071, 0, 0.7071)));
             Assert.That(robot.Scale, Is.EqualTo(new Vector3F(2, 2, 2)));
             Assert.That(robot.Parent, Is.Null);
@@ -432,7 +432,7 @@ public class SceneFileTests
             Assert.That(floor.Scale, Is.EqualTo(new Vector3F(20, 1, 20)));
             Assert.That(floor.Values, Is.EqualTo(new[] { new SceneValue("Size", "1, 0.1, 1") }));
 
-            Assert.That(read.SpawnPoints[0].Position, Is.EqualTo(new Vector3<double>(0, 0, 5)));
+            Assert.That(read.SpawnPoints[0].Position, Is.EqualTo(new WorldPosition(0, 0, 5)));
 
             var patrol = read.Components[0];
             Assert.That(patrol.On, Is.EqualTo(Robot));
@@ -499,13 +499,32 @@ public class SceneFileTests
             Assert.Multiple(() =>
             {
                 Assert.That(text, Does.Contain("Position=\"4, 0, -2.5\""));
-                Assert.That(WriteAndRead(Sample()).Models[0].Position, Is.EqualTo(new Vector3<double>(4, 0, -2.5)));
+                Assert.That(WriteAndRead(Sample()).Models[0].Position, Is.EqualTo(new WorldPosition(4, 0, -2.5)));
             });
         }
         finally
         {
             Thread.CurrentThread.CurrentCulture = culture;
         }
+    }
+
+    // An astronomical unit out and a nanometer on: past a double's digits, written and read back exactly.
+    [Test]
+    public void APositionFarOut_IsWrittenAndReadBack_ToTheNanometer()
+    {
+        var scene = new SceneFile();
+        var far = WorldPosition.FromNanometers(
+            Int128.Parse("149597870700000000001"), -1, Int128.Parse("1000000000000000000000000000000"));
+        scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Far", Position = far });
+
+        var text = Text(scene);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(text, Does.Contain(
+                "Position=\"149597870700.000000001, -0.000000001, 1000000000000000000000\""));
+            Assert.That(WriteAndRead(scene).Markers[0].Position, Is.EqualTo(far));
+        });
     }
 
     [Test]

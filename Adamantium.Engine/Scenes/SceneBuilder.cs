@@ -443,7 +443,7 @@ public sealed partial class SceneBuilder
 
     private static void ApplyCamera(Entity entity, Camera camera, SceneCamera entry)
     {
-        entity.Transform.Position = new WorldPosition(entry.Position);
+        entity.Transform.Position = entry.Position;
         entity.IsEnabled = entry.IsEnabled;
         camera.Fov = entry.FieldOfView;
         camera.ZNear = entry.Near;
@@ -458,7 +458,7 @@ public sealed partial class SceneBuilder
             camera.Radius = entry.Distance;
         // It looks at what it follows, as one hung under it does - not at a point of the world it was made with.
         if (entry.Type.IsThirdPerson())
-            camera.LookAt = null;
+            camera.LookPoint = null;
         // A camera's own rotation is its view, the opposite turn of the way it faces.
         camera.Rotation = QuaternionF.Conjugate(Rotation(entry).As<float>());
         // A free one is turned as its entity is: under an owner, it looks from there.
@@ -555,7 +555,7 @@ public sealed partial class SceneBuilder
 
     private static void Place(Entity entity, ScenePlacement entry)
     {
-        entity.Transform.Position = new WorldPosition(entry.Position);
+        entity.Transform.Position = entry.Position;
         entity.Transform.Rotation = Rotation(entry);
         entity.IsEnabled = entry.IsEnabled;
         if (entry is not SceneLight && entity.GetComponent<UnloadedShape>() == null)

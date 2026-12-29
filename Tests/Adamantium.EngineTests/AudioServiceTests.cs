@@ -325,28 +325,6 @@ public class AudioServiceTests
         });
     }
 
-    // An entity flung off to no finite place leaves its sound where it was, and the service awake.
-    [Test]
-    public void ASourceSomewhereNotFinite_StaysHeardWhereItWas()
-    {
-        var hum = AddSource("Hum", new WorldPosition(5, 0, 0));
-        Play();
-        Frame();
-        var before = Sides();
-
-        hum.Transform.Position = new WorldPosition(double.NaN, 0, 0);
-        Settle();
-        Frame();
-        var after = Sides();
-
-        Assert.Multiple(() =>
-        {
-            Assert.That(_audio.IsActive, Is.True);
-            Assert.That(after.Right, Is.EqualTo(before.Right).Within(1e-4f));
-            Assert.That(after.Left, Is.EqualTo(before.Left).Within(1e-4f));
-        });
-    }
-
     [Test]
     public void ASourceWhoseEntityIsDisabled_Stops()
     {

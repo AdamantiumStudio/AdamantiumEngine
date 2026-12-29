@@ -168,4 +168,41 @@ public class JointEditsTests
 
         Assert.That(back.Parts["Wheel"].Joints, Is.EqualTo(new[] { distance, hinge }));
     }
+
+    // A rope held to a point of the world far out is exact to the nanometer, past a double's digits.
+    [Test]
+    public void AModelsEdits_KeepAWorldAnchorFarOut_Exactly()
+    {
+        var anchor = WorldPosition.FromNanometers(Int128.Parse("1000000000000000000000000000001"), -1, 7);
+        var rope = new JointEdits { Kind = JointKind.Distance, WorldAnchor = anchor };
+        var edits = new ModelEdits();
+        edits.Parts["Lamp"] = new PartEdits { Joints = [rope] };
+
+        var back = ModelEditsSerializer.Deserialize(ModelEditsSerializer.Serialize(edits));
+
+        Assert.That(back.Parts["Lamp"].Joints[0].WorldAnchor, Is.EqualTo(anchor));
+    }
+
+    // A joint held to the world takes its other end from the world anchor, and one held to an entity from the anchor
+    // on it: the two stay apart, read and given back as they are.
+    [Test]
+    public void ADistanceJoint_KeepsItsWorldAnchorApartFromItsConnectedAnchor()
+    {
+        var anchor = new WorldPosition(1e9, -2, 3.5);
+        var joint = new DistanceJoint { ConnectedAnchor = new Vector3<double>(0, -1, 0), WorldAnchor = anchor };
+        var owner = new Entity(null, "Lamp");
+        owner.AddComponent(joint);
+
+        var edits = PhysicsParts.JointOf(joint, null);
+        var given = new Entity(null, "Copy");
+        PhysicsParts.SetJoint(given, edits, null);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(joint.IsHeldToWorld, Is.True);
+            Assert.That(edits.WorldAnchor, Is.EqualTo(anchor));
+            Assert.That(edits.ConnectedAnchor, Is.EqualTo(new Vector3F(0, -1, 0)));
+            Assert.That(given.GetComponent<DistanceJoint>().WorldAnchor, Is.EqualTo(anchor));
+        });
+    }
 }

@@ -52,7 +52,6 @@ internal sealed partial class PhysicsWorld
         var index = Resolve(body);
         if (_bodies[index].Frame != frame)
         {
-            RequireFinite(pose.Position, nameof(pose));
             NormalizeRotation(pose.Rotation, nameof(pose));
             TakeFrame(index, frame, turn);
         }

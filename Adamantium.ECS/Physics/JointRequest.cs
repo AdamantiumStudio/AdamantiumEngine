@@ -25,9 +25,11 @@ internal readonly record struct JointRequest
     /// <summary>The axis on the owner's body, in its own axes, of length one.</summary>
     public Vector3F Axis { get; init; }
 
-    /// <summary>A distance joint's other end: on the connected body from its origin, or in the world for none.
-    /// </summary>
-    public Vector3<double> ConnectedAnchor { get; init; }
+    /// <summary>A distance joint's other end on the connected body, from its origin in its own axes.</summary>
+    public Vector3F ConnectedAnchor { get; init; }
+
+    /// <summary>A distance joint's other end in the world, for no connected body.</summary>
+    public WorldPosition WorldAnchor { get; init; }
 
     public bool CollideConnected { get; init; }
 

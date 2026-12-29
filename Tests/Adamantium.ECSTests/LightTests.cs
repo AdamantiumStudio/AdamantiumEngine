@@ -18,7 +18,8 @@ public class LightTests
         entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(90)).As<double>();
         entity.AddComponent(new Light(LightType.Spot));
 
-        var expected = Vector3F.Normalize(Vector3F.TransformNormal(Vector3F.Down, entity.Transform.GetWorldMatrixF()));
+        var expected = Vector3F.Normalize(
+            Vector3F.TransformNormal(Vector3F.Down, entity.Transform.GetWorldMatrixF(WorldPosition.Zero)));
 
         Assert.That((entity.GetComponent<Light>().Direction - expected).Length(), Is.LessThan(1e-5f));
         Assert.That(Vector3F.Dot(expected, Vector3F.Down), Is.LessThan(0.5f));

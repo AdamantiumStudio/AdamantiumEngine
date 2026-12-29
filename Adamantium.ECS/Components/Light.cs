@@ -70,7 +70,8 @@ namespace Adamantium.ECS.Components
                     return Vector3F.Down;
                 }
 
-                return Vector3F.Normalize(Vector3F.TransformNormal(Vector3F.Down, Owner.Transform.GetWorldMatrixF()));
+                return Vector3F.Normalize(
+                    Owner.Transform.GetWorldPose().TransformNormal(Vector3<double>.Down).As<float>());
             }
         }
 

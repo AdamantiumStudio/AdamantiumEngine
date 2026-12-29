@@ -18,9 +18,14 @@ public partial class DistanceJoint : Joint
 
     public override JointKind Kind => JointKind.Distance;
 
-    /// <summary>The other end, in the connected entity's own space, or in the world for none.</summary>
+    /// <summary>The other end on the connected entity, in its own space.</summary>
     [Bindable]
     public partial Vector3<double> ConnectedAnchor { get; set; }
+
+    /// <summary>The other end held to the world, for none connected: a point of the world, exact however far out.
+    /// </summary>
+    [Bindable]
+    public partial WorldPosition WorldAnchor { get; set; }
 
     /// <summary>Whether the distance is held between <see cref="MinDistance"/> and <see cref="MaxDistance"/>, as a
     /// rope, and not fixed as it was.</summary>
