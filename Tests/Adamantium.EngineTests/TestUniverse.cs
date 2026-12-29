@@ -4,6 +4,7 @@ using Adamantium.Core;
 using Adamantium.Core.DependencyInjection;
 using Adamantium.ECS;
 using Adamantium.Engine.Scenes;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Assets;
 using Adamantium.Multiverse;
 
@@ -37,6 +38,16 @@ public class TestUniverse : IUniverse
     public IReadOnlyList<UniverseOutput> Outputs => outputs;
 
     public UniverseOutput MainOutput => outputs.Count > 0 ? outputs[0] : null;
+
+    public AssetService Assets => null;
+
+    public IGraphicsDeviceService GraphicsDeviceService => null;
+
+    public UniverseOutput CreateOutputFromContext(object context) => throw new NotSupportedException();
+
+    public void RemoveWindowByContext(object context) => throw new NotSupportedException();
+
+    public bool DrawAtBreakpoint(bool atBreakpointOrStep) => false;
 
     public IAssetService CreateAssetService() => new AssetService(Container, Satellites);
 
@@ -111,6 +122,8 @@ public class TestUniverse : IUniverse
     }
 
     public FrameMode FrameMode { get; set; }
+
+    public uint FrameLimit { get; set; }
 
     public void Invalidate()
     {

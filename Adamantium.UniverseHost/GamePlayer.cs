@@ -7,13 +7,13 @@ using Adamantium.Graphics.Core.Models;
 
 namespace Adamantium.UniverseHost;
 
-/// <summary>Plays a game in a <see cref="GameUniverse"/>, the same debugged by the editor and on its own: gives the
+/// <summary>Plays a game in an <see cref="IGameUniverse"/>, the same debugged by the editor and on its own: gives the
 /// universe the game's content, loads its code by path - the PDB beside it, for a debugger to see -, builds its scene,
 /// shows it through the scene's camera and starts the game's services. Made before the universe runs; then
 /// <see cref="PrepareAsync"/> once it started, <see cref="Start"/> and <see cref="Stop"/> on its thread.</summary>
 public sealed class GamePlayer : IDisposable
 {
-    private readonly GameUniverse _universe;
+    private readonly IGameUniverse _universe;
     private readonly GameLaunch _launch;
     private readonly List<string> _codeFolders = [];
     private readonly List<Assembly> _code = [];
@@ -23,7 +23,7 @@ public sealed class GamePlayer : IDisposable
     private Scene _scene;
     private GameRun _run;
 
-    public GamePlayer(GameUniverse universe, GameLaunch launch)
+    public GamePlayer(IGameUniverse universe, GameLaunch launch)
     {
         ArgumentNullException.ThrowIfNull(universe);
         ArgumentNullException.ThrowIfNull(launch);

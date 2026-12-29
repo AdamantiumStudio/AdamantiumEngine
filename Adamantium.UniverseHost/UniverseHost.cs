@@ -20,9 +20,9 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
     private readonly TaskCompletionSource _launched = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly TaskCompletionSource _stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly CancellationTokenSource _stopping = new();
-    private readonly Func<IDependencyContainer, GameUniverse> _makeUniverse;
+    private readonly Func<IDependencyContainer, IGameUniverse> _makeUniverse;
     private UniverseViewerConnection _connection;
-    private GameUniverse _universe;
+    private IGameUniverse _universe;
     private RemoteUniverseOutput _output;
     private UniverseLaunch _launch;
     private GamePlayer _player;
@@ -33,7 +33,7 @@ public sealed class UniverseHost : IUniverseHostService, IDisposable
 
     /// <summary>A host whose game plays in what <paramref name="makeUniverse"/> makes of the container - its own
     /// registrations added there first - or, with none, in a plain <see cref="GameUniverse"/>.</summary>
-    public UniverseHost(Func<IDependencyContainer, GameUniverse> makeUniverse = null)
+    public UniverseHost(Func<IDependencyContainer, IGameUniverse> makeUniverse = null)
     {
         _makeUniverse = makeUniverse ?? (container => new GameUniverse(container));
     }

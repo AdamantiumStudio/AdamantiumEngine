@@ -12,7 +12,7 @@ public static class Program
     /// <summary>Serves a viewer on the pipe <paramref name="args"/> name and plays the game it launches, in what
     /// <paramref name="makeUniverse"/> makes - an application's own host, giving a game more, starts here too - and
     /// returns the exit code.</summary>
-    public static int Run(string[] args, Func<IDependencyContainer, GameUniverse> makeUniverse = null)
+    public static int Run(string[] args, Func<IDependencyContainer, IGameUniverse> makeUniverse = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         if (args.Length != 1 || string.IsNullOrWhiteSpace(args[0]))

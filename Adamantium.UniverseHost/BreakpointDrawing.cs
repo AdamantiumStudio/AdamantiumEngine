@@ -11,14 +11,14 @@ namespace Adamantium.UniverseHost;
 /// the game's first step; the universe's drawing lock keeps it from ever drawing beside the game's own drawing.</summary>
 internal sealed class BreakpointDrawing : IDisposable
 {
-    private readonly Universe _universe;
+    private readonly IUniverse _universe;
     private readonly RemoteUniverseOutput _output;
     private readonly Func<bool> _standing;
     private readonly AutoResetEvent _asked = new(false);
     private volatile bool _ended;
     private bool _atBreakpointOrStep;
 
-    public BreakpointDrawing(Universe universe, RemoteUniverseOutput output, Func<bool> standing)
+    public BreakpointDrawing(IUniverse universe, RemoteUniverseOutput output, Func<bool> standing)
     {
         _universe = universe;
         _output = output;
@@ -30,7 +30,7 @@ internal sealed class BreakpointDrawing : IDisposable
     public void Ask() => _asked.Set();
 
     /// <summary>Whether the game is held at a breakpoint or a step: what it moved so far is drawn where it is; else it is
-    /// drawn as the last frame placed it (see <see cref="Universe.DrawAtBreakpoint"/>).</summary>
+    /// drawn as the last frame placed it (see <see cref="IUniverse.DrawAtBreakpoint"/>).</summary>
     public bool AtBreakpointOrStep
     {
         get => Volatile.Read(ref _atBreakpointOrStep);
