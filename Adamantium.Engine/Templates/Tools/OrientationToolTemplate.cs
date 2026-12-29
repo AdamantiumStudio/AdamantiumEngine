@@ -75,12 +75,12 @@ public class OrientationToolTemplate: BaseToolTemplate
    public static string TileName(int index) => "Axis" + index;
 
    // A cylinder is generated standing along Y; this lays it along the given axis.
-   private static QuaternionF Standing(Vector3<double> direction)
+   private static Quaternion<double> Standing(Vector3<double> direction)
    {
-      if (Math.Abs(direction.X) > 0.5) return Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, float.DegreesToRadians(90));
-      if (Math.Abs(direction.Z) > 0.5) return Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(90));
+      if (Math.Abs(direction.X) > 0.5) return Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitZ, double.DegreesToRadians(90));
+      if (Math.Abs(direction.Z) > 0.5) return Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitX, double.DegreesToRadians(90));
 
-      return QuaternionF.Identity;
+      return Quaternion<double>.Identity;
    }
 
    // An axis and its opposite share a hue and differ in shade - which end is which stays readable without labels.
@@ -110,7 +110,7 @@ public class OrientationToolTemplate: BaseToolTemplate
       void Step(string name, double x, double y, double spin)
       {
          var entity = BuildSubEntity(root, name, shape, Colors.LightSlateGray, BoundingVolume.OrientedBox);
-         entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, float.DegreesToRadians((float)spin));
+         entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitZ, double.DegreesToRadians(spin));
          entity.Transform.Position = new WorldPosition(x, y, 0);
       }
 

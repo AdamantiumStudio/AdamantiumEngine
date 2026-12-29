@@ -1,6 +1,6 @@
 namespace Adamantium.Pdf.Text;
 
-/// <summary>Where a line of <see cref="PdfPageText"/> stands, for fitting its box against its neighbours: its direction
+/// <summary>Where a line of <see cref="PdfPageText"/> stands, for fitting its box against its neighbors: its direction
 /// and up, its size, and its baseline, box and extent measured along them.</summary>
 internal readonly struct PdfTextLineShape
 {

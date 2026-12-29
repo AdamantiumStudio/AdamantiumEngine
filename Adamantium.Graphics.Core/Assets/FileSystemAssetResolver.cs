@@ -28,6 +28,17 @@ public class FileSystemAssetResolver : IAssetResolver
         return Exists(assetPath) ? FullPath(assetPath) : null;
     }
 
+    /// <summary>The name the file at <paramref name="path"/> loads by here: its path in <see cref="Root"/>, with '/'
+    /// between folders; null for a file outside it.</summary>
+    public string NameOf(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        var relative = Path.GetRelativePath(root, path);
+        return relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar) || Path.IsPathRooted(relative)
+            ? null
+            : relative.Replace(Path.DirectorySeparatorChar, '/');
+    }
+
     private string FullPath(string assetPath)
     {
         return Path.Combine(root, assetPath.Replace('/', Path.DirectorySeparatorChar));

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
@@ -19,7 +18,7 @@ public sealed class HdrRenderTarget : RenderTarget
     private HdrRenderTarget(IGraphicsDevice device, TextureDescription description, string name)
         : base(device, description, name)
     {
-        // Copies the GPU has no memory for: the target let go with them, none of it kept.
+        // Copies the GPU has no memory for: the target let go with them, none of it left.
         try
         {
             glowCopies = MakeGlowCopies(device, description.Width, description.Height, name);
@@ -45,14 +44,13 @@ public sealed class HdrRenderTarget : RenderTarget
             Depth = 1,
             Dimension = TextureDimension.Texture2D,
             ArrayLayers = 1,
-            Usage = ImageUsageFlagBits.ColorAttachmentBit | ImageUsageFlagBits.SampledBit,
-            Format = Format.R16G16B16A16_SFLOAT,
-            DesiredImageLayout = ImageLayout.ColorAttachmentOptimal,
-            ImageTiling = ImageTiling.Optimal,
-            ImageType = ImageType._2d,
+            Usage = TextureUsage.ColorTarget | TextureUsage.Sampled,
+            Format = PixelFormat.R16G16B16A16_SFLOAT,
+            DesiredImageLayout = TextureLayout.ColorTarget,
+            ImageTiling = TextureTiling.Optimal,
             MipLevels = 1,
-            SharingMode = SharingMode.Exclusive,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
+            SharingMode = TextureSharing.Exclusive,
+            ImageAspect = TextureAspects.Color,
             Samples = samples
         };
         return new HdrRenderTarget(device, description, name);
@@ -82,8 +80,8 @@ public sealed class HdrRenderTarget : RenderTarget
         {
             while (copies.Count < MostGlowCopies && Math.Min(width, height) >= SmallestGlow)
             {
-                copies.Add(device.CreateRenderTarget(width, height, MSAALevel.None, Format.R16G16B16A16_SFLOAT,
-                    ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, $"{name} glow {copies.Count + 1}"));
+                copies.Add(device.CreateRenderTarget(width, height, MSAALevel.None, PixelFormat.R16G16B16A16_SFLOAT,
+                    TextureUsage.Sampled, TextureLayout.ColorTarget, $"{name} glow {copies.Count + 1}"));
                 width /= 2;
                 height /= 2;
             }

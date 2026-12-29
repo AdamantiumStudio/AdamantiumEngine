@@ -2,6 +2,7 @@ using System.Linq;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Extensions;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 using Buffer = Adamantium.Graphics.Buffer;
@@ -25,7 +26,7 @@ public class BufferAsideTests
         using var read = Buffer.New(device, size, BufferUsageFlags.TransferDst, BufferMemoryUsage.ReadFromGpu);
 
         target.SetDataAside(data);
-        var submitted = device.SubmitAside(
+        var submitted = GpuFixture.Main.DeviceOf(device).SubmitAside(
             commands => commands.CopyBuffer(target.GetBuffer(), read.GetBuffer(), 1, new BufferCopy { Size = size }), [], []);
         device.DeviceWaitIdle();
 

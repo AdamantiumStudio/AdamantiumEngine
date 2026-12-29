@@ -28,7 +28,7 @@ public class CylinderTests
     }
 
     [Test]
-    public void ConvexRadius_IsKeptWithinAQuarterOfTheSmallerSize_AndRefusedBelowZero()
+    public void ConvexRadius_IsLimitedToAQuarterOfTheSmallerSize_AndRefusedBelowZero()
     {
         Assert.That(new CylinderCollisionShape(1, 0.5f).ConvexRadius, Is.EqualTo(CollisionShape.DefaultConvexRadius));
         Assert.That(new CylinderCollisionShape(0.08f, 0.5f).ConvexRadius, Is.EqualTo(0.02f).Within(1e-6f));

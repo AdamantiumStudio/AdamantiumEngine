@@ -20,6 +20,13 @@ public record struct KeyboardInput
     /// <summary>When it happened, in milliseconds of the host's clock; 0 when the host does not say.</summary>
     public uint Timestamp;
 
-    /// <summary>For <see cref="InputType.Text"/>, the text typed.</summary>
+    /// <summary>For <see cref="InputType.Text"/>, the text typed; for a composition, the text being composed.</summary>
     public string Text;
+
+    /// <summary>For a composition, where its own cursor stands in <see cref="Text"/>.</summary>
+    public int CursorPosition;
+
+    /// <summary>For a composition, whether the system shows <see cref="Text"/> at the caret in a window of its own;
+    /// otherwise the control taking it does.</summary>
+    public bool IsShownBySystem;
 }

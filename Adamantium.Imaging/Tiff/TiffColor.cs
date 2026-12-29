@@ -1,7 +1,6 @@
 using System;
 using System.Buffers.Binary;
 using Adamantium.Imaging.Icc;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Imaging.Tiff;
 
@@ -18,33 +17,33 @@ internal static class TiffColor
     {
         if (layout.SampleFormat == TiffSampleFormat.Float)
         {
-            return Format.R32G32B32A32_SFLOAT;
+            return PixelFormat.R32G32B32A32_SFLOAT;
         }
 
         if (layout.SampleFormat == TiffSampleFormat.UnsignedInteger && layout.BitsPerSample <= 16)
         {
-            return layout.BitsPerSample > 8 ? Format.R16G16B16A16_UNORM : Format.R8G8B8A8_UNORM;
+            return layout.BitsPerSample > 8 ? PixelFormat.R16G16B16A16_UNORM : PixelFormat.R8G8B8A8_UNORM;
         }
 
         var signed = layout.SampleFormat == TiffSampleFormat.SignedInteger;
         return (layout.SamplesPerPixel, TiffChunkDecoder.ContainerBytes(layout), signed) switch
         {
-            (1, 1, false) => Format.R8_UINT, (1, 1, true) => Format.R8_SINT,
-            (1, 2, false) => Format.R16_UINT, (1, 2, true) => Format.R16_SINT,
-            (1, 4, false) => Format.R32_UINT, (1, 4, true) => Format.R32_SINT,
-            (1, 8, false) => Format.R64_UINT, (1, 8, true) => Format.R64_SINT,
-            (2, 1, false) => Format.R8G8_UINT, (2, 1, true) => Format.R8G8_SINT,
-            (2, 2, false) => Format.R16G16_UINT, (2, 2, true) => Format.R16G16_SINT,
-            (2, 4, false) => Format.R32G32_UINT, (2, 4, true) => Format.R32G32_SINT,
-            (2, 8, false) => Format.R64G64_UINT, (2, 8, true) => Format.R64G64_SINT,
-            (3, 1, false) => Format.R8G8B8_UINT, (3, 1, true) => Format.R8G8B8_SINT,
-            (3, 2, false) => Format.R16G16B16_UINT, (3, 2, true) => Format.R16G16B16_SINT,
-            (3, 4, false) => Format.R32G32B32_UINT, (3, 4, true) => Format.R32G32B32_SINT,
-            (3, 8, false) => Format.R64G64B64_UINT, (3, 8, true) => Format.R64G64B64_SINT,
-            (4, 1, false) => Format.R8G8B8A8_UINT, (4, 1, true) => Format.R8G8B8A8_SINT,
-            (4, 2, false) => Format.R16G16B16A16_UINT, (4, 2, true) => Format.R16G16B16A16_SINT,
-            (4, 4, false) => Format.R32G32B32A32_UINT, (4, 4, true) => Format.R32G32B32A32_SINT,
-            (4, 8, false) => Format.R64G64B64A64_UINT, (4, 8, true) => Format.R64G64B64A64_SINT,
+            (1, 1, false) => PixelFormat.R8_UINT, (1, 1, true) => PixelFormat.R8_SINT,
+            (1, 2, false) => PixelFormat.R16_UINT, (1, 2, true) => PixelFormat.R16_SINT,
+            (1, 4, false) => PixelFormat.R32_UINT, (1, 4, true) => PixelFormat.R32_SINT,
+            (1, 8, false) => PixelFormat.R64_UINT, (1, 8, true) => PixelFormat.R64_SINT,
+            (2, 1, false) => PixelFormat.R8G8_UINT, (2, 1, true) => PixelFormat.R8G8_SINT,
+            (2, 2, false) => PixelFormat.R16G16_UINT, (2, 2, true) => PixelFormat.R16G16_SINT,
+            (2, 4, false) => PixelFormat.R32G32_UINT, (2, 4, true) => PixelFormat.R32G32_SINT,
+            (2, 8, false) => PixelFormat.R64G64_UINT, (2, 8, true) => PixelFormat.R64G64_SINT,
+            (3, 1, false) => PixelFormat.R8G8B8_UINT, (3, 1, true) => PixelFormat.R8G8B8_SINT,
+            (3, 2, false) => PixelFormat.R16G16B16_UINT, (3, 2, true) => PixelFormat.R16G16B16_SINT,
+            (3, 4, false) => PixelFormat.R32G32B32_UINT, (3, 4, true) => PixelFormat.R32G32B32_SINT,
+            (3, 8, false) => PixelFormat.R64G64B64_UINT, (3, 8, true) => PixelFormat.R64G64B64_SINT,
+            (4, 1, false) => PixelFormat.R8G8B8A8_UINT, (4, 1, true) => PixelFormat.R8G8B8A8_SINT,
+            (4, 2, false) => PixelFormat.R16G16B16A16_UINT, (4, 2, true) => PixelFormat.R16G16B16A16_SINT,
+            (4, 4, false) => PixelFormat.R32G32B32A32_UINT, (4, 4, true) => PixelFormat.R32G32B32A32_SINT,
+            (4, 8, false) => PixelFormat.R64G64B64A64_UINT, (4, 8, true) => PixelFormat.R64G64B64A64_SINT,
             _ => throw new NotSupportedException($"TIFF data of {layout.SamplesPerPixel} samples per pixel is not read "
                                                  + "as one picture; read it by tiles instead.")
         };
@@ -312,7 +311,7 @@ internal static class TiffColor
             }
         }
 
-        return new TiffBitmap(Format.R32G32B32A32_SFLOAT, samples.Width, samples.Height, 16, pixels);
+        return new TiffBitmap(PixelFormat.R32G32B32A32_SFLOAT, samples.Width, samples.Height, 16, pixels);
     }
 
     private static byte[] Allocate(long bytes) =>

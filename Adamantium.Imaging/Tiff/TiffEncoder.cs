@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Imaging.Tiff;
 
@@ -37,7 +36,7 @@ public static class TiffEncoder
             throw new ArgumentException("A TIFF tile's side is a multiple of 16.", nameof(options));
         }
 
-        var pixel = Describe(bitmap.PixelFormat);
+        var pixel = Describe(bitmap.Format);
         if ((long)options.TileSize * options.TileSize * pixel.PixelBytes > Array.MaxLength)
         {
             throw new ArgumentException($"A TIFF tile of {options.TileSize}×{options.TileSize} is more than one array "
@@ -523,28 +522,28 @@ public static class TiffEncoder
         var real = TiffSampleFormat.Float;
         var gray = TiffPhotometric.MinIsBlack;
         var rgb = TiffPhotometric.Rgb;
-        return (Format)format switch
+        return (PixelFormat)format switch
         {
-            Format.R8_UNORM or Format.R8_UINT => new(1, 8, unsigned, gray),
-            Format.R8_SINT => new(1, 8, signed, gray),
-            Format.R8G8B8_UNORM or Format.R8G8B8_SRGB => new(3, 8, unsigned, rgb),
-            Format.B8G8R8_UNORM or Format.B8G8R8_SRGB => new(3, 8, unsigned, rgb) { Bgr = true },
-            Format.R8G8B8A8_UNORM or Format.R8G8B8A8_SRGB => new(4, 8, unsigned, rgb) { Alpha = true },
-            Format.B8G8R8A8_UNORM or Format.B8G8R8A8_SRGB => new(4, 8, unsigned, rgb) { Alpha = true, Bgr = true },
-            Format.R16_UNORM or Format.R16_UINT => new(1, 16, unsigned, gray),
-            Format.R16_SINT => new(1, 16, signed, gray),
-            Format.R16_SFLOAT => new(1, 16, real, gray),
-            Format.R16G16B16_UNORM => new(3, 16, unsigned, rgb),
-            Format.R16G16B16A16_UNORM => new(4, 16, unsigned, rgb) { Alpha = true },
-            Format.R16G16B16A16_SFLOAT => new(4, 16, real, rgb) { Alpha = true },
-            Format.R32_UINT => new(1, 32, unsigned, gray),
-            Format.R32_SINT => new(1, 32, signed, gray),
-            Format.R32_SFLOAT => new(1, 32, real, gray),
-            Format.R32G32B32_SFLOAT => new(3, 32, real, rgb),
-            Format.R32G32B32A32_SFLOAT => new(4, 32, real, rgb) { Alpha = true },
-            Format.R64_UINT => new(1, 64, unsigned, gray),
-            Format.R64_SINT => new(1, 64, signed, gray),
-            Format.R64_SFLOAT => new(1, 64, real, gray),
+            PixelFormat.R8_UNORM or PixelFormat.R8_UINT => new(1, 8, unsigned, gray),
+            PixelFormat.R8_SINT => new(1, 8, signed, gray),
+            PixelFormat.R8G8B8_UNORM or PixelFormat.R8G8B8_SRGB => new(3, 8, unsigned, rgb),
+            PixelFormat.B8G8R8_UNORM or PixelFormat.B8G8R8_SRGB => new(3, 8, unsigned, rgb) { Bgr = true },
+            PixelFormat.R8G8B8A8_UNORM or PixelFormat.R8G8B8A8_SRGB => new(4, 8, unsigned, rgb) { Alpha = true },
+            PixelFormat.B8G8R8A8_UNORM or PixelFormat.B8G8R8A8_SRGB => new(4, 8, unsigned, rgb) { Alpha = true, Bgr = true },
+            PixelFormat.R16_UNORM or PixelFormat.R16_UINT => new(1, 16, unsigned, gray),
+            PixelFormat.R16_SINT => new(1, 16, signed, gray),
+            PixelFormat.R16_SFLOAT => new(1, 16, real, gray),
+            PixelFormat.R16G16B16_UNORM => new(3, 16, unsigned, rgb),
+            PixelFormat.R16G16B16A16_UNORM => new(4, 16, unsigned, rgb) { Alpha = true },
+            PixelFormat.R16G16B16A16_SFLOAT => new(4, 16, real, rgb) { Alpha = true },
+            PixelFormat.R32_UINT => new(1, 32, unsigned, gray),
+            PixelFormat.R32_SINT => new(1, 32, signed, gray),
+            PixelFormat.R32_SFLOAT => new(1, 32, real, gray),
+            PixelFormat.R32G32B32_SFLOAT => new(3, 32, real, rgb),
+            PixelFormat.R32G32B32A32_SFLOAT => new(4, 32, real, rgb) { Alpha = true },
+            PixelFormat.R64_UINT => new(1, 64, unsigned, gray),
+            PixelFormat.R64_SINT => new(1, 64, signed, gray),
+            PixelFormat.R64_SFLOAT => new(1, 64, real, gray),
             _ => throw new NotSupportedException($"Writing {format} as TIFF.")
         };
     }

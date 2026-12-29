@@ -35,16 +35,24 @@ internal struct Command
 
     public VoicePlace Place;
 
+    public VoiceSends Sends;
+
     public Listener Listener;
 
-    /// <summary>Where a bus's frames are kept.</summary>
+    /// <summary>Where a bus's frames are stored.</summary>
     public PlayedFrames Played;
+
+    public RecordedFrames Recorded;
 
     /// <summary>What works on a bus's sound, or null for nothing.</summary>
     public IBusProcessor Processor;
 
     /// <summary>Which setting of a processor on its bus it is: told back with one taken off for throwing.</summary>
     public int ProcessorSet;
+
+    public ISpatializer Spatializer;
+
+    public int SpatializerSet;
 
     /// <summary>What plays the voice at its speed: its slot's, made off the output's thread.</summary>
     public TimeStretch Stretch;

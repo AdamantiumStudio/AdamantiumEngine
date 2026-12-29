@@ -18,4 +18,7 @@ public static class ComponentGroups
 
     /// <summary>What sounds, and who hears it: the audio sources and the listener.</summary>
     public const string Audio = "Audio";
+
+    /// <summary>What is drawn of no mesh: the particle emitters.</summary>
+    public const string Effects = "Effects";
 }

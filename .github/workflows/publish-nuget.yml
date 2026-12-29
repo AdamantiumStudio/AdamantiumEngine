@@ -44,7 +44,7 @@ jobs:
         run: dotnet pack AdamantiumEngine.sln -c Release -o artifacts/nupkg
 
       # Printed, because the things worth checking before an irreversible push are all in here: the version, the
-      # licence, the dependencies, and that analyzers and native files landed where a consumer looks for them.
+      # license, the dependencies, and that analyzers and native files landed where a consumer looks for them.
       - name: Show what was packed
         shell: bash
         run: |

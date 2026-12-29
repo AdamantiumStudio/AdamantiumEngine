@@ -33,11 +33,11 @@
   the scene has a high dynamic range. Everything drawn - the scene's shaders, its wires and colliders, the grid - takes
   the color space of the target it draws into from that target's format (`SurfaceFormat.SupportsLinearColorSpace`).
   `Color.ToLinear` decodes a color from sRGB.
-- A material's colour and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
+- A material's color and emission maps are read through `_SRGB` formats, decoded before filtering and mip-mapping, and
   its data maps as they are (`TextureLoadOptions.ColorSpace`, `TextureColorSpace.Srgb` or `Linear`). A material's
   textures are reached by slot as well as by property: `Material.GetTexture`, `SetTexture` and `GetTexturePath` take a
   `MaterialTexture`, whose `HoldsColors()` tells colors from data and `LoadOptions()` says how the slot's texture is
-  loaded. `TextureLoadOptions.Colors` loads a picture of colors kept once, as the skybox is.
+  loaded. `TextureLoadOptions.Colors` loads a picture of colors cached once, as the skybox is.
 - Mesh tangents are weighted by the angle at each corner, as MikkTSpace weights them, and the PBR normal map is turned
   by the vertex tangent; a mesh without tangents still has its frame found in the pixel.
 
@@ -49,7 +49,7 @@
   PBR one, and gives a glow when it is bright.
 - A normal map on a mesh without tangents bent the normal down where its green leans up, and its red the wrong way too:
   it bends as glTF draws it, with tangents and without, on a mirrored copy and on the back of a two-sided surface.
-- A picture loaded as colors and the same one loaded as data are kept as two textures (`AssetLoadOptions.Variant`, a
+- A picture loaded as colors and the same one loaded as data are cached as two textures (`AssetLoadOptions.Variant`, a
   value compared by its fields: a texture's color space and whether its mip levels are made).
 - A picture of colors of 16 bits a channel is decoded into linear light as it is loaded, as no sRGB format holds it.
 

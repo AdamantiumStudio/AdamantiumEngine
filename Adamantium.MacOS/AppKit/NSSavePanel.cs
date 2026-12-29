@@ -1,21 +1,18 @@
 using System;
 using System.Collections.Generic;
-using System.Runtime.InteropServices;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
+using Adamantium.Apple.UniformTypeIdentifiers;
 
 namespace Adamantium.MacOS.AppKit;
 
 /// <summary>The system's dialogs that save and open files. Main thread only.</summary>
-public static unsafe class NSSavePanel
+public static class NSSavePanel
 {
     private const nint Accepted = 1;
 
-    private static readonly IntPtr TypesFramework = NativeLibrary.Load(
-        "/System/Library/Frameworks/UniformTypeIdentifiers.framework/UniformTypeIdentifiers");
-
-    private static readonly IntPtr SaveClass = ObjCFrameworks.GetClass("NSSavePanel");
-    private static readonly IntPtr OpenClass = ObjCFrameworks.GetClass("NSOpenPanel");
+    private static readonly IntPtr SaveClass = AppKitFramework.GetClass("NSSavePanel");
+    private static readonly IntPtr OpenClass = AppKitFramework.GetClass("NSOpenPanel");
     private static readonly IntPtr SavePanelSelector = ObjCRuntime.RegisterSelector("savePanel");
     private static readonly IntPtr OpenPanelSelector = ObjCRuntime.RegisterSelector("openPanel");
     private static readonly IntPtr SetMessageSelector = ObjCRuntime.RegisterSelector("setMessage:");
@@ -35,7 +32,6 @@ public static unsafe class NSSavePanel
     private static readonly IntPtr UrlSelector = ObjCRuntime.RegisterSelector("URL");
     private static readonly IntPtr UrlsSelector = ObjCRuntime.RegisterSelector("URLs");
     private static readonly IntPtr SetAllowsManySelector = ObjCRuntime.RegisterSelector("setAllowsMultipleSelection:");
-    private static readonly IntPtr TypeWithExtensionSelector = ObjCRuntime.RegisterSelector("typeWithFilenameExtension:");
 
     /// <summary>A new dialog that saves, autoreleased.</summary>
     public static IntPtr CreateSave() => NSObject.Send(SaveClass, SavePanelSelector);
@@ -79,20 +75,7 @@ public static unsafe class NSSavePanel
     /// all the same.</summary>
     public static void SetExtensions(IntPtr panel, IEnumerable<string> extensions)
     {
-        GC.KeepAlive(TypesFramework);
-        var typeClass = ObjCFrameworks.GetClass("UTType");
-        var types = new List<IntPtr>();
-        foreach (var extension in extensions)
-        {
-            var nsExtension = NSString.Create(extension);
-            var type = ((delegate* unmanaged<IntPtr, IntPtr, IntPtr, IntPtr>)ObjCRuntime.MessageSend)(typeClass,
-                TypeWithExtensionSelector, nsExtension);
-            NSObject.Release(nsExtension);
-            if (type != IntPtr.Zero)
-                types.Add(type);
-        }
-
-        NSObject.Send(panel, SetContentTypesSelector, NSArray.Create(CollectionsMarshal.AsSpan(types)));
+        NSObject.Send(panel, SetContentTypesSelector, UTType.FromExtensions(extensions));
         NSObject.Send(panel, SetAllowsOtherTypesSelector, true);
     }
 

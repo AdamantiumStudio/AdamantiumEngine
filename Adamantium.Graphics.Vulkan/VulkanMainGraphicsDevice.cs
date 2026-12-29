@@ -1,0 +1,655 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Threading;
+using Adamantium.Core;
+using Adamantium.Core.Shared;
+using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Core.EffectsFramework;
+using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Vulkan.Core;
+using Serilog;
+
+namespace Adamantium.Graphics.Vulkan;
+
+/// <summary>The Vulkan device of one graphics card: its logical device, queues and what its render devices
+/// share.</summary>
+internal sealed class VulkanMainGraphicsDevice : MainGraphicsDevice
+{
+    private readonly ConcurrentDictionary<Guid, VulkanGraphicsDevice> _renderDevices = new();
+
+    private VulkanGraphicsDevice _resourceLoaderDevice;
+
+    private VulkanDescriptorManager _descriptorManager;
+
+    private IEffectPassShaderCache _effectPassShaders;
+
+    private uint _availableComputeQueueIndex;
+
+    private int[] _graphicsQueueHolders;
+
+    private object[] _graphicsQueueLocks;
+
+    private readonly object _queueLeaseLock = new();
+
+    /// <summary>Held by each device made from this one around its frame's submit and its single-time scopes: they record
+    /// and submit from different threads, on shared queues.</summary>
+    public Lock SubmissionLock { get; } = new();
+
+    public uint BuffersCount { get; }
+
+    private long _imageBytes;
+    private long _stagingBytes;
+
+    /// <summary>The bytes the images of textures made on this device hold now, counted where they are allocated and freed -
+    /// whichever wrapper made them, and whether or not it still lists them.</summary>
+    public override long ImageBytes => Interlocked.Read(ref _imageBytes);
+
+    /// <summary>The bytes the staging buffers textures keep for reading back hold now, counted like <see cref="ImageBytes"/>.</summary>
+    public override long StagingBytes => Interlocked.Read(ref _stagingBytes);
+
+    /// <summary>Counts <paramref name="bytes"/> of image memory allocated, or freed when negative; for the texture code.</summary>
+    public void CountImageBytes(long bytes) => Interlocked.Add(ref _imageBytes, bytes);
+
+    /// <summary>Counts <paramref name="bytes"/> of staging memory allocated, or freed when negative; for the texture code.</summary>
+    public void CountStagingBytes(long bytes) => Interlocked.Add(ref _stagingBytes, bytes);
+
+    public bool EnableDynamicRendering { get; }
+
+    /// <summary>True when VK_EXT_device_fault was enabled, so a device-lost can be queried for its real cause.</summary>
+    public bool DeviceFaultSupported { get; private set; }
+
+    public VulkanInstance VulkanInstance { get; private set; }
+
+    public override VulkanGraphicsAdapter GraphicsAdapter { get; }
+
+    public override VulkanGraphicsDevice ResourceLoaderDevice => _resourceLoaderDevice;
+
+    /// <summary>Called by a drawing wrapper as it begins a frame, once its own fence wait has returned.</summary>
+    public void OnFrameStarted() => ReleaseRetired();
+
+    public override VulkanDescriptorManager DescriptorManager => _descriptorManager;
+
+    public override IEffectPassShaderCache EffectPassShaders => _effectPassShaders;
+
+    /// <summary>The rings of frames in memory of the process the surfaces show, each opened once for every size its
+    /// frames come in.</summary>
+    public ImportedFrameRings ImportedFrameRings { get; } = new();
+
+    // Shared like the heap, so no render device grabs its own BAR block. Created on first use.
+    private IDeviceMemoryAllocator _memoryAllocator;
+    public IDeviceMemoryAllocator MemoryAllocator =>
+        _memoryAllocator ??= new DeviceMemoryAllocator(ResourceLoaderDevice);
+
+    public override ulong MemoryBlockBytes => MemoryAllocator.BytesInBlocks;
+
+    public ulong DeviceMemoryBytes =>
+        ReadDeviceMemory(false) ?? MemoryBlockBytes + (ulong)long.Max(0, ImageBytes) + (ulong)long.Max(0, StagingBytes);
+
+    public ulong DeviceMemoryBudgetBytes => ReadDeviceMemory(true) ?? 0;
+
+    public Device LogicalDevice { get; private set; }
+
+    /// <summary>Allocates GPU memory, the one way every buffer and image of the device takes it - refused with
+    /// <see cref="Result.ErrorOutOfDeviceMemory"/> while <see cref="MainGraphicsDevice.RefuseMemory"/> says.</summary>
+    public Result AllocateMemory(MemoryAllocateInfo info, out DeviceMemory memory)
+    {
+        if (TakeRefusal())
+        {
+            memory = default;
+            return Result.ErrorOutOfDeviceMemory;
+        }
+
+        return LogicalDevice.AllocateMemory(info, null, out memory);
+    }
+
+    public uint AvailableQueuesCount { get; private set; }
+
+    public QueueFamilyContainer QueueFamilyContainer { get; private set; }
+
+    private static readonly Dictionary<string, string> OptionalExtensionInstancePrerequisites = new()
+    {
+        [Constants.VK_KHR_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME] = Constants.VK_KHR_SURFACE_MAINTENANCE_1_EXTENSION_NAME,
+        [Constants.VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME] = Constants.VK_EXT_SURFACE_MAINTENANCE_1_EXTENSION_NAME,
+    };
+
+    /// <summary>Device extensions this device actually enabled: the required ones plus the supported optional ones.</summary>
+    public IReadOnlySet<string> EnabledDeviceExtensions { get; private set; } = new HashSet<string>();
+
+    public bool IsExtensionEnabled(string extension) => EnabledDeviceExtensions.Contains(extension);
+
+    /// <summary>A present fence per present, present-mode changes without a rebuild, defined scaling on resize. The
+    /// extension (KHR or EXT) and the feature both have to be there.</summary>
+    public bool SupportsSwapchainMaintenance =>
+        GraphicsAdapter.SupportsSwapchainMaintenance1
+        && (IsExtensionEnabled(Constants.VK_KHR_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME)
+            || IsExtensionEnabled(Constants.VK_EXT_SWAPCHAIN_MAINTENANCE_1_EXTENSION_NAME));
+
+    /// <summary>Whether a render pass can draw and execute recorded secondary command buffers in the same instance.</summary>
+    public bool SupportsRecordedCommands =>
+        GraphicsAdapter.SupportsMaintenance7 && IsExtensionEnabled(Constants.VK_KHR_MAINTENANCE_7_EXTENSION_NAME);
+
+    internal Fence[] InFlightFences { get; private set; }
+
+    public uint CurrentFrame { get; private set; }
+
+    public bool IsInDebugMode
+    {
+        get => VulkanInstance.IsInDebugMode;
+        set => VulkanInstance.IsInDebugMode = value;
+    }
+
+    private VulkanMainGraphicsDevice(GraphicsSettings settings, VulkanSettings vulkanSettings, string name,
+        bool enableDebug) : base(settings)
+    {
+        EnableDynamicRendering = true;
+        VulkanInstance = VulkanInstance.Create(name, enableDebug, vulkanSettings);
+        BuffersCount = settings.FramesInFlight;
+        try
+        {
+            GraphicsAdapter = VulkanInstance.MainGraphicsAdapter;
+            QueueFamilyContainer = GraphicsAdapter.FindQueueFamilies();
+            CreateLogicalDevice();
+        }
+        catch
+        {
+            // Nobody will have this device to dispose: a card without what was asked leaves no instance behind.
+            VulkanInstance.Dispose();
+            throw;
+        }
+
+        unsafe
+        {
+            if (LogicalDevice != null)
+            {
+                Log.Logger.Debug(
+                    $"Main device created. Vulkan Instance addr: {VulkanInstance.NativePointer} LogicalDevice addr: {new IntPtr(LogicalDevice.NativePointer)}");
+            }
+        }
+
+        _resourceLoaderDevice = VulkanGraphicsDevice.Create(this, GraphicsDeviceType.ResourceLoader);
+        _descriptorManager = DescriptorModel == DescriptorModel.Sets
+            ? new DescriptorSetManager(ResourceLoaderDevice)
+            : new DescriptorHeapManager(ResourceLoaderDevice);
+        _effectPassShaders = new EffectPassShaderCache(ResourceLoaderDevice);
+    }
+
+    /// <summary>This card's device <paramref name="device"/> is; throws for a device of another card.</summary>
+    public VulkanGraphicsDevice DeviceOf(IGraphicsDevice device)
+    {
+        if (device != null && ReferenceEquals(device, ResourceLoaderDevice))
+        {
+            return ResourceLoaderDevice;
+        }
+
+        if (device != null && _renderDevices.TryGetValue(device.DeviceId, out var own) && ReferenceEquals(own, device))
+        {
+            return own;
+        }
+
+        throw new ArgumentException("The device is not one of this graphics card's.", nameof(device));
+    }
+
+    private void CreateLogicalDevice()
+    {
+        var queueFamilies = GraphicsAdapter.Adapter.GetQueueFamilyProperties();
+
+        for (int i = 0; i < queueFamilies.Length; ++i)
+        {
+            Serilog.Log.Logger.Debug("Queue family {Family}. QueueFlags: {Flags}. Queue count: {Count}", i,
+                queueFamilies[i].QueueFlags, queueFamilies[i].QueueCount);
+        }
+
+        var graphicsQueues = queueFamilies.FirstOrDefault(x => x.QueueFlags.HasFlag(QueueFlagBits.GraphicsBit));
+        AvailableQueuesCount = graphicsQueues?.QueueCount ?? 0;
+        var computeQueues = queueFamilies.FirstOrDefault(x => x.QueueFlags.HasFlag(QueueFlagBits.ComputeBit));
+        var computeQueuesCount = computeQueues?.QueueCount ?? 0;
+
+        Serilog.Log.Logger.Debug("{Count} queues available for graphics", AvailableQueuesCount);
+        Serilog.Log.Logger.Debug("{Count} queues available for compute", computeQueuesCount);
+        var queuePriorities = new float[AvailableQueuesCount];
+        _graphicsQueueHolders = new int[AvailableQueuesCount];
+        _graphicsQueueLocks = new object[AvailableQueuesCount];
+        for (var i = 0; i < queuePriorities.Length; i++)
+        {
+            queuePriorities[i] = 1.0f;
+            _graphicsQueueLocks[i] = new object();
+        }
+
+        var graphicsFamily = QueueFamilyContainer.GetFamilyInfo(QueueFlagBits.GraphicsBit);
+
+        var queueInfos = new List<DeviceQueueCreateInfo>();
+        var queueCreateInfo = new DeviceQueueCreateInfo();
+        queueCreateInfo.QueueFamilyIndex = graphicsFamily.FamilyIndex;
+        queueCreateInfo.QueueCount = AvailableQueuesCount;
+        queueCreateInfo.PQueuePriorities = queuePriorities;
+        queueInfos.Add(queueCreateInfo);
+
+        var apiVersion = GraphicsAdapter.AdapterProperties.ApiVersion;
+        if (apiVersion < Constants.VK_MAKE_API_VERSION(0, 1, 4, 0))
+        {
+            throw new NotSupportedException(
+                $"{GraphicsAdapter.Name} supports Vulkan {apiVersion >> 22}.{(apiVersion >> 12) & 0x3FF}; " +
+                "the engine needs Vulkan 1.4. Choose another adapter or update drivers");
+        }
+
+        uint propCount = 0;
+        GraphicsAdapter.Adapter.EnumerateDeviceExtensionProperties(null, ref propCount, null);
+        var supportedDeviceExtensions = new ExtensionProperties[propCount];
+        GraphicsAdapter.Adapter.EnumerateDeviceExtensionProperties(null, ref propCount, supportedDeviceExtensions);
+
+        var availableDeviceExtensions = supportedDeviceExtensions.Select(x => x.ExtensionName).ToArray();
+        var hasHeap = GraphicsAdapter.SupportsDescriptorHeap;
+        DescriptorModel = Settings.DescriptorModel switch
+        {
+            DescriptorModel.Heap when !hasHeap => throw new ExtensionNotSupportedException(
+                GraphicsAdapter.Name, [Constants.VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME]),
+            DescriptorModel.Auto => hasHeap ? DescriptorModel.Heap : DescriptorModel.Sets,
+            var asked => asked
+        };
+
+        var finalDeviceExtensions = new List<string>();
+        var requiredExtensions = VulkanInstance.Settings.DeviceExtensions;
+        foreach (var extension in requiredExtensions.Distinct())
+        {
+            if (availableDeviceExtensions.Contains(extension))
+            {
+                finalDeviceExtensions.Add(extension);
+            }
+        }
+
+        var missing = requiredExtensions.Except(finalDeviceExtensions).ToArray();
+        if (missing.Length > 0)
+        {
+            throw new ExtensionNotSupportedException(GraphicsAdapter.Name, missing);
+        }
+
+        foreach (var extension in VulkanInstance.Settings.OptionalDeviceExtensions)
+        {
+            if (availableDeviceExtensions.Contains(extension) && !finalDeviceExtensions.Contains(extension)
+                                                              && (!OptionalExtensionInstancePrerequisites.TryGetValue(extension, out var instanceExtension)
+                                                                  || VulkanInstance.IsExtensionEnabled(instanceExtension)))
+            {
+                finalDeviceExtensions.Add(extension);
+            }
+        }
+
+        if (GraphicsAdapter.SupportsMeshShaders && !finalDeviceExtensions.Contains(Constants.VK_EXT_MESH_SHADER_EXTENSION_NAME))
+        {
+            finalDeviceExtensions.Add(Constants.VK_EXT_MESH_SHADER_EXTENSION_NAME);
+        }
+
+        if (DescriptorModel == DescriptorModel.Sets)
+        {
+            finalDeviceExtensions.Remove(Constants.VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME);
+        }
+        else if (!finalDeviceExtensions.Contains(Constants.VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME))
+        {
+            finalDeviceExtensions.Add(Constants.VK_EXT_DESCRIPTOR_HEAP_EXTENSION_NAME);
+        }
+
+        EnabledDeviceExtensions = new HashSet<string>(finalDeviceExtensions, StringComparer.Ordinal);
+
+        var vulkan11Features = new PhysicalDeviceVulkan11Features
+        {
+            ShaderDrawParameters = true,
+            SamplerYcbcrConversion = GraphicsAdapter.SupportsYCbCrConversion,
+        };
+
+        var vulkan12Features = new PhysicalDeviceVulkan12Features
+        {
+            TimelineSemaphore = true,
+            BufferDeviceAddress = true,
+            SamplerMirrorClampToEdge = true,
+            ScalarBlockLayout = true,
+            StorageBuffer8BitAccess = true,
+            ShaderInt8 = true,
+            ShaderFloat16 = GraphicsAdapter.Supports16BitNumbers,
+            RuntimeDescriptorArray = true,
+            ShaderSampledImageArrayNonUniformIndexing = true,
+            // Every layer of a picture drawn at once, the vertex shader telling each instance its layer.
+            ShaderOutputLayer = true,
+        };
+        if (DescriptorModel == DescriptorModel.Sets)
+        {
+            vulkan12Features.DescriptorBindingSampledImageUpdateAfterBind = true;
+            vulkan12Features.DescriptorBindingUpdateUnusedWhilePending = true;
+            vulkan12Features.DescriptorBindingPartiallyBound = true;
+            vulkan12Features.DescriptorBindingVariableDescriptorCount = true;
+        }
+
+        var vulkan13Features = new PhysicalDeviceVulkan13Features
+        {
+            Synchronization2 = true,
+            DynamicRendering = true,
+            ShaderDemoteToHelperInvocation = true,
+        };
+
+        var features14 = new PhysicalDeviceVulkan14Features
+        {
+            HostImageCopy = GraphicsAdapter.SupportsHostImageCopy,
+            PushDescriptor = DescriptorModel == DescriptorModel.Sets
+        };
+
+        var deviceFeatures2 = GraphicsAdapter.Adapter.GetPhysicalDeviceFeatures2();
+
+        deviceFeatures2.PNext = vulkan11Features;
+        vulkan11Features.PNext = vulkan12Features;
+        vulkan12Features.PNext = vulkan13Features;
+        vulkan13Features.PNext = features14;
+        if (SupportsRecordedCommands)
+        {
+            vulkan13Features.PNext = new PhysicalDeviceMaintenance7FeaturesKHR { Maintenance7 = true, PNext = features14 };
+        }
+
+        List<object> tail = [];
+        if (EnableDynamicRendering && finalDeviceExtensions.Contains(Constants.VK_EXT_SHADER_OBJECT_EXTENSION_NAME))
+        {
+            tail.Add(new PhysicalDeviceShaderObjectFeaturesEXT { ShaderObject = true });
+        }
+
+        if (DescriptorModel == DescriptorModel.Heap)
+        {
+            tail.Add(new PhysicalDeviceDescriptorHeapFeaturesEXT { DescriptorHeap = true });
+        }
+
+        IsMeshShaderEnabled = GraphicsAdapter.SupportsMeshShaders;
+        IsTaskShaderEnabled = GraphicsAdapter.SupportsTaskShaders;
+        if (IsMeshShaderEnabled)
+        {
+            tail.Add(new PhysicalDeviceMeshShaderFeaturesEXT { MeshShader = true, TaskShader = IsTaskShaderEnabled });
+        }
+
+        if (finalDeviceExtensions.Contains(Constants.VK_EXT_DEVICE_FAULT_EXTENSION_NAME))
+        {
+            tail.Add(new PhysicalDeviceFaultFeaturesEXT { DeviceFault = true });
+            DeviceFaultSupported = true;
+        }
+
+        if (SupportsSwapchainMaintenance)
+        {
+            tail.Add(new PhysicalDeviceSwapchainMaintenance1FeaturesKHR { SwapchainMaintenance1 = true });
+        }
+
+        object previous = features14;
+        foreach (var next in tail)
+        {
+            Chain(previous, next);
+            previous = next;
+        }
+
+        deviceFeatures2.Features.SamplerAnisotropy = true;
+        deviceFeatures2.Features.ImageCubeArray = GraphicsAdapter.SupportsImageCubeArray;
+        IsTessellationEnabled = GraphicsAdapter.SupportsTessellationShaders;
+        deviceFeatures2.Features.TessellationShader = IsTessellationEnabled;
+        IsDepthClampEnabled = GraphicsAdapter.SupportsDepthClamp;
+        deviceFeatures2.Features.DepthClamp = IsDepthClampEnabled;
+        IsDepthBiasClampEnabled = GraphicsAdapter.SupportsDepthBiasClamp;
+        deviceFeatures2.Features.DepthBiasClamp = IsDepthBiasClampEnabled;
+        IsFillModeNonSolidEnabled = GraphicsAdapter.SupportsFillModeNonSolid;
+        deviceFeatures2.Features.FillModeNonSolid = IsFillModeNonSolidEnabled;
+        IsMultiDrawIndirectEnabled = GraphicsAdapter.SupportsMultiDrawIndirect;
+        deviceFeatures2.Features.MultiDrawIndirect = IsMultiDrawIndirectEnabled;
+        deviceFeatures2.Features.DrawIndirectFirstInstance = IsMultiDrawIndirectEnabled;
+        MaxDrawIndirectCount = IsMultiDrawIndirectEnabled ? GraphicsAdapter.AdapterProperties.Limits.MaxDrawIndirectCount : 1u;
+        // The stroke expander's compute shader dereferences BDA pointers (uint64_t).
+        deviceFeatures2.Features.ShaderInt64 = true;
+        deviceFeatures2.Features.ShaderInt16 = GraphicsAdapter.Supports16BitNumbers;
+
+        var createInfo = new DeviceCreateInfo();
+        createInfo.QueueCreateInfoCount = (uint)queueInfos.Count;
+        createInfo.PQueueCreateInfos = queueInfos.ToArray();
+        createInfo.EnabledExtensionCount = (uint)finalDeviceExtensions.Count;
+        createInfo.PEnabledExtensionNames = finalDeviceExtensions.ToArray();
+        createInfo.PNext = deviceFeatures2;
+
+        LogicalDevice = GraphicsAdapter.Adapter.CreateDevice(createInfo);
+        var fenceInfo = new FenceCreateInfo();
+        fenceInfo.Flags = FenceCreateFlagBits.SignaledBit;
+        InFlightFences ??= LogicalDevice.CreateFences(fenceInfo, BuffersCount);
+    }
+
+    private static void Chain(object feature, object next)
+    {
+        switch (feature)
+        {
+            case PhysicalDeviceVulkan14Features vulkan14:
+                vulkan14.PNext = next;
+                break;
+            case PhysicalDeviceShaderObjectFeaturesEXT shaderObject:
+                shaderObject.PNext = next;
+                break;
+            case PhysicalDeviceDescriptorHeapFeaturesEXT heap:
+                heap.PNext = next;
+                break;
+            case PhysicalDeviceFaultFeaturesEXT fault:
+                fault.PNext = next;
+                break;
+            case PhysicalDeviceMeshShaderFeaturesEXT meshShader:
+                meshShader.PNext = next;
+                break;
+            default:
+                throw new InvalidOperationException($"{feature.GetType().Name} is not chained before another feature.");
+        }
+    }
+
+    /// <summary>Hands back <paramref name="result"/> of a call to this device, reporting the device lost the first time a
+    /// call says so.</summary>
+    public Result Observe(Result result)
+    {
+        if (result == Result.ErrorDeviceLost)
+        {
+            ReportLost();
+        }
+
+        return result;
+    }
+
+    /// <summary>What the driver says made the device lost (VK_EXT_device_fault): its description, the faulting
+    /// addresses and the vendor's records; or why it cannot say. Never throws.</summary>
+    public string DescribeFault()
+    {
+        try
+        {
+            if (!DeviceFaultSupported)
+            {
+                return "\nGPU device fault: VK_EXT_device_fault was NOT enabled on this device";
+            }
+
+            // Incomplete: the driver filled what was asked for and held back the vendor blob not asked for.
+            var faultResult = LogicalDevice.GetDeviceFaultInfoEXT(out var fault);
+            if (faultResult != Result.Success && faultResult != Result.Incomplete)
+            {
+                return $"\nGPU device fault: GetDeviceFaultInfoEXT returned {faultResult}";
+            }
+
+            if (fault == null)
+            {
+                return "\nGPU device fault: GetDeviceFaultInfoEXT succeeded but reported nothing";
+            }
+
+            var sb = new System.Text.StringBuilder($"\nGPU device fault (VK_EXT_device_fault): \"{fault.Description}\"");
+            var addresses = fault.PAddressInfos.Span;
+            for (var i = 0; i < addresses.Length; i++)
+            {
+                var a = addresses[i];
+                sb.Append($"\n  - {a.AddressType}: address 0x{(ulong)a.ReportedAddress:X} (precision 0x{(ulong)a.AddressPrecision:X})");
+            }
+
+            var vendors = fault.PVendorInfos.Span;
+            for (var i = 0; i < vendors.Length; i++)
+            {
+                var v = vendors[i];
+                sb.Append($"\n  - vendor \"{v.Description}\": code=0x{v.VendorFaultCode:X} data=0x{v.VendorFaultData:X}");
+            }
+
+            return sb.ToString();
+        }
+        catch (Exception e)
+        {
+            return $"\nGPU device fault: querying it threw {e.GetType().Name}: {e.Message}";
+        }
+    }
+
+    /// <summary>Waits until the device has finished all its work. Vulkan has every queue of the device externally
+    /// synchronized meanwhile, so each queue's lock is held, taken in queue order.</summary>
+    public Result DeviceWaitIdle()
+    {
+        return LogicalDevice == null ? Result.Success : Observe(WaitIdleHoldingQueuesFrom(0));
+    }
+
+    public override void WaitIdle() => DeviceWaitIdle();
+
+    public override void ReportLost() => ReportLost(DescribeFault);
+
+    private ulong? ReadDeviceMemory(bool budget)
+    {
+        if (!IsExtensionEnabled(Constants.VK_EXT_MEMORY_BUDGET_EXTENSION_NAME))
+        {
+            return null;
+        }
+
+        var budgets = new PhysicalDeviceMemoryBudgetPropertiesEXT();
+        var properties = new PhysicalDeviceMemoryProperties2 { PNext = budgets };
+        GraphicsAdapter.Adapter.GetPhysicalDeviceMemoryProperties2(ref properties);
+        var heaps = properties.MemoryProperties.MemoryHeaps.Span;
+        var read = (budget ? budgets.HeapBudget : budgets.HeapUsage).Span;
+        var bytes = 0UL;
+        for (var heap = 0; heap < heaps.Length && heap < read.Length; heap++)
+        {
+            if (heaps[heap].Flags.HasFlag(MemoryHeapFlagBits.DeviceLocalBit))
+            {
+                bytes += read[heap];
+            }
+        }
+
+        return bytes;
+    }
+
+    private Result WaitIdleHoldingQueuesFrom(int index)
+    {
+        if (index == _graphicsQueueLocks.Length)
+        {
+            return LogicalDevice.DeviceWaitIdle();
+        }
+
+        lock (_graphicsQueueLocks[index])
+        {
+            return WaitIdleHoldingQueuesFrom(index + 1);
+        }
+    }
+
+    public override VulkanGraphicsDevice CreateRenderDevice()
+    {
+        var renderDevice = VulkanGraphicsDevice.Create(this, GraphicsDeviceType.Rendering);
+        _renderDevices[renderDevice.DeviceId] = renderDevice;
+        Register(renderDevice);
+        renderDevice.Disposing += (_, _) =>
+        {
+            Unregister(renderDevice);
+            _renderDevices.TryRemove(renderDevice.DeviceId, out _);
+        };
+        return renderDevice;
+    }
+
+    public static VulkanMainGraphicsDevice Create(GraphicsSettings settings, VulkanSettings vulkanSettings, string name,
+        bool enableDebug)
+    {
+        return new(settings, vulkanSettings, name, enableDebug);
+    }
+
+    /// <summary>Leases the graphics queue the fewest devices hold, so a queue is shared only once every one is taken.
+    /// Vulkan leaves a queue's synchronization to its users: every submit and present on it goes under
+    /// <paramref name="queueLock"/>. Give it back with <see cref="ReturnGraphicsQueue"/>.</summary>
+    public Queue LeaseGraphicsQueue(out uint index, out object queueLock)
+    {
+        lock (_queueLeaseLock)
+        {
+            index = 0;
+            for (var i = 1u; i < _graphicsQueueHolders.Length; i++)
+            {
+                if (_graphicsQueueHolders[i] < _graphicsQueueHolders[index])
+                {
+                    index = i;
+                }
+            }
+
+            _graphicsQueueHolders[index]++;
+        }
+
+        queueLock = _graphicsQueueLocks[index];
+        var graphicsFamily = QueueFamilyContainer.GetFamilyInfo(QueueFlagBits.GraphicsBit);
+        return LogicalDevice.GetDeviceQueue(graphicsFamily.FamilyIndex, index);
+    }
+
+    /// <summary>Gives back a queue leased with <see cref="LeaseGraphicsQueue"/>.</summary>
+    public void ReturnGraphicsQueue(uint index)
+    {
+        lock (_queueLeaseLock)
+        {
+            _graphicsQueueHolders[index]--;
+        }
+    }
+
+    public Queue GetAvailableComputeQueue()
+    {
+        var computeFamily = QueueFamilyContainer.GetFamilyInfo(QueueFlagBits.ComputeBit);
+
+        var queue = LogicalDevice.GetDeviceQueue(computeFamily.FamilyIndex, _availableComputeQueueIndex);
+        _availableComputeQueueIndex++;
+        if (_availableComputeQueueIndex >= computeFamily.Count)
+        {
+            _availableComputeQueueIndex = 0;
+        }
+
+        return queue;
+    }
+
+    public static implicit operator PhysicalDevice(VulkanMainGraphicsDevice device)
+    {
+        return device.GraphicsAdapter;
+    }
+
+    protected override void Dispose(bool disposeManaged)
+    {
+        // Never from the finalizer: the Vulkan objects it would destroy may be finalized already.
+        if (!disposeManaged)
+        {
+            return;
+        }
+
+        Log.Logger.Debug("Start disposing main device");
+        ShaderHotReload.Dispose();
+        DeviceWaitIdle();
+        DisposeRenderDevices();
+
+        _effectPassShaders?.Dispose();
+        _effectPassShaders = null;
+
+        // The heap's buffers were allocated through the resource-loader device, so they go first.
+        _descriptorManager?.Dispose();
+        _descriptorManager = null;
+
+        _resourceLoaderDevice?.Dispose();
+        _resourceLoaderDevice = null;
+
+        // After every device returned its sub-ranges, before the logical device goes.
+        _memoryAllocator?.Dispose();
+        _memoryAllocator = null;
+
+        if (InFlightFences != null)
+        {
+            foreach (var fence in InFlightFences) LogicalDevice?.DestroyFence(fence);
+            InFlightFences = null;
+        }
+
+        LogicalDevice?.Dispose();
+        LogicalDevice = null;
+        VulkanInstance?.Dispose();
+        VulkanInstance = null;
+        _availableComputeQueueIndex = 0;
+        Log.Logger.Debug("End disposing main device");
+    }
+}

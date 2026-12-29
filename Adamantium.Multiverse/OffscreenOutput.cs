@@ -3,7 +3,6 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 using Image = Adamantium.Imaging.Image;
 
 namespace Adamantium.Multiverse;
@@ -22,7 +21,7 @@ public sealed class OffscreenOutput : UniverseOutput
         {
             Width = width,
             Height = height,
-            PixelFormat = Format.B8G8R8A8_UNORM,
+            Format = PixelFormat.B8G8R8A8_UNORM,
             MsaaLevel = msaaLevel
         };
         OutputContext = new OutputContext(this);
@@ -33,6 +32,10 @@ public sealed class OffscreenOutput : UniverseOutput
     public override UniverseOutputDescription Description { get; protected set; }
 
     public override OutputCursor Cursor { get; set; }
+
+    public override RectangleF InputMethodCaret { get; set; }
+
+    public override bool IsInputMethodEnabled { get; set; } = true;
 
     public override object NativeWindow => null;
 

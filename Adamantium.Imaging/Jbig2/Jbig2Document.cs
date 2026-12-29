@@ -6,7 +6,7 @@ using Adamantium.Imaging.Mq;
 namespace Adamantium.Imaging.Jbig2;
 
 /// <summary>Reads JBIG2 segments one after another and draws the first page they describe: what each segment leaves
-/// - symbols, patterns, tables, intermediate regions - is kept by its number for the segments that refer to it. Once
+/// - symbols, patterns, tables, intermediate regions - is stored by its number for the segments that refer to it. Once
 /// the page has begun, a broken segment ends the stream and the page keeps what it has.</summary>
 internal sealed class Jbig2Document
 {

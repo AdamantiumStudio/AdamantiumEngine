@@ -4,13 +4,13 @@ using System.Collections.Generic;
 namespace Adamantium.Engine.Streaming;
 
 /// <summary>Keeps a <see cref="ICellSource"/>'s cells made around observers, a frame at a time
-/// (<see cref="Update"/>): the cells a <see cref="ISpacePartition"/> chooses for them - cut further where one is beside a
-/// cell more than a level finer - are made, and the cells over them -
-/// the roots first, then those that look coarsest - a few a frame; each shows once made, a parent standing in for
-/// children still being made and children made before for a parent - and no cell beside one more than a level coarser,
-/// whose edges could not meet; the rest are let go once even a partition a little
-/// finer or coarser (<see cref="Hysteresis"/>) would not want them, so nothing flickers on a border. Only what is wanted
-/// is held.</summary>
+/// (<see cref="Update"/>): the cells a <see cref="ISpacePartition"/> chooses for them - cut further where one is
+/// beside a cell more than a level finer - are made, and the cells over them - the roots first, then those without
+/// which what looks coarsest cannot show finer - a few a frame; each shows once made, a parent standing in for children
+/// still being made and children made before for a parent - and no cell beside one more than a level coarser, whose
+/// edges could not meet; the rest are let go once even a partition a little finer or coarser
+/// (<see cref="Hysteresis"/>) would not want them, so nothing flickers on a border. Only what is wanted is held.
+/// </summary>
 public sealed class CellStreamer
 {
     private readonly ISpacePartition partition;
@@ -25,26 +25,30 @@ public sealed class CellStreamer
     private readonly Stack<CellKey> unbalanced = new();
     // The chosen cells and every cell over them: what stands in while finer cells are made.
     private readonly HashSet<CellKey> wanted = new();
-    // What is kept, and the cells a partition a little finer or coarser would choose.
-    private readonly HashSet<CellKey> kept = new();
-    private readonly HashSet<CellKey> nearlyChosen = new();
+    // What is not let go, and the cells a partition a little finer or coarser would choose.
+    private readonly HashSet<CellKey> retained = new();
+    private readonly HashSet<CellKey> nearbyLevels = new();
     private readonly HashSet<CellKey> showing = new();
     private readonly List<CellKey> drawn = [];
-    // The drawn cells while each gives way to an ancestor that meets its neighbours, those given way, and a cell's
-    // neighbours.
+    // The drawn cells while each gives way to an ancestor that meets its neighbors, those given way, and a cell's
+    // neighbors.
     private readonly HashSet<CellKey> drawnCells = new();
     private readonly List<CellKey> givenWay = [];
-    private readonly List<CellKey> neighbours = [];
+    private readonly List<CellKey> neighbors = [];
     private readonly List<CellKey> roots = [];
-    private readonly List<CellKey> candidates = [];
+    private readonly List<CellKey> cutFinestFirst = [];
+    private readonly Dictionary<CellKey, double> errorHeldUpBy = new();
+    private readonly List<(CellKey Cell, (double Error, int Level) Order)> candidates = [];
+    private readonly PriorityQueue<CellKey, (double Error, int Level)> next = new();
     private readonly List<CellKey> released = [];
     private readonly Dictionary<CellKey, bool> ready = new();
-    private readonly Dictionary<CellKey, double> errors = new();
     // Lists of children, lent out while a cell's are walked, so a frame allocates none.
     private readonly Stack<List<CellKey>> spareChildren = new();
     private int mostLoadsAFrame = 16;
     private int mostLoading = 64;
     private double hysteresis = 1.25;
+    private int updatesBetweenReleases = 1;
+    private int updatesSinceRelease;
 
     /// <summary>A streamer of <paramref name="source"/>'s cells over <paramref name="partition"/>, none made yet.
     /// </summary>
@@ -76,16 +80,27 @@ public sealed class CellStreamer
         }
     }
 
-    /// <summary>How much finer and coarser than now a partition may be and still want a cell kept: one, or more.</summary>
+    /// <summary>How much finer and coarser than now a partition may be and still want a cell to stay: one, or more.</summary>
     public double Hysteresis
     {
         get => hysteresis;
         init
         {
             if (!double.IsFinite(value) || value < 1)
-                throw new ArgumentOutOfRangeException(nameof(value), value, "A cell is kept at least as far as it is wanted.");
+                throw new ArgumentOutOfRangeException(nameof(value), value, "A cell stays at least as far as it is wanted.");
 
             hysteresis = value;
+        }
+    }
+
+    public int UpdatesBetweenReleases
+    {
+        get => updatesBetweenReleases;
+        init
+        {
+            // More than one where the observers never stand still: choosing the cells a little finer and coarser costs.
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            updatesBetweenReleases = value;
         }
     }
 
@@ -118,7 +133,7 @@ public sealed class CellStreamer
 
         AskForNext(observers);
         ChooseShown();
-        MeetNeighbours();
+        MeetNeighbors();
         Show();
         LetGoUnwanted(observers);
     }
@@ -154,51 +169,51 @@ public sealed class CellStreamer
     }
 
     // Cells chosen side by side a level apart at the most - a finer cell's edge meets a coarser one's only then: a cell
-    // beside one more than a level finer is cut too, and its neighbours looked at again. What its distance leaves whole -
+    // beside one more than a level finer is cut too, and its neighbors looked at again. What its distance leaves whole -
     // flat ground beside a mountain, what is beyond a horizon - is cut where it meets what is not.
-    private void Balance(HashSet<CellKey> chosen)
+    private void Balance(HashSet<CellKey> cells)
     {
-        foreach (var cell in chosen)
+        foreach (var cell in cells)
             unbalanced.Push(cell);
 
         while (unbalanced.Count > 0)
         {
             var cell = unbalanced.Pop();
-            if (!chosen.Contains(cell) || !HasFinerNeighbour(chosen, cell))
+            if (!cells.Contains(cell) || !HasFinerNeighbor(cells, cell))
                 continue;
 
-            chosen.Remove(cell);
+            cells.Remove(cell);
             var children = LendChildren(cell);
             foreach (var child in children)
             {
-                chosen.Add(child);
+                cells.Add(child);
                 unbalanced.Push(child);
             }
 
             GiveBack(children);
 
-            // Its coarser neighbours may now be beside what is two levels finer.
-            neighbours.Clear();
-            partition.GetNeighbours(cell, neighbours);
-            foreach (var neighbour in neighbours)
+            // Its coarser neighbors may now be beside what is two levels finer.
+            neighbors.Clear();
+            partition.GetNeighbors(cell, neighbors);
+            foreach (var neighbor in neighbors)
             {
-                if (ChosenOver(chosen, neighbour) is { } over)
+                if (FindCovering(cells, neighbor) is { } over)
                     unbalanced.Push(over);
             }
         }
     }
 
-    // Whether a cell finer than the next level touches one of the cell's sides: a neighbour of one of its children is cut
-    // further. None for the finest, which has no children, nor where each neighbour of its own level is chosen or inside
+    // Whether a cell finer than the next level touches one of the cell's sides: a neighbor of one of its children is cut
+    // further. None for the finest, which has no children, nor where each neighbor of its own level is chosen or inside
     // one that is - most cells.
-    private bool HasFinerNeighbour(HashSet<CellKey> chosen, CellKey cell)
+    private bool HasFinerNeighbor(HashSet<CellKey> cells, CellKey cell)
     {
-        neighbours.Clear();
-        partition.GetNeighbours(cell, neighbours);
+        neighbors.Clear();
+        partition.GetNeighbors(cell, neighbors);
         var anyCut = false;
-        foreach (var neighbour in neighbours)
+        foreach (var neighbor in neighbors)
         {
-            if (ChosenOver(chosen, neighbour) == null)
+            if (FindCovering(cells, neighbor) == null)
             {
                 anyCut = true;
                 break;
@@ -212,11 +227,11 @@ public sealed class CellStreamer
         var finer = false;
         foreach (var child in children)
         {
-            neighbours.Clear();
-            partition.GetNeighbours(child, neighbours);
-            foreach (var neighbour in neighbours)
+            neighbors.Clear();
+            partition.GetNeighbors(child, neighbors);
+            foreach (var neighbor in neighbors)
             {
-                if (ChosenOver(chosen, neighbour) == null)
+                if (FindCovering(cells, neighbor) == null)
                 {
                     finer = true;
                     break;
@@ -232,11 +247,11 @@ public sealed class CellStreamer
     }
 
     // The chosen cell that is the cell or holds it; none where it is cut finer.
-    private CellKey? ChosenOver(HashSet<CellKey> chosen, CellKey cell)
+    private CellKey? FindCovering(HashSet<CellKey> cells, CellKey cell)
     {
         while (true)
         {
-            if (chosen.Contains(cell))
+            if (cells.Contains(cell))
                 return cell;
 
             if (!partition.TryGetParent(cell, out cell))
@@ -260,10 +275,6 @@ public sealed class CellStreamer
         }
     }
 
-    // The wanted cells not asked for yet - the roots, which cover the whole space, then those that look coarsest, the
-    // coarser of two that look alike - while room is. A cell looks coarser than the finer ones under it, so a parent still
-    // comes before its children; but the cells under an observer come before the coarse ones far off, which would hold
-    // them up level by level.
     private void AskForNext(IReadOnlyList<StreamingObserver> observers)
     {
         var loading = 0;
@@ -281,33 +292,62 @@ public sealed class CellStreamer
         foreach (var cell in wanted)
         {
             if (!requested.Contains(cell))
-                candidates.Add(cell);
+                candidates.Add((cell, (0, cell.Level)));
         }
 
-        // Each one's error worked out once, not at every comparison.
-        errors.Clear();
-        foreach (var cell in candidates)
-            errors[cell] = partition.ErrorOf(cell, observers);
+        if (candidates.Count == 0)
+            return;
 
-        candidates.Sort((first, second) =>
+        WeighWhatIsHeldUp(observers);
+        for (var index = 0; index < candidates.Count; index++)
         {
-            var firstIsRoot = !partition.TryGetParent(first, out _);
-            var secondIsRoot = !partition.TryGetParent(second, out _);
-            if (firstIsRoot != secondIsRoot)
-                return firstIsRoot ? -1 : 1;
+            var cell = candidates[index].Cell;
+            var error = partition.TryGetParent(cell, out var parent) ? errorHeldUpBy[parent] : double.PositiveInfinity;
+            candidates[index] = (cell, (-error, cell.Level));
+        }
 
-            return errors[first] != errors[second]
-                ? errors[second].CompareTo(errors[first])
-                : first.Level.CompareTo(second.Level);
-        });
-
-        for (var index = 0; index < candidates.Count && index < room; index++)
+        // Only the first few are taken: the rest are never put in order.
+        next.Clear();
+        next.EnqueueRange(candidates);
+        while (room-- > 0 && next.TryDequeue(out var cell, out _))
         {
-            var cell = candidates[index];
             requested.Add(cell);
             MarkOver(cell);
             source.Load(cell);
         }
+    }
+
+    private void WeighWhatIsHeldUp(IReadOnlyList<StreamingObserver> observers)
+    {
+        cutFinestFirst.Clear();
+        errorHeldUpBy.Clear();
+        foreach (var cell in wanted)
+        {
+            if (partition.TryGetParent(cell, out var parent) && !errorHeldUpBy.ContainsKey(parent))
+            {
+                errorHeldUpBy.Add(parent, partition.ErrorOf(parent, observers));
+                cutFinestFirst.Add(parent);
+            }
+        }
+
+        cutFinestFirst.Sort(static (one, other) => other.Level.CompareTo(one.Level));
+        // Children show with all their siblings only, beside cells a level coarser at the most.
+        foreach (var cell in cutFinestFirst)
+        {
+            var error = errorHeldUpBy[cell];
+            HoldUp(cell, error);
+            neighbors.Clear();
+            partition.GetNeighbors(cell, neighbors);
+            foreach (var neighbor in neighbors)
+                HoldUp(neighbor, error);
+        }
+    }
+
+    private void HoldUp(CellKey cell, double error)
+    {
+        if (partition.TryGetParent(cell, out var parent) && errorHeldUpBy.TryGetValue(parent, out var known)
+            && known < error)
+            errorHeldUpBy[parent] = error;
     }
 
     // Each root shown as the chosen cells under it are, as far as they are ready.
@@ -399,11 +439,11 @@ public sealed class CellStreamer
         return filled;
     }
 
-    // A finer cell's edge can lie on its coarser neighbour's only a level apart - moved all the way into the next level
+    // A finer cell's edge can lie on its coarser neighbor's only a level apart - moved all the way into the next level
     // there. Beside one more than a level coarser - cells made before standing in, or a parent
     // for children still being made - the finer gives way to its ancestor a level finer than that, once it is made;
     // again until no two side by side are more than a level apart.
-    private void MeetNeighbours()
+    private void MeetNeighbors()
     {
         drawnCells.Clear();
         drawnCells.UnionWith(drawn);
@@ -439,15 +479,15 @@ public sealed class CellStreamer
         drawn.AddRange(drawnCells);
     }
 
-    // The made ancestor a drawn cell gives way to, beside a drawn neighbour more than a level coarser: the one a level
-    // finer than the neighbour. None where every neighbour is a level apart at the most, or that ancestor is not made.
+    // The made ancestor a drawn cell gives way to, beside a drawn neighbor more than a level coarser: the one a level
+    // finer than the neighbor. None where every neighbor is a level apart at the most, or that ancestor is not made.
     private CellKey? MeetingAncestorOf(CellKey cell)
     {
-        neighbours.Clear();
-        partition.GetNeighbours(cell, neighbours);
-        foreach (var neighbour in neighbours)
+        neighbors.Clear();
+        partition.GetNeighbors(cell, neighbors);
+        foreach (var neighbor in neighbors)
         {
-            if (DrawnOver(neighbour) is not { } coarser || coarser.Level >= cell.Level)
+            if (DrawnOver(neighbor) is not { } coarser || coarser.Level >= cell.Level)
                 continue;
 
             var meetsAt = coarser.Level + 1;
@@ -528,28 +568,44 @@ public sealed class CellStreamer
         }
     }
 
-    // The cells a partition of the detail would choose, cut to meet as the chosen ones are, kept.
-    private void KeepChosen(IReadOnlyList<StreamingObserver> observers, double detail)
+    // The cells a partition of the detail would choose, cut to meet as the selected ones are, not to be let go.
+    private void RetainNearbyLevels(IReadOnlyList<StreamingObserver> observers, double detail)
     {
-        nearlyChosen.Clear();
-        partition.Select(observers, detail, nearlyChosen);
-        Balance(nearlyChosen);
-        kept.UnionWith(nearlyChosen);
+        nearbyLevels.Clear();
+        partition.Select(observers, detail, nearbyLevels);
+        Balance(nearbyLevels);
+        retained.UnionWith(nearbyLevels);
     }
 
     // Every cell asked for that is neither shown, wanted, nor wanted by a partition a little finer or coarser, let go.
     private void LetGoUnwanted(IReadOnlyList<StreamingObserver> observers)
     {
-        kept.Clear();
-        kept.UnionWith(wanted);
-        kept.UnionWith(shown);
-        KeepChosen(observers, Hysteresis);
-        KeepChosen(observers, 1 / Hysteresis);
+        // Every cell held is wanted or shown, as while the observers stand still: nothing a partition a little finer or
+        // coarser would have a say in.
+        var anyUnwanted = false;
+        foreach (var cell in requested)
+        {
+            if (wanted.Contains(cell) || shown.Contains(cell))
+                continue;
+
+            anyUnwanted = true;
+            break;
+        }
+
+        if (!anyUnwanted || ++updatesSinceRelease < updatesBetweenReleases)
+            return;
+
+        updatesSinceRelease = 0;
+        retained.Clear();
+        retained.UnionWith(wanted);
+        retained.UnionWith(shown);
+        RetainNearbyLevels(observers, Hysteresis);
+        RetainNearbyLevels(observers, 1 / Hysteresis);
 
         released.Clear();
         foreach (var cell in requested)
         {
-            if (!kept.Contains(cell))
+            if (!retained.Contains(cell))
                 released.Add(cell);
         }
 

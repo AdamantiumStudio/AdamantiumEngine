@@ -31,7 +31,7 @@ public sealed class TiffImage : IRawBitmap
         (var width, var height) = TiffColor.SizeOf(frames[0]);
         Width = (uint)width;
         Height = (uint)height;
-        PixelFormat = TiffColor.FormatOf(frames[0]);
+        Format = TiffColor.FormatOf(frames[0]);
     }
 
     /// <inheritdoc/>
@@ -41,7 +41,7 @@ public sealed class TiffImage : IRawBitmap
     public uint Height { get; }
 
     /// <inheritdoc/>
-    public SurfaceFormat PixelFormat { get; }
+    public SurfaceFormat Format { get; }
 
     /// <inheritdoc/>
     public bool IsMultiFrame => _frames.Length > 1;
@@ -98,7 +98,7 @@ public sealed class TiffImage : IRawBitmap
     public FrameData GetMipLevelData(uint mipLevel) => GetFrameData(mipLevel);
 
     /// <inheritdoc/>
-    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, PixelFormat);
+    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, Format);
 
     /// <inheritdoc/>
     public FrameData GetFrameData(uint frameIndex) => new(GetRawPixels(frameIndex), GetImageDescription());

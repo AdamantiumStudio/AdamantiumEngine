@@ -13,13 +13,11 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Vertices;
+using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 using Serilog;
 using Buffer = Adamantium.Graphics.Buffer;
-using GraphicsDevice = Adamantium.Graphics.GraphicsDevice;
 using HdrRenderTarget = Adamantium.Graphics.HdrRenderTarget;
-using Texture = Adamantium.Graphics.Texture;
 
 namespace Adamantium.Engine.EntityServices;
 
@@ -33,13 +31,20 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private const uint ClusterSlices = 24;
     private const uint ClusterCount = 16 * 9 * ClusterSlices;
     private const uint MaxLightsPerCluster = 128;
-    // How much nearer a collider's lines are drawn, as a share of their distance: two centimetres at ten metres.
+    // How much nearer a collider's lines are drawn, as a share of their distance: two centimeters at ten meters.
     private const float ColliderTowardEye = 0.002f;
+    /// <summary>How much nearer lines are drawn than the surface they are the wireframe of, as a share of their distance.
+    /// </summary>
+    protected const float LinesTowardEye = 0.005f;
     // How bright a collider's hidden lines are drawn, as a share of its color.
     private const float HiddenLineShare = 0.4f;
 
     // A collider's lines drawn through whatever hides them, leaving the depth as it was.
-    private static readonly RenderState HiddenLines = new(false, CullModeFlagBits.None, false, false, null);
+    private static readonly RenderState HiddenLines = new(false, CullMode.None, false, false, null);
+
+    // What covers a collider tested against the frame's depth, written nowhere: only to mark in the stencil where it is in
+    // front.
+    private static readonly RenderState CoveringMark = new(false, CullMode.None, true, false, null);
 
     private static readonly BufferUsageFlags StorageUsage =
         BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
@@ -60,8 +65,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     };
 
     private readonly ClusterLight[] frameLights = new ClusterLight[MaxLights];
-    private Buffer[] clusterCounts = [];
-    private Buffer[] clusterLists = [];
+    private IBuffer[] clusterCounts = [];
+    private IBuffer[] clusterLists = [];
     private ForwardPlusEffect effect;
     private ToneMapEffect toneMapEffect;
     private HdrRenderTarget sceneLight;
@@ -69,11 +74,17 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private readonly Stack<WalkStep> walk = new();
     private BasicEffect basicEffect;
     private MeshGeometryCache geometryCache;
+    private SceneParticles particles;
+    private SceneVisualEffects visualEffects;
+    // When the last frame was drawn: the particles and effects are stepped up to it before the next one.
+    private TimeSpan drawnAt;
     private bool prepared;
     private readonly Dictionary<MeshDrawKey, MeshDrawGroup> groups = new();
     private readonly List<MeshDrawGroup> groupsDrawn = [];
     private readonly Stack<MeshDrawGroup> spareGroups = new();
     private readonly List<MeshDrawGroup> weightedGroups = [];
+    // Whether a derived processor has taken the view's see-through layers to lay over it itself (TakeSeeThrough).
+    private bool seeThroughTaken;
     private IRenderTarget weightedSums;
     private IRenderTarget weightedCoverage;
     private readonly IRenderTarget[] weightedTargets = new IRenderTarget[2];
@@ -85,9 +96,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private float exposure;
     private float glow;
     private float glowShare;
+    private Color backgroundColor;
+    private Vector3F ambient;
 
     // The weighted sums add up; the coverage is laid over what the layers before covered.
-    private static readonly ColorBlendEquationEXT[] WeightedBlends =
+    private static readonly BlendEquation[] WeightedBlends =
         [ColorBlendEquations.Sum, ColorBlendEquations.Premultiplied];
 
     private readonly Dictionary<(Skeleton Skeleton, Matrix4x4F Mesh), (uint First, uint Count)> framePalettes = new();
@@ -96,25 +109,23 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private int paletteMatrices;
     private readonly List<MeshWire> wires = [];
     private readonly List<MeshWire> wiresOverBlended = [];
-    private readonly List<(Entity Entity, Collider Collider)> colliders = [];
+    private readonly List<(Entity Entity, ColliderOutline Outline)> colliders = [];
     private long trianglesCounted;
     private long trianglesInScene;
+    private MeshletCounter meshletCounter;
+    // Whether the frame being drawn has its meshlets counted.
+    private bool countsFrame;
     private SceneIndex sceneIndex;
     private WorldPosition cameraPosition;
 
     /// <summary>The most lights one frame takes, directional ones included; the rest are left out.</summary>
     public const int MaxLights = 1024;
 
-    /// <summary>What the scene is drawn over: black by default, so only the lights show the surfaces.</summary>
-    public Color ClearColor { get; set; } = Colors.Black;
-
-    /// <summary>The light every surface gets whatever the lights in the scene.</summary>
-    public Vector3F Ambient { get; set; } = new(0.08f, 0.08f, 0.1f);
-
     /// <summary>The color of a surface that has neither a texture nor a diffuse color.</summary>
     public Vector3F UntexturedColor { get; set; } = new(0.75f, 0.75f, 0.75f);
 
-    /// <summary>How far from the camera the clusters reach; a point or spot light beyond it lights nothing.</summary>
+    /// <summary>How far from the camera the clusters are sliced; what lies beyond has the last slice's lights.
+    /// </summary>
     public float ClusterFar { get; set; } = 500f;
 
     /// <summary>The lights of the last frame, directional ones included.</summary>
@@ -132,7 +143,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// share its pass, texture and state go in one.</summary>
     public int DrawCalls { get; private set; }
 
-    /// <summary>How the whole view draws meshes: shaded, as wireframes, or both.</summary>
+    /// <summary>The meshlets of the last frame the graphics card is done with; none while they are not counted
+    /// (<see cref="CountsMeshlets"/>) or mesh shaders not used. For any thread.</summary>
+    public MeshletCounts MeshletCounts =>
+        CountsMeshlets && UsesMeshShaders && meshletCounter is { } counter ? counter.Read() : default;
+
+    /// <summary>How the whole view draws meshes: shaded, as wireframes, both, by the colors of their meshlets, or by
+    /// rays.</summary>
     public ViewDisplay Display { get; set; }
 
     /// <summary>Whether an entity's <see cref="EditorDisplay"/> - set for its subtree - changes how it is drawn, as in an
@@ -148,11 +165,29 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// among them.</summary>
     public bool ShowsSelectedColliders { get; set; }
 
+    /// <summary>Whether meshes are drawn by mesh shaders where the device has them, only the parts of each that can be
+    /// seen; off, or on a device without them, by their vertices. Skinned meshes and wireframes always are.</summary>
+    public bool UsesMeshShaders { get; set; }
+
+    /// <summary>Whether what mesh shaders draw is counted, for <see cref="MeshletCounts"/>: off at first, as a frame
+    /// takes the graphics card a little longer with it.</summary>
+    public bool CountsMeshlets { get; set; }
+
+    /// <summary>Whether <see cref="UsesMeshShaders"/> has an effect on <paramref name="device"/>: it needs task shaders
+    /// too, which leave out the parts that cannot be seen.</summary>
+    public static bool CanUseMeshShaders(IMainGraphicsDevice device) =>
+        device is { IsMeshShaderEnabled: true, IsTaskShaderEnabled: true };
+
     /// <summary>The color colliders are drawn in.</summary>
     public Vector3F ColliderColor { get; set; } = new(0.57f, 0.96f, 0.55f);
 
     /// <summary>The color wireframes are drawn in.</summary>
     public Vector3F WireColor { get; set; } = new(0.55f, 0.65f, 0.8f);
+
+    /// <summary>How much nearer a mesh's wireframe is drawn over its own shading, as a share of its distance: a depth bias
+    /// moves the edges of triangles, but not the lines drawn for them where the card draws no triangle as its edges.
+    /// </summary>
+    protected float WireTowardEye => GraphicsDevice.MainDevice.IsFillModeNonSolidEnabled ? 0f : LinesTowardEye;
 
     /// <summary>Whether a mesh is shaded and whether its wireframe is drawn, the view drawn as <paramref name="view"/>
     /// and the entity set to <paramref name="entity"/>: anything but <see cref="EntityDisplay.AsView"/> or
@@ -165,7 +200,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             EntityDisplay.Wireframe => (false, true),
             EntityDisplay.ShadedWireframe => (true, true),
             EntityDisplay.Collider => (false, false),
-            _ => (view != ViewDisplay.Wireframe, view != ViewDisplay.Shaded),
+            _ => (view != ViewDisplay.Wireframe, view is ViewDisplay.Wireframe or ViewDisplay.ShadedWireframe),
         };
     }
 
@@ -179,10 +214,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect = new ForwardPlusEffect(GraphicsDevice);
         toneMapEffect = new ToneMapEffect(GraphicsDevice);
         geometryCache = new MeshGeometryCache(GraphicsDevice);
+        particles = new SceneParticles(GraphicsDevice);
+        visualEffects = new SceneVisualEffects(GraphicsDevice);
 
         var frames = (int)Math.Max(1u, GraphicsDevice.MaxFramesInFlight);
-        clusterCounts = new Buffer[frames];
-        clusterLists = new Buffer[frames];
+        clusterCounts = new IBuffer[frames];
+        clusterLists = new IBuffer[frames];
         for (int i = 0; i < frames; i++)
         {
             clusterCounts[i] = Buffer.New(GraphicsDevice, ClusterCount * sizeof(uint), StorageUsage);
@@ -212,21 +249,60 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     public override void PreRender()
     {
         prepared = false;
-        GraphicsDevice.ClearColor = ClearColor;
+        countsFrame = false;
+        // Held for the frame: whether it is drawn into a high dynamic range target is decided once, here.
+        var environment = Scene?.Environment;
+        backgroundColor = new Color(environment?.BackgroundColor ?? Vector3F.Zero);
+        ambient = environment?.Ambient
+                  ?? SceneEnvironment.DefaultAmbientColor * SceneEnvironment.DefaultAmbientIntensity;
+        GraphicsDevice.ClearColor = backgroundColor;
         var camera = Window.Camera;
         if (camera == null || effect == null)
         {
             return;
         }
 
-        // Held for the frame: whether it is drawn into a high dynamic range target is decided once, here.
-        var environment = Scene?.Environment;
         highDynamicRange = environment?.HighDynamicRange == true;
-        exposure = environment?.Exposure ?? 0;
+        mirrorsByRays = ReflectionLevel != ReflectionLevel.Off && environment?.HasTracedReflections == true;
+        exposure = highDynamicRange ? environment.Exposure + SkyExposure : 0;
         glow = environment?.Glow ?? 0;
+        // A capture is lit with no shadows by maps: they stand round the frame's own eye.
+        shadowAddress = 0;
         TakeEnvironmentCaptures();
+        PrepareSunShadows(camera);
         LightCount = PrepareView(camera, Window.Viewport);
+        if (Scene is { } scene)
+        {
+            particles.Step(scene, drawnAt);
+            visualEffects.Step(scene, drawnAt);
+        }
+        else
+        {
+            particles.LetGoOfAll();
+            visualEffects.LetGoOfAll();
+        }
+
+        // Only now: the captures taken before the frame are not of it.
+        if (CountsMeshlets && UsesMeshShaders && CanUseMeshShaders(GraphicsDevice.MainDevice))
+        {
+            meshletCounter ??= new MeshletCounter(GraphicsDevice);
+            meshletCounter.StartFrame();
+            countsFrame = true;
+        }
+
         prepared = true;
+    }
+
+    public override void EndDraw()
+    {
+        if (countsFrame)
+        {
+            meshletCounter.EndFrame();
+            countsFrame = false;
+        }
+
+        EndRays();
+        base.EndDraw();
     }
 
     /// <summary>What a derived processor draws of the scene its own way, after the opaque meshes and before the
@@ -235,6 +311,32 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// it needs again after. Gives the draw calls it made.</summary>
     protected virtual int DrawIntoScene() => 0;
 
+    /// <summary>The view's see-through layers for <see cref="DrawIntoScene"/> to lay over the frame itself, by what
+    /// lies between the eye and them, such as the water the eye is in; they are not laid again after it. False with
+    /// none, or taken already.</summary>
+    /// <param name="sums">The layers' colors, each by its weight, in rgb, and their weights in alpha.</param>
+    /// <param name="coverage">How much they cover in x, and that times how deep in the view they lie, in meters, in y.
+    /// </param>
+    protected bool TakeSeeThrough(out ITexture sums, out ITexture coverage)
+    {
+        sums = null;
+        coverage = null;
+        if (weightedGroups.Count == 0 || seeThroughTaken)
+        {
+            return false;
+        }
+
+        DrawSeeThroughLayers();
+        seeThroughTaken = true;
+        sums = weightedSums.ResolveTexture;
+        coverage = weightedCoverage.ResolveTexture;
+        return true;
+    }
+
+    /// <summary>The shape the physics takes <paramref name="entity"/> for with no <see cref="Collider"/> on it to tell -
+    /// a derived processor's to give -, drawn as a collider is and when one would be; null for none.</summary>
+    protected virtual ColliderOutline? OutlineWithoutCollider(Entity entity) => null;
+
     /// <summary>Adds what <see cref="DrawIntoScene"/> draws its own way to the counts: the triangles it holds,
     /// <paramref name="inScene"/>, and those of them it drew, <paramref name="drawn"/>.</summary>
     protected void CountTriangles(long inScene, long drawn)
@@ -242,6 +344,22 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         trianglesInScene += inScene;
         trianglesCounted += drawn;
     }
+
+    /// <summary>The sky a derived processor draws its own way, for the scene's PBR surfaces to take light from; null
+    /// for none. A skybox shown lights them instead. Asked for before <see cref="PreRender"/>.</summary>
+    protected internal virtual SkyLight SkyLight => null;
+
+    /// <summary>How many stops brighter a high dynamic range frame takes its light under the sky a derived processor
+    /// draws, over the scene's own <see cref="SceneEnvironment.Exposure"/>: as an eye gets used to a dusk.</summary>
+    protected virtual float SkyExposure => 0;
+
+    /// <summary>What a derived processor hangs over the scene in the way of the directional <paramref name="light"/>,
+    /// told in the view space of <paramref name="camera"/>, for the scene's meshes to be shaded by; null for nothing.
+    /// Asked for before each view is drawn.</summary>
+    protected virtual LightShade? ShadeOf(Light light, Camera camera) => null;
+
+    /// <summary>How many times brighter than it is the light of the frame being drawn is shown.</summary>
+    internal float ShownBrighter => MathF.Pow(2f, exposure);
 
     /// <summary>The lights of the view being drawn - the frame's or an environment capture's face - as its meshes are lit
     /// by them: for what <see cref="DrawIntoScene"/> lights its own way.</summary>
@@ -253,7 +371,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
     // The lights of the view seen through camera over viewport, listed for each of its clusters by the compute pass, and
     // the environment it is lit by; gives how many lights it has. Outside rendering.
-    private int PrepareView(Camera camera, Viewport viewport)
+    private int PrepareView(Camera camera, Viewport<float> viewport)
     {
         var frame = (int)(GraphicsDevice.CurrentFrame % (uint)clusterCounts.Length);
         var count = CollectLights(camera, out var directional);
@@ -261,27 +379,28 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         SetFrameParameters(camera, viewport, frame, directional, count, lights);
         SetEnvironment(camera);
 
-        var device = (GraphicsDevice)GraphicsDevice;
         // A view drawn before it this frame - a capture's face - has read the lists the pass writes anew.
-        device.BufferBarrier(clusterCounts[frame],
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit,
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit);
-        device.BufferBarrier(clusterLists[frame],
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit,
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit);
+        GraphicsDevice.BufferBarrier(clusterCounts[frame],
+            PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
+        GraphicsDevice.BufferBarrier(clusterLists[frame],
+            PipelineStages.FragmentShader, MemoryAccess.ShaderRead,
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite);
         effect.ForwardPlusAssignLightsPass.Apply();
-        device.Dispatch((ClusterCount + 63) / 64);
-        device.BufferBarrier(clusterCounts[frame],
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit);
-        device.BufferBarrier(clusterLists[frame],
-            PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-            PipelineStageFlagBits2.FragmentShaderBit, AccessFlagBits2.ShaderReadBit);
+        GraphicsDevice.Dispatch((ClusterCount + 63) / 64);
+        // Read by the lit passes, and by the pass that sends rays ahead of them.
+        GraphicsDevice.BufferBarrier(clusterCounts[frame],
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+            PipelineStages.FragmentShader | PipelineStages.ComputeShader, MemoryAccess.ShaderRead);
+        GraphicsDevice.BufferBarrier(clusterLists[frame],
+            PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+            PipelineStages.FragmentShader | PipelineStages.ComputeShader, MemoryAccess.ShaderRead);
         return count;
     }
 
     public override void Draw(AppTime appTime)
     {
+        drawnAt = appTime.TotalTime;
         try
         {
             DrawScene();
@@ -316,8 +435,10 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.LinearColorSpace.SetValue(GraphicsDevice.CurrentRenderTarget.SupportsLinearColorSpace() ? 1u : 0u);
         trianglesCounted = 0;
         trianglesInScene = 0;
+        seeThroughTaken = false;
         sceneIndex = Scene?.Index;
         cameraPosition = ActiveCamera.WorldPosition;
+        ChooseRays();
         try
         {
             foreach (var entity in Entities)
@@ -328,10 +449,22 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             var paletteAddress = GraphicsDevice.UploadFrameData<Matrix4x4F>(palettes.AsSpan(0, paletteMatrices));
             var drawCalls = groupsDrawn.Count + wires.Count + wiresOverBlended.Count + colliders.Count
                             + captureFrames.Count;
-            // The opaque nearest first: the depth test then turns away every pixel they hide before it is shaded - a far
-            // hill behind a near one costs nothing. The see-through layers are weighted, in any order.
+            if (tracesRays)
+            {
+                drawCalls += DrawByRays(paletteAddress);
+            }
+
+            // The opaque leave their depth first, so only what is seen of them is shaded - not their backs, nor what they
+            // hide of themselves. Nearest first, for those that leave none: the depth test turns away what the nearer
+            // hide. The see-through layers are weighted, in any order.
             SortNearestFirst(groupsDrawn);
             UploadInstances(paletteAddress);
+            if (!capturing)
+            {
+                SendRaysAhead(paletteAddress);
+            }
+
+            drawCalls += DrawDepth(groupsDrawn);
             DrawGroups(groupsDrawn);
             // The lines go with the opaque surfaces: what is see-through over them dims them as it does those. A
             // see-through surface's own wire goes over it.
@@ -339,6 +472,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             drawCalls += DrawIntoScene();
             drawCalls += DrawSeeThrough();
             DrawWires(wiresOverBlended, paletteAddress);
+            if (!capturing)
+            {
+                // Last, over the see-through surfaces too: they add their light to what is drawn, before the glow.
+                drawCalls += particles.Draw(ActiveCamera.ViewMatrix, ActiveCamera.ViewProjectionMatrix, cameraPosition);
+                drawCalls += visualEffects.Draw(ActiveCamera.ViewProjectionMatrix, cameraPosition);
+            }
+
             if (!capturing)
             {
                 DrawCalls = drawCalls;
@@ -359,6 +499,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private int CollectLights(Camera camera, out int directional)
     {
         directional = 0;
+        shadowsCast = 0;
         if (Scene is not { } scene || !scene.Satellites.TryGet<LightManager>(out var lightManager))
         {
             return 0;
@@ -377,14 +518,24 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             var light = lights[i];
             if (light.IsEnabled && light.Owner is { Visible: true })
             {
-                frameLights[count++] = light.ToClusterLight(camera);
+                frameLights[count] = light.ToClusterLight(camera);
+                frameLights[count].ShadowNumber = NumberShadows(light, camera);
+                if (light.Type == LightType.Directional && ShadeOf(light, camera) is { } shade)
+                {
+                    frameLights[count].Shade = GraphicsDevice.UploadFrameData<LightShade>([shade]);
+                    frameLights[count].IsShaded = ClusterLight.InShade;
+                }
+
+                GiveShadow(light, ref frameLights[count]);
+
+                count++;
             }
         }
 
         return count;
     }
 
-    private void SetFrameParameters(Camera camera, Viewport viewport, int frame, int directional, int count, ulong lights)
+    private void SetFrameParameters(Camera camera, Viewport<float> viewport, int frame, int directional, int count, ulong lights)
     {
         var near = Math.Max(camera.ZNear, 1e-3f);
         var far = Math.Max(Math.Min(camera.ZFar, ClusterFar), near * 2);
@@ -404,17 +555,17 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.InverseScale.SetValue(view.InverseScale);
         effect.ClusterW.SetValue(view.ClusterW);
         effect.ViewportRect.SetValue(view.ViewportRect);
-        effect.Ambient.SetValue(Ambient);
+        effect.Ambient.SetValue(ambient);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
         effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
     }
 
-    // The environment PBR surfaces are lit by: the skybox's map at its strength, or a white cube in the ambient light's
-    // color.
+    // The environment PBR surfaces are lit by: the sky's map - a skybox's at its strength - or a white cube in the
+    // ambient light's color.
     private void SetEnvironment(Camera camera)
     {
         var environment = ViewEnvironment;
-        environment.Intensity = background.Skybox != null ? new Vector3F(background.SkyboxStrength) : Ambient;
+        environment.Intensity = background.HasSky ? new Vector3F(background.SkyboxStrength) : ambient;
         environment.SkyFromView = Matrix4x4F.Invert(camera.ViewMatrix) * background.SkyFromWorld;
         environment.Irradiance = background.EnvironmentIrradiance;
         environment.Reflection = background.EnvironmentReflection;
@@ -482,14 +633,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     private void FinishSceneLight()
     {
         var device = GraphicsDevice;
-        device.TransitionToShaderRead(sceneLight);
-        if (!ReferenceEquals(sceneLight.ResolveTexture, sceneLight))
-        {
-            // The tone curve reads each sample of it; the glow, the resolved copy.
-            device.InsertImageMemoryBarrier(device.CurrentCommandBuffer, sceneLight, AccessFlagBits2.ColorAttachmentWriteBit,
-                AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
-                PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit);
-        }
+        // The tone curve reads each sample of it; the glow, the resolved copy.
+        device.TransitionToShaderRead(sceneLight, everySample: true);
 
         var copies = sceneLight.GlowCopies;
         glowShare = glow > 0 && copies.Count > 0 ? Math.Clamp(glow, 0f, 1f) : 0f;
@@ -517,7 +662,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     }
 
     // One step of the glow: the source read into the copy, which it replaces or is added to.
-    private void DrawGlowStep(IEffectPass pass, ITexture source, IRenderTarget copy, ColorBlendEquationEXT blend,
+    private void DrawGlowStep(IEffectPass pass, ITexture source, IRenderTarget copy, BlendEquation blend,
         bool adding)
     {
         toneMapEffect.GlowSource.SetValue(GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(source));
@@ -536,7 +681,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         // Without a glow, the light itself stands in for it, its share none.
         toneMapEffect.Glow.SetValue(descriptors.TextureIndex(glowShare > 0 ? copies[0].ResolveTexture
             : sceneLight.ResolveTexture));
-        toneMapEffect.ToneMapping.SetValue(new Vector4F(MathF.Pow(2f, exposure), glowShare, Math.Max(1, copies.Count), 0f));
+        toneMapEffect.ToneMapping.SetValue(new Vector4F(ShownBrighter, glowShare, Math.Max(1, copies.Count), 0f));
         toneMapEffect.FrameStep.SetValue(new Vector2F(1f / sceneLight.Width, 1f / sceneLight.Height));
         if (!ReferenceEquals(sceneLight.ResolveTexture, sceneLight))
         {
@@ -640,6 +785,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var meshData = entity.GetComponent<MeshData>();
         var shown = display?.Display ?? EntityDisplay.AsView;
         var drawsMesh = meshData is { Mesh: not null, IsEnabled: true, IsDrawn: true } && shown != EntityDisplay.Collider;
+        var showsCollider = ShowColliders || shown == EntityDisplay.Collider;
+        if (!capturing && (showsCollider || underSelected) && OutlineWithoutCollider(entity) is { } without)
+        {
+            colliders.Add((entity, without));
+        }
+
         if (collider == null && !drawsMesh)
         {
             return true;
@@ -647,10 +798,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         var inView = InView(entity, collider);
         if (collider != null && inView && !capturing && collider.ContainsDataFor(ActiveCamera)
-            && (collider.DisplayCollider || ShowColliders || shown == EntityDisplay.Collider
-                || underSelected && collider.IsEnabled))
+            && (collider.DisplayCollider || showsCollider || underSelected && collider.IsEnabled)
+            && collider.GetVisualRepresentation() is { } lines)
         {
-            colliders.Add((entity, collider));
+            colliders.Add((entity, new ColliderOutline(lines, entity.Transform.GetMetadata(ActiveCamera).WorldMatrixF,
+                ColliderColor)));
         }
 
         if (!drawsMesh)
@@ -660,7 +812,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         var triangles = TriangleCount(meshData);
         trianglesInScene += triangles;
-        if (!inView)
+        // The rays meet what is out of the view too.
+        if (!inView && !NeedsTracedScene)
         {
             return true;
         }
@@ -670,7 +823,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         {
             if (!IsMaskedOut(material) && material?.AlphaMode != AlphaMode.Blend)
             {
-                Enqueue(entity, meshData, material, WorldInCapture(entity));
+                Enqueue(entity, meshData, material, WorldInCapture(entity), showsMeshlets: false,
+                    isMetByRays: false);
             }
 
             return true;
@@ -684,17 +838,27 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         var (shaded, wired) = Drawn(Display, shown);
         shaded &= !IsMaskedOut(material);
-        if (!shaded && !wired)
+        var isMet = NeedsTracedScene && shaded && transformation.Computed && CanBeTraced(meshData)
+                    && AddForRays(entity, meshData, material, transformation.WorldMatrixF);
+        // In a view drawn by rays, what they meet they draw.
+        var traced = isMet && tracesRays;
+        if (!inView || !shaded && !wired)
         {
             return true;
+        }
+
+        if (isMet)
+        {
+            SeeReflectionsOf(material);
         }
 
         // A blended surface's wire is drawn after it, not faded with it.
         var blended = shaded && material?.AlphaMode == AlphaMode.Blend;
         trianglesCounted += triangles;
-        if (shaded)
+        if (shaded && !traced)
         {
-            Enqueue(entity, meshData, material, transformation.WorldMatrixF);
+            Enqueue(entity, meshData, material, transformation.WorldMatrixF, showsMeshlets:
+                Display == ViewDisplay.Meshlets && shown is EntityDisplay.AsView or EntityDisplay.Inherited, isMet);
         }
 
         if (wired)
@@ -756,14 +920,18 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
                && material.DiffuseColor.W < material.AlphaCutoff;
     }
 
+    // Below this alpha none of it is drawn: only a masked material has one.
+    private static float AlphaCutoffOf(Material material) =>
+        material is { AlphaMode: AlphaMode.Mask } ? material.AlphaCutoff : 0f;
+
     private static long TriangleCount(MeshData meshData)
     {
         var mesh = meshData.Mesh;
         long corners = mesh.HasIndices ? mesh.Indices.Length : mesh.Points?.Length ?? 0;
         return (meshData.TopologyOverride ?? mesh.MeshTopology) switch
         {
-            PrimitiveTopology.TriangleList => corners / 3,
-            PrimitiveTopology.TriangleStrip or PrimitiveTopology.TriangleFan => Math.Max(corners - 2, 0),
+            PrimitiveType.TriangleList => corners / 3,
+            PrimitiveType.TriangleStrip or PrimitiveType.TriangleFan => Math.Max(corners - 2, 0),
             _ => 0
         };
     }
@@ -774,6 +942,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var meshData = wire.Data;
         var overShaded = wire.OverShaded;
         var skinned = meshData.RenderMode == MeshRenderMode.Skinned;
+        basicEffect.TowardEye.SetValue(overShaded ? WireTowardEye : 0f);
         if (skinned)
         {
             basicEffect.ViewProjection.SetValue(ActiveCamera.ViewProjectionMatrix);
@@ -802,52 +971,50 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         try
         {
-            var state = new RenderState(true, CullModeFlagBits.None, meshData.DepthTestEnabled,
+            var state = new RenderState(true, CullMode.None, meshData.DepthTestEnabled,
                 !overShaded && meshData.DepthWriteEnabled, meshData.TopologyOverride);
             var vertexType = skinned ? meshData.ResolveVertexType() : typeof(MeshVertex);
             geometryCache.GetOrCreate(meshData.Mesh, vertexType).Draw(GraphicsDevice, state);
         }
         finally
         {
+            basicEffect.TowardEye.SetValue(0f);
             GraphicsDevice.DepthBiasEnabled = false;
             GraphicsDevice.DepthBiasConstantFactor = 0;
             GraphicsDevice.DepthBiasSlopeFactor = 0;
         }
     }
 
-    private void Enqueue(Entity entity, MeshData meshData, Material material, in Matrix4x4F world)
+    private void Enqueue(Entity entity, MeshData meshData, Material material, in Matrix4x4F world, bool showsMeshlets,
+        bool isMetByRays)
     {
-        var texture = LiveTexture(material?.Texture);
+        var geometry = geometryCache.GetOrCreate(meshData.Mesh, meshData.ResolveVertexType());
+        var byMeshlets = CanDrawMeshlets(meshData) && geometry.PrepareMeshlets(GraphicsDevice, meshData.Mesh);
+        var colorsMeshlets = showsMeshlets && byMeshlets;
         var skinned = meshData.RenderMode == MeshRenderMode.Skinned;
-        var textured = texture != null;
         var alphaMode = material?.AlphaMode ?? AlphaMode.Opaque;
         var albedo = AlbedoOf(material, alphaMode);
-        var alphaCutoff = alphaMode == AlphaMode.Mask ? material.AlphaCutoff : 0f;
+        var alphaCutoff = AlphaCutoffOf(material);
         // A see-through surface goes into the weighted layers, in any order, tested against the depth but not writing
         // it.
         var seeThrough = alphaMode == AlphaMode.Blend;
-        var physical = material?.Lighting == LightingModel.PBR;
-        var pass = physical
+        var cull = MeshRenderExtensions.CullModeOf(material, world);
+        if (colorsMeshlets)
+        {
+            // Nothing of the surface's own look over the meshlets' colors.
+            material = null;
+        }
+
+        var textured = LiveTexture(material?.Texture) != null;
+        var pass = material?.Lighting == LightingModel.PBR
             ? PBRPassOf(skinned, masked: alphaMode == AlphaMode.Mask, seeThrough)
             : PassOf(skinned, textured, masked: alphaMode == AlphaMode.Mask, seeThrough);
-        var geometry = geometryCache.GetOrCreate(meshData.Mesh, meshData.ResolveVertexType());
         var (first, count) = skinned ? PaletteOf(entity.GetComponent<Skin>(), world) : default;
-        var textureIndex = IndexOf(texture);
-        var emissive = IndexOf(LiveTexture(material?.EmissiveTexture));
-        var maps = physical
-            ? new MaterialMapIndices(IndexOf(LiveTexture(material.MetallicRoughnessTexture)),
-                IndexOf(LiveTexture(material.NormalTexture)), IndexOf(LiveTexture(material.OcclusionTexture)), emissive)
-            : MaterialMapIndices.None with { Emissive = emissive };
-        var surface = material == null
-            ? default
-            : new Vector4F(material.MetallicFactor, material.RoughnessFactor, material.NormalScale, material.OcclusionStrength);
-        var emission = material == null
-            ? default
-            : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
-        var instance = new MeshInstance(world, albedo, first, count, textureIndex, alphaCutoff, emission, surface, maps);
+        var instance = CopyOf(material, world, albedo, alphaCutoff, first, count);
 
-        var key = new MeshDrawKey(geometry, pass, MeshRenderExtensions.CullModeOf(material, world), meshData.DepthTestEnabled,
-            !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride);
+        var key = new MeshDrawKey(geometry, pass, cull, meshData.DepthTestEnabled,
+            !seeThrough && meshData.DepthWriteEnabled, meshData.IsWireFrame, meshData.TopologyOverride, byMeshlets,
+            colorsMeshlets, isMetByRays);
         if (!groups.TryGetValue(key, out var group))
         {
             group = spareGroups.Count > 0 ? spareGroups.Pop() : new MeshDrawGroup();
@@ -864,10 +1031,35 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             world.M41 * world.M41 + world.M42 * world.M42 + world.M43 * world.M43);
     }
 
-    private uint IndexOf(Texture texture) =>
+    // A copy as the shaders read it, with its joints' place in the palettes when it has any.
+    private MeshInstance CopyOf(Material material, in Matrix4x4F world, Vector4F albedo, float alphaCutoff,
+        uint firstJoint, uint jointCount)
+    {
+        var physical = material?.Lighting == LightingModel.PBR;
+        var emissive = IndexOf(LiveTexture(material?.EmissiveTexture));
+        var maps = physical
+            ? new MaterialMapIndices(IndexOf(LiveTexture(material.MetallicRoughnessTexture)),
+                IndexOf(LiveTexture(material.NormalTexture)), IndexOf(LiveTexture(material.OcclusionTexture)), emissive)
+            : MaterialMapIndices.None with { Emissive = emissive };
+        var surface = material == null
+            ? default
+            : new Vector4F(material.MetallicFactor, material.RoughnessFactor, material.NormalScale,
+                material.OcclusionStrength);
+        var emission = material == null
+            ? default
+            : material.Emission with { W = physical && material.IsNormalMapInObjectSpace ? 1 : 0 };
+        return new MeshInstance(world, albedo, firstJoint, jointCount, IndexOf(LiveTexture(material?.Texture)),
+            alphaCutoff, emission, surface, maps);
+    }
+
+    private bool CanDrawMeshlets(MeshData data) =>
+        UsesMeshShaders && !castingShadows && CanUseMeshShaders(GraphicsDevice.MainDevice)
+        && data is { RenderMode: not MeshRenderMode.Skinned, IsWireFrame: false, TopologyOverride: null };
+
+    private uint IndexOf(ITexture texture) =>
         texture == null ? MeshInstance.NoMap : GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(texture);
 
-    private static Texture LiveTexture(Texture texture) => texture is { IsDisposed: false } ? texture : null;
+    private static ITexture LiveTexture(ITexture texture) => texture is { IsDisposed: false } ? texture : null;
 
     // A PBR pass reads a texture when it has one, so one pass serves a surface with or without.
     private IEffectPass PBRPassOf(bool skinned, bool masked, bool seeThrough)
@@ -967,26 +1159,144 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     /// <summary>The <paramref name="opaque"/> groups nearest first; as near, in the order they were met.</summary>
     internal static void SortNearestFirst(List<MeshDrawGroup> opaque) => opaque.Sort(NearerFirst);
 
+    // The depth of the opaque surfaces that write it whole, which their shading is then tested against. Gives the calls
+    // made.
+    private int DrawDepth(List<MeshDrawGroup> drawn)
+    {
+        var calls = 0;
+        foreach (var group in drawn)
+        {
+            var key = group.Key;
+            if (!key.DepthTest || !key.DepthWrite || DepthPassOf(key.Pass) is not { } pass)
+            {
+                continue;
+            }
+
+            DrawGroup(group, pass);
+            calls++;
+        }
+
+        return calls;
+    }
+
+    // The pass that leaves the depth of what the opaque pass draws; none for a masked one, whose texture cuts holes in it.
+    private IEffectPass DepthPassOf(IEffectPass pass)
+    {
+        if (pass == effect.PBROpaquePass || pass == effect.ForwardPlusColoredPass || pass == effect.ForwardPlusTexturedPass)
+        {
+            return effect.ForwardPlusDepthPass;
+        }
+
+        return pass == effect.PBRSkinnedOpaquePass || pass == effect.ForwardPlusSkinnedColoredPass
+               || pass == effect.ForwardPlusSkinnedTexturedPass
+            ? effect.ForwardPlusSkinnedDepthPass
+            : null;
+    }
+
     private void DrawGroups(List<MeshDrawGroup> drawn)
     {
         foreach (var group in drawn)
         {
-            var key = group.Key;
-            effect.InstanceBase.SetValue(group.First);
-            key.Pass.Apply();
-            key.Geometry.Draw(GraphicsDevice, key.State, (uint)group.Instances.Count);
+            DrawGroup(group, group.Key.Pass);
         }
+    }
+
+    // All its copies by the pass, or by the meshlets' one that draws the same.
+    private void DrawGroup(MeshDrawGroup group, IEffectPass pass)
+    {
+        tracedLight?.GiveTo(group.Key.IsMetByRays);
+        if (group.Key.ByMeshlets)
+        {
+            DrawMeshlets(group, MeshletPassOf(pass));
+            return;
+        }
+
+        effect.InstanceBase.SetValue(group.First);
+        pass.Apply();
+        group.Key.Geometry.Draw(GraphicsDevice, group.Key.State, (uint)group.Instances.Count);
+    }
+
+    private void DrawMeshlets(MeshDrawGroup group, IEffectPass pass)
+    {
+        var geometry = group.Key.Geometry;
+        var meshlets = geometry.Meshlets;
+        effect.Meshlets.SetValue(meshlets.MeshletsAddress);
+        effect.MeshletVertices.SetValue(meshlets.VerticesAddress);
+        effect.MeshletTriangles.SetValue(meshlets.TrianglesAddress);
+        effect.VertexData.SetValue(geometry.VertexBuffer.GetDeviceAddress());
+        effect.MeshletCount.SetValue(meshlets.Count);
+        effect.CulledTurn.SetValue(CulledTurnOf(group.Key.CullMode));
+        effect.ColorsMeshlets.SetValue(group.Key.ColorsMeshlets ? 1u : 0u);
+        RunMeshletTasks(group, pass);
+        // Once a frame: not for the depth too.
+        if (countsFrame && pass != effect.ForwardPlusMeshletDepthPass)
+        {
+            meshletCounter.AddTested((long)meshlets.Count * group.Instances.Count);
+            effect.DrawnMeshlets.SetValue(meshletCounter.Address);
+            RunMeshletTasks(group, effect.ForwardPlusCountMeshletsPass);
+        }
+    }
+
+    private void RunMeshletTasks(MeshDrawGroup group, IEffectPass pass)
+    {
+        var meshlets = group.Key.Geometry.Meshlets;
+        var copies = (uint)group.Instances.Count;
+        for (var drawn = 0u; drawn < copies; drawn += meshlets.MostCopies)
+        {
+            effect.InstanceBase.SetValue(group.First + drawn);
+            pass.Apply();
+            group.Key.State.Apply(GraphicsDevice, FillMode.Solid);
+            GraphicsDevice.DrawMeshTasks(meshlets.Tasks, Math.Min(copies - drawn, meshlets.MostCopies));
+        }
+    }
+
+    // Which way the triangles a mesh shader's pass leaves out turn on the screen: 1 clockwise, -1 the other, 0 none do.
+    private float CulledTurnOf(CullMode culled)
+    {
+        var front = GraphicsDevice.FrontFace == WindingOrder.Clockwise ? 1f : -1f;
+        return culled switch
+        {
+            CullMode.Front => front,
+            CullMode.Back => -front,
+            _ => 0f
+        };
+    }
+
+    // The pass that draws by meshlets what the given one draws by vertices.
+    private IEffectPass MeshletPassOf(IEffectPass pass)
+    {
+        if (pass == effect.ForwardPlusDepthPass)
+            return effect.ForwardPlusMeshletDepthPass;
+        if (pass == effect.ForwardPlusColoredPass)
+            return effect.ForwardPlusMeshletColoredPass;
+        if (pass == effect.ForwardPlusTexturedPass)
+            return effect.ForwardPlusMeshletTexturedPass;
+        if (pass == effect.ForwardPlusMaskedTexturedPass)
+            return effect.ForwardPlusMeshletMaskedTexturedPass;
+        if (pass == effect.ForwardPlusWeightedColoredPass)
+            return effect.ForwardPlusMeshletWeightedColoredPass;
+        if (pass == effect.ForwardPlusWeightedTexturedPass)
+            return effect.ForwardPlusMeshletWeightedTexturedPass;
+        if (pass == effect.PBROpaquePass)
+            return effect.PBRMeshletOpaquePass;
+        return pass == effect.PBRMaskedPass ? effect.PBRMeshletMaskedPass : effect.PBRMeshletWeightedPass;
     }
 
     // The see-through surfaces, in any order, into the weighted layers - beside the frame, tested against its depth -
     // then their average laid over the frame as much as they cover it. Gives the calls made.
     private int DrawSeeThrough()
     {
-        if (weightedGroups.Count == 0)
+        if (weightedGroups.Count > 0 && !seeThroughTaken)
         {
-            return 0;
+            DrawSeeThroughLayers();
+            Composite();
         }
 
+        return weightedGroups.Count;
+    }
+
+    private void DrawSeeThroughLayers()
+    {
         var device = GraphicsDevice;
         EnsureWeightedLayers(device.CurrentRenderTarget, device.MSAALevel);
         weightedTargets[0] = weightedSums;
@@ -1007,9 +1317,6 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             device.TransitionToShaderRead(weightedCoverage);
             ReturnToFrame();
         }
-
-        Composite();
-        return weightedGroups.Count;
     }
 
     private void Composite()
@@ -1032,9 +1339,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         ReleaseWeightedLayers();
         weightedSums = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            Format.R16G16B16A16_SFLOAT, ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, "See-through sums");
+            PixelFormat.R16G16B16A16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through sums");
         weightedCoverage = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples,
-            Format.R16_SFLOAT, ImageUsageFlagBits.SampledBit, ImageLayout.ColorAttachmentOptimal, "See-through coverage");
+            PixelFormat.R16G16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "See-through coverage");
     }
 
     // Each by the device that made it, which may no longer be the processor's.
@@ -1042,8 +1349,8 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         foreach (var layer in (ReadOnlySpan<IRenderTarget>)[weightedSums, weightedCoverage])
         {
-            if (layer is IDisposable disposable && !layer.IsDisposed)
-                layer.GraphicsDevice.AddToDeferDisposeQueue(disposable);
+            if (layer is { IsDisposed: false })
+                layer.GraphicsDevice.AddToDeferDisposeQueue(layer);
         }
 
         weightedSums = null;
@@ -1062,9 +1369,9 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         DrawWires(wires, paletteAddress);
 
-        foreach (var (entity, collider) in colliders)
+        foreach (var (entity, outline) in colliders)
         {
-            DrawCollider(entity, collider);
+            DrawCollider(entity, outline);
         }
 
         foreach (var capture in captureFrames)
@@ -1084,6 +1391,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         wiresOverBlended.Clear();
         colliders.Clear();
         captureFrames.Clear();
+        tracedScene?.ForgetCopies();
     }
 
     private void Recycle(List<MeshDrawGroup> recycled)
@@ -1099,32 +1407,103 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         recycled.Clear();
     }
 
-    // The whole outline first, dimmed, through whatever hides it - a ground's collider under the ground's coarser mesh -
-    // then what is seen of it over that, in its own color.
-    private void DrawCollider(Entity entity, Collider collider)
-    {
-        if (collider.GetVisualRepresentation() is not { } outline)
-        {
-            return;
-        }
+    // The stencil value what covers a collider is marked with, a new one each collider: what an earlier one marked does
+    // not cover it.
+    private byte colliderMark;
 
-        var transform = entity.Transform.GetMetadata(ActiveCamera);
-        var geometry = geometryCache.GetOrCreate(outline, typeof(MeshVertex));
-        basicEffect.Wvp.SetValue(transform.WorldMatrixF * ActiveCamera.ViewProjectionMatrix);
+    // What is hidden of the outline first, dimmed, through the entity's OWN meshes only - a ground's collider under the
+    // ground's coarser mesh, a car's under its body - never through anything else standing in front of it; then what is
+    // seen of it, in its own color. A collider with no mesh of its own to be hidden by shows only what is seen of it.
+    private void DrawCollider(Entity entity, ColliderOutline outline)
+    {
+        var geometry = geometryCache.GetOrCreate(outline.Mesh, typeof(MeshVertex));
+        basicEffect.Wvp.SetValue(outline.World * ActiveCamera.ViewProjectionMatrix);
         // In front of the surface it lies on - a ground's collider on the ground's mesh - not in and out of it.
         basicEffect.TowardEye.SetValue(ColliderTowardEye);
         try
         {
-            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor * HiddenLineShare));
-            basicEffect.BasicColoredPass.Apply();
-            geometry.Draw(GraphicsDevice, HiddenLines);
-            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(ColliderColor));
+            FindCoveringParts(entity);
+            if (coveringParts.Count > 0)
+            {
+                DrawHiddenLines(geometry, outline);
+            }
+
+            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(outline.Color));
             basicEffect.BasicColoredPass.Apply();
             geometry.Draw(GraphicsDevice, RenderState.Default);
         }
         finally
         {
             basicEffect.TowardEye.SetValue(0f);
+        }
+    }
+
+    // The parts whose meshes cover a collider: its entity and the parts under it, as a model's under its root, down to one
+    // with a collider of its own; only meshes drawn where they stand - a skin bends its mesh past what the plain pass places.
+    private readonly List<Entity> coveringParts = [];
+    private readonly Stack<Entity> coveringSearch = new();
+
+    private void FindCoveringParts(Entity entity)
+    {
+        coveringParts.Clear();
+        coveringSearch.Clear();
+        coveringSearch.Push(entity);
+        while (coveringSearch.Count > 0)
+        {
+            var current = coveringSearch.Pop();
+            if (current != entity && current.GetComponent<Collider>() != null)
+            {
+                continue;
+            }
+
+            if (current.GetComponent<MeshData>() is { Mesh: not null, IsEnabled: true, IsDrawn: true } data
+                && data.RenderMode != MeshRenderMode.Skinned && !data.IsWireFrame
+                && current.Transform.GetMetadata(ActiveCamera).Computed)
+            {
+                coveringParts.Add(current);
+            }
+
+            foreach (var part in current.Dependencies.AsSpan())
+            {
+                coveringSearch.Push(part);
+            }
+        }
+    }
+
+    // The stencil is marked where the covering parts are the nearest thing drawn - pushed toward the eye as the
+    // outline is, so they are not lost to their own depth - and the hidden lines are drawn there alone.
+    private void DrawHiddenLines(RenderGeometry lines, ColliderOutline outline)
+    {
+        var colorMask = GraphicsDevice.ColorComponentFlags;
+        colliderMark = (byte)(colliderMark == byte.MaxValue ? 1 : colliderMark + 1);
+        try
+        {
+            GraphicsDevice.StencilTestEnabled = true;
+            GraphicsDevice.StencilReference = colliderMark;
+            GraphicsDevice.StencilCompareOp = CompareFunction.Always;
+            GraphicsDevice.StencilPassOp = StencilOperation.Replace;
+            GraphicsDevice.StencilWriteMask = 0xFF;
+            GraphicsDevice.ColorComponentFlags = 0;
+            foreach (var part in coveringParts)
+            {
+                basicEffect.Wvp.SetValue(part.Transform.GetMetadata(ActiveCamera).WorldMatrixF * ActiveCamera.ViewProjectionMatrix);
+                basicEffect.BasicColoredPass.Apply();
+                geometryCache.GetOrCreate(part.GetComponent<MeshData>().Mesh, typeof(MeshVertex)).Draw(GraphicsDevice, CoveringMark);
+            }
+
+            GraphicsDevice.StencilCompareOp = CompareFunction.Equal;
+            GraphicsDevice.StencilPassOp = StencilOperation.Unchanged;
+            GraphicsDevice.StencilWriteMask = 0;
+            GraphicsDevice.ColorComponentFlags = colorMask;
+            basicEffect.Wvp.SetValue(outline.World * ActiveCamera.ViewProjectionMatrix);
+            basicEffect.MeshColor.SetValue(GraphicsDevice.CurrentRenderTarget.ToTargetColorSpace(outline.Color * HiddenLineShare));
+            basicEffect.BasicColoredPass.Apply();
+            lines.Draw(GraphicsDevice, HiddenLines);
+        }
+        finally
+        {
+            GraphicsDevice.StencilTestEnabled = false;
+            GraphicsDevice.ColorComponentFlags = colorMask;
         }
     }
 
@@ -1142,15 +1521,22 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         return new Vector4F(color, alpha);
     }
 
-    private void ReleaseDeviceResources()
+    protected override void ReleaseDeviceResources()
     {
         ReleaseWeightedLayers();
         ReleaseSceneLight();
         ReleaseCaptures();
+        ReleaseShadowMaps();
         toneMapEffect?.Dispose();
         geometryCache?.Dispose();
+        particles?.Dispose();
+        visualEffects?.Dispose();
+        tracedLight?.Dispose();
         effect?.Dispose();
         basicEffect?.Dispose();
+        meshletCounter?.Dispose();
+        rayTracedView?.Dispose();
+        tracedScene?.Dispose();
         foreach (var buffer in clusterCounts)
         {
             buffer.Dispose();
@@ -1167,5 +1553,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect = null;
         toneMapEffect = null;
         basicEffect = null;
+        meshletCounter = null;
+        rayTracedView = null;
+        tracedLight = null;
+        tracedScene = null;
+        countsFrame = false;
+        tracesRays = false;
+        sendsRaysAhead = false;
+        base.ReleaseDeviceResources();
     }
 }

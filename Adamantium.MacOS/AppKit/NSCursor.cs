@@ -1,6 +1,6 @@
 using System;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
@@ -17,7 +17,7 @@ public static unsafe class NSCursor
     private static readonly IntPtr FrameResizeSelector =
         ObjCRuntime.RegisterSelector("frameResizeCursorFromPosition:inDirections:");
 
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSCursor");
+    private static readonly IntPtr Class = AppKitFramework.GetClass("NSCursor");
     private static readonly IntPtr SetSelector = ObjCRuntime.RegisterSelector("set");
     private static readonly IntPtr HideSelector = ObjCRuntime.RegisterSelector("hide");
     private static readonly IntPtr UnhideSelector = ObjCRuntime.RegisterSelector("unhide");

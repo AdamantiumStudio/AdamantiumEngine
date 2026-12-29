@@ -24,6 +24,7 @@ public class GameUniverse : Universe
     private UniverseOutput _output;
     private RenderingService _rendering;
     private Camera _sceneCamera;
+    private CameraView _view;
 
     public GameUniverse(IDependencyContainer container) : base(UniverseMode.Standalone, false, container)
     {
@@ -39,6 +40,15 @@ public class GameUniverse : Universe
         _sceneCamera = camera;
         if (_output != null)
             _output.Camera = camera;
+    }
+
+    /// <summary>Shows the game from where the viewer looked, <paramref name="view"/>, through the output's own camera -
+    /// for a scene with no camera; now or once the output comes. On the universe's thread.</summary>
+    public void LookFrom(CameraView view)
+    {
+        _view = view;
+        if (_output?.OwnCamera is { } own)
+            own.ShowFrom(view);
     }
 
     /// <summary>Attaches to the output's rendering the processors the game's code given now names, and the code it
@@ -75,7 +85,7 @@ public class GameUniverse : Universe
         EntityWorld.CreateService<InputService>(EntityWorld);
         EntityWorld.CreateService<PhysicsService>(EntityWorld).AttachProcessor(new PhysicsProcessor());
         EntityWorld.CreateService<TransformService>(EntityWorld);
-        EntityWorld.CreateService<AudioService>(EntityWorld).AttachProcessor(new AudioProcessor());
+        CreateAudioService();
     }
 
     private void OnOutputCreated(UniverseOutput output)
@@ -87,9 +97,19 @@ public class GameUniverse : Universe
         AttachSceneRenderingProcessors();
         if (_sceneCamera != null)
             output.Camera = _sceneCamera;
+        else if (_view != null && output.OwnCamera is { } own)
+            own.ShowFrom(_view);
     }
 
     /// <summary>The processor that draws the output's scene: a <see cref="ForwardPlusRenderingProcessor"/>. A universe
     /// whose scenes hold more than meshes gives one derived from it that draws that too.</summary>
     protected virtual ForwardPlusRenderingProcessor CreateSceneProcessor() => new();
+
+    /// <summary>Creates the world's audio service with the processors that play the scene's sound; a universe that hears it in a way of its own attaches its own.</summary>
+    protected virtual AudioService CreateAudioService()
+    {
+        var audio = EntityWorld.CreateService<AudioService>(EntityWorld);
+        audio.AttachProcessor(new AudioProcessor());
+        return audio;
+    }
 }

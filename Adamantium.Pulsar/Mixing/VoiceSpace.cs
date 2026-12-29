@@ -6,4 +6,6 @@ internal struct VoiceSpace
 {
     public SpatialSettings Settings;
     public VoicePlace Place;
+    public Vector3F Direction;
+    public float Distance;
 }

@@ -15,8 +15,10 @@ public interface IPhysicsService : IGameService
     /// the project's settings are used instead (<see cref="ProjectPhysics.ToSettings"/>).</summary>
     PhysicsSettings Settings { get; set; }
 
-    /// <summary>The pull every dynamic body feels while the game plays, in meters per second squared - the
-    /// <see cref="Project"/>'s as a game starts with one; set during a game, it goes back when the game stops.</summary>
+    /// <summary>The pull every dynamic body out of reach of a gravity source
+    /// (<see cref="ECS.Components.IGravitySource"/>) feels while the game plays, in meters per second squared - the
+    /// scene's own as a game starts in a scene with one (<see cref="SceneEnvironment.HasOwnGravity"/>), else the
+    /// <see cref="Project"/>'s with one; set during a game, it goes back when the game stops.</summary>
     Vector3F Gravity { get; set; }
 
     /// <summary>The game project's physics - its layers, which collide, its gravity and how it steps - taken as the
@@ -32,6 +34,12 @@ public interface IPhysicsService : IGameService
 
     /// <summary>Whether the physics moves <paramref name="entity"/> in the game playing.</summary>
     bool Moves(Entity entity);
+
+    /// <summary>Stands what the physics moves in reach of a gravity source
+    /// (<see cref="ECS.Components.IGravitySource"/>) by it where it is now: for what moves the sources ahead of the
+    /// physics' own update, so the rest of the frame does not see them apart. Nothing while no game plays or no source
+    /// moved.</summary>
+    void FollowGravitySources();
 
     /// <summary><paramref name="entity"/>'s body as a chain of its actions and readings.</summary>
     EntityBodyActions Body(Entity entity) => new(this, entity);
@@ -51,6 +59,14 @@ public interface IPhysicsService : IGameService
     /// default one ("Default"), for a query's <see cref="EntityQuery.OnLayers"/>; refused for one there is none of, and
     /// while no game plays.</summary>
     Layer FindLayer(string name);
+
+    /// <summary>The layer of the game playing named <paramref name="name"/>; false where there is none, or no game plays.</summary>
+    bool TryFindLayer(string name, out Layer layer);
+
+    /// <summary>The layer named <paramref name="name"/>, made for the game playing alone where <see cref="Project"/>
+    /// names none; one made collides with every other, and with itself if <paramref name="collidesWithItself"/>. One
+    /// there already stays as it is. False where all layers are named, or no game plays.</summary>
+    bool TryDefineLayer(string name, bool collidesWithItself, out Layer layer);
 
     /// <summary>The velocity of <paramref name="entity"/>'s body as the last step left it, in meters per second.</summary>
     Vector3F GetLinearVelocity(Entity entity);
@@ -100,6 +116,25 @@ public interface IPhysicsService : IGameService
     /// it.</summary>
     void WakeUp(in BoundingBox<double> area);
 
+    /// <summary>Whether the physics moves <paramref name="entity"/> in the game playing, and its body there: for code
+    /// that works on the simulation itself, a step hook (<see cref="AddStepHook"/>). False while no game plays. A body
+    /// made anew - its entity disabled and enabled, its rigid body changed - has a new id: found again each frame, not
+    /// remembered from the start.</summary>
+    bool TryFindBody(Entity entity, out BodyId body);
+
+    /// <summary>The frame of reference what a gravity source pulls stands in; false while it has none.</summary>
+    bool TryFindFrame(Entity source, out ReferenceFrame frame);
+
+    /// <summary>Has <paramref name="hook"/> told of each step of the game playing, before the step is solved, on the
+    /// thread that steps (<see cref="IStepHook"/>): what pushes the bodies by rules of its own, a vehicle's wheels say.
+    /// It goes with the game's simulation when the game stops; added from the world's thread, it is first told of the
+    /// step after the frame's.</summary>
+    /// <exception cref="InvalidOperationException">No game plays.</exception>
+    void AddStepHook(IStepHook hook);
+
+    /// <summary>Tells <paramref name="hook"/> of no step more; nothing while no game plays.</summary>
+    void RemoveStepHook(IStepHook hook);
+
     /// <summary>An explosion: <see cref="PhysicsSimulation.ApplyRadialImpulse"/>.</summary>
     void ApplyRadialImpulse(WorldPosition center, float radius, float strength);
 
@@ -108,8 +143,7 @@ public interface IPhysicsService : IGameService
     bool RayCast(WorldPosition origin, Vector3F direction, float maxDistance, out EntityRayHit hit,
         in EntityQueryFilter filter = default);
 
-    /// <summary>Writes into <paramref name="hits"/> every body the ray meets, nearest first - the nearest as many as fit
-    /// - and gives how many it wrote.</summary>
+    /// <summary>Writes into <paramref name="hits"/> every body the ray meets, or each collider of it if the filter asks, nearest first - the nearest as many as fit - and gives how many it wrote.</summary>
     int RayCast(WorldPosition origin, Vector3F direction, float maxDistance, Span<EntityRayHit> hits,
         in EntityQueryFilter filter = default);
 

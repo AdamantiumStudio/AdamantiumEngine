@@ -32,7 +32,7 @@ internal sealed class RemoteLink : IDisposable
 
         try
         {
-            Ready(new UniverseLaunch());
+            Ready(new UniverseLaunch { View = new Adamantium.ECS.Components.CameraView() });
             Ready(new RemoteHello());
             Ready(new RemoteSurface { Buffers = [new RemoteSurfaceBuffer()] });
             Ready(new Input.KeyboardInput());

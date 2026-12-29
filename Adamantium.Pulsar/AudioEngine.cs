@@ -4,7 +4,7 @@ namespace Adamantium.Pulsar;
 
 /// <summary>Plays sounds: voices, mixed through a tree of buses. It is heard once an <see cref="IAudioOutput"/> is started
 /// with it. What is asked of it, from any thread, is done from the next block it renders on.</summary>
-public sealed class AudioEngine : IAudioRenderer, IDisposable
+public sealed partial class AudioEngine : IAudioRenderer, IDisposable
 {
     private readonly Lock _lock = new();
     private readonly CommandQueue _commands = new();
@@ -20,7 +20,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     private readonly Stack<int> _freeSounds = [];
     // 1 while the commands are applied or a block is rendered.
     private int _mixing;
-    // Of each bus whose frames are kept, the last before its volume.
+    // Of each bus whose frames are recorded, the last before its volume.
     private readonly PlayedFrames[] _busPlayed;
     // Of each bus, the processor last set on it.
     private readonly IBusProcessor[] _busProcessors;
@@ -32,7 +32,12 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     private readonly int[] _voiceChannels;
     // Of each voice slot of a generated sound, what makes its samples: disposed here once the voice is done.
     private readonly ISoundGenerator[] _generators;
+    private ISpatializer _spatializer;
+    private int _spatializerSet;
     private bool _disposed;
+
+    /// <summary>How many frames are mixed at a time.</summary>
+    public const int BlockFrames = 256;
 
     public AudioEngine()
         : this(new AudioEngineSettings())
@@ -45,12 +50,13 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.Voices, 1, nameof(settings));
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.AudibleVoices, 1, nameof(settings));
         ArgumentOutOfRangeException.ThrowIfLessThan(settings.Buses, 1, nameof(settings));
-        ArgumentOutOfRangeException.ThrowIfLessThan(settings.StreamThreads, 1, nameof(settings));
+        ArgumentOutOfRangeException.ThrowIfNegative(settings.StreamThreads, nameof(settings));
         if (!(settings.SpeedOfSound > 0 && float.IsFinite(settings.SpeedOfSound)))
         {
             throw new ArgumentOutOfRangeException(nameof(settings), settings.SpeedOfSound, "A speed of sound is more than 0.");
         }
 
+        Settings = settings;
         _voices = new SlotTable(settings.Voices);
         _buses = new SlotTable(settings.Buses);
         _busParents = new int[settings.Buses];
@@ -63,11 +69,13 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         _generators = new ISoundGenerator[settings.Voices];
         _endedVoices = new SlotReturns(settings.Voices);
         _removedBuses = new SlotReturns(settings.Buses);
-        _streamer = new SoundStreamer(settings.StreamThreads);
+        _streamer = new SoundStreamer(OperatingSystem.IsBrowser() ? 0 : settings.StreamThreads);
         _mixer = new Mixer(settings, _streamer, _endedVoices, _removedBuses);
         // The master, slot 0.
         _buses.TryTake(out _);
     }
+
+    public AudioEngineSettings Settings { get; }
 
     /// <summary>The frames mixed so far, a block at a time: the time <see cref="VoiceSettings.StartFrame"/> is in.</summary>
     public long Frame => _mixer.Frame;
@@ -94,7 +102,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     /// <summary>Why a streamed sound was last cut off; null for none yet.</summary>
     public string StreamProblem => _streamer.Problem;
 
-    /// <summary>Why a bus processor last threw, and was taken off its bus; null for none yet.</summary>
+    /// <summary>Why a bus processor, a generator or a spatializer last threw, and was taken off; null for none yet.</summary>
     public string ProcessorProblem => _mixer.ProcessorProblem;
 
     public SoundId AddSound(Sound sound)
@@ -141,6 +149,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         {
             var data = SoundOf(sound);
             var bus = SlotOf(settings.Bus);
+            CheckSends(settings.Sends);
             ObjectDisposedException.ThrowIf(_disposed, this);
             TakeReturns();
             var generated = data as GeneratedSound;
@@ -223,7 +232,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     }
 
     /// <summary>How fast it plays at its pitch, from 0.25 to 4: its sound laid in pieces, as a player plays faster or
-    /// slower. Played so once, it is kept so at 1 - its sound as it is, a few milliseconds of it read ahead.</summary>
+    /// slower. Played so once, it stays so at 1 - its sound as it is, a few milliseconds of it read ahead.</summary>
     public void SetSpeed(VoiceId voice, float speed)
     {
         CheckSpeed(speed);
@@ -253,19 +262,59 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         PostTo(voice, new Command { Kind = CommandKind.SetVoicePlace, Place = Directed(place) });
     }
 
+    /// <summary>Has a voice go to the buses of <paramref name="sends"/> beside its own, in place of those it went to: the volume of each changes over a block, and one that names another bus leaves the one before first.</summary>
+    /// <exception cref="ArgumentException">A send that is heard names no bus of the engine's.</exception>
+    public void SetSends(VoiceId voice, in VoiceSends sends)
+    {
+        lock (_lock)
+        {
+            CheckSends(sends);
+            PostTo(voice, new Command { Kind = CommandKind.SetVoiceSends, Sends = sends });
+        }
+    }
+
     /// <summary>Who hears the voices placed in space; until said, one with +X on the right, still.</summary>
     public void SetListener(in Listener listener)
     {
-        if (!IsFinite(listener.Right) || !IsFinite(listener.Velocity) || listener.Right == Vector3F.Zero)
+        if (!IsAxis(listener.Right) || !IsAxis(listener.Up) || !IsAxis(listener.Forward) || !IsFinite(listener.Velocity))
         {
-            throw new ArgumentOutOfRangeException(nameof(listener), listener, "A listener has a right, and moves finitely.");
+            throw new ArgumentOutOfRangeException(nameof(listener), listener,
+                "A listener has a right, an up and a forward, and moves finitely.");
         }
 
         lock (_lock)
         {
             Post(new Command
             {
-                Kind = CommandKind.SetListener, Listener = listener with { Right = UnitOf(listener.Right) },
+                Kind = CommandKind.SetListener,
+                Listener = listener with
+                {
+                    Right = UnitOf(listener.Right), Up = UnitOf(listener.Up), Forward = UnitOf(listener.Forward),
+                },
+            });
+        }
+    }
+
+    public ISpatializer Spatializer
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _mixer.DroppedSpatializerSet == _spatializerSet ? null : _spatializer;
+            }
+        }
+    }
+
+    /// <summary>What makes, from the next block on, what is heard of the voices in space in place of their pan; null for the pan.</summary>
+    public void SetSpatializer(ISpatializer spatializer)
+    {
+        lock (_lock)
+        {
+            _spatializer = spatializer;
+            Post(new Command
+            {
+                Kind = CommandKind.SetSpatializer, Spatializer = spatializer, SpatializerSet = ++_spatializerSet,
             });
         }
     }
@@ -275,6 +324,11 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         if (!IsFinite(place.Position) || !IsFinite(place.Velocity) || !IsFinite(place.Facing))
         {
             throw new ArgumentOutOfRangeException(nameof(place), place, "A place is of finite numbers.");
+        }
+
+        if (!(place.Occlusion is >= 0 and <= 1))
+        {
+            throw new ArgumentOutOfRangeException(nameof(place), place, "An occlusion is from 0 to 1.");
         }
     }
 
@@ -452,6 +506,21 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         }
     }
 
+    /// <summary>How loud the bus goes out after its volume; silence for a bus that is gone, or an engine disposed.</summary>
+    public BusLevel LevelOf(BusId bus)
+    {
+        lock (_lock)
+        {
+            if (_disposed)
+                return default;
+
+            TakeReturns();
+            return bus == BusId.Master || _buses.Holds(bus.Slot, bus.Generation)
+                ? new BusLevel(_mixer.LevelOf(bus.Slot, 0), _mixer.LevelOf(bus.Slot, 1))
+                : default;
+        }
+    }
+
     /// <summary>For the output. <paramref name="format"/> is <see cref="AudioFormat.Default"/>.</summary>
     public void Render(Span<float> samples, AudioFormat format)
     {
@@ -478,7 +547,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         }
     }
 
-    /// <summary>Of a bus whose frames are kept (<see cref="KeepPlayed"/>), the last mixed into it, before its volume and
+    /// <summary>Of a bus whose frames are recorded (<see cref="RecordPlayed"/>), the last mixed into it, before its volume and
     /// its mute, as many as <paramref name="frames"/> holds (stereo, side by side), up to <see cref="PlayedCapacity"/>;
     /// how many there were. For what shows the sound - a spectrum, a level meter. None of a bus that keeps none, is
     /// gone, or is no bus of this engine's.</summary>
@@ -491,10 +560,10 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         }
     }
 
-    /// <summary>From now on, the frames mixed into <paramref name="bus"/> are kept before its volume, and what plays
+    /// <summary>From now on, the frames mixed into <paramref name="bus"/> are stored before its volume, and what plays
     /// through it is mixed however quiet it is heard - silent, but there to be shown; ranked by how loud it is heard,
     /// it gives its place up first.</summary>
-    internal void KeepPlayed(BusId bus)
+    internal void RecordPlayed(BusId bus)
     {
         lock (_lock)
         {
@@ -548,6 +617,7 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
             }
         }
 
+        StopRecordings();
         _streamer.Dispose();
     }
 
@@ -604,6 +674,8 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
     private static bool IsFinite(Vector3F vector) =>
         float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
 
+    private static bool IsAxis(Vector3F vector) => IsFinite(vector) && vector != Vector3F.Zero;
+
     private static void CheckPan(float pan)
     {
         if (pan is not (>= -1 and <= 1))
@@ -631,6 +703,21 @@ public sealed class AudioEngine : IAudioRenderer, IDisposable
         }
 
         throw new ArgumentException("The engine has no such bus.", nameof(bus));
+    }
+
+    private void CheckSends(in VoiceSends sends)
+    {
+        CheckSend(sends.First);
+        CheckSend(sends.Second);
+    }
+
+    private void CheckSend(in VoiceSend send)
+    {
+        CheckVolume(send.Volume);
+        if (send.Volume > 0)
+        {
+            SlotOf(send.Bus);
+        }
     }
 
     private bool LeadsTo(int bus, int other)

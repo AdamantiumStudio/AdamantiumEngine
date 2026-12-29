@@ -6,6 +6,7 @@ using Adamantium.Graphics;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Vertices;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;

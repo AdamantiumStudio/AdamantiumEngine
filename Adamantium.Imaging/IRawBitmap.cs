@@ -6,14 +6,14 @@ public interface IRawBitmap
     
     public uint Height { get; }
     
-    public SurfaceFormat PixelFormat { get; }
+    public SurfaceFormat Format { get; }
 
     /// <summary>The bytes of one frame - whole blocks for a compressed format.</summary>
     public ulong TotalSizeInBytes
     {
         get
         {
-            var (row, rows) = TexelBlocks.Rows(PixelFormat, Width, Height);
+            var (row, rows) = TexelBlocks.Rows(Format, Width, Height);
             return (ulong)(row * rows);
         }
     }

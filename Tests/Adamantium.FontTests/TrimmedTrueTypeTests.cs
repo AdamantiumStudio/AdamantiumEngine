@@ -37,15 +37,15 @@ public class TrimmedTrueTypeTests
     [TestCase("head", "maxp", "loca", "glyf")]
     [TestCase("head", "loca", "glyf", "hhea", "hmtx")]
     [TestCase("head", "maxp", "loca", "glyf", "hmtx")]
-    public void SubsetWithOnlySomeTablesDrawsTheSameGlyphs(params string[] kept)
+    public void SubsetWithOnlySomeTablesDrawsTheSameGlyphs(params string[] included)
     {
         var tables = TablesOf(File.ReadAllBytes(FontPath));
         var whole = Whole();
 
-        var trimmed = Load(Sfnt(tables.Where(t => kept.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value)));
+        var trimmed = Load(Sfnt(tables.Where(t => included.Contains(t.Key)).ToDictionary(t => t.Key, t => t.Value)));
 
         AssertSameOutlines(trimmed, whole);
-        if (kept.Contains("hmtx"))
+        if (included.Contains("hmtx"))
         {
             Assert.That(trimmed.Glyphs.Select(g => g.AdvanceWidth), Is.EqualTo(whole.Glyphs.Select(g => g.AdvanceWidth)));
         }

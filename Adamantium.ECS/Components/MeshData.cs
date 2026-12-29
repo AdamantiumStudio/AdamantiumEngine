@@ -1,8 +1,8 @@
 using System;
 using Adamantium.ECS.Components;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.MVVM;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.ECS.Components
 {
@@ -16,7 +16,7 @@ namespace Adamantium.ECS.Components
         [Bindable] private bool isWireFrame;
         [Bindable] private bool depthTestEnabled = true;
         [Bindable] private bool depthWriteEnabled = true;
-        [Bindable] private PrimitiveTopology? topologyOverride;
+        [Bindable] private PrimitiveType? topologyOverride;
         // Whether the scene's drawing draws the mesh: off, it is still picked by, for what draws it its own way.
         [Bindable] private bool isDrawn = true;
 

@@ -60,6 +60,8 @@ public sealed class TextAttributes
 
     public Color? Foreground { get; init; }
 
+    public object Paint { get; init; }
+
     /// <summary>Fill behind the text, as high as the line.</summary>
     public Color? Background { get; init; }
 
@@ -116,6 +118,7 @@ public sealed class TextAttributes
             ObjectSize = over.ObjectSize ?? ObjectSize,
             ColorPalette = over.ColorPalette ?? ColorPalette,
             Foreground = over.Foreground ?? Foreground,
+            Paint = over.Paint ?? (over.Foreground == null ? Paint : null),
             Background = over.Background ?? Background,
             Decorations = over.Decorations ?? Decorations,
             DecorationColor = over.DecorationColor ?? DecorationColor,

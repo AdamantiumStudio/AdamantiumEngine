@@ -305,8 +305,8 @@ public class ContentBuilderTests
             Assert.That(builder.GetImporterName("notes.txt"), Is.Null);
             Assert.That(settings.Select(setting => setting.Name), Is.EqualTo((string[])["Scale", "UpAxis", "Normals", "Animations"]));
             Assert.That(settings.Select(setting => setting.Kind), Is.EqualTo((ImportSettingKind[])
-                [ImportSettingKind.Number, ImportSettingKind.Choice, ImportSettingKind.Choice, ImportSettingKind.Toggle]));
-            Assert.That(settings[1].Choices.Select(choice => choice.Value), Is.EqualTo((string[])["File", "Y", "Z"]));
+                [ImportSettingKind.Number, ImportSettingKind.List, ImportSettingKind.List, ImportSettingKind.Toggle]));
+            Assert.That(settings[1].Values.Select(each => each.Value), Is.EqualTo((string[])["File", "Y", "Z"]));
             Assert.That(builder.GetSettings("Nothing"), Is.Empty);
         });
     }
@@ -331,7 +331,7 @@ public class ContentBuilderTests
     }
 
     [Test]
-    public void AnAssetFileOfAnotherFormatVersion_IsKeptAsItIs_WithAWarning()
+    public void AnAssetFileOfAnotherFormatVersion_IsLeftAsItIs_WithAWarning()
     {
         Write("Models/triangle.obj", Triangle);
         Build("Models/triangle.obj");
@@ -512,7 +512,7 @@ public class ContentBuilderTests
     }
 
     [Test]
-    public void ACompanionAnotherAssetStillWrites_IsKept()
+    public void ACompanionAnotherAssetStillWrites_Stays()
     {
         Directory.CreateDirectory(_output);
         File.WriteAllText(Path.Combine(_output, "x.aemf"), "x");
@@ -812,6 +812,25 @@ public class ContentBuilderTests
         });
     }
 
+    // A part with nothing edited but where its plate stands is an edited part too.
+    [Test]
+    public void WriteEdits_PutsInAPartWhosePlateAloneWasMoved()
+    {
+        var asset = ImportTriangle();
+        var place = new ControlsPlaceEdits { Position = new(1, 2, 3) };
+        var edits = new ModelEdits();
+        edits.Parts[""] = new PartEdits
+        {
+            ControlsPlaces = new Dictionary<string, ControlsPlaceEdits> { ["Screen"] = place }
+        };
+
+        ContentBuilder.WriteEdits(_project, asset, edits);
+
+        var written = AssetFile.Read(asset, AssetFileSection.Edits).Edits;
+        Assert.That(written, Is.Not.Null);
+        Assert.That(ModelEditsSerializer.Deserialize(written).Parts[""].ControlsPlaces["Screen"], Is.EqualTo(place));
+    }
+
     [Test]
     public void AModelImportedAgain_KeepsItsEdits()
     {
@@ -826,8 +845,8 @@ public class ContentBuilderTests
         Assert.Multiple(() =>
         {
             Assert.That(result.Imported, Has.Count.EqualTo(1), "the model was imported again");
-            var kept = ModelEditsSerializer.Deserialize(AssetFile.Read(asset, AssetFileSection.Edits).Edits);
-            Assert.That(kept.Parts[""].Body.Mass, Is.EqualTo(50));
+            var carried = ModelEditsSerializer.Deserialize(AssetFile.Read(asset, AssetFileSection.Edits).Edits);
+            Assert.That(carried.Parts[""].Body.Mass, Is.EqualTo(50));
         });
     }
 
@@ -856,13 +875,13 @@ public class ContentBuilderTests
         }
 
         var pictured = ContentBuilder.WriteThumbnail(_project, asset, [1, 2, 3], File.GetLastWriteTimeUtc(asset));
-        var keptThroughThePicture = AssetFile.Read(asset, AssetFileSection.Edits).Edits;
+        var throughThePicture = AssetFile.Read(asset, AssetFileSection.Edits).Edits;
         var edited = ContentBuilder.WriteEdits(_project, asset, BodyOnTheRoot());
 
         Assert.Multiple(() =>
         {
             Assert.That(pictured, Is.True);
-            Assert.That(keptThroughThePicture, Is.EqualTo(new byte[] { 0xC1 }));
+            Assert.That(throughThePicture, Is.EqualTo(new byte[] { 0xC1 }));
             Assert.That(edited, Is.True);
             var replaced = ModelEditsSerializer.Deserialize(AssetFile.Read(asset, AssetFileSection.Edits).Edits);
             Assert.That(replaced.Parts[""].Body.Mass, Is.EqualTo(50));

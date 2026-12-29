@@ -54,7 +54,7 @@ public sealed class DeviceMemoryCensus
     public long StagingBytes { get; }
 
     /// <summary>Counts the resources of every device made on <paramref name="main"/>.</summary>
-    public static DeviceMemoryCensus Take(MainGraphicsDevice main)
+    public static DeviceMemoryCensus Take(IMainGraphicsDevice main)
     {
         ArgumentNullException.ThrowIfNull(main);
         var resources = new List<GraphicsResource>();
@@ -81,7 +81,7 @@ public sealed class DeviceMemoryCensus
             }
 
             var bytes = resource.DeviceMemoryBytes;
-            if (resource is Texture)
+            if (resource is ITexture)
             {
                 listedImageBytes += bytes;
             }
@@ -94,12 +94,11 @@ public sealed class DeviceMemoryCensus
             groups[key] = (grouped.Count + 1, grouped.Bytes + bytes);
         }
 
-        var blockBytes = main.MemoryAllocator is DeviceMemoryAllocator allocator ? allocator.BytesInBlocks : 0;
         return new DeviceMemoryCensus(
             kinds.Select(pair => (pair.Key, pair.Value.Count, pair.Value.Bytes)).OrderByDescending(kind => kind.Bytes).ToList(),
             groups.Select(pair => (pair.Key.Kind, pair.Key.Name, pair.Key.Shape, pair.Value.Count, pair.Value.Bytes))
                 .OrderByDescending(group => group.Bytes).ToList(),
-            blockBytes, listedImageBytes, main.ImageBytes, main.StagingBytes);
+            main.MemoryBlockBytes, listedImageBytes, main.ImageBytes, main.StagingBytes);
     }
 
     /// <summary>The census as text: the totals, every kind, and the <paramref name="largest"/> largest groups.</summary>
@@ -130,8 +129,8 @@ public sealed class DeviceMemoryCensus
 
     private static string ShapeOf(GraphicsResource resource) => resource switch
     {
-        Texture texture => ShapeOf(texture.Description),
-        Buffer buffer => buffer.Usage.ToString(),
+        ITexture texture => ShapeOf(texture.Description),
+        IBuffer buffer => buffer.Usage.ToString(),
         _ => string.Empty,
     };
 

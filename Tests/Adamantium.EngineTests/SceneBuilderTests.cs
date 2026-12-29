@@ -55,19 +55,20 @@ public class SceneBuilderTests
         scene.Models.Add(new SceneModel
         {
             Uid = 1, Name = "Robot A", Asset = RobotAsset, Position = new WorldPosition(4, 0, -2),
-            Rotation = new QuaternionF(0, 0.7071068f, 0, 0.7071068f), Scale = new Vector3F(2, 2, 2)
+            Rotation = new Quaternion<double>(0, 0.7071068, 0, 0.7071068), Scale = new Vector3F(2, 2, 2)
         });
         scene.Models.Add(new SceneModel { Uid = 2, Name = "Robot B", Asset = RobotAsset, Position = new WorldPosition(-4, 0, 0) });
         scene.Lights.Add(new SceneLight
         {
             Uid = 10, Name = "Lamp", Type = LightType.Spot, Parent = 1, Position = new WorldPosition(0, 3, 0),
+            IsLightEnabled = false,
             Color = new Vector3F(1, 0.5f, 0.25f), Intensity = 3, Range = 15, InnerSpotAngle = 20, OuterSpotAngle = 35,
-            Shadows = true
+            Shadows = true, SourceRadius = 0.2f, SourceAngle = 2
         });
         scene.Cameras.Add(new SceneCamera
         {
             Uid = 20, Name = "Intro", Position = new WorldPosition(10, 4, 10), FieldOfView = 50, Near = 0.5f,
-            Far = 900, Type = CameraType.ThirdPersonFree, Rotation = new QuaternionF(0, 0.47942555f, 0, 0.87758255f)
+            Far = 900, Type = CameraType.ThirdPersonFree, Rotation = new Quaternion<double>(0, 0.47942555, 0, 0.87758255)
         });
         scene.Markers.Add(new SceneMarker { Uid = 40, Name = "Props", Kind = SceneMarkerKind.Group, Position = new WorldPosition(100, 0, 0) });
         var crate = new SceneShape
@@ -105,25 +106,52 @@ public class SceneBuilderTests
     {
         var scene = new SceneFile
         {
-            Environment = new SceneEnvironmentEntry { HighDynamicRange = true, Exposure = -1, Glow = 0.1f }
+            Environment = new SceneEnvironmentEntry
+            {
+                Time = 36.5, TimeSpeed = 1000, HighDynamicRange = true, Exposure = -1, Glow = 0.1f,
+                HasTracedReflections = true
+            }
         };
         await Build(scene);
         var environment = universe.EntityWorld.MainScene.Environment;
+        var hadReflections = environment.HasTracedReflections;
 
         var back = SceneCapture.Capture(universe.EntityWorld.MainScene).Environment;
         var built = (environment.HighDynamicRange, environment.Exposure, environment.Glow);
+        var time = (environment.Time, environment.TimeSpeed);
         await Build(new SceneFile());
 
         Assert.Multiple(() =>
         {
             Assert.That(built, Is.EqualTo((true, -1f, 0.1f)));
-            Assert.That((back.HighDynamicRange, back.Exposure, back.Glow), Is.EqualTo((true, -1f, 0.1f)));
+            Assert.That(time, Is.EqualTo((36.5, 1000d)));
+            Assert.That(back, Is.EqualTo(scene.Environment));
+            Assert.That(hadReflections, Is.True);
             Assert.That(environment.HighDynamicRange, Is.False, "a file without the section");
+            Assert.That(environment.HasTracedReflections, Is.False, "a file without the section");
+            Assert.That((environment.Time, environment.TimeSpeed), Is.EqualTo((0d, 60d)), "a file without the section");
             Assert.That(SceneCapture.Capture(universe.EntityWorld.MainScene).Environment, Is.Null);
         });
     }
 
-    // A skybox is kept on its entity as the components a scene keeps by type are - its asset, strength and turn - and
+    // The HUD a scene's file names is the scene's, and written back; a file naming none takes it away.
+    [Test]
+    public async Task TheScenesHud_IsBuiltIntoTheScene_AndWrittenBack()
+    {
+        await Build(new SceneFile { Hud = "Drive.GameHud" });
+        var built = universe.EntityWorld.MainScene.Hud;
+        var back = SceneCapture.Capture(universe.EntityWorld.MainScene).Hud;
+        await Build(new SceneFile());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(built, Is.EqualTo("Drive.GameHud"));
+            Assert.That(back, Is.EqualTo("Drive.GameHud"));
+            Assert.That(universe.EntityWorld.MainScene.Hud, Is.Null, "a file naming none");
+        });
+    }
+
+    // A skybox is saved on its entity as the components a scene keeps by type are - its asset, strength and turn - and
     // built back so, its entity shown as a skybox; the builder loads none of its cube, which what draws it loads.
     [Test]
     public async Task ASkybox_IsWrittenAndBuiltBack_WithoutLoadingItsCube()
@@ -131,7 +159,7 @@ public class SceneBuilderTests
         var entity = new Entity(null, "Sky");
         entity.AddComponent(new Marker());
         entity.AddComponent(new Skybox { TexturePath = "Skyboxes/Studio.dds", Strength = 2 });
-        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, 1f);
+        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitY, 1);
         universe.EntityWorld.EntityManager.AddEntity(entity, universe.EntityWorld.MainScene);
         universe.EntityWorld.ForceUpdate();
         var file = SceneCapture.Capture(universe.EntityWorld.MainScene);
@@ -153,8 +181,8 @@ public class SceneBuilderTests
         });
     }
 
-    // An environment capture is kept on its entity with its box, blend band, resolution and range, and built back so,
-    // its entity shown as a capture; nothing it captured is kept.
+    // An environment capture is saved on its entity with its box, blend band, resolution and range, and built back so,
+    // its entity shown as a capture; nothing it captured is saved.
     [Test]
     public async Task AnEnvironmentCapture_IsWrittenAndBuiltBack_WithoutItsCubes()
     {
@@ -180,7 +208,7 @@ public class SceneBuilderTests
             Assert.That(capture?.BlendDistance, Is.EqualTo(0.5f));
             Assert.That(capture?.Resolution, Is.EqualTo(256u));
             Assert.That(capture?.Range, Is.EqualTo(25f));
-            Assert.That(capture?.Reflection, Is.Null, "no cube kept");
+            Assert.That(capture?.Reflection, Is.Null, "no cube saved");
             Assert.That(built.IconKey, Is.EqualTo(EntityIconKeys.EnvironmentCapture));
         });
     }
@@ -367,20 +395,23 @@ public class SceneBuilderTests
                 Is.EqualTo(new[] { ((UInt128)1, "Robot A", RobotAsset), ((UInt128)2, "Robot B", RobotAsset) }));
             var robot = back.Models[0];
             Assert.That(robot.Position, Is.EqualTo(new WorldPosition(4, 0, -2)));
-            Assert.That(robot.Rotation, Is.EqualTo(new QuaternionF(0, 0.7071068f, 0, 0.7071068f)));
+            Assert.That(robot.Rotation, Is.EqualTo(Quaternion<double>.Normalize(new Quaternion<double>(0, 0.7071068, 0, 0.7071068))));
             Assert.That(robot.Scale, Is.EqualTo(new Vector3F(2, 2, 2)));
 
             var lamp = back.Lights.Single();
             Assert.That((lamp.Uid, lamp.Parent, lamp.Type), Is.EqualTo(((UInt128)10, (UInt128?)1, LightType.Spot)));
+            Assert.That((lamp.IsLightEnabled, lamp.IsEnabled), Is.EqualTo((false, true)));
             Assert.That(lamp.Position, Is.EqualTo(new WorldPosition(0, 3, 0)));
             Assert.That(lamp.Color, Is.EqualTo(new Vector3F(1, 0.5f, 0.25f)));
             Assert.That((lamp.Intensity, lamp.Range, lamp.Shadows), Is.EqualTo((3f, 15f, true)));
             Assert.That(lamp.InnerSpotAngle, Is.EqualTo(20).Within(1e-4));
             Assert.That(lamp.OuterSpotAngle, Is.EqualTo(35).Within(1e-4));
+            Assert.That(lamp.SourceRadius, Is.EqualTo(0.2f));
+            Assert.That(lamp.SourceAngle, Is.EqualTo(2).Within(1e-4));
 
             var intro = back.Cameras.Single();
             Assert.That((intro.Uid, intro.Name, intro.Type), Is.EqualTo(((UInt128)20, "Intro", CameraType.ThirdPersonFree)));
-            Assert.That(intro.Rotation, Is.EqualTo(new QuaternionF(0, 0.47942555f, 0, 0.87758255f)));
+            Assert.That(intro.Rotation, Is.EqualTo(new QuaternionF(0, 0.47942555f, 0, 0.87758255f).As<double>()), "a camera turns in float");
 
             var props = back.Markers.Single();
             Assert.That((props.Uid, props.Kind, props.Position), Is.EqualTo(((UInt128)40, SceneMarkerKind.Group, new WorldPosition(100, 0, 0))));
@@ -497,8 +528,80 @@ public class SceneBuilderTests
         });
     }
 
+    // What is copied out of a scene and added to it again stands beside the original, moved, under ids of its own.
+    [Test]
+    public async Task WhatIsCopiedOutOfAScene_IsAddedBesideIt_UnderIdsOfItsOwn()
+    {
+        var scene = Sample();
+        scene.Environment = new SceneEnvironmentEntry { Exposure = -1 };
+        scene.Markers[0].Joints = [new SceneJoint { Kind = Adamantium.DarkMatter.JointKind.Fixed, Connected = 50 }];
+        var entities = await Build(scene);
+        var robot = entities.Single(entity => entity.Name == "Robot A");
+        var props = entities.Single(entity => entity.Name == "Props");
+        var crate = entities.Single(entity => entity.Name == "Crate");
+        var builder = new SceneBuilder(universe.EntityWorld.MainScene, assets);
+
+        var copied = SceneCapture.Capture([robot, props, crate]);
+        var models = await builder.LoadModelsAsync(copied);
+        var added = builder.Add(copied, models, new Vector3<double>(0, 0, 10));
+        universe.EntityWorld.ForceUpdate();
+        var again = builder.Add(copied, models, new Vector3<double>(0, 0, 20));
+        universe.EntityWorld.ForceUpdate();
+
+        var newRobot = added.Single(entity => entity.Name == "Robot A");
+        var newCrate = added.Single(entity => entity.Name == "Crate");
+        var newProps = added.Single(entity => entity.Name == "Props");
+        Assert.Multiple(() =>
+        {
+            Assert.That(added.Select(entity => entity.Name), Is.EquivalentTo(new[] { "Robot A", "Lamp", "Props", "Crate" }));
+            Assert.That(added.Concat(again).Concat(entities).Select(entity => entity.Uid), Is.Unique);
+            Assert.That(newRobot.Transform.Position.ToVector(), Is.EqualTo(new Vector3<double>(4, 0, 8)));
+            Assert.That(again.Single(entity => entity.Name == "Robot A").Transform.Position.Z, Is.EqualTo(18));
+            Assert.That(newRobot.GetComponent<Patrol>().Speed, Is.EqualTo(2.5f));
+            Assert.That(newRobot.GetComponent<Patrol>(), Is.Not.SameAs(robot.GetComponent<Patrol>()));
+            Assert.That(newCrate.Owner, Is.SameAs(newProps));
+            Assert.That(newCrate.Transform.Position, Is.EqualTo(crate.Transform.Position), "where it stood in what came with it");
+            Assert.That(newProps.GetComponent<Joint>()?.ConnectedBody, Is.SameAs(newCrate), "the one copied with it");
+            Assert.That(universe.EntityWorld.MainScene.Environment.Exposure, Is.EqualTo(-1), "the scene's own");
+        });
+    }
+
+    [Test]
+    public async Task WhatHoldsToAnEntityNotCopied_HoldsToItStill()
+    {
+        var scene = Sample();
+        scene.SpawnPoints[0].Joints = [new SceneJoint { Kind = Adamantium.DarkMatter.JointKind.Fixed, Connected = 50 }];
+        var entities = await Build(scene);
+        var builder = new SceneBuilder(universe.EntityWorld.MainScene, assets);
+
+        var copied = SceneCapture.Capture([entities.Single(entity => entity.Name == "Start")]);
+        var added = builder.Add(copied, await builder.LoadModelsAsync(copied), new Vector3<double>(0, 0, 10));
+
+        Assert.That(added.Single().GetComponent<Joint>()?.ConnectedBody,
+            Is.SameAs(entities.Single(entity => entity.Name == "Crate")));
+    }
+
+    // One copied out of what it stands in stands where it stood, as big as it was.
+    [Test]
+    public async Task APartCopiedWithoutWhatItStandsIn_StandsWhereItStood()
+    {
+        var entities = await Build(Sample());
+        var props = entities.Single(entity => entity.Name == "Props");
+        props.Transform.SetScaleFactor(3);
+
+        var copied = SceneCapture.Capture([entities.Single(entity => entity.Name == "Crate")]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(copied.Markers, Is.Empty);
+            Assert.That(copied.Shapes.Single().Parent, Is.Null);
+            Assert.That(copied.Shapes.Single().Position, Is.EqualTo(new WorldPosition(103, 0, 0)));
+            Assert.That(copied.Shapes.Single().Scale, Is.EqualTo(new Vector3F(6, 6, 6)));
+        });
+    }
+
     // A transient entity - made again whenever it is needed - is left out of the scene saved, with what stands under it,
-    // and the scene says it keeps neither; the entity it stands under is kept.
+    // and the scene says it keeps neither; the entity it stands under is saved.
     [Test]
     public void ATransientEntity_IsNotWritten_NorWhatStandsUnderIt()
     {
@@ -516,9 +619,9 @@ public class SceneBuilderTests
         Assert.Multiple(() =>
         {
             Assert.That(back.Markers.Select(marker => marker.Name), Is.EqualTo(new[] { "Ground" }));
-            Assert.That(SceneCapture.Keeps(ground), Is.True);
-            Assert.That(SceneCapture.Keeps(piece), Is.False);
-            Assert.That(SceneCapture.Keeps(under), Is.False, "under a transient entity");
+            Assert.That(SceneCapture.IsSaved(ground), Is.True);
+            Assert.That(SceneCapture.IsSaved(piece), Is.False);
+            Assert.That(SceneCapture.IsSaved(under), Is.False, "under a transient entity");
             Assert.That(piece.Duplicate().IsTransient, Is.True, "a copy is made again as it was");
         });
     }
@@ -564,7 +667,7 @@ public class SceneBuilderTests
     }
 
     [Test]
-    public async Task TwoComponentsWhoseCodeIsNotLoaded_OnOneEntity_AreBothKept()
+    public async Task TwoComponentsWhoseCodeIsNotLoaded_OnOneEntity_BothStay()
     {
         var scene = new SceneFile();
         scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = 1, Name = "Start" });
@@ -578,7 +681,7 @@ public class SceneBuilderTests
     }
 
     [Test]
-    public async Task AnInspectorComponentOfTheEngine_IsKeptByItsTypeAndFields_LikeTheGames()
+    public async Task AnInspectorComponentOfTheEngine_IsSavedByItsTypeAndFields_LikeTheGames()
     {
         var scene = new SceneFile();
         scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Mast" });
@@ -604,7 +707,7 @@ public class SceneBuilderTests
     }
 
     [Test]
-    public async Task AnInspectorComponentTurnedOff_IsKeptOff()
+    public async Task AnInspectorComponentTurnedOff_StaysOff()
     {
         var scene = new SceneFile();
         scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Post" });
@@ -623,7 +726,7 @@ public class SceneBuilderTests
     }
 
     [Test]
-    public async Task AComponentWithASectionOfItsOwn_NamedAmongTheComponents_IsKeptAsItWasRead()
+    public async Task AComponentWithASectionOfItsOwn_NamedAmongTheComponents_StaysAsItWasRead()
     {
         var scene = new SceneFile();
         scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Mast" });
@@ -684,11 +787,61 @@ public class SceneBuilderTests
     }
 
     [Test]
+    public async Task ACameraStoppedFromReturningOnItsOwn_StaysSo_BothWays()
+    {
+        var scene = new SceneFile();
+        scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Car" });
+        scene.Cameras.Add(new SceneCamera
+        {
+            Uid = 2, Name = "Chase", Parent = 1, Type = CameraType.ThirdPersonLocked, ReturnsOnItsOwn = false,
+            IsGameCamera = true
+        });
+
+        var entities = await Build(scene);
+        var back = SceneCapture.Capture(universe.EntityWorld.MainScene);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(entities.Single(entity => entity.Name == "Chase").GetComponent<Camera>().ReturnsOnItsOwn, Is.False);
+            Assert.That(back.Cameras.Single().ReturnsOnItsOwn, Is.False);
+            Assert.That(back.Cameras.Single().IsGameCamera, Is.True);
+        });
+    }
+
+    // A camera following what it stands in, as far from it as it stood when written: not in its middle once read back.
+    [Test]
+    public async Task AThirdPersonCamerasDistance_IsPreserved_BothWays()
+    {
+        var scene = new SceneFile();
+        scene.Markers.Add(new SceneMarker { Uid = 1, Name = "Car" });
+        scene.Cameras.Add(new SceneCamera
+        {
+            Uid = 2, Name = "Chase", Parent = 1, Position = new WorldPosition(0, -2, 6),
+            Type = CameraType.ThirdPersonLocked, Distance = 6.5
+        });
+        scene.Cameras.Add(new SceneCamera { Uid = 3, Name = "Free", Distance = 4 });
+
+        var entities = await Build(scene);
+        var chase = entities.Single(entity => entity.Name == "Chase").GetComponent<Camera>();
+        var free = entities.Single(entity => entity.Name == "Free").GetComponent<Camera>();
+        var back = SceneCapture.Capture(universe.EntityWorld.MainScene);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(chase.Radius, Is.EqualTo(6.5), "read");
+            Assert.That(chase.LookPoint, Is.Null, "it looks at what it follows");
+            Assert.That(free.Radius, Is.Zero, "a free camera orbits nothing");
+            Assert.That(back.Cameras.Single(camera => camera.Name == "Chase").Distance, Is.EqualTo(6.5), "written");
+            Assert.That(back.Cameras.Single(camera => camera.Name == "Free").Distance, Is.Zero);
+        });
+    }
+
+    [Test]
     public async Task ACamerasRotation_IsTheWayItFaces_AsAnyOtherEntrys()
     {
         var facing = new QuaternionF(0, 0.47942555f, 0, 0.87758255f);
         var scene = new SceneFile();
-        scene.Cameras.Add(new SceneCamera { Uid = 1, Name = "Intro", Rotation = facing });
+        scene.Cameras.Add(new SceneCamera { Uid = 1, Name = "Intro", Rotation = facing.As<double>() });
 
         var entities = await Build(scene);
 
@@ -714,14 +867,14 @@ public class SceneBuilderTests
     public async Task ARotationThatIsNone_IsTakenAsNone()
     {
         var scene = new SceneFile();
-        scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = 1, Name = "Start", Rotation = new QuaternionF(0, 0, 0, 0) });
-        scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = 2, Name = "Turned", Rotation = new QuaternionF(0, 1, 0, 1) });
+        scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = 1, Name = "Start", Rotation = new Quaternion<double>(0, 0, 0, 0) });
+        scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = 2, Name = "Turned", Rotation = new Quaternion<double>(0, 1, 0, 1) });
 
         var entities = await Build(scene);
 
         Assert.Multiple(() =>
         {
-            Assert.That(entities[0].Transform.Rotation, Is.EqualTo(QuaternionF.Identity));
+            Assert.That(entities[0].Transform.Rotation, Is.EqualTo(Quaternion<double>.Identity));
             Assert.That(entities[1].Transform.Rotation.IsNormalized, Is.True);
         });
     }

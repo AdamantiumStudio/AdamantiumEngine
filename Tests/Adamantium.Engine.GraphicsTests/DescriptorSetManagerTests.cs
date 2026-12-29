@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using System.Linq;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Vulkan;
+using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 
@@ -16,7 +18,7 @@ public class DescriptorSetManagerTests
         var settings = GraphicsSettings.CreateDefault();
         settings.DescriptorModel = DescriptorModel.Sets;
         settings.TextureArrayCapacity = 2;
-        var main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), settings, "TextureArrayGrows", false);
+        var main = GpuFixture.CreateMain(settings, "TextureArrayGrows");
         var textures = new List<ITexture>();
         try
         {
@@ -60,7 +62,7 @@ public class DescriptorSetManagerTests
         var settings = GraphicsSettings.CreateDefault();
         settings.DescriptorModel = DescriptorModel.Sets;
         settings.TextureArrayCapacity = uint.MaxValue;
-        var main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), settings, "TextureArrayBound", false);
+        var main = GpuFixture.CreateMain(settings, "TextureArrayBound");
         try
         {
             var manager = (DescriptorSetManager)main.DescriptorManager;
@@ -89,13 +91,12 @@ public class DescriptorSetManagerTests
         ArrayLayers = 1,
         MipLevels = 1,
         Samples = MSAALevel.None,
-        Format = Format.R8G8B8A8_UNORM,
-        InitialLayout = ImageLayout.Undefined,
-        DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-        ImageType = ImageType._2d,
-        ImageAspect = ImageAspectFlagBits.ColorBit,
-        ImageTiling = ImageTiling.Optimal,
-        Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit,
+        Format = PixelFormat.R8G8B8A8_UNORM,
+        InitialLayout = TextureLayout.Undefined,
+        DesiredImageLayout = TextureLayout.ShaderRead,
+        ImageAspect = TextureAspects.Color,
+        ImageTiling = TextureTiling.Optimal,
+        Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
         Dimension = Adamantium.Imaging.TextureDimension.Texture2D
     };
 }

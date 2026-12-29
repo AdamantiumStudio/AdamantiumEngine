@@ -88,6 +88,35 @@ public class CameraOrbitInputTests
         });
     }
 
+    // A planet that flies takes its camera along each frame: the point the orbit goes about goes with them.
+    [Test]
+    public void ThePivot_GoesAlong_WhenTheCameraIsCarriedInTheMiddleOfTheOrbit()
+    {
+        var cube = new Entity(null, "Cube");
+        cube.Transform.Position = new WorldPosition(0, 0, 20);
+        cube.AddComponent(new MeshData { Mesh = Shapes.Cube.GenerateGeometry(GeometryType.Solid, 2.0, 2.0, 2.0) });
+        universe.EntityWorld.EntityManager.AddEntity(cube);
+        output.Pointer = new Vector2F(400, 300);
+        Frame();
+        output.Key(Keys.LeftAlt, InputType.Down);
+        output.Button(MouseButton.Right, InputType.Down);
+        Frame();
+        var away = new Vector3<double>(5000, 0, 0);
+        for (int i = 1; i <= 5; i++)
+        {
+            var from = cube.Transform.Position;
+            cube.Transform.Position = from + away;
+            camera.Carry(from, cube.Transform.Position, Quaternion<double>.Identity);
+            output.Pointer = new Vector2F(400 + 20 * i, 300 + 8 * i);
+            output.Move(20, 8);
+            Frame();
+        }
+
+        var face = cube.Transform.Position - new Vector3<double>(0, 0, 1);
+        Assert.That((camera.Owner.Transform.Position - face).Length(), Is.EqualTo(29).Within(0.1),
+            "as far from the cube that took it along");
+    }
+
     // The pivot is taken as the chord goes down, before the drag moves: a flick that leaves the cube at once still
     // orbits about the point of it the pointer was on.
     [Test]
@@ -174,6 +203,26 @@ public class CameraOrbitInputTests
             Assert.That(camera.Owner.Transform.Position, Is.EqualTo(new WorldPosition(0, 0, -10)), "it stays where it is");
             Assert.That(camera.Rotation, Is.Not.EqualTo(rotation), "and turns");
         });
+    }
+
+    // The free mode frees the plain look as it frees the orbit: it goes on over the top, where the other stops short.
+    [TestCase(CameraOrbitStyle.Turntable, false)]
+    [TestCase(CameraOrbitStyle.Trackball, true)]
+    public void TheRightButtonAlone_GoesOverTheTop_InTheFreeModeOnly(CameraOrbitStyle style, bool over)
+    {
+        output.OrbitStyle = style;
+        output.Pointer = new Vector2F(400, 300);
+        output.Button(MouseButton.Right, InputType.Down);
+        Frame();
+        var turned = 0f;
+        for (var i = 0; i < 2000 && turned < 120; i++)
+        {
+            output.Move(0, 40);
+            turned += 40 * camera.MouseSensitivity / 120;
+            Frame();
+        }
+
+        Assert.That(Matrix4x4.CreateFromQuaternion<float>(camera.Rotation).M22 < 0, Is.EqualTo(over));
     }
 
     // A trackpad has no right button to drag with: two fingers with Alt do it, about what is under the pointer.
@@ -284,7 +333,7 @@ public class CameraOrbitInputTests
         Assert.That(after.X, Is.EqualTo(before.X).Within(0.5), "the cube stays under the pointer");
     }
 
-    // Alt kept down between two drags: the second goes about what the pointer is on then.
+    // Alt held down between two drags: the second goes about what the pointer is on then.
     [Test]
     public void ASecondDragWithAltStillDown_TakesAPointOfItsOwn()
     {
@@ -376,7 +425,6 @@ public class CameraOrbitInputTests
         output.Frame();
         universe.Satellites.Get<InputActions>().Update(output.Input, output.Input);
         input.Update(new AppTime { FrameTime = 1.0 / 60 });
-        camera.Update(new AppTime { FrameTime = 1.0 / 60 });
-        transforms.Update(new AppTime());
+        transforms.Update(new AppTime { FrameTime = 1.0 / 60 });
     }
 }

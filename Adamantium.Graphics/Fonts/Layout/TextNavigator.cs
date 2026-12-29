@@ -271,7 +271,8 @@ internal sealed class TextNavigator
             var strikeoutSize = font.StrikeoutSize > 0 ? font.StrikeoutSize * scale : thickness;
             var ascender = (font.Ascender > 0 ? font.Ascender : em * 0.8) * scale;
 
-            var lineColor = attributes.DecorationColor ?? attributes.Foreground;
+            var linePaint = attributes.DecorationColor == null ? attributes.Paint : null;
+            var lineColor = attributes.DecorationColor ?? (linePaint == null ? attributes.Foreground : null);
             var vertical = WritingMode == WritingMode.VerticalRightToLeft;
             var size = attributes.FontSize ?? fontSize;
             var runShift = Raise(_laid.Font, WritingMode, attributes, font, size, fontSize);
@@ -287,7 +288,18 @@ internal sealed class TextNavigator
                 }
             }
 
-            foreach (var segment in RangeSegments(Math.Max(run.Start, _laid.DropCapEnd), run.End))
+            if (attributes.Background is { } background)
+            {
+                foreach (var segment in RangeSegments(Math.Max(run.Start, _laid.DropCapEnd), run.End))
+                {
+                    adornments.Add(new TextAdornment(TextAdornmentKind.Background,
+                        Placed(new RectangleF((float)segment.Left, (float)LineTop(segment.Line),
+                            (float)(segment.Right - segment.Left),
+                            (float)LineMetric(_laid.LineHeights, segment.Line))), background));
+                }
+            }
+
+            foreach (var segment in RangeSegments(Math.Max(run.Start, _laid.DropCapEnd), run.End, upToWrap: true))
             {
                 var left = (float)segment.Left;
                 var width = (float)(segment.Right - segment.Left);
@@ -301,13 +313,6 @@ internal sealed class TextNavigator
                     : LineMetric(_laid.LineHeights, segment.Line) / 2) - shift;
                 var beside = axis - (attributes.FontSize ?? fontSize) / 2 - thickness;
                 var underlineTop = vertical ? beside - thickness : baseline - underline;
-                if (attributes.Background is { } background)
-                {
-                    adornments.Add(new TextAdornment(TextAdornmentKind.Background,
-                        Placed(new RectangleF(left, (float)LineTop(segment.Line), width,
-                            (float)LineMetric(_laid.LineHeights, segment.Line))), background));
-                }
-
                 if ((decorations & TextDecorations.Underline) != 0)
                 {
                     AddLine(TextDecorationLocation.Underline, thickness, 0, lineColor, null);
@@ -345,7 +350,7 @@ internal sealed class TextNavigator
                 {
                     adornments.Add(new TextAdornment(TextAdornmentKind.Squiggle,
                         Placed(new RectangleF(left, (float)(vertical ? beside - 3 * thickness : underlineTop), width,
-                            (float)(thickness * 3))), lineColor));
+                            (float)(thickness * 3))), lineColor) { Paint = linePaint });
                 }
 
                 void AddLine(TextDecorationLocation location, double lineThickness, double offset, Color? color,
@@ -374,7 +379,10 @@ internal sealed class TextNavigator
                         _ => TextAdornmentKind.Baseline,
                     };
                     adornments.Add(new TextAdornment(kind,
-                        Placed(new RectangleF(left, (float)(y + offset), width, (float)lineThickness)), color, dashes));
+                        Placed(new RectangleF(left, (float)(y + offset), width, (float)lineThickness)), color, dashes)
+                    {
+                        Paint = color == null ? linePaint : null,
+                    });
                 }
             }
         }
@@ -1164,12 +1172,31 @@ internal sealed class TextNavigator
         }
     }
 
-    private IEnumerable<(int Line, double Left, double Right)> RangeSegments(int start, int end)
+    private int WrappedInkEnd(int line)
+    {
+        var starts = LineStarts();
+        var end = starts[line + 1];
+        var text = Text ?? string.Empty;
+        if (line + 2 >= starts.Length || end > text.Length || end == 0 || IsHardBreak(text[end - 1]))
+        {
+            return end;
+        }
+
+        while (end > starts[line] && char.IsWhiteSpace(text[end - 1]))
+        {
+            end--;
+        }
+
+        return end;
+    }
+
+    private IEnumerable<(int Line, double Left, double Right)> RangeSegments(int start, int end, bool upToWrap = false)
     {
         var stops = Stops();
         start = Math.Max(0, start);
         end = Math.Min(end, stops.Length - 1);
         var line = -1;
+        var inkEnd = int.MaxValue;
         var pieces = new List<(double Left, double Right)>();
         for (var i = start; i < end; i++)
         {
@@ -1182,9 +1209,13 @@ internal sealed class TextNavigator
 
                 pieces.Clear();
                 line = stops[i].LineIndex;
+                inkEnd = upToWrap ? WrappedInkEnd(line) : int.MaxValue;
             }
 
-            pieces.Add((stops[i].Left, stops[i].Right));
+            if (i < inkEnd)
+            {
+                pieces.Add((stops[i].Left, stops[i].Right));
+            }
         }
 
         foreach (var piece in Merged(pieces))

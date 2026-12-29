@@ -11,7 +11,7 @@ using NUnit.Framework;
 
 namespace Adamantium.Engine.CompilerTests;
 
-/// <summary>What a glTF file says is all kept - what the engine uses and what it does not yet - and comes back the same
+/// <summary>What a glTF file says is all read - what the engine uses and what it does not yet - and comes back the same
 /// from a baked model.</summary>
 [TestFixture]
 public class GltfFullReadTests
@@ -33,7 +33,7 @@ public class GltfFullReadTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public void EveryObjectsOwnDataAndExtensions_AreKept_AsTheFileHasThem(bool baked)
+    public void EveryObjectsOwnDataAndExtensions_Stay_AsTheFileHasThem(bool baked)
     {
         var asset = new GltfTestAsset();
         var positions = asset.Floats("VEC3", 0, 0, 0, 1, 0, 0, 0, 1, 0);
@@ -96,10 +96,10 @@ public class GltfFullReadTests
         });
     }
 
-    // The second scene is shown; the first's node and one in no scene are kept apart, moved into the engine's axes too.
+    // The second scene is shown; the first's node and one in no scene are held separately, in the engine's axes too.
     [TestCase(false)]
     [TestCase(true)]
-    public void EveryScene_IsKept_AndNodesOutsideTheShownOne_AreKeptApart(bool baked)
+    public void EveryScene_IsRead_AndNodesOutsideTheShownOne_StaySeparate(bool baked)
     {
         var asset = new GltfTestAsset();
         var first = asset.Node(new JsonObject { ["name"] = "First", ["translation"] = new JsonArray(1f, 2f, 3f) });
@@ -130,7 +130,7 @@ public class GltfFullReadTests
     // Each channel as the file has it: a cubic spline's three numbers a key, a morph target's weights, a pointer.
     [TestCase(false)]
     [TestCase(true)]
-    public void AnAnimation_IsKept_AsTheFileHasIt(bool baked)
+    public void AnAnimation_IsPreserved_AsTheFileHasIt(bool baked)
     {
         var asset = new GltfTestAsset();
         var node = asset.Node(new JsonObject { ["name"] = "Door" });
@@ -187,7 +187,7 @@ public class GltfFullReadTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public void ASkinsSkeletonRoot_IsKept(bool baked)
+    public void ASkinsSkeletonRoot_IsPreserved(bool baked)
     {
         var asset = GltfImportTests.SkinnedTriangle(out var meshNode, out var hip, out _);
         asset.Array("skins")[0]["skeleton"] = hip;
@@ -197,11 +197,11 @@ public class GltfFullReadTests
         Assert.That(scene.Controllers[GltfConverter.NodeId(meshNode)].SkeletonRoot, Is.EqualTo(GltfConverter.NodeId(hip)));
     }
 
-    // The file's tangents are kept, turned as the normals are; the handedness turns over with v, which the engine
+    // The file's tangents are preserved, turned as the normals are; the handedness turns over with v, which the engine
     // counts from the top - the turn into its axes is no mirror.
     [TestCase(false)]
     [TestCase(true)]
-    public void TheFilesTangents_AreKept_InTheEnginesAxes(bool baked)
+    public void TheFilesTangents_ArePreserved_InTheEnginesAxes(bool baked)
     {
         var asset = new GltfTestAsset();
         var positions = asset.Floats("VEC3", 0, 0, 0, 1, 0, 0, 0, 1, 0);
@@ -219,12 +219,12 @@ public class GltfFullReadTests
             Is.EqualTo(new[] { (along.X, along.Y, along.Z, -1f), (along.X, along.Y, along.Z, -1f), (along.X, along.Y, along.Z, 1f) }));
     }
 
-    // Data a mesh has no array for is kept by its name, and stays with its vertex when like vertices are joined: the
-    // last vertex repeats the first but for its _ID, so it is kept apart. Both triangles face the same way: given no
+    // Data a mesh has no array for is stored by its name, and stays with its vertex when like vertices are joined: the
+    // last vertex repeats the first but for its _ID, so it stays separate. Both triangles face the same way: given no
     // normals the mesh gets flat ones, and triangles facing apart would split their shared corners besides.
     [TestCase(false)]
     [TestCase(true)]
-    public void EveryOtherAttribute_IsKeptByItsName_WithItsVertex(bool baked)
+    public void EveryOtherAttribute_IsStoredByItsName_WithItsVertex(bool baked)
     {
         var asset = new GltfTestAsset();
         var positions = asset.Floats("VEC3", 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0);
@@ -256,7 +256,7 @@ public class GltfFullReadTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public void MorphTargets_AreKept_WithTheirNamesAndWeights(bool baked)
+    public void MorphTargets_ArePreserved_WithTheirNamesAndWeights(bool baked)
     {
         var asset = new GltfTestAsset();
         var positions = asset.Floats("VEC3", 0, 0, 0, 1, 0, 0, 0, 1, 0);
@@ -292,7 +292,7 @@ public class GltfFullReadTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public void SamplersAndTextures_AreKept_WithEveryImageATextureHas(bool baked)
+    public void SamplersAndTextures_ArePreserved_WithEveryImageATextureHas(bool baked)
     {
         var asset = Triangle();
         asset.Array("images").Add(new JsonObject { ["uri"] = "data:image/png;base64,AAAA", ["name"] = "Bark" });
@@ -332,7 +332,7 @@ public class GltfFullReadTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public void EveryLayerOfAMaterial_IsKept_WithItsTextures(bool baked)
+    public void EveryLayerOfAMaterial_IsPreserved_WithItsTextures(bool baked)
     {
         var asset = Triangle(material: 0);
         asset.Array("images").Add(new JsonObject { ["uri"] = "data:image/png;base64,AAAA" });
@@ -398,7 +398,7 @@ public class GltfFullReadTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public void MaterialVariants_AreKept_WithEachMeshsMaterialInThem(bool baked)
+    public void MaterialVariants_ArePreserved_WithEachMeshsMaterialInThem(bool baked)
     {
         var asset = new GltfTestAsset();
         var positions = asset.Floats("VEC3", 0, 0, 0, 1, 0, 0, 0, 1, 0);
@@ -468,7 +468,7 @@ public class GltfFullReadTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public void CopiesOfAMesh_AreKept_InTheEnginesAxes(bool baked)
+    public void CopiesOfAMesh_ArePreserved_InTheEnginesAxes(bool baked)
     {
         var asset = new GltfTestAsset();
         var positions = asset.Floats("VEC3", 0, 0, 0, 1, 0, 0, 0, 1, 0);
@@ -501,7 +501,7 @@ public class GltfFullReadTests
 
     [TestCase(false)]
     [TestCase(true)]
-    public void MetadataPackets_AreKept(bool baked)
+    public void MetadataPackets_ArePreserved(bool baked)
     {
         var asset = Triangle();
         asset.Json["extensionsUsed"] = new JsonArray("KHR_xmp_json_ld");
@@ -605,7 +605,7 @@ public class GltfFullReadTests
         });
     }
 
-    // An animation that moves only nodes of a scene not shown makes no clip; it is kept as the file has it.
+    // An animation that moves only nodes of a scene not shown makes no clip; it stays as the file has it.
     [Test]
     public void AnAnimationOfAnotherScene_MakesNoClip()
     {
@@ -635,10 +635,10 @@ public class GltfFullReadTests
         });
     }
 
-    // Meshes, cameras and skins no node uses are kept; a file named as the root of the rest keeps them apart still.
+    // Meshes, cameras and skins no node uses are retained; a file named as the root of the rest keeps them apart still.
     [TestCase(false)]
     [TestCase(true)]
-    public void WhatNoNodeUses_IsKept(bool baked)
+    public void WhatNoNodeUses_IsRetained(bool baked)
     {
         var asset = GltfImportTests.SkinnedTriangle(out _, out _, out _);
         var positions = asset.Floats("VEC3", 0, 0, 0, 2, 0, 0, 0, 2, 0);

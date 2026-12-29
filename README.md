@@ -16,20 +16,23 @@ drawn by one renderer in one process.
 | `Adamantium.Fonts` | TrueType, OpenType and CFF: outlines, metrics, kerning, OpenType features; MSDF glyph atlases |
 | `Adamantium.Imaging` | PNG and APNG, JPEG, GIF, BMP, TGA, TIFF, ICO, DDS; mipmaps, format conversion, palette quantizers |
 | `Adamantium.Graphics.Core` | Devices, presenters, buffers, textures, vertex layouts, meshes, the effects framework |
-| `Adamantium.Graphics` | The Vulkan renderer: device, swap chains, memory allocation, pipelines, effects, textures, text |
+| `Adamantium.Graphics` | The renderer: textures, buffers, render targets, effects, text |
+| `Adamantium.Graphics.Vulkan` | The Vulkan back end: device, memory allocation, descriptors, pass shaders, shared surfaces |
 | `Adamantium.EffectsCompiler` | Compiles effects (`.fx`) to SPIR-V with Slang, with the reflection data the engine binds them by |
 | `Adamantium.FX` | Built-in effects: basic, font, sprite, Forward+ lighting, full-screen quad |
 | `Adamantium.Engine.Compiler` | Imports 3D models: Collada, Wavefront OBJ, 3DS |
 | `Adamantium.ECS` | Entities and components: cameras, colliders, animation, meshes |
 | `Adamantium.DarkMatter` | The physics engine: rigid bodies, contacts with friction, sleeping, ray and overlap queries; stands on its own, without entities |
-| `Adamantium.Pulsar` | The audio engine, begun: voices mixed through buses and placed in space, WAV and FLAC files of up to eight channels, whole or streamed, output to the default device of Windows, Linux and macOS, or by the clock without one; stands on its own, without entities |
+| `Adamantium.Pulsar` | The audio engine, begun: voices mixed through buses and placed in space, WAV and FLAC files of up to eight channels, whole or streamed, output to the default device of Windows, Linux, macOS and iOS, or by the clock without one; stands on its own, without entities |
 | `Adamantium.Multiverse` | Universes, the outputs they render to, windowing platforms, input |
 | `Adamantium.Engine` | Forward+ rendering, scene managers, cameras, selection, editing tools |
 | `Adamantium.ProceduralGeometry` | Rectangles, ellipses, arcs, polygons, lines, cubes, spheres, cylinders, cones, capsules, grids |
 | `Adamantium.MVVM` | View models with validation, sync and async commands |
 | `Adamantium.Localization` | String tables from `.alang` language files, the application's language, plural rules |
 | `Adamantium.Win32` | Windows, messages, system metrics, cursors, Shell dialogs |
-| `Adamantium.MacOS` | Application, windows and cursors through a native app wrapper (not yet verified, see below) |
+| `Adamantium.Apple` | What macOS and iOS share: the Objective-C runtime, Foundation, Core Graphics, CAMetalLayer, audio, gamepads |
+| `Adamantium.MacOS` | What only the Mac has: AppKit and Carbon - the application, windows, cursors, menus, keyboard layouts |
+| `Adamantium.IOS` | What only the iPad has: UIKit - the application, its scene, windows, touches, gestures, keys, text input |
 | `Adamantium.Wayland` | Wayland client bindings: the protocols generated from their XML, over libwayland-client |
 | `Adamantium.DBus` | A D-Bus client: the session bus, method calls and signals, served objects |
 | `Adamantium.XInput` | XInput gamepads |
@@ -45,8 +48,7 @@ All packages share one version and are released together.
 ## Requirements
 
 - **.NET 11.**
-- **Windows 10 or 11, x64.** macOS and Linux are planned; the macOS code exists but has not been built and run
-  recently, so it is not claimed.
+- **Windows 10 or 11, x64.** macOS and Linux are planned.
 - **A GPU and driver with Vulkan 1.4** and the `shaderInt64`, `shaderDrawParameters` and `samplerAnisotropy` features,
   buffer device addresses and descriptor indexing - for descriptor sets, update after bind of sampled images. Neither of
   the newer extensions is needed from the driver: without `VK_EXT_descriptor_heap` the engine binds through descriptor

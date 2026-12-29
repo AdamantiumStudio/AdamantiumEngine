@@ -24,8 +24,22 @@ public sealed class SceneCamera : ScenePlacement
     [XmlAttribute]
     public float Near { get; set; } = 0.1f;
 
+    /// <summary>How far a third-person camera stands from the middle of what it follows, in meters; 0 for a camera of
+    /// another kind, or one that frames what it follows itself.</summary>
     [XmlAttribute]
-    public float Far { get; set; } = 1000;
+    public double Distance { get; set; }
+
+    /// <summary>Whether a camera locked behind what it follows swings back behind on its own in a game.</summary>
+    [XmlAttribute]
+    public bool ReturnsOnItsOwn { get; set; } = true;
+
+    [XmlAttribute]
+    public bool IsGameCamera { get; set; }
+
+    /// <summary>How far a perspective camera sees; infinitely far (<c>INF</c> in the file) unless told otherwise.
+    /// </summary>
+    [XmlAttribute]
+    public float Far { get; set; } = float.PositiveInfinity;
 
     /// <summary>How much of the world an orthographic camera takes in, along each axis.</summary>
     [XmlIgnore]
@@ -47,4 +61,10 @@ public sealed class SceneCamera : ScenePlacement
 
     [EditorBrowsable(EditorBrowsableState.Never)]
     public bool ShouldSerializeOrthoScaleText() => Projection == CameraProjectionType.Ortho;
+
+    public bool ShouldSerializeDistance() => Distance > 0;
+
+    public bool ShouldSerializeReturnsOnItsOwn() => !ReturnsOnItsOwn;
+
+    public bool ShouldSerializeIsGameCamera() => IsGameCamera;
 }

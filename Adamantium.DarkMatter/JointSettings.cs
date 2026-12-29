@@ -1,3 +1,5 @@
+using Adamantium.DarkMatter.Simulation;
+
 namespace Adamantium.DarkMatter;
 
 /// <summary>What a joint is when <see cref="PhysicsSimulation.AddJoint"/> adds it: its kind, its bodies, and where it
@@ -48,4 +50,12 @@ public readonly struct JointSettings
 
     /// <summary>A distance joint's spring; none for a rigid rod.</summary>
     public JointSpring? Spring { get; init; }
+
+    /// <summary>The same joint, what it tells in the world told in <paramref name="frame"/>.</summary>
+    internal JointSettings In(SimulatedFrame frame) => this with
+    {
+        Point = frame.FromWorld(Point),
+        SecondPoint = frame.FromWorld(SecondPoint),
+        Axis = Space == JointSpace.World ? frame.FromWorld(Axis) : Axis
+    };
 }

@@ -2,13 +2,13 @@ using NUnit.Framework;
 
 namespace Adamantium.Pulsar.Tests;
 
-/// <summary>ID3v2 tags as taggers write them: frames of flags, unsynchronised, of versions not known.</summary>
+/// <summary>ID3v2 tags as taggers write them: frames of flags, unsynchronized, of versions not known.</summary>
 [TestFixture]
 public class Id3TagsTests
 {
-    // Of version 4, the frames' sizes count their bytes unsynchronised: taken out of each frame, not of the whole.
+    // Of version 4, the frames' sizes count their bytes unsynchronized: taken out of each frame, not of the whole.
     [Test]
-    public void AnUnsynchronisedTagOfVersion4_IsReadFrameByFrame()
+    public void AnUnsynchronizedTagOfVersion4_IsReadFrameByFrame()
     {
         var tags = TagsOf(4, 0x80, Frame4("PRIV", 0, [0xFF, 0x00, 0x01, 0x02]), Frame4("TIT2", 0, [3, (byte)'A', (byte)'b']));
 
@@ -16,14 +16,14 @@ public class Id3TagsTests
     }
 
     [Test]
-    public void AFrameUnsynchronisedOfItself_IsRead()
+    public void AFrameUnsynchronizedOfItself_IsRead()
     {
         var tags = TagsOf(4, 0, Frame4("TIT2", 0x02, [0, (byte)'A', 0xFF, 0x00, (byte)'b']));
 
         Assert.That(tags.Title, Is.EqualTo("Aÿb"));
     }
 
-    // Its length after unsynchronisation is taken out, before the text.
+    // Its length after unsynchronization is taken out, before the text.
     [Test]
     public void AFrameSayingItsLength_IsRead()
     {

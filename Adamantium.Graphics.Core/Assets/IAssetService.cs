@@ -24,18 +24,22 @@ public interface IAssetService
    /// <see cref="InvalidOperationException"/> when there is no resolver.</summary>
    string Resolve(string assetName);
 
+   /// <summary>The name the file at <paramref name="path"/> loads by: its path in the folder of the resolver that finds
+   /// it there, with '/' between folders; the path itself when none does.</summary>
+   string NameOf(string path);
+
    /// <summary>The assets of <paramref name="folder"/>, not of the folders in it, ordered by name: an asset file stands
    /// for the source beside it, which is not listed itself; hidden files are left out. Nothing is loaded. Throws
    /// <see cref="System.IO.DirectoryNotFoundException"/> for a folder that is not there.</summary>
    IReadOnlyList<AssetFileInfo> GetAssets(string folder);
 
    /// <summary>Makes <paramref name="data"/> loadable as the asset <paramref name="assetName"/>, as an asset carried
-   /// inside another (an image inside a model) is: it then loads, is kept and is loaded again for a new device like one
-   /// read from a file. An asset already kept stays as it was when other bytes are embedded under its name, so a name
+   /// inside another (an image inside a model) is: it then loads, is held and is loaded again for a new device like one
+   /// read from a file. An asset already cached stays as it was when other bytes are embedded under its name, so a name
    /// should say what the bytes hold.</summary>
    void Embed(string assetName, byte[] data);
 
-   /// <summary>Loads an asset by its name with its extension; <see cref="AssetLoadOptions"/> say whether it is kept.
+   /// <summary>Loads an asset by its name with its extension; <see cref="AssetLoadOptions"/> say whether it is cached.
    /// Throws <see cref="AssetNotFoundException"/> when it is neither embedded nor found, and
    /// <see cref="NotSupportedException"/> when no reader reads its type.</summary>
    T Load<T>(string assetName, object options = null);
@@ -46,13 +50,13 @@ public interface IAssetService
    /// <summary><see cref="Load{T}"/> with the type given at run time.</summary>
    object Load(Type assetType, string assetName, object options = null);
 
-   /// <summary>Forgets and disposes every asset kept; one still being read is disposed once it is.</summary>
+   /// <summary>Forgets and disposes every asset cached; one still being read is disposed once it is.</summary>
    void Unload();
 
-   /// <summary>Forgets and disposes an asset kept; false when it is not.</summary>
+   /// <summary>Forgets and disposes a cached asset; false when it is not.</summary>
    bool Unload<T>(string assetName);
 
-   /// <summary>Forgets and disposes an asset kept; false when it is not.</summary>
+   /// <summary>Forgets and disposes a cached asset; false when it is not.</summary>
    bool Unload(Type assetType, string assetName);
 
    /// <summary>The file of an asset loaded with <see cref="AssetLoadOptions.WatchesFile"/> changed on disk: the service

@@ -34,6 +34,11 @@
   <ItemGroup>
     <EmbeddedResource Remove="obj\**" />
     <EmbeddedResource Remove="bin\**" />
+    <EmbeddedResource Include="Compression\BrotliDictionary.bin" LogicalName="Adamantium.Core.Compression.BrotliDictionary.bin" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Adamantium.CoreTests" />
   </ItemGroup>
 
   <ItemGroup>

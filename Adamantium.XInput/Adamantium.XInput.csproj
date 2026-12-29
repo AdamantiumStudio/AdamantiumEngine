@@ -5,6 +5,7 @@
 		<Platforms>AnyCPU</Platforms>
 		<Configurations>Debug;Release</Configurations>
 		<LangVersion>latest</LangVersion>
+		<IsTrimmable>true</IsTrimmable>
 		<IsPackable>true</IsPackable>
 		<Description>XInput gamepads for the Adamantium engine.</Description>
 		<PackageTags>adamantium;xinput;gamepad;input</PackageTags>

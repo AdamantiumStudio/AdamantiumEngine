@@ -5,6 +5,7 @@
         <Platforms>AnyCPU</Platforms>
         <Configurations>Debug;Release</Configurations>
         <LangVersion>latest</LangVersion>
+        <IsTrimmable>true</IsTrimmable>
         <IsPackable>true</IsPackable>
         <Description>Reads PDF files - objects, cross-reference tables and streams, damaged-file repair, stream filters, the standard security handler, the page tree, content streams, fonts, color spaces, functions and images.</Description>
         <PackageTags>adamantium;pdf;document</PackageTags>

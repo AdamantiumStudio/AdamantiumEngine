@@ -34,7 +34,7 @@ internal sealed class CoreBody
     public bool IsMovedToPose;
 
     /// <summary>Whether its velocity, or its spin, was set to move it to a pose over the next step, and stops once the
-    /// step is done; a velocity set after it is kept.</summary>
+    /// step is done; a velocity set after it stays.</summary>
     public bool StopsMoving;
     public bool StopsTurning;
 

@@ -18,13 +18,13 @@ internal sealed partial class PhysicsWorld
 
     /// <inheritdoc/>
     public bool RayCast(WorldPosition origin, Vector3F direction, float maxDistance, out WorldRayHit hit,
-        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false)
+        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, int frame = 0)
     {
         hit = default;
         if (!TryStartRay(origin, direction, maxDistance, except, out var way, out var skipped))
             return false;
 
-        var filter = new PartFilter(layers, meetsTriggers);
+        var filter = new PartFilter(layers, meetsTriggers, frame);
         var nearest = maxDistance;
         var found = false;
         foreach (var candidate in _rayCandidates)
@@ -48,24 +48,25 @@ internal sealed partial class PhysicsWorld
 
     /// <inheritdoc/>
     public int RayCast(WorldPosition origin, Vector3F direction, float maxDistance, Span<WorldRayHit> hits,
-        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false)
+        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, bool eachPart = false,
+        int frame = 0)
     {
         if (hits.IsEmpty || !TryStartRay(origin, direction, maxDistance, except, out var way, out var skipped))
             return 0;
 
-        var filter = new PartFilter(layers, meetsTriggers);
+        var filter = new PartFilter(layers, meetsTriggers, frame);
         var count = 0;
         var farthest = maxDistance;
         foreach (var candidate in _rayCandidates)
         {
-            // Full, a box entered past the farthest hit kept holds no nearer one.
+            // Full, a box entered past the farthest hit taken holds no nearer one.
             if (count == hits.Length && candidate.Entry > farthest)
                 break;
 
             if (!TryMeetPart(candidate.Item, skipped, filter, origin, way, maxDistance, out var met))
                 continue;
 
-            count = KeepNearestPerBody(hits, count, met);
+            count = eachPart ? InsertByDistance(hits, count, met) : InsertNearestPerBody(hits, count, met);
             if (count == hits.Length)
                 farthest = hits[count - 1].Distance;
         }
@@ -96,7 +97,7 @@ internal sealed partial class PhysicsWorld
     }
 
     // Where the ray meets the part within reach, unless its body is the one passed by or the filter passes it by; the
-    // hit tells the part by its slot, made its index once kept.
+    // hit tells the part by its slot, made its index once taken.
     private bool TryMeetPart(int slot, int skipped, in PartFilter filter, WorldPosition origin, Vector3F way,
         float reach, out WorldRayHit hit)
     {
@@ -118,8 +119,8 @@ internal sealed partial class PhysicsWorld
     private WorldRayHit WithPartIndex(in WorldRayHit hit) =>
         new(hit.Body, _parts[hit.Part].Index, hit.Position, hit.Normal, hit.Distance);
 
-    // The hits kept nearest first, one for each body - its nearest part - as many as fit; gives how many there are.
-    private static int KeepNearestPerBody(Span<WorldRayHit> hits, int count, in WorldRayHit hit)
+    // The hits stay nearest first, one for each body - its nearest part - as many as fit; gives how many there are.
+    private static int InsertNearestPerBody(Span<WorldRayHit> hits, int count, in WorldRayHit hit)
     {
         for (var index = 0; index < count; index++)
         {
@@ -134,6 +135,11 @@ internal sealed partial class PhysicsWorld
             break;
         }
 
+        return InsertByDistance(hits, count, hit);
+    }
+
+    private static int InsertByDistance(Span<WorldRayHit> hits, int count, in WorldRayHit hit)
+    {
         var at = count;
         while (at > 0 && hits[at - 1].Distance > hit.Distance)
         {
@@ -143,10 +149,10 @@ internal sealed partial class PhysicsWorld
         if (at == hits.Length)
             return count;
 
-        var kept = Math.Min(count, hits.Length - 1);
-        hits.Slice(at, kept - at).CopyTo(hits[(at + 1)..]);
+        var others = Math.Min(count, hits.Length - 1);
+        hits.Slice(at, others - at).CopyTo(hits[(at + 1)..]);
         hits[at] = hit;
-        return kept + 1;
+        return others + 1;
     }
 
     // The world's own index of the body a query passes by; none for a default handle.
@@ -154,11 +160,11 @@ internal sealed partial class PhysicsWorld
 
     /// <inheritdoc/>
     public void Overlap(CollisionShape shape, in Pose pose, ICollection<BodyHandle> into, BodyHandle except = default,
-        ulong layers = ulong.MaxValue, bool meetsTriggers = false)
+        ulong layers = ulong.MaxValue, bool meetsTriggers = false, int frame = 0)
     {
         ArgumentNullException.ThrowIfNull(shape);
         ArgumentNullException.ThrowIfNull(into);
-        var filter = new PartFilter(layers, meetsTriggers);
+        var filter = new PartFilter(layers, meetsTriggers, frame);
         if (SurfaceCollisionShape.HoldsSurface(shape))
             throw new ArgumentException("A mesh or a height field holds no volume to look for overlaps with.",
                 nameof(shape));
@@ -235,7 +241,7 @@ internal sealed partial class PhysicsWorld
 
     /// <inheritdoc/>
     public bool CastShape(CollisionShape shape, in Pose pose, Vector3F translation, out WorldShapeHit hit,
-        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false)
+        BodyHandle except = default, ulong layers = ulong.MaxValue, bool meetsTriggers = false, int frame = 0)
     {
         ArgumentNullException.ThrowIfNull(shape);
         if (SurfaceCollisionShape.HoldsSurface(shape))
@@ -248,7 +254,7 @@ internal sealed partial class PhysicsWorld
         var cast = new ShapeCast
         {
             Origin = pose.Position, Translation = translation, Nearest = 1, Except = IndexOfExcept(except),
-            Parts = new PartFilter(layers, meetsTriggers)
+            Parts = new PartFilter(layers, meetsTriggers, frame)
         };
         if (shape is CompoundCollisionShape compound)
         {
@@ -304,7 +310,7 @@ internal sealed partial class PhysicsWorld
 
             if (ShapeSweep.TryCast(shape, pose, cast.Translation, part.Shape, partPose, cast.Nearest, _castBuffer,
                     out var meeting))
-                Keep(ref cast, index, meeting);
+                TakeIfNearer(ref cast, index, meeting);
         }
     }
 
@@ -353,6 +359,14 @@ internal sealed partial class PhysicsWorld
             });
         }
 
+        if (!(cast.Found && cast.Nearest <= 0) && TryFindEntered(surface, placed, shape.ComputeBounds(start).Center, out var within))
+        {
+            within.Normal = surfacePose.TransformDirection(within.Normal);
+            within.Point = surfacePose.TransformPoint(within.Point);
+            TakeIfNearer(ref cast, slot, within);
+            return;
+        }
+
         // The one the foremost point runs into goes first, so the rest are mostly passed by.
         if (entered >= 0)
             _castTriangles[entered] = _castTriangles[entered] with { Reach = float.NegativeInfinity };
@@ -368,8 +382,59 @@ internal sealed partial class PhysicsWorld
             _triangle.Set(candidate.First, candidate.Second, candidate.Third, candidate.Normal);
             if (ShapeSweep.TryCast(shape, pose, cast.Translation, _triangle, surfacePose,
                     MathF.Min(limit, cast.Nearest), _castBuffer, out var meeting))
-                Keep(ref cast, slot, meeting);
+                TakeIfNearer(ref cast, slot, meeting);
         }
+    }
+
+    // Of the triangles the shape starts in, the one nearest its center, met by its face or, off an edge, the way from there
+    // to the center if that leads out sooner: a triangle alone tells nothing of the surface it is a piece of, and its own
+    // shortest way out may lead aside, deeper in. Where two are as near, the one the shape is least past.
+    private bool TryFindEntered(SurfaceCollisionShape surface, in PlacedShape placed, Vector3F center,
+        out ShapeMeeting meeting)
+    {
+        meeting = default;
+        var found = false;
+        var nearest = float.PositiveInfinity;
+        var leastDepth = 0f;
+        foreach (var candidate in _castTriangles)
+        {
+            if (candidate.Reach > 0 || candidate.Normal == Vector3F.Zero)
+                continue;
+
+            var point = TriangleMath.FindNearestPoint(candidate.First, candidate.Second, candidate.Third, center);
+            var away = (center - point).Length();
+            if (away > nearest + ShapeSweep.MeetTolerance)
+                continue;
+
+            var normal = Vector3F.Dot(center - point, candidate.Normal) < 0 ? -candidate.Normal : candidate.Normal;
+            var depth = Vector3F.Dot(point - placed.Support(-normal), normal);
+            if (away > ShapeSweep.MeetingGap && !surface.GoesOnPast(point))
+            {
+                var toCenter = (center - point) / away;
+                var depthToCenter = Vector3F.Dot(point - placed.Support(-toCenter), toCenter);
+                if (depthToCenter < depth)
+                {
+                    normal = toCenter;
+                    depth = depthToCenter;
+                }
+            }
+
+            // Only touched, it is left to the sweep, which lets the shape move along it or away.
+            if (depth <= ShapeSweep.MeetingGap || away > nearest - ShapeSweep.MeetTolerance && depth >= leastDepth)
+                continue;
+
+            _triangle.Set(candidate.First, candidate.Second, candidate.Third, candidate.Normal);
+            if (!Gjk.Intersects(placed, new PlacedShape(_triangle, LocalPose.Identity)))
+                continue;
+
+            found = true;
+            nearest = MathF.Min(nearest, away);
+            leastDepth = depth;
+            meeting.Normal = normal;
+            meeting.Point = point;
+        }
+
+        return found;
     }
 
     private static int CompareReaches(CastTriangle first, CastTriangle second) => first.Reach.CompareTo(second.Reach);
@@ -427,7 +492,7 @@ internal sealed partial class PhysicsWorld
     }
 
     // The nearest meeting becomes the hit, at its stop; one met no sooner than the hit's leaves it.
-    private void Keep(ref ShapeCast cast, int slot, in ShapeMeeting meeting)
+    private void TakeIfNearer(ref ShapeCast cast, int slot, in ShapeMeeting meeting)
     {
         if (cast.Found && meeting.Meet >= cast.Nearest)
             return;

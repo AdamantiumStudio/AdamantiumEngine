@@ -1,14 +1,14 @@
 using System;
 using System.Runtime.InteropServices;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
 /// <summary>The system's spelling: the dictionaries of the languages it knows and the user's own words.</summary>
 public static unsafe class NSSpellChecker
 {
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSSpellChecker");
+    private static readonly IntPtr Class = AppKitFramework.GetClass("NSSpellChecker");
     private static readonly IntPtr SharedSelector = ObjCRuntime.RegisterSelector("sharedSpellChecker");
     private static readonly IntPtr LanguagesSelector = ObjCRuntime.RegisterSelector("availableLanguages");
     private static readonly IntPtr NewTagSelector = ObjCRuntime.RegisterSelector("uniqueSpellDocumentTag");

@@ -2,11 +2,10 @@
 // every face of a level in one draw.
 
 #include "Includes/Numbers.fxh"
+#include "Includes/CubeSampling.fxh"
+#include "Includes/CubeFaces.fxh"
 #include "Includes/ColorSpaces.fxh"
 #include "Includes/FullscreenTriangle.fxh"
-
-// The directions each light of the environment map is gathered from.
-static const uint Samples = 256;
 
 // The scene's skybox, in linear light, and how bright it is taken as a background.
 TextureCube<float4> Skybox;
@@ -21,6 +20,8 @@ uint FlatView;
 // One over the width of the environment map's level drawn, and the roughness that level mirrors at.
 float FaceStep;
 float Roughness;
+// Light that falls on surfaces from every side besides the skybox's, seen in no reflection.
+float3 LightBesides;
 
 // A pixel of one face of the environment map's level drawn.
 struct FACE_PIXEL
@@ -55,53 +56,15 @@ float4 Background_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     return float4(ToTargetColorSpace(color), 1.0f);
 }
 
-// The direction through a place on a cube's face, 0 to 1 across it and down from its top, as Vulkan's cube sampling
-// lays the faces out: +X, -X, +Y, -Y, +Z, -Z.
-float3 CubeDirectionOf(uint face, float2 place)
-{
-    float2 at = place * 2.0f - 1.0f;
-    switch (face)
-    {
-        case 0:
-            return normalize(float3(1.0f, -at.y, -at.x));
-        case 1:
-            return normalize(float3(-1.0f, -at.y, at.x));
-        case 2:
-            return normalize(float3(at.x, 1.0f, at.y));
-        case 3:
-            return normalize(float3(at.x, -1.0f, -at.y));
-        case 4:
-            return normalize(float3(at.x, -at.y, 1.0f));
-        default:
-            return normalize(float3(-at.x, -at.y, -1.0f));
-    }
-}
-
 float2 Hammersley(uint i, uint count)
 {
     return float2(i / (float)count, reversebits(i) * 2.3283064365386963e-10f);
 }
 
-// A direction given round +Z, turned to stand round the normal.
-float3 AroundNormal(float3 local, float3 normal)
-{
-    float3 up = abs(normal.y) < 0.999f ? float3(0.0f, 1.0f, 0.0f) : float3(1.0f, 0.0f, 0.0f);
-    float3 tangent = normalize(cross(up, normal));
-    float3 bitangent = cross(normal, tangent);
-    return tangent * local.x + bitangent * local.y + normal * local.z;
-}
-
-// The skybox along a direction a sample of the density given stands for: read at the level whose texels are as wide as
-// the share of the sphere the sample covers, so a few samples of a sharp skybox add up without speckles (Colbert and
-// Krivanek, "GPU-Based Importance Sampling", GPU Gems 3, 2007).
+// The skybox along a direction a sample of the density given stands for.
 float3 SkyboxAlong(float3 direction, float density)
 {
-    float width, height, levels;
-    Skybox.GetDimensions(0, width, height, levels);
-    float sampleShare = 1.0f / (Samples * max(density, 1e-6f));
-    float texelShare = 4.0f * Pi / (6.0f * width * width);
-    float level = clamp(0.5f * log2(sampleShare / texelShare) + 1.0f, 0.0f, levels - 1.0f);
-    return Skybox.SampleLevel(skyboxSampler, direction, level).rgb;
+    return Skybox.SampleLevel(skyboxSampler, direction, CubeLevelOf(Skybox, density)).rgb;
 }
 
 // The skybox's light round a normal, weighted by how square it falls: what a matt white surface sends back.
@@ -120,11 +83,11 @@ float4 Irradiance_PS(FACE_PIXEL input) : SV_TARGET
         sum += SkyboxAlong(AroundNormal(local, normal), cosine / Pi);
     }
 
-    return float4(sum / Samples, 1.0f);
+    return float4(sum / Samples + LightBesides, 1.0f);
 }
 
 // The skybox as a surface of the roughness mirrors it, looked at straight along its normal: the directions round the
-// reflection the GGX distribution favours (Karis, "Real Shading in Unreal Engine 4", 2013).
+// reflection the GGX distribution favors (Karis, "Real Shading in Unreal Engine 4", 2013).
 [shader("fragment")]
 float4 Reflection_PS(FACE_PIXEL input) : SV_TARGET
 {

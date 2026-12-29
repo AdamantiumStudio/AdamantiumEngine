@@ -31,11 +31,16 @@ internal static class Mp3Tables
             [0, 8, 16, 24, 36, 52, 72, 96, 124, 160, 162, 164, 166, 192]),
     ];
 
-    // The length of a long block's lines before the transform: 36, by its type, windowed.
-    private static readonly float[][] LongWindows = [Window(0), Window(1), null, Window(3)];
-    private static readonly float[] LongCosines = Cosines(36, 18);
-    private static readonly float[] ShortCosines = Cosines(12, 6);
-    private static readonly float[] ShortWindow = [.. Enumerable.Range(0, 12).Select(at => MathF.Sin(MathF.PI / 12 * (at + 0.5f)))];
+    /// <summary>Of the 36 samples of a long block, by its type, the window; the coder's transform has it too.</summary>
+    public static readonly float[][] LongWindows = [Window(0), Window(1), null, Window(3)];
+
+    /// <summary>cos(pi / 72 * (2i + 1 + 18) * (2k + 1)), sample i by line k: the transform's both ways.</summary>
+    public static readonly float[] LongCosines = Cosines(36, 18);
+
+    public static readonly float[] ShortCosines = Cosines(12, 6);
+
+    public static readonly float[] ShortWindow = [.. Enumerable.Range(0, 12).Select(at => MathF.Sin(MathF.PI / 12 * (at + 0.5f)))];
+
     // 2.4.3.4.10.3: N[i][k], i of 64, k of 32.
     private static readonly float[] Synthesis = MatrixOf();
     private static readonly float[] Powers = [.. Enumerable.Range(0, 8207).Select(value => (float)Math.Pow(value, 4.0 / 3))];

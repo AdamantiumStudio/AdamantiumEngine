@@ -137,7 +137,7 @@ public class UniverseConnectionTests
             Is.EqualTo((string[])["Greet 42", "ShowSurface 1280x720 2", "ShowFrame 7", "EndUniverse"]));
         Assert.Multiple(() =>
         {
-            Assert.That(_viewer.LastSurface.Format, Is.EqualTo(Format.B8G8R8A8_UNORM));
+            Assert.That(_viewer.LastSurface.Format, Is.EqualTo(PixelFormat.B8G8R8A8_UNORM));
             Assert.That(_viewer.LastSurface.HandleType, Is.EqualTo(SharedHandleType.OpaqueWin32));
             Assert.That(_viewer.LastSurface.Buffers[1], Is.EqualTo(new RemoteSurfaceBuffer(21, 4096, 22, 23)));
         });
@@ -152,6 +152,28 @@ public class UniverseConnectionTests
 
         Assert.That(Take(_viewer.Calls, 3), Is.EqualTo((string[])
             ["ShowCursor CrossHair", "HoldPointer True at 120.5,64", "HoldPointer False at 120.5,64"]));
+    }
+
+    [Test]
+    public void TheInputMethodsCaretAndSwitch_TheUniverseAsksFor_ReachTheViewer()
+    {
+        _hostEnd.Viewer.ShowInputMethodCaret(new Rectangle<float>(12.5f, 40, 2, 18));
+        _hostEnd.Viewer.EnableInputMethod(false);
+
+        Assert.That(Take(_viewer.Calls, 2), Is.EqualTo((string[])
+            ["ShowInputMethodCaret 12.5,40 2x18", "EnableInputMethod False"]));
+    }
+
+    // A composition crosses the link whole: its text, its cursor and who shows it.
+    [Test]
+    public void AComposition_ReachesTheHostWhole()
+    {
+        _viewerEnd.Host.TakeKeyboardInput(new KeyboardInput
+        {
+            InputType = InputType.CompositionChanged, Text = "ni", CursorPosition = 2, IsShownBySystem = true
+        });
+
+        Assert.That(Take(_service.Calls, 1), Is.EqualTo((string[])["Keyboard None CompositionChanged ni 2 True"]));
     }
 
     // A host held by a debugger has its thread pool held too; only threads the debugger lets run go on. The connection

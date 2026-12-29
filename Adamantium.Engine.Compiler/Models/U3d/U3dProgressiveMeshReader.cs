@@ -9,7 +9,7 @@ using static Adamantium.Engine.Compiler.Models.U3d.U3dGeometryReader;
 namespace Adamantium.Engine.Compiler.Models.U3d;
 
 /// <summary>Reads a CLOD Progressive Mesh Continuation (ECMA-363 9.6.1.3): resolution updates that split new positions
-/// off the mesh, kept at the full resolution the block gives.</summary>
+/// off the mesh, left at the full resolution the block gives.</summary>
 internal static class U3dProgressiveMeshReader
 {
     private const byte LeftOrientation = 0x1;

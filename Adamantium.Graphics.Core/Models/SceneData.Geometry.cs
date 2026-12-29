@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Core.Models;
 
@@ -52,6 +51,6 @@ public partial class SceneData
 
       public String MaterialId { get; set; }
 
-      public PrimitiveTopology MeshTopology { get; set; }
+      public PrimitiveType MeshTopology { get; set; }
    }
 }

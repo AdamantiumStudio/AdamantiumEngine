@@ -3,7 +3,7 @@ using System;
 namespace Adamantium.DarkMatter.Dynamics;
 
 /// <summary>One pass's solving of a joint's constraints: each a direction two points must not part along, or an axis
-/// two bodies must not turn apart about, with the impulse it holds kept in the joint from substep to substep.</summary>
+/// two bodies must not turn apart about, with its held impulse stored in the joint from substep to substep.</summary>
 internal readonly ref struct JointConstraints
 {
     private readonly Joint _joint;
@@ -143,7 +143,7 @@ internal readonly ref struct JointConstraints
         return true;
     }
 
-    // A constraint's impulse this pass, the held one kept at least lowest; a one-sided one not yet past its limit only
+    // A constraint's impulse this pass, the held one never below lowest; a one-sided one not yet past its limit only
     // keeps the bodies from crossing it this substep, as a contact does.
     private float Solve(float speed, float error, bool isOneSided, float mass, int constraint, float lowest)
     {
@@ -173,7 +173,7 @@ internal readonly ref struct JointConstraints
         return impulse;
     }
 
-    // A motor's impulse this pass, the held one kept within what its force gives in a substep.
+    // A motor's impulse this pass, the held one limited to what its force gives in a substep.
     private float Drive(float speedPast, float mass, float maxForce, int constraint)
     {
         ref var held = ref _joint.Impulses[constraint];

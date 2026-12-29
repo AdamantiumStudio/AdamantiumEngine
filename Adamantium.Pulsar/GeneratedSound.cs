@@ -20,7 +20,7 @@ public abstract class GeneratedSound : Sound
     }
 
     /// <summary>A voice of it is played on <paramref name="engine"/>: what makes its samples, one of its own. Called on
-    /// the thread that plays the voice, under the engine's lock - the engine's other calls wait for it, so it is kept
+    /// the thread that plays the voice, under the engine's lock - the engine's other calls wait for it, so it must be
     /// short -, only where the engine has a voice to spare; what it throws, the play throws, and no voice plays.</summary>
     protected internal abstract ISoundGenerator Start(AudioEngine engine);
 }

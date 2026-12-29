@@ -101,7 +101,7 @@ public class GlyphAlternateTests
     {
         var names = new Dictionary<ushort, string>
         {
-            [256] = "Alternate a", [257] = "Tooltip", [258] = "aaa", [259] = "Single-storey", [260] = "Hooked",
+            [256] = "Alternate a", [257] = "Tooltip", [258] = "aaa", [259] = "Single-story", [260] = "Hooked",
         };
         var parameters = new Adamantium.Fonts.Tables.Layout.FeatureParametersTable
         {
@@ -115,7 +115,7 @@ public class GlyphAlternateTests
         Assert.That(feature.Name, Is.EqualTo("Alternate a"));
         Assert.That(feature.Tooltip, Is.EqualTo("Tooltip"));
         Assert.That(feature.SampleText, Is.EqualTo("aaa"));
-        Assert.That(feature.ParameterLabels, Is.EqualTo(new[] { "Single-storey", "Hooked", "" }), "a missing name is empty");
+        Assert.That(feature.ParameterLabels, Is.EqualTo(new[] { "Single-story", "Hooked", "" }), "a missing name is empty");
         Assert.That(feature.Characters, Is.EqualTo(new[] { 0x61, 0x1F600 }));
     }
 
@@ -124,10 +124,10 @@ public class GlyphAlternateTests
     {
         var font = Load("OTFFonts/Poppins-Medium.otf");
         var a = font.GetGlyphByUnicode('a').Index;
-        var doubleStorey = font.GetGlyphAlternates(a).First(alternate => alternate.Feature == "ss02");
+        var doubleStory = font.GetGlyphAlternates(a).First(alternate => alternate.Feature == "ss02");
 
         Assert.That(font.GetGlyphText(a), Is.EqualTo(new[] { "a" }));
-        Assert.That(font.GetGlyphText(doubleStorey.Glyph), Does.Contain("a"));
+        Assert.That(font.GetGlyphText(doubleStory.Glyph), Does.Contain("a"));
     }
 
     [Test]

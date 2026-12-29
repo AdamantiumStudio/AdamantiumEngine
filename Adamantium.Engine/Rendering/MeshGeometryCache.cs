@@ -9,7 +9,6 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Vertices;
-using Adamantium.Vulkan.Core;
 using Buffer = Adamantium.Graphics.Buffer;
 
 namespace Adamantium.Engine.Rendering;
@@ -19,7 +18,7 @@ namespace Adamantium.Engine.Rendering;
 /// vertices and indices share one set of buffers, found by a hash of what would be uploaded, so their copies draw as one
 /// instanced call. A mesh is hashed again only when its version moves. The cache owns the buffers and lets them go
 /// itself: <see cref="ReleaseUnused"/>, called once a frame by whoever draws, drops the meshes not drawn for
-/// <see cref="KeepUnused"/>, and a buffer goes once no mesh kept shares it and no frame in flight draws with it;
+/// <see cref="KeepUnused"/>, and a buffer goes once no cached mesh shares it and no frame in flight draws with it;
 /// <see cref="Clear"/> drops every mesh at once. Owned and disposed by the processor that draws with it, and used from its
 /// thread alone.
 /// </summary>
@@ -139,22 +138,28 @@ public sealed class MeshGeometryCache : DisposableObject
             return shared.Geometry;
         }
 
+        // Mesh shaders and rays read the vertices by their address.
+        var usage = BufferUsageFlags.VertexBuffer | BufferUsageFlags.TransferDst;
+        if (_device.MainDevice.IsMeshShaderEnabled || _device.MainDevice.IsRayTracingEnabled)
+        {
+            usage |= BufferUsageFlags.StorageBuffer;
+        }
+
         var vertexBuffer = vertices.Length > 0
-            ? Uploaded(Buffer.Vertex.New<T>(_device, (uint)vertices.Length, BufferMemoryUsage.GpuOnly),
-                vertices)
+            ? Uploaded(Buffer.New<T>(_device, (ulong)vertices.Length, usage, BufferMemoryUsage.GpuOnly), vertices)
             : null;
         var indexBuffer = indices.Length > 0
             ? Uploaded(Buffer.Index.New<int>(_device, (uint)indices.Length, BufferMemoryUsage.GpuOnly),
                 indices)
             : null;
-        var geometry = new RenderGeometry(vertexBuffer, indexBuffer, vertexType, mesh.MeshTopology);
+        var geometry = new RenderGeometry(vertexBuffer, indexBuffer, vertexType, mesh.MeshTopology, indices);
         _contents.Add(content, (geometry, 1));
         _contentOf.Add(geometry, content);
         return geometry;
     }
 
     // Never waiting for the card: a world that streams its pieces in makes many a frame.
-    private static Buffer Uploaded<T>(Buffer buffer, T[] data) where T : struct
+    internal static IBuffer Uploaded<T>(IBuffer buffer, T[] data) where T : struct
     {
         try
         {
@@ -258,7 +263,7 @@ public sealed class MeshGeometryCache : DisposableObject
     private readonly record struct ContentKey(
         UInt128 Hash,
         Type VertexType,
-        PrimitiveTopology Topology,
+        PrimitiveType Topology,
         int Vertices,
         int Indices);
 }

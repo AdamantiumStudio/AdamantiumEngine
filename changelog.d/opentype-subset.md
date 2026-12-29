@@ -8,4 +8,4 @@
 
 ### Fixed
 
-- `CffSubset.IndicesOf` said it kept the order glyphs were asked for in; it lays them out by their indices, as it did.
+- `CffSubset.IndicesOf` said it gave the order glyphs were asked for in; it lays them out by their indices, as it did.

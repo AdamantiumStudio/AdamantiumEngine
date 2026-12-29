@@ -1,8 +1,6 @@
 using System;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Core.Extensions;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
@@ -27,13 +25,13 @@ public sealed class GrowingTextureArray : DisposableObject
         _name = name;
         _description = description;
         _description.ArrayLayers = Math.Max(1, description.ArrayLayers);
-        var deviceLimit = device.Adapter.AdapterProperties.Limits.MaxImageArrayLayers;
+        var deviceLimit = device.Adapter.MaxTextureArrayLayers;
         MaxCapacity = Math.Max(_description.ArrayLayers, Math.Min(maxCapacity, deviceLimit));
-        Texture = Texture.New(device, _description, name);
+        Texture = Graphics.Texture.New(device, _description, name);
     }
 
     /// <summary>The texture as it stands; a new one after each growth.</summary>
-    public Texture Texture { get; private set; }
+    public ITexture Texture { get; private set; }
 
     /// <summary>The layers taken.</summary>
     public uint Count { get; private set; }
@@ -83,10 +81,10 @@ public sealed class GrowingTextureArray : DisposableObject
         var capacity = (uint)Math.Min(MaxCapacity, Math.Max(layers, (ulong)Capacity * 2));
         var description = _description;
         description.ArrayLayers = capacity;
-        var grown = Texture.New(_device, description, _name);
+        var grown = Graphics.Texture.New(_device, description, _name);
         if (Count > 0)
         {
-            CopyLayers(Texture, grown, Count);
+            Texture.Implementation.CopyLayersTo(grown, Count, _description.DesiredImageLayout);
         }
 
         _device.AddToDeferDisposeQueue(Texture);
@@ -104,85 +102,5 @@ public sealed class GrowingTextureArray : DisposableObject
         }
 
         base.Dispose(disposeManagedResources);
-    }
-
-    private void CopyLayers(Texture source, Texture destination, uint layers)
-    {
-        var levels = Math.Max(1u, _description.MipLevels);
-        if (levels == 1)
-        {
-            CopyLevelZero(source, destination, layers);
-            return;
-        }
-
-        var sourceLayout = source.ImageLayout;
-        var commandBuffer = _device.BeginSingleTimeCommand();
-        _device.InsertImageMemoryBarrier(commandBuffer, source, AccessFlagBits2.ShaderReadBit,
-            AccessFlagBits2.TransferReadBit, sourceLayout, ImageLayout.TransferSrcOptimal,
-            PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit);
-        _device.InsertImageMemoryBarrier(commandBuffer, destination, 0, AccessFlagBits2.TransferWriteBit,
-            ImageLayout.Undefined, ImageLayout.TransferDstOptimal, PipelineStageFlagBits2.TopOfPipeBit,
-            PipelineStageFlagBits2.AllTransferBit);
-        for (var level = 0u; level < levels; level++)
-        {
-            commandBuffer.CopyImage(source.GetImage(), ImageLayout.TransferSrcOptimal, destination.GetImage(),
-                ImageLayout.TransferDstOptimal, 1, LayerCopy(layers, level,
-                    Math.Max(1u, source.Width >> (int)level), Math.Max(1u, source.Height >> (int)level)));
-        }
-
-        if (sourceLayout is not (ImageLayout.Undefined or ImageLayout.Preinitialized))
-        {
-            _device.InsertImageMemoryBarrier(commandBuffer, source, AccessFlagBits2.TransferReadBit,
-                AccessFlagBits2.ShaderReadBit, ImageLayout.TransferSrcOptimal, sourceLayout,
-                PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit);
-        }
-
-        _device.InsertImageMemoryBarrier(commandBuffer, destination, AccessFlagBits2.TransferWriteBit,
-            AccessFlagBits2.ShaderReadBit, ImageLayout.TransferDstOptimal, _description.DesiredImageLayout,
-            PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit);
-        _device.EndSingleTimeCommand(commandBuffer);
-    }
-
-    private void CopyLevelZero(Texture source, Texture destination, uint layers)
-    {
-        var sourceLayout = source.ImageLayout;
-        source.TransitionImageLayout(ImageLayout.TransferSrcOptimal);
-        destination.TransitionImageLayout(ImageLayout.TransferDstOptimal);
-
-        var commandBuffer = _device.BeginSingleTimeCommand();
-        commandBuffer.CopyImage(source.GetImage(), ImageLayout.TransferSrcOptimal, destination.GetImage(),
-            ImageLayout.TransferDstOptimal, 1, LayerCopy(layers, 0, source.Width, source.Height));
-        _device.EndSingleTimeCommand(commandBuffer);
-
-        if (sourceLayout is not (ImageLayout.Undefined or ImageLayout.Preinitialized))
-        {
-            source.TransitionImageLayout(sourceLayout);
-        }
-
-        destination.TransitionImageLayout(_description.DesiredImageLayout);
-    }
-
-    private static ImageCopy LayerCopy(uint layers, uint level, uint width, uint height)
-    {
-        return new ImageCopy
-        {
-            SrcSubresource = new ImageSubresourceLayers
-            {
-                AspectMask = ImageAspectFlagBits.ColorBit,
-                MipLevel = level,
-                BaseArrayLayer = 0,
-                LayerCount = layers,
-            },
-            DstSubresource = new ImageSubresourceLayers
-            {
-                AspectMask = ImageAspectFlagBits.ColorBit,
-                MipLevel = level,
-                BaseArrayLayer = 0,
-                LayerCount = layers,
-            },
-            SrcOffset = new Offset3D(),
-            DstOffset = new Offset3D(),
-            Extent = new Extent3D { Width = width, Height = height, Depth = 1 },
-        };
     }
 }

@@ -273,12 +273,13 @@ public sealed class FontFallback
             "Segoe UI Emoji");
         }
 
-        if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.OSX) || OperatingSystem.IsIOS())
         {
             return new FontFallback(FontCollection.System,
             [
-                "Helvetica Neue", "Apple Symbols", "Apple Color Emoji", "PingFang SC", "Hiragino Sans",
-                "Apple SD Gothic Neo", "PingFang TC", "Arial Unicode MS",
+                "Helvetica Neue", "Apple Symbols", "Apple Color Emoji", ".SF Arabic", ".SF Hebrew", ".SF Armenian",
+                ".SF Georgian", "Kohinoor Devanagari", "Kohinoor Bangla", "Kohinoor Gujarati", "Kohinoor Telugu",
+                "Thonburi", "PingFang SC", "Hiragino Sans", "Apple SD Gothic Neo", "PingFang TC", "Arial Unicode MS",
             ],
             new Dictionary<string, string>
             {

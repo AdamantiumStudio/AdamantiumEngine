@@ -75,6 +75,44 @@ public class ComputedMassTests
     }
 
     [Test]
+    public void TheComputedCenter_IsItsCollidersMiddleByVolume_AsTheBodysOwnAxesHaveIt()
+    {
+        var body = Body(out _);
+        body.Owner.Transform.Position = new WorldPosition(100, 0, 0);
+        body.Owner.Transform.SetScaleFactor(3);
+        var alone = body.ComputedCenterOfMass;
+        var part = Part(body.Owner, new Vector3F(3, 1, 1));
+        part.Transform.Position = new WorldPosition(4, 0, 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(alone, Is.EqualTo(Vector3F.Zero));
+            Assert.That((body.ComputedCenterOfMass - new Vector3F(3, 0, 0)).Length(), Is.LessThan(1e-4f));
+        });
+    }
+
+    [Test]
+    public void ACenterTurnedOn_StartsAtTheCollidersMiddle_AndOnePlacedStays()
+    {
+        var body = Body(out var box);
+        box.Position = new Vector3F(0, 2, 0);
+
+        body.HasCenterOfMass = true;
+        var started = body.CenterOfMass;
+        body.CenterOfMass = new Vector3F(0, 1, 0);
+        body.HasCenterOfMass = false;
+        var computed = body.ComputedCenterOfMass;
+        body.HasCenterOfMass = true;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(started, Is.EqualTo(new Vector3F(0, 2, 0)));
+            Assert.That(computed, Is.EqualTo(new Vector3F(0, 2, 0)));
+            Assert.That(body.CenterOfMass, Is.EqualTo(new Vector3F(0, 1, 0)));
+        });
+    }
+
+    [Test]
     public void AScale_OnTheBodyOrAboveIt_GrowsItsVolume()
     {
         var parent = new Entity(null, "Parent");
@@ -135,7 +173,7 @@ public class ComputedMassTests
         entity.AddComponent(body);
         entity.Transform.BaseScale = new Vector3F(1, 3, 1);
         var part = new Entity(entity, "Part");
-        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 2);
+        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 2).As<double>();
         part.AddComponent(new CapsuleCollider { Radius = 0.4f, Height = 2 });
 
         const double radius = 1.2;
@@ -152,7 +190,7 @@ public class ComputedMassTests
         var body = Body(out _);
         body.Owner.Transform.BaseScale = new Vector3F(1, 3, 1);
         var part = Part(body.Owner, new Vector3F(1));
-        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 4);
+        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 4).As<double>();
         part.AddComponent(new SphereCollider { Radius = 1 });
 
         Assert.That(body.ComputedMass, Is.EqualTo(6000).Within(1e-1));

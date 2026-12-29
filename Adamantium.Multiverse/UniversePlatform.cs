@@ -208,7 +208,7 @@ namespace Adamantium.Multiverse
                 OnOutputRemoved(wnd);
             }
 
-            GraphicsDeviceService?.MainGraphicsDevice?.DeviceWaitIdle();
+            GraphicsDeviceService?.MainGraphicsDevice?.WaitIdle();
             for (int i = 0; i < removed.Length; i++)
             {
                 removed[i].Dispose();
@@ -257,6 +257,12 @@ namespace Adamantium.Multiverse
                     {
                         var reason = wndObj.Value.Reason;
                         var wnd = wndObj.Key;
+                        // Taken out since it asked: its device is gone.
+                        if (!outputs.Contains(wnd))
+                        {
+                            continue;
+                        }
+
                         var resized = wnd.ApplyRequestedSize();
 
                         if (reason == ChangeReason.FullUpdate && wnd.Description.PresenterType != PresenterType.RenderTarget)
@@ -313,6 +319,39 @@ namespace Adamantium.Multiverse
             for (int i = 0; i < outputs.Count; i++)
             {
                 outputs[i].Input.Update(time);
+            }
+        }
+
+        /// <summary>Whether a gamepad is taken in and read: by someone listening, or by an output - the one with the
+        /// keyboard, taking gamepads - while the simulation runs.</summary>
+        internal bool ReadsGamepads
+        {
+            get
+            {
+                if (!gamepads.HasGamepads)
+                {
+                    return false;
+                }
+
+                if (gamepads.IsListenedTo)
+                {
+                    return true;
+                }
+
+                if (Universe.IsSimulationPaused)
+                {
+                    return false;
+                }
+
+                foreach (var output in outputs)
+                {
+                    if (output.Input.ReportsGamepads)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
             }
         }
 

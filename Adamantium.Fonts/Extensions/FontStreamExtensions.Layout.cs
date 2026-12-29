@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Numerics;
 using Adamantium.Fonts.Common;
 using Adamantium.Fonts.Tables;
 using Adamantium.Fonts.Tables.GPOS;
@@ -13,65 +14,61 @@ namespace Adamantium.Fonts.Extensions
     {
         const uint DefaultTag = 1145457748;
 
-        public static ValueRecord ReadValueRecord(this FontStreamReader reader, ValueFormat format, long parentOffset = -1)
+        /// <summary>An adjustment of a glyph's place; the shared <see cref="ValueRecord.Empty"/> when it moves nothing,
+        /// as in most pairs of a large kerning table.</summary>
+        public static ValueRecord ReadValueRecord(this FontStreamReader reader, ValueFormat format,
+            long parentOffset = -1)
         {
-            var record = new ValueRecord();
-
-            if (format.HasFlag(ValueFormat.XPlacement))
+            var start = reader.Position;
+            var isEmpty = true;
+            for (var left = BitOperations.PopCount((uint)(format & ~ValueFormat.Reserved)); left > 0; left--)
             {
-                record.XPlacement = reader.ReadInt16();
+                isEmpty &= reader.ReadUInt16() == 0;
             }
 
-            if (format.HasFlag(ValueFormat.YPlacement))
+            if (isEmpty)
             {
-                record.YPlacement = reader.ReadInt16();
+                return ValueRecord.Empty;
             }
 
-            if (format.HasFlag(ValueFormat.XAdvance))
-            {
-                record.XAdvance = reader.ReadInt16();
-            }
+            reader.Position = start;
+            // The fields follow one another in the order of the format's bits.
+            var xPlacement = reader.ReadField(format, ValueFormat.XPlacement);
+            var yPlacement = reader.ReadField(format, ValueFormat.YPlacement);
+            var xAdvance = reader.ReadField(format, ValueFormat.XAdvance);
+            var yAdvance = reader.ReadField(format, ValueFormat.YAdvance);
+            var xPlacementDevice = reader.ReadField(format, ValueFormat.XPlacementDevice);
+            var yPlacementDevice = reader.ReadField(format, ValueFormat.YPlacementDevice);
+            var xAdvanceDevice = reader.ReadField(format, ValueFormat.XAdvanceDevice);
+            var yAdvanceDevice = reader.ReadField(format, ValueFormat.YAdvanceDevice);
 
-            if (format.HasFlag(ValueFormat.YAdvance))
+            var position = reader.Position;
+            var record = new ValueRecord
             {
-                record.YAdvance = reader.ReadInt16();
-            }
-
-            if (format.HasFlag(ValueFormat.XPlacementDevice))
-            {
-                record.XPlacementDevice = reader.ReadUInt16();
-            }
-
-            if (format.HasFlag(ValueFormat.YPlacementDevice))
-            {
-                record.YPlacementDevice = reader.ReadUInt16();
-            }
-
-            if (format.HasFlag(ValueFormat.XAdvanceDevice))
-            {
-                record.XAdvanceDevice = reader.ReadUInt16();
-            }
-
-            if (format.HasFlag(ValueFormat.YAdvanceDevice))
-            {
-                record.YAdvanceDevice = reader.ReadUInt16();
-            }
-
-            if (parentOffset >= 0)
-            {
-                var position = reader.Position;
-                record.XPlacementVariation = reader.ReadVariationIndex(parentOffset, record.XPlacementDevice);
-                record.YPlacementVariation = reader.ReadVariationIndex(parentOffset, record.YPlacementDevice);
-                record.XAdvanceVariation = reader.ReadVariationIndex(parentOffset, record.XAdvanceDevice);
-                record.YAdvanceVariation = reader.ReadVariationIndex(parentOffset, record.YAdvanceDevice);
-                reader.Position = position;
-            }
-
+                XPlacement = (short)xPlacement,
+                YPlacement = (short)yPlacement,
+                XAdvance = (short)xAdvance,
+                YAdvance = (short)yAdvance,
+                XPlacementDevice = xPlacementDevice,
+                YPlacementDevice = yPlacementDevice,
+                XAdvanceDevice = xAdvanceDevice,
+                YAdvanceDevice = yAdvanceDevice,
+                XPlacementVariation = reader.ReadVariationIndex(parentOffset, xPlacementDevice),
+                YPlacementVariation = reader.ReadVariationIndex(parentOffset, yPlacementDevice),
+                XAdvanceVariation = reader.ReadVariationIndex(parentOffset, xAdvanceDevice),
+                YAdvanceVariation = reader.ReadVariationIndex(parentOffset, yAdvanceDevice),
+            };
+            reader.Position = position;
             return record;
         }
 
+        private static ushort ReadField(this FontStreamReader reader, ValueFormat format, ValueFormat field) =>
+            (format & field) != 0 ? reader.ReadUInt16() : (ushort)0;
+
         private static int ReadVariationIndex(this FontStreamReader reader, long parentOffset, ushort deviceOffset) =>
-            deviceOffset == 0 ? -1 : reader.ReadDeviceTable(parentOffset + deviceOffset).VariationIndex;
+            parentOffset < 0 || deviceOffset == 0
+                ? -1
+                : reader.ReadDeviceTable(parentOffset + deviceOffset).VariationIndex;
 
         public static LangSysTable ReadLangSysTable(this FontStreamReader reader, uint tag, long offset)
         {

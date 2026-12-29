@@ -63,7 +63,8 @@ namespace Adamantium.Engine.Compiler.Models.ConversionUtils
          IndicesContainer indicesContainer = new IndicesContainer();
          indicesContainer.MaterialId = rawIndices.MaterialId;
          indicesContainer.Semantic = rawIndices.Semantic;
-         indicesContainer.MeshTopology = rawIndices.MeshTopology;
+         // No topology yet means no face was read: the mesh has no indices to join either way.
+         indicesContainer.MeshTopology = rawIndices.MeshTopology ?? PrimitiveType.TriangleList;
 
          for (int i = 0; i < rawIndices.RawIndices.Count; i += rawIndices.Offset.CommonOffset + 1)
          {

@@ -23,6 +23,41 @@ public class TypedQuaternionTests
         Assert.That(Math.Abs(QuaternionF.Dot(Quaternion.CreateFromYawPitchRoll(yaw, pitch, roll), turn)), Is.GreaterThan(1 - 1e-6));
     }
 
+    [Test]
+    public void CreateBetween_TurnsOneDirectionToTheOther_TheShortestWay()
+    {
+        var random = new Random(3);
+        for (var i = 0; i < 2000; i++)
+        {
+            var (from, to) = (Direction(random), Direction(random));
+            var turn = Quaternion.CreateBetween(from, to);
+            var angle = 2 * Math.Acos(Math.Min(1, Math.Abs(turn.W)));
+            Assert.Multiple(() =>
+            {
+                Assert.That((Vector3D.Transform(from, turn) - to).Length(), Is.LessThan(1e-9));
+                Assert.That(angle, Is.EqualTo(Math.Acos(Math.Clamp(Vector3D.Dot(from, to), -1, 1))).Within(1e-6));
+            });
+        }
+    }
+
+    [TestCase(0.0)]
+    [TestCase(1e-7)]
+    [TestCase(1e-3)]
+    [TestCase(4e-3)]
+    [TestCase(1e-2)]
+    public void CreateBetween_NearlyOppositeDirections_StillMeetsTheOther(double fromOpposite)
+    {
+        var random = new Random(4);
+        for (var i = 0; i < 500; i++)
+        {
+            var from = Direction(random);
+            var across = Vector3D.Normalize(Vector3D.Cross(from, Direction(random)));
+            var to = Vector3D.Normalize(-from * Math.Cos(fromOpposite) + across * Math.Sin(fromOpposite));
+            Assert.That((Vector3D.Transform(from, Quaternion.CreateBetween(from, to)) - to).Length(),
+                Is.LessThan(1e-9));
+        }
+    }
+
     [TestCase(0.0)]
     [TestCase(1e-7)]
     [TestCase(1e-5)]
@@ -146,4 +181,7 @@ public class TypedQuaternionTests
 
         Assert.That(Vector3D.NearEqual(Vector3D.Transform(Vector3D.ForwardRH, facing), Vector3D.ForwardRH), Is.True);
     }
+
+    private static Vector3D Direction(Random random) => Vector3D.Normalize(new Vector3D(random.NextDouble() - 0.5,
+        random.NextDouble() - 0.5, random.NextDouble() - 0.5));
 }

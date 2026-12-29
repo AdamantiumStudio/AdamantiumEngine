@@ -14,6 +14,11 @@ internal struct SimulationCommand
     public Vector3F Vector;
     public WorldPosition Point;
     public Pose Pose;
+
+    /// <summary>The frame of reference it is for, its gravity, and the turn into its axes of a body put in.</summary>
+    public int Frame;
+    public GravityField Gravity;
+    public QuaternionF Turn;
     public BodyKind BodyKind;
 
     /// <summary>Which of the kinds asked of the body this is, counted by the caller.</summary>
@@ -33,6 +38,7 @@ internal struct SimulationCommand
     public bool Collides;
     public float Mass;
     public float Density;
+    public Vector3F? CenterOfMass;
     public float LinearDamping;
     public float AngularDamping;
     public float GravityScale;

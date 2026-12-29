@@ -4,7 +4,6 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Vertices;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.Rendering;
 
@@ -18,19 +17,19 @@ public static class MeshRenderExtensions
 
     // Both faces: the tools' and gizmos' meshes this draws have no material to say otherwise.
     public static RenderState ToRenderState(this MeshData data) =>
-        new(data.IsWireFrame, CullModeFlagBits.None, data.DepthTestEnabled, data.DepthWriteEnabled, data.TopologyOverride);
+        new(data.IsWireFrame, CullMode.None, data.DepthTestEnabled, data.DepthWriteEnabled, data.TopologyOverride);
 
     /// <summary>What a material's faces cull, placed by <paramref name="world"/>: the back ones for its front, the front
     /// ones for its back, none for both or without a material. A mirroring placement turns its triangles the other way,
     /// so the sides swap.</summary>
-    public static CullModeFlagBits CullModeOf(Material material, in Matrix4x4F world)
+    public static CullMode CullModeOf(Material material, in Matrix4x4F world)
     {
         var mirrored = world.Determinant() < 0;
         return material?.Faces switch
         {
-            MaterialFaces.Front => mirrored ? CullModeFlagBits.FrontBit : CullModeFlagBits.BackBit,
-            MaterialFaces.Back => mirrored ? CullModeFlagBits.BackBit : CullModeFlagBits.FrontBit,
-            _ => CullModeFlagBits.None
+            MaterialFaces.Front => mirrored ? CullMode.Front : CullMode.Back,
+            MaterialFaces.Back => mirrored ? CullMode.Back : CullMode.Front,
+            _ => CullMode.None
         };
     }
 

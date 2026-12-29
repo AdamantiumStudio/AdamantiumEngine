@@ -32,7 +32,7 @@ public class TiffDecodeTests
         var bitmap = Load(name);
         var expected = Expected(name, ".rgba8");
 
-        Assert.That(bitmap.PixelFormat, Is.EqualTo((SurfaceFormat)Adamantium.Vulkan.Core.Format.R8G8B8A8_UNORM));
+        Assert.That(bitmap.Format, Is.EqualTo((SurfaceFormat)PixelFormat.R8G8B8A8_UNORM));
         Assert.That(MaxDifference(bitmap.GetRawPixels(0), expected, 1),
             Is.LessThanOrEqualTo(name.StartsWith("lab") ? 3 : 1),
             "CIELab goes through floating-point color math, which ImageMagick rounds its own way");
@@ -46,7 +46,7 @@ public class TiffDecodeTests
         var bitmap = Load(name);
         var expected = Expected(name, ".rgba16");
 
-        Assert.That(bitmap.PixelFormat, Is.EqualTo((SurfaceFormat)Adamantium.Vulkan.Core.Format.R16G16B16A16_UNORM));
+        Assert.That(bitmap.Format, Is.EqualTo((SurfaceFormat)PixelFormat.R16G16B16A16_UNORM));
         Assert.That(MaxDifference(bitmap.GetRawPixels(0), expected, 2), Is.LessThanOrEqualTo(1));
     }
 
@@ -59,7 +59,7 @@ public class TiffDecodeTests
         var expected = Expected(name, ".rgbaf");
         var actual = bitmap.GetRawPixels(0);
 
-        Assert.That(bitmap.PixelFormat, Is.EqualTo((SurfaceFormat)Adamantium.Vulkan.Core.Format.R32G32B32A32_SFLOAT));
+        Assert.That(bitmap.Format, Is.EqualTo((SurfaceFormat)PixelFormat.R32G32B32A32_SFLOAT));
         Assert.That(actual, Has.Length.EqualTo(expected.Length));
         var worst = 0f;
         for (var i = 0; i < actual.Length; i += 4)

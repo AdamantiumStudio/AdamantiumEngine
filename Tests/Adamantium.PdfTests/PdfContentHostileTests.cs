@@ -16,7 +16,7 @@ using NUnit.Framework;
 
 namespace Adamantium.PdfTests;
 
-/// <summary>What the review of content, functions, color spaces and images broke, each kept broken no more.</summary>
+/// <summary>What the review of content, functions, color spaces and images broke, each broken no more.</summary>
 public class PdfContentHostileTests
 {
     private static (PdfDocument Document, int First) Document(params byte[][] objects)

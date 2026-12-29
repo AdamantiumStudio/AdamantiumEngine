@@ -68,26 +68,26 @@ internal sealed class ComponentPool
     // Closes the gaps, keeping the order of what is left.
     public void CloseGaps()
     {
-        var kept = 0;
+        var write = 0;
         for (var read = 0; read < Count; read++)
         {
             var component = Items[read];
             if (component == null)
                 continue;
 
-            if (kept != read)
+            if (write != read)
             {
-                Items[kept] = component;
-                Owners[kept] = Owners[read];
-                _positions[component] = kept;
+                Items[write] = component;
+                Owners[write] = Owners[read];
+                _positions[component] = write;
             }
 
-            kept++;
+            write++;
         }
 
-        Array.Clear(Items, kept, Count - kept);
-        Array.Clear(Owners, kept, Count - kept);
-        Count = kept;
+        Array.Clear(Items, write, Count - write);
+        Array.Clear(Owners, write, Count - write);
+        Count = write;
         HasGaps = false;
     }
 

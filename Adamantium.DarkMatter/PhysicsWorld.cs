@@ -27,7 +27,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
     private readonly List<Contact> _contacts = [];
     private readonly List<Contact> _pieces = [];
     // The pairs with a trigger: apart, so the solver, the islands, the waking and the contact points never see them. A
-    // trigger's pieces with a surface are kept by their pair alone.
+    // trigger's pieces with a surface are held by their pair alone.
     private readonly List<Contact> _triggerContacts = [];
     private readonly List<int> _triangles = [];
     private readonly TriangleCollisionShape _triangle = new();
@@ -53,7 +53,6 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
     private int _slotCount;
     private int _partCount;
     private int _newSleepers;
-    private Vector3F _gravity;
 
     /// <summary>A world stepped as <paramref name="settings"/> say, or with the defaults.</summary>
     public PhysicsWorld(PhysicsSettings settings = null)
@@ -61,7 +60,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         Settings = settings ?? new PhysicsSettings();
         ValidateSettings(Settings);
         MaxAngularSpeed = 0.25f * MathF.PI * Settings.StepRate * Settings.Substeps;
-        _gravity = Settings.Gravity;
+        _gravityOfFrame = [GravityField.Uniform(Settings.Gravity)];
         _tree = new DynamicAabbTree<int, double>(0.1, Math.Max(0.05, Settings.SpeculativeDistance));
         _previousPoints = new ContactPointState[Settings.MaxContactPointsPerPair];
         _matched = new bool[Settings.MaxContactPointsPerPair];
@@ -69,25 +68,6 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
 
     /// <inheritdoc/>
     public PhysicsSettings Settings { get; }
-
-    /// <inheritdoc/>
-    public Vector3F Gravity
-    {
-        get => _gravity;
-        set
-        {
-            RequireFinite(value, nameof(value));
-            if (value == _gravity)
-                return;
-
-            _gravity = value;
-            for (var index = 0; index < _slotCount; index++)
-            {
-                if (_bodies[index].IsUsed && _bodies[index].IsDynamic && _bodies[index].GravityScale != 0)
-                    WakeIsland(index);
-            }
-        }
-    }
 
     /// <inheritdoc/>
     public int BodyCount { get; private set; }
@@ -109,7 +89,8 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         var rotation = NormalizeRotation(description.Rotation, nameof(description));
         var mass = default(MassProperties);
         if (description.Kind == BodyKind.Dynamic)
-            mass = ComputeMass(description.Shape, description.PartTraits, description.Mass, description.Density);
+            mass = ComputeMass(description.Shape, description.PartTraits, description.Mass, description.Density,
+                description.CenterOfMass);
 
         var index = TakeSlot();
         ref var state = ref _bodies[index];
@@ -120,10 +101,12 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         state.Generation = generation;
         state.Marks = listed;
         state.Kind = description.Kind;
+        state.Frame = description.Frame;
         state.Shape = description.Shape;
         state.PartTraits = description.PartTraits;
         state.Mass = description.Mass;
         state.Density = description.Density;
+        state.GivenCenterOfMass = description.CenterOfMass;
         state.FirstPart = NoPart;
         state.CenterOfMass = mass.Center;
         state.InertiaRotation = description.Kind == BodyKind.Dynamic ? mass.InertiaRotation : QuaternionF.Identity;
@@ -547,13 +530,13 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         }
     }
 
-    // Whether two parts of two bodies make a pair: on layers that collide, and with a dynamic body among them - or a
-    // trigger, which a kinematic body enters too. Two triggers tell nothing of each other.
+    // Whether two parts of two bodies make a pair: in one frame, on layers that collide, and with a dynamic body among
+    // them - or a trigger, which a kinematic body enters too. Two triggers tell nothing of each other.
     private bool ArePaired(int part, int otherPart)
     {
         ref readonly var first = ref _parts[part];
         ref readonly var second = ref _parts[otherPart];
-        if (first.IsTrigger && second.IsTrigger || !PartsCollide(part, otherPart))
+        if (first.Frame != second.Frame || first.IsTrigger && second.IsTrigger || !PartsCollide(part, otherPart))
             return false;
 
         ref readonly var firstBody = ref _bodies[first.Body];
@@ -655,7 +638,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
 
     // A part meets each triangle of the surface near it on its own, as Jolt does; a normal off an edge or a corner inside
     // the surface is the triangle's, so a body sliding over a seam does not catch on it. The points of triangles facing
-    // the same way are one contact, kept from step to step while it touches: a box on flat ground has four points, not
+    // the same way are one contact, held from step to step while it touches: a box on flat ground has four points, not
     // four for every triangle under it.
     private void CollideWithSurface(Contact holder, float speculativeDistance, bool pushes)
     {
@@ -696,7 +679,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
             if (!found)
                 continue;
 
-            KeepOffInnerEdges(surface.GetActiveEdges(triangle), surfacePose);
+            CorrectInnerEdgeNormal(surface.GetActiveEdges(triangle), surfacePose);
             _manifold.ReduceTo(Settings.MaxContactPointsPerPair);
             var group = TakeGroup(_manifold.Normal);
             // A group as full as a buffer holds keeps the spread of its points before taking more: many small triangles
@@ -736,7 +719,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
 
     // Where the deepest point lies on the triangle - inside it, on an edge or at a corner - tells whether the normal
     // stands: one off an edge or a corner a body can catch on does; any other is turned to the triangle's own.
-    private void KeepOffInnerEdges(int activeEdges, in LocalPose surfacePose)
+    private void CorrectInnerEdgeNormal(int activeEdges, in LocalPose surfacePose)
     {
         var faceNormal = surfacePose.TransformDirection(_triangle.Normal);
         if (Vector3F.Dot(_manifold.Normal, faceNormal) < 0)
@@ -929,7 +912,8 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
             if (!body.IsUsed || !body.IsDynamic || !body.IsAwake)
                 continue;
 
-            var linear = body.LinearVelocity + (Gravity * body.GravityScale + body.Force * body.InverseMass) * substep;
+            var pull = body.GravityScale != 0 ? MeasureGravity(body) * body.GravityScale : Vector3F.Zero;
+            var linear = body.LinearVelocity + (pull + body.Force * body.InverseMass) * substep;
             var angular = body.AngularVelocity + InertiaMath.Apply(body.WorldInverseInertia, body.Torque) * substep;
             linear *= 1f / (1f + substep * body.LinearDamping);
             angular *= 1f / (1f + substep * body.AngularDamping);
@@ -1183,7 +1167,8 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
             {
                 var other = _parts[otherPart].Body;
                 ref var body = ref _bodies[other];
-                if (other != index && body.IsDynamic && !body.IsAwake && body.IsNew)
+                if (other != index && body.Frame == _bodies[index].Frame && body.IsDynamic && !body.IsAwake
+                    && body.IsNew)
                     WakeIsland(other);
             }
         }
@@ -1406,6 +1391,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
         slot.HasOwnLayer = traits.Layer.HasValue;
         slot.Layer = traits.Layer?.Index ?? state.Layer;
         slot.IsTrigger = traits.IsTrigger;
+        slot.Frame = state.Frame;
         slot.IsCentered = pose.Position == Vector3F.Zero;
         slot.HasBodyPose = slot.IsCentered && pose.Rotation == QuaternionF.Identity;
         slot.Next = state.FirstPart;
@@ -1486,6 +1472,7 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
 
         RequireFinite(description.LinearVelocity, nameof(description));
         RequireFinite(description.AngularVelocity, nameof(description));
+        BodyDescription.RequireCenter(description.CenterOfMass, nameof(description));
         PhysicsMaterial.RequireUsable(description.Material, nameof(description));
         RequirePartTraits(description.Shape, description.PartTraits, nameof(description));
         RequireFiniteNotNegative(description.LinearDamping, nameof(description));
@@ -1550,8 +1537,10 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
     private static bool IsFinite(Vector3F vector) =>
         float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
 
-    // Weighed by the parts that are not triggers; by all of them when every one is.
-    private static MassProperties ComputeMass(CollisionShape shape, PartTraits[] partTraits, float mass, float density)
+    // Weighed by the parts that are not triggers; by all of them when every one is. A center given stands in for the
+    // shape's; the moments stay the shape's, about their own axes.
+    private static MassProperties ComputeMass(CollisionShape shape, PartTraits[] partTraits, float mass, float density,
+        Vector3F? center)
     {
         RequireMassAndDensity(mass, density);
         shape = WeighedShape(shape, partTraits);
@@ -1564,7 +1553,9 @@ internal sealed partial class PhysicsWorld : IPhysicsWorld
             throw new ArgumentException("A dynamic body needs a density or a mass that gives it a finite weight.",
                 nameof(mass));
 
-        return properties;
+        return center is { } given
+            ? new MassProperties(properties.Mass, inertia, given, properties.InertiaRotation)
+            : properties;
     }
 
     private static void RequireMassAndDensity(float mass, float density)

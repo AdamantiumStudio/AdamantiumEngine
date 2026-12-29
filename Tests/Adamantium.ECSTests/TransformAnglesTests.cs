@@ -59,7 +59,7 @@ public class TransformAnglesTests
 
         transform.Angles = new Vector3F(200, 0, 0);
 
-        var expected = Quaternion.CreateFromYawPitchRoll<float>(0, float.DegreesToRadians(200f), 0);
+        var expected = Quaternion.CreateFromYawPitchRoll<double>(0, double.DegreesToRadians(200), 0);
         Assert.Multiple(() =>
         {
             Assert.That(transform.Angles, Is.EqualTo(new Vector3F(200, 0, 0)));
@@ -74,7 +74,7 @@ public class TransformAnglesTests
         var changed = new List<string>();
         transform.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
 
-        transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(float.DegreesToRadians(30f), 0, 0);
+        transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(float.DegreesToRadians(30f), 0, 0).As<double>();
 
         Assert.Multiple(() =>
         {

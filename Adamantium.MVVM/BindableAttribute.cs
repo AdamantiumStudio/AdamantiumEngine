@@ -12,8 +12,8 @@ public sealed class BindableAttribute : Attribute
     public bool Overridable { get; set; }
 
     /// <summary>Name of a method <c>T Method(T value)</c> that returns the value the property takes instead of the one
-    /// set: a value kept within bounds, or the current one to refuse it. The hooks get the value it returns. When it
-    /// returns other than what was set, the change is raised even if the property kept its value, so a two-way binding
+    /// set: a value limited to its bounds, or the current one to refuse it. The hooks get the value it returns. When it
+    /// returns other than what was set, the change is raised even if the property did not change, so a two-way binding
     /// takes the real value back.</summary>
     public string Coerce { get; set; }
 

@@ -1,16 +1,20 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using Adamantium.MacOS.AudioToolbox;
+using Adamantium.Apple.AudioToolbox;
+using Adamantium.Apple.Foundation;
+using Adamantium.IOS.AVFAudio;
 
 namespace Adamantium.Pulsar.Outputs;
 
-/// <summary>The default output device of macOS: buffers queued with the system, each rendered anew once it was played. The
-/// queue follows the default device by itself.</summary>
+/// <summary>The default output device of macOS and iOS: buffers queued with the system, each rendered anew once it was
+/// played. The queue follows the default device by itself.</summary>
 internal sealed unsafe class AudioQueueOutput(AudioFormat format, TimeSpan buffer) : DeviceOutput(format, buffer)
 {
     private static readonly TimeSpan Period = TimeSpan.FromMilliseconds(10);
     // With two the queue broke off six times a second, measured; with four never.
     private const int LeastBuffers = 4;
+    // Locked, an iPad takes 4096 frames at once, 93 ms at 44.1 kHz, and tells of no change: a shorter queue is silent.
+    private const int LeastBuffersWhileLocked = LeastBuffers + 10;
     // A queue whose device is gone says nothing: it only gives no buffer back.
     private static readonly TimeSpan Standstill = TimeSpan.FromSeconds(2);
     // How soon a stop is heard while nothing comes.
@@ -66,12 +70,34 @@ internal sealed unsafe class AudioQueueOutput(AudioFormat format, TimeSpan buffe
         }
     }
 
+    // In silent mode iOS mutes an application in the system's default category. Another category is the application's
+    // own and is let be.
+    private static void BeHeardInSilentMode()
+    {
+        if (AVAudioSession.Category == AVAudioSession.SoloAmbient &&
+            !AVAudioSession.SetCategory(AVAudioSession.Playback))
+        {
+            Trace.TraceWarning("The system does not take the application's sound for playback: silent mode mutes it.");
+        }
+    }
+
+    // An application that may not play in the background is asleep while the iPad is locked.
+    private static int FindLeastBuffers() =>
+        OperatingSystem.IsIOS() && Array.IndexOf(NSBundle.ListOf("UIBackgroundModes"), "audio") >= 0
+            ? LeastBuffersWhileLocked
+            : LeastBuffers;
+
     private void Open(IntPtr self, IntPtr mode, long periodFrames)
     {
+        if (OperatingSystem.IsIOS())
+        {
+            BeHeardInSilentMode();
+        }
+
         var description = AudioStreamDescription.Float(Format.SampleRate, Format.Channels);
         Check(AudioQueue.CreateOutput(description, &OnPlayed, self, AudioQueue.CurrentRunLoop(), mode, 0, out _queue),
             "open a queue");
-        _played = new AudioQueueBuffer*[Math.Max(LeastBuffers, (int)Math.Ceiling(Wanted / Period))];
+        _played = new AudioQueueBuffer*[Math.Max(FindLeastBuffers(), (int)Math.Ceiling(Wanted / Period))];
         _playedCount = 0;
         _queuedFrames = 0;
         _silent = false;

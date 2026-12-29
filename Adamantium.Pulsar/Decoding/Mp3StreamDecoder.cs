@@ -2,12 +2,11 @@ namespace Adamantium.Pulsar.Decoding;
 
 /// <summary>An MP3 stream read as it comes - a station's: frame after frame, found by their headers, with no table of
 /// them and no seeking. How long it is is not known. Bytes that are no frame - a tag, damage, the middle of a frame the
-/// stream began in - are passed by to the next frame that the one after it agrees with.</summary>
+/// stream began in - are passed by to the next frame that the one after it agrees with. Fewer frames than asked are
+/// the end of it only where the reader is not <see cref="ForwardReader.IsShort"/>.</summary>
 internal sealed class Mp3StreamDecoder : ISoundDecoder
 {
     private const int LongestFrame = 1441;
-    // Past this many bytes of no frame, it is no MP3 stream, or no more of one.
-    private const int LongestSearch = 1 << 16;
     // Of two channels: a station may change from frames of one to frames of two, and one is heard in both.
     private const int Channels = 2;
 
@@ -67,7 +66,10 @@ internal sealed class Mp3StreamDecoder : ISoundDecoder
     public void Seek(long frame) =>
         throw new InvalidDataException("A stream that comes as it plays is not sought in.");
 
-    public void Dispose() => _reader.Dispose();
+    // The reader is whose it was given by.
+    public void Dispose()
+    {
+    }
 
     // ID3v2 tags a stream of a file may begin by.
     private void SkipTags()
@@ -78,7 +80,7 @@ internal sealed class Mp3StreamDecoder : ISoundDecoder
         }
     }
 
-    // One frame into the decoded samples; false where no more come.
+    // One frame into the decoded samples; false where no more come, or the next did not come whole yet.
     private bool DecodeNext()
     {
         if (NextHeader(_first) is not { } header)
@@ -96,10 +98,10 @@ internal sealed class Mp3StreamDecoder : ISoundDecoder
     }
 
     // The header of the next frame - like the first, where there is one - that the one after it agrees with, or that the
-    // stream ends after; the bytes before it are passed by.
+    // stream ends after; the bytes before it are passed by. None where it did not come yet, with the one after it.
     private Mp3FrameHeader? NextHeader(Mp3FrameHeader? like)
     {
-        for (var passed = 0; passed <= LongestSearch; passed++)
+        do
         {
             if (!_reader.Has(Mp3FrameHeader.Length))
             {
@@ -107,13 +109,20 @@ internal sealed class Mp3StreamDecoder : ISoundDecoder
             }
 
             if (Mp3FrameHeader.TryRead(_reader.Ahead(Mp3FrameHeader.Length), out var header) &&
-                (like is not { } first || header.IsLike(first)) && IsFollowed(header))
+                (like is not { } first || header.IsLike(first)))
             {
-                return header;
-            }
+                if (IsFollowed(header))
+                {
+                    return header;
+                }
 
-            _reader.Take(1);
+                if (_reader.IsShort)
+                {
+                    return null;
+                }
+            }
         }
+        while (_reader.TryPass());
 
         return null;
     }
@@ -124,7 +133,7 @@ internal sealed class Mp3StreamDecoder : ISoundDecoder
         if (!_reader.Has(length + Mp3FrameHeader.Length))
         {
             // The last frame of the stream is one too, whatever bytes are left after it.
-            return _reader.Available >= length;
+            return !_reader.IsShort && _reader.Available >= length;
         }
 
         return Mp3FrameHeader.TryRead(_reader.Ahead(length + Mp3FrameHeader.Length)[length..], out var next) &&

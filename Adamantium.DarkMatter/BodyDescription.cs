@@ -1,3 +1,4 @@
+using System;
 using Adamantium.DarkMatter.Shapes;
 
 namespace Adamantium.DarkMatter;
@@ -13,6 +14,9 @@ internal sealed class BodyDescription
     /// <summary>The shape the body collides with, given around the body's origin; a
     /// <see cref="CompoundCollisionShape"/> for a body of many.</summary>
     public CollisionShape Shape { get; set; }
+
+    /// <summary>The frame of reference it stands in: 0 for the world.</summary>
+    public int Frame { get; set; }
 
     /// <summary>Where the body's origin stands.</summary>
     public WorldPosition Position { get; set; }
@@ -33,6 +37,10 @@ internal sealed class BodyDescription
 
     /// <summary>The mass in kilograms, in place of the one <see cref="Density"/> gives; zero to use the density.</summary>
     public float Mass { get; set; }
+
+    /// <summary>Where the body's center of mass stands in its own axes, in place of its shape's middle by volume; none
+    /// for the shape's. Its moments of inertia stay its shape's.</summary>
+    public Vector3F? CenterOfMass { get; set; }
 
     /// <summary>How the body rubs and bounces, and its parts with none of their own.</summary>
     public PhysicsMaterial Material { get; set; } = PhysicsMaterial.Default;
@@ -62,6 +70,13 @@ internal sealed class BodyDescription
 
     /// <summary>Whether two masses and densities weigh a body alike: the same mass, or with no mass the same density -
     /// a density does not count beside a mass.</summary>
+    /// <summary>Throws for a center of mass given that is not finite.</summary>
+    internal static void RequireCenter(Vector3F? center, string parameterName)
+    {
+        if (center is { } given && !(float.IsFinite(given.X) && float.IsFinite(given.Y) && float.IsFinite(given.Z)))
+            throw new ArgumentOutOfRangeException(parameterName, given, "The center of mass must be finite.");
+    }
+
     public static bool AreWeighedAlike(float firstMass, float firstDensity, float secondMass, float secondDensity) =>
         firstMass > 0 || secondMass > 0 ? firstMass == secondMass : firstDensity == secondDensity;
 }

@@ -2,7 +2,7 @@
 
 - Pulsar: what a player shows of a station. `AudioPlayback.Buffered` - what came and was not played yet, which plays
   on through a drop; `AudioPlayback.ReconnectAttempt` and `ReconnectAttempts` - the try of connecting again a dropped
-  station is at, raised by `StateChanged`; `SoundInfo.Read(Uri)` - what a station is (codec, format, name, bitrate),
+  station is at, raised by `StateChanged`; `SoundInfo.ReadAsync(Uri)` - what a station is (codec, format, name, bitrate),
   connected to for as long as its first frame takes, for a list of stations before they play.
 
 ### Changed

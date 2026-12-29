@@ -19,7 +19,7 @@ public partial class PhysicsServiceTests
 {
     // Ghosts pass through the default layer: a ghost falls through the ground, a box beside it rests on it.
     [Test]
-    public void ABodyOnALayerKeptApart_FallsThroughTheGround()
+    public void ABodyOnASeparatedLayer_FallsThroughTheGround()
     {
         UseSteppedPhysics();
         _physics.Project = Ghostly();
@@ -40,7 +40,7 @@ public partial class PhysicsServiceTests
 
     // A collider of its own layer on a body of the default one: that part passes through, the body falls.
     [Test]
-    public void AColliderOnALayerKeptApart_PassesThroughTheGround()
+    public void AColliderOnASeparatedLayer_PassesThroughTheGround()
     {
         UseSteppedPhysics();
         _physics.Project = Ghostly();
@@ -280,6 +280,26 @@ public partial class PhysicsServiceTests
         });
     }
 
+    // A scene with gravity of its own pulls by it, whatever the project's: none, and a box stays where it is.
+    [Test]
+    public void AScenesOwnGravity_WinsOverTheProjects()
+    {
+        UseSteppedPhysics();
+        _physics.Project = new ProjectPhysics { Gravity = new Vector3F(0, 9.81f, 0) };
+        _world.MainScene.Environment.HasOwnGravity = true;
+        _world.MainScene.Environment.Gravity = Vector3F.Zero;
+        var box = AddBox("Box", new WorldPosition(0, -3, 0), 0.5);
+        Play();
+
+        Frames(1);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(box.Transform.Position.Y, Is.EqualTo(-3).Within(1e-6));
+            Assert.That(_physics.Gravity, Is.EqualTo(Vector3F.Zero));
+        });
+    }
+
     // The game started with the project's physics as a section: no gravity, and a box stays where it is.
     [Test]
     public void TheProjectsPhysicsSection_IsTakenAsTheGameStarts()
@@ -346,6 +366,33 @@ public partial class PhysicsServiceTests
             Assert.That(metGhost && onGhosts.Entity == ghost, Is.True);
             Assert.That(metBox && onDefault.Entity == box, Is.True);
             Assert.Throws<ArgumentException>(() => _physics.FindLayer("Nowhere"));
+        });
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ALayerDefinedInPlay_CollidesWithItselfOnlyIfAsked_AndGoesWithTheGame(bool collides)
+    {
+        UseSteppedPhysics();
+        Assert.That(_physics.TryDefineLayer("Trees", collides, out _), Is.False, "no game plays");
+        var ground = MakeBox("Ground", new WorldPosition(0, 0, 0), 0.5);
+        ground.GetComponent<RigidBody>().Kind = BodyKind.Static;
+        _world.EntityManager.AddEntity(ground, _world.MainScene);
+        var box = MakeBox("Box", new WorldPosition(0, -1.2, 0), 0.5);
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        Play();
+        var isDefined = _physics.TryDefineLayer("Trees", collides, out var layer);
+        var isSame = _physics.TryDefineLayer("Trees", !collides, out var again) && again == layer;
+        ground.GetComponent<RigidBody>().Layer = "Trees";
+        box.GetComponent<RigidBody>().Layer = "Trees";
+        for (var frame = 0; frame < 60; frame++)
+            Frame(FrameSeconds);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(isDefined && isSame, Is.True);
+            Assert.That(box.Transform.WorldPosition.Y, collides ? Is.LessThan(-0.9) : Is.GreaterThan(1));
         });
     }
 
@@ -419,7 +466,7 @@ public partial class PhysicsServiceTests
             Assert.That(SettingsRefusal("<ProjectPhysics MaxStepsPerAdvance=\"0\" />"),
                 Is.EqualTo(PhysicsSettingsProblem.NoStepsPerAdvance));
             Assert.That(SettingsRefusal("<ProjectPhysics BodiesSleep=\"false\" TimeToSleep=\"-5\" />"),
-                Is.EqualTo(PhysicsSettingsProblem.TimeToSleepOutOfRange), "kept with sleeping off, to come back on");
+                Is.EqualTo(PhysicsSettingsProblem.TimeToSleepOutOfRange), "refused with sleeping off too");
             Assert.That(Refusal(() => ProjectPhysics.Read(Stream("<ProjectPhysics StepRate=\"many\" />"))).Problem,
                 Is.EqualTo(PhysicsFileProblem.ValueNotRead), "a project's physics, with a value that is no number");
         });
@@ -487,7 +534,7 @@ public partial class PhysicsServiceTests
     }
 
     // A file of the second version is read by its own frictions, a first version's Friction in it left alone wherever it
-    // stands; a file naming no version is of the first. A blank surface is none, one written with spaces is kept without.
+    // stands; a file naming no version is of the first. A blank surface is none, one written with spaces is stored without.
     [Test]
     public void ASecondVersionMaterial_IsReadByItsOwnFrictions_AndItsSurfaceTrimmed()
     {

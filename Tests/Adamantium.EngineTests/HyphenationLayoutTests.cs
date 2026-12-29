@@ -220,7 +220,7 @@ public class HyphenationLayoutTests
     }
 
     // An Arabic letter before the break ends its half - its final form - and the one after starts the rest - its
-    // initial form; they kept the forms joining them across the break.
+    // initial form; they retained the forms joining them across the break.
     [TestCase(LineBreaking.Greedy)]
     [TestCase(LineBreaking.Paragraph)]
     public void ArabicHalves_TakeTheFormsOfTheirEnds(LineBreaking breaking)

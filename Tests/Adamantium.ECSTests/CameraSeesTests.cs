@@ -37,6 +37,35 @@ public class CameraSeesTests
         Assert.That(camera.Sees(BoxAt(new WorldPosition(x, y, z)), camera.WorldPosition), Is.EqualTo(seen));
     }
 
+    [TestCase(0, 0, 10, true)]
+    [TestCase(0, 0, -0.5, true)]
+    [TestCase(0, 0, -10, false)]
+    [TestCase(1000, 0, 10, false)]
+    public void ASphere_IsSeen_WhereAnyOfItIsInView(double x, double y, double z, bool seen)
+    {
+        var place = new WorldPosition(6_371_000, 0, 0);
+        var camera = CameraAt(place);
+        var sphere = new BoundingSphere<double>(new Vector3<double>(6_371_000 + x, y, z), 1);
+
+        Assert.That(camera.Sees(sphere, camera.WorldPosition), Is.EqualTo(seen));
+    }
+
+    [TestCase(CameraProjectionType.Perspective)]
+    [TestCase(CameraProjectionType.Ortho)]
+    public void TheClipDepths_AreWhereTheDepthEnds(CameraProjectionType type)
+    {
+        var camera = new Camera(60, 800, 600, 0.1f, 500) { ProjectionType = type };
+        var projection = camera.ProjectionMatrix;
+
+        var clip = camera.GetClipDepths();
+
+        Assert.That(DepthAt(clip.X), Is.EqualTo(1).Within(1e-3));
+        Assert.That(DepthAt(clip.Y), Is.EqualTo(0).Within(1e-3));
+
+        float DepthAt(float depth) =>
+            (depth * projection.M33 + projection.M43) / (depth * projection.M34 + projection.M44);
+    }
+
     [Test]
     public void ABoxAhead_IsSeen_FarOutInTheWorld()
     {

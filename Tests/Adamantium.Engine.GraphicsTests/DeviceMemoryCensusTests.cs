@@ -20,12 +20,11 @@ public class DeviceMemoryCensusTests
         ArrayLayers = layers,
         MipLevels = 1,
         Samples = MSAALevel.None,
-        Format = Format.R8G8B8A8_UNORM,
-        InitialLayout = ImageLayout.Undefined,
-        DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-        ImageType = ImageType._2d,
-        ImageAspect = ImageAspectFlagBits.ColorBit,
-        Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit,
+        Format = PixelFormat.R8G8B8A8_UNORM,
+        InitialLayout = TextureLayout.Undefined,
+        DesiredImageLayout = TextureLayout.ShaderRead,
+        ImageAspect = TextureAspects.Color,
+        Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
         Dimension = TextureDimension.Texture2D,
     };
 
@@ -49,5 +48,21 @@ public class DeviceMemoryCensusTests
         texture.Dispose();
         Assert.That(DeviceMemoryCensus.Take(GpuFixture.Main).TotalBytes, Is.EqualTo(before.TotalBytes));
         Assert.That(GpuFixture.Main.ImageBytes, Is.EqualTo(imagesBefore), "and uncounted once, however often disposed");
+    }
+
+    [Test]
+    public void TheCardsMemoryTheProcessHolds_IsToldByTheDriver_AndGrowsWithABigTexture()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        var before = device.DeviceMemoryBytes;
+        var big = Layers(16) with { Width = 1024, Height = 1024 };
+
+        var texture = Texture.New(device, big, "Memory probe");
+        var held = device.DeviceMemoryBytes;
+        texture.Dispose();
+
+        Assert.That(before, Is.GreaterThan(0UL));
+        Assert.That(held - before, Is.GreaterThanOrEqualTo(texture.TotalSizeInBytes / 2), "sixteen layers of 1024x1024");
+        Assert.That(device.DeviceMemoryBudgetBytes, Is.GreaterThan(held), "the system leaves the process room");
     }
 }

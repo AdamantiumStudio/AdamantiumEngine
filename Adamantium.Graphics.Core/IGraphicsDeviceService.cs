@@ -11,10 +11,12 @@ public interface IGraphicsDeviceService
 {
     bool IsInDebugMode { get; set; }
        
-    IGraphicsDeviceFactory GraphicsDeviceFactory { get; }
-       
+    /// <summary>What makes the main device. Another one, of another back end say, takes effect when the device is made
+    /// again, which setting it asks for through <see cref="DeviceUpdateNeeded"/>.</summary>
+    IGraphicsDeviceFactory GraphicsDeviceFactory { get; set; }
+
     /// <summary>
-    /// Create VulkanInstance, PhysicalDevice and LogicalDevice with certain parameters
+    /// Creates the main device of the graphics card the back end picks, named <paramref name="name"/>
     /// </summary>
     void CreateMainDevice(string name);
 
@@ -53,10 +55,7 @@ public interface IGraphicsDeviceService
     /// </summary>
     event EventHandler<EventArgs> DeviceDisposing;
 
-    /// <summary>
-    /// Returns D3DGraphicsDevice instance of GraphicsDevice manager
-    /// </summary>
-    MainGraphicsDevice MainGraphicsDevice { get;}
+    IMainGraphicsDevice MainGraphicsDevice { get;}
       
     IGraphicsDevice ResourceLoaderDevice { get; }
       

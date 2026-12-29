@@ -18,7 +18,13 @@ namespace Adamantium.ECS.Components
         private Single tanFov;
         [Bindable] private Double radius;
         [Bindable] private Single zNear;
-        [Bindable] private Single zFar;
+
+        /// <summary>The far plane of a perspective view: infinitely far unless told otherwise, so nothing is cut off
+        /// however far it lies - reversed depth stays as precise.</summary>
+        [Bindable]
+        [Affects(nameof(IsFarInfinite))]
+        private Single zFar = Single.PositiveInfinity;
+
         [Bindable] private Single aspectRatio;
         [Bindable] private Entity lookAtObject;
 
@@ -26,7 +32,32 @@ namespace Adamantium.ECS.Components
 
         partial void OnZNearChanged(Single value) => ProjectionStale = true;
 
-        partial void OnZFarChanged(Single value) => ProjectionStale = true;
+        partial void OnZFarChanged(Single value)
+        {
+            if (Single.IsFinite(value))
+            {
+                finiteFar = value;
+            }
+
+            ProjectionStale = true;
+        }
+
+        // The far plane last had, to go back to.
+        private Single finiteFar = 10000;
+
+        /// <summary>Whether a perspective view has no far plane. Let go, <see cref="ZFar"/> goes back to where it was
+        /// before.</summary>
+        public bool IsFarInfinite
+        {
+            get => Single.IsPositiveInfinity(ZFar);
+            set
+            {
+                if (value != IsFarInfinite)
+                {
+                    ZFar = value ? Single.PositiveInfinity : finiteFar;
+                }
+            }
+        }
 
         partial void OnWidthChanged(uint value) => ProjectionStale = true;
 
@@ -216,6 +247,9 @@ namespace Adamantium.ECS.Components
         /// distance. Ignored when an explicit distance is passed to <c>SetThirdPersonCamera</c>.</summary>
         public Double FramingMargin { get; set; } = 2;
 
+        /// <summary>Whether the camera, set free from what it followed, is to come off it into the world.</summary>
+        public bool LeavesHost { get; protected set; }
+
         /// <summary>Where the camera is IN THE WORLD. Its own <c>Transform.Position</c> is relative to its parent, and
         /// a third-person camera hangs off the object it follows - the scene is shifted by THIS one. Hung on another
         /// entity, it is still on its way there for <see cref="HostChangeTime"/>.</summary>
@@ -233,6 +267,12 @@ namespace Adamantium.ECS.Components
             return Frustum.Contains(new BoundingBox<float>((box.Minimum - at).As<float>(), (box.Maximum - at).As<float>()))
                    != ContainmentType.Disjoint;
         }
+
+        /// <summary>Whether any of <paramref name="sphere"/>, in the world, is within <see cref="Frustum"/>, as
+        /// <see cref="Sees(in BoundingBox{double}, in WorldPosition)"/> tells of a box.</summary>
+        public bool Sees(in BoundingSphere<double> sphere, in WorldPosition eye) =>
+            Frustum == default || Frustum.Intersects(new BoundingSphere<float>(
+                (sphere.Center - eye.ToVector()).As<float>(), (float)sphere.Radius));
 
         /// <summary>How long, in milliseconds, a camera hung on another entity or taken off one takes to get from where it
         /// stood and looked to its new place and view; 0 jumps there.</summary>
@@ -265,6 +305,17 @@ namespace Adamantium.ECS.Components
         public partial CameraType Type { get; set; }
 
         public virtual Matrix4x4F ProjectionMatrix => ProjectionOf(ProjectionType);
+
+        /// <summary>The depths <see cref="ProjectionMatrix"/> cuts the view at, near and far, while one kind of
+        /// projection flows into another too; as far as a number goes where it has no far plane.</summary>
+        public Vector2<float> GetClipDepths()
+        {
+            var projection = ProjectionMatrix;
+            // Where the depth is 1 and 0, it being reversed.
+            var near = (projection.M44 - projection.M43) / (projection.M33 - projection.M34);
+            var far = projection.M33 != 0f ? -projection.M43 / projection.M33 : float.MaxValue;
+            return new Vector2<float>(near, far);
+        }
 
         /// <summary>The projection a camera draws with for the kind.</summary>
         public Matrix4x4F ProjectionOf(CameraProjectionType type)
@@ -368,7 +419,7 @@ namespace Adamantium.ECS.Components
         ///Angles must be in degrees. A free camera turns as an editor's does: about the world's vertical, and up or down
         ///about its own right short of straight up or down, so its horizon stays level (so do <see cref="RotateRight"/>
         ///and <see cref="RotateUp"/>). <see cref="IsIsometric"/>, it only goes round the point it looks at, its angle
-        ///down kept, and <see cref="RotateForward"/> leaves it.
+        ///down unchanged, and <see cref="RotateForward"/> leaves it.
         ///</remarks>
         public abstract void RotateRelativeXY(float angleX, float angleY);
 
@@ -451,7 +502,8 @@ namespace Adamantium.ECS.Components
         /// Flies, keeping the way it looks, over <paramref name="time"/> milliseconds to where
         /// <paramref name="lookAtObject"/> fills the view with <see cref="FramingMargin"/> to spare; an object with no
         /// bounds is looked at from a few units away. That distance becomes the <see cref="FocusDistance"/>, and a flat
-        /// view is scaled to show the object as large.
+        /// view is scaled to show the object as large. Part of a body (<see cref="IHasBounds"/>) that would stand before it
+        /// that way, the object is looked at from over the body, straight down.
         /// </summary>
         public abstract void JumpToObject(Entity lookAtObject, int time);
 

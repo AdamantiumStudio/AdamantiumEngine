@@ -14,7 +14,8 @@ namespace Adamantium.Mathematics;
 /// System.Drawing calls ARGB; <see cref="ToArgb"/> holds alpha in its lowest byte. In markup a color is a name or a
 /// number, as <see cref="ColorParser"/> reads it. Equality is exact.
 /// </summary>
-[StructLayout(LayoutKind.Sequential, Size = 4)]
+// No Size: compiled ahead of time for a browser, Mono calls what returns a structure of several fields with one wrongly.
+[StructLayout(LayoutKind.Sequential)]
 [TypeParser(typeof(ColorParser))]
 public struct Color : IEquatable<Color>, IFormattable
 {

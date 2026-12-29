@@ -21,7 +21,7 @@ public class ForwardPlusClusterTests
     private const int ClusterZ = 24;
     private const int ClusterCount = ClusterX * ClusterY * ClusterZ;
     private const int MaxLightsPerCluster = 128;
-    private const int FloatsPerLight = 16;
+    private const int FloatsPerLight = 20;
     private const float Near = 0.1f;
     private const float Far = 100f;
 
@@ -41,6 +41,18 @@ public class ForwardPlusClusterTests
         Assert.That(counts[Cluster(8, 0, SliceOf(12))], Is.Zero, "the same depth, far above");
         Assert.That(counts[Cluster(8, 4, SliceOf(2))], Is.Zero, "the same tile, nearer the eye");
         Assert.That(counts[Cluster(8, 4, SliceOf(50))], Is.Zero, "the same tile, farther away");
+    }
+
+    [Test]
+    public void ALightPastTheClustersFar_IsListedInTheLastSlicesClustersItReaches()
+    {
+        var (counts, _) = AssignLights(0, PointLight(0, 0, 4 * Far, 50));
+
+        var last = ClusterZ - 1;
+        Assert.That(counts[Cluster(8, 4, last)], Is.EqualTo(1), "what is seen past the far reads the last slice");
+        Assert.That(counts[Cluster(7, 4, last)], Is.EqualTo(1), "the tile across the center it straddles");
+        Assert.That(counts[Cluster(0, 4, last)], Is.Zero, "the last slice, far to the left");
+        Assert.That(counts[Cluster(8, 4, last - 1)], Is.Zero, "the same tile, the slice before the last");
     }
 
     [Test]
@@ -67,21 +79,20 @@ public class ForwardPlusClusterTests
         (int)((MathF.Log(depth) - MathF.Log(Near)) * ClusterZ / MathF.Log(Far / Near));
 
     private static float[] PointLight(float x, float y, float z, float range) =>
-        [x, y, z, range, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0];
+        [x, y, z, range, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
 
     private static (int[] Counts, int[] Lists) AssignLights(int directional, params float[][] lights)
     {
         var device = GpuFixture.CreateRenderDevice();
-        var gd = (GraphicsDevice)device;
         using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "ForwardPlusEffect.fx"), device);
         var pass = effect.Techniques["ForwardPlus"].Passes["AssignLights"];
 
         const BufferUsageFlags usage = BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress;
         const MemoryPropertyFlags readable = MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;
         var packed = lights.SelectMany(light => light).ToArray();
-        using var lightBuffer = Adamantium.Graphics.Buffer.New(gd, (ulong)(packed.Length * sizeof(float)), usage, readable);
-        using var countBuffer = Adamantium.Graphics.Buffer.New(gd, ClusterCount * sizeof(uint), usage, readable);
-        using var listBuffer = Adamantium.Graphics.Buffer.New(gd, ClusterCount * MaxLightsPerCluster * sizeof(uint), usage,
+        using var lightBuffer = Adamantium.Graphics.Buffer.New(device, (ulong)(packed.Length * sizeof(float)), usage, readable);
+        using var countBuffer = Adamantium.Graphics.Buffer.New(device, ClusterCount * sizeof(uint), usage, readable);
+        using var listBuffer = Adamantium.Graphics.Buffer.New(device, ClusterCount * MaxLightsPerCluster * sizeof(uint), usage,
             readable);
         Marshal.Copy(packed, 0, (IntPtr)(nint)lightBuffer.MapMemory(), packed.Length);
 
@@ -98,22 +109,22 @@ public class ForwardPlusClusterTests
         effect.Parameters["ViewportRect"].SetValue(new Vector4F(0, 0, 160, 90));
 
         var parameters = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, parameters, "forward_plus_clusters");
+        using var presenter = device.CreatePresenter(parameters, "forward_plus_clusters");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
 
-        Assert.That(device.BeginDraw(beforeRenderPass: _ =>
+        Assert.That(device.BeginDraw(beforeRenderPass: () =>
         {
             pass.Apply();
-            gd.Dispatch((ClusterCount + 63) / 64);
-            gd.BufferBarrier(countBuffer,
-                PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
-            gd.BufferBarrier(listBuffer,
-                PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+            device.Dispatch((ClusterCount + 63) / 64);
+            device.BufferBarrier(countBuffer,
+                PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                PipelineStages.Host, MemoryAccess.HostRead);
+            device.BufferBarrier(listBuffer,
+                PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                PipelineStages.Host, MemoryAccess.HostRead);
         }), Is.True);
         device.EndDraw();
         device.Submit();

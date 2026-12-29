@@ -11,7 +11,7 @@ using NUnit.Framework;
 namespace Adamantium.Engine.GraphicsTests;
 
 /// <summary>The images of color glyphs past <see cref="FontAtlasStore.ColorImageLayerBudget"/>: the ones no text draws
-/// any longer give their cells to new ones, the ones text still draws are kept, and one let go comes back where it was
+/// any longer give their cells to new ones, the ones text still draws stay, and one let go comes back where it was
 /// drawn.</summary>
 [TestFixture]
 public class ColorImageEvictionTests
@@ -102,20 +102,20 @@ public class ColorImageEvictionTests
     }
 
     [Test]
-    public void ImagesTextStillDraws_AreKept_AndTheAtlasGrowsPastItsBudget()
+    public void ImagesTextStillDraws_Stay_AndTheAtlasGrowsPastItsBudget()
     {
         var device = GpuFixture.CreateRenderDevice();
         var atlas = FilledButTwoCells(device);
-        var kept = Layout("89");
-        Draw(atlas, device, kept);
-        var before = Programs(kept);
+        var drawn = Layout("89");
+        Draw(atlas, device, drawn);
+        var before = Programs(drawn);
 
         var shown = Layout("®");
-        Draw(atlas, device, kept, shown);
+        Draw(atlas, device, drawn, shown);
 
         Assert.Multiple(() =>
         {
-            Assert.That(Programs(kept), Is.EqualTo(before), "the drawn images stay where they are");
+            Assert.That(Programs(drawn), Is.EqualTo(before), "the drawn images stay where they are");
             Assert.That(Programs(shown), Has.Length.EqualTo(1).And.All.GreaterThanOrEqualTo(0), "the new one is drawn");
             Assert.That(atlas.ColorImages.LayersTaken, Is.EqualTo(2), "on a layer past the budget");
         });

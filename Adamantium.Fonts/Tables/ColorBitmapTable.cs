@@ -7,12 +7,13 @@ internal abstract class ColorBitmapTable
 {
     private static readonly byte[] PngSignature = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
-    protected ColorBitmapTable(byte[] data)
+    protected ColorBitmapTable(ArraySegment<byte> data)
     {
         Data = data;
     }
 
-    protected byte[] Data { get; }
+    /// <summary>The table where it lies in the font file: an emoji font's is over a hundred megabytes.</summary>
+    protected ArraySegment<byte> Data { get; }
 
     public abstract IReadOnlyList<int> Sizes { get; }
 
@@ -52,19 +53,17 @@ internal abstract class ColorBitmapTable
         return best;
     }
 
-    protected static byte[] Slice(byte[] source, long at, long length)
+    protected static byte[] Slice(ArraySegment<byte> source, long at, long length)
     {
-        if (at < 0 || length <= 0 || at + length > source.Length)
+        if (at < 0 || length <= 0 || at + length > source.Count)
         {
             return null;
         }
 
-        var slice = new byte[length];
-        System.Array.Copy(source, at, slice, 0, length);
-        return slice;
+        return source.Slice((int)at, (int)length).ToArray();
     }
 
-    protected bool Fits(long at, long bytes) => at >= 0 && bytes >= 0 && at + bytes <= Data.Length;
+    protected bool Fits(long at, long bytes) => at >= 0 && bytes >= 0 && at + bytes <= Data.Count;
 
     protected static bool IsPng(byte[] image)
     {
@@ -98,6 +97,6 @@ internal abstract class ColorBitmapTable
 
     protected uint UInt32(int at) => ReadUInt32(Data, at);
 
-    private static uint ReadUInt32(byte[] data, int at) =>
+    private static uint ReadUInt32(ArraySegment<byte> data, int at) =>
         (uint)(data[at] << 24 | data[at + 1] << 16 | data[at + 2] << 8 | data[at + 3]);
 }

@@ -5,14 +5,12 @@
   call returns, as a D3D11 texture is on Windows; planes given as descriptors of their own are told by the buffer
   behind them (`PosixInterop.InodeOf`). `SharedHandleType.DmaBuf`; `CanCopyFrom` tells whether the device imports one
   (`VK_EXT_external_memory_dma_buf`, `VK_EXT_image_drm_format_modifier` and `VK_EXT_queue_family_foreign`, now enabled
-  where the device has them), `GraphicsAdapter.ImportsDmaBuf` whether it takes a given modifier in so many planes and
-  at that size. `GraphicsAdapter.RenderNode`: the adapter's DRM render node, as other processes on Linux pick a GPU by.
+  where the device has them), and whether it takes a given modifier in so many planes and at that size.
+  `GraphicsAdapter.RenderNode`: the adapter's DRM render node, as other processes on Linux pick a GPU by.
   The copy waits for the writes still pending on the buffer - the producer's drawing of the frame - taken from the
   kernel as a sync file (Linux 6.0) and imported as a semaphore, not left to the driver's implicit sync, which not every
   driver has. A buffer the producer draws into again is the image imported before - the surface keeps the last few,
-  given back to the producer after each copy - so a frame is not an import of its own. `IGraphicsDevice.SubmitAside`
-  takes a list of semaphores to wait for;
-  `GraphicsAdapter.GetBinarySemaphoreFeatures`.
+  given back to the producer after each copy - so a frame is not an import of its own.
 
 ### Changed
 

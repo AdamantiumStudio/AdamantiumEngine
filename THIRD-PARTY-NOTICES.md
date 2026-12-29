@@ -1,6 +1,6 @@
 # Third-party notices
 
-**On modifications.** All of this has been changed, some of it heavily. That is what the licence allows, and it does not
+**On modifications.** All of this has been changed, some of it heavily. That is what the license allows, and it does not
 transfer anything: the original notice stays with a derived file for as long as any of the original remains in it, and
 the changes themselves belong to this project. Both statements are meant to be read together — the header says whose
 work it started as, this file says it did not stay that way.
@@ -14,7 +14,7 @@ work it started as, this file says it did not stay that way.
 The decoding path of Google's Draco (`src/draco/compression`, `core`, `mesh`, `attributes`, `metadata`) for meshes of
 bitstream 2.2, translated to C# and changed: what bitstream 2.2 never writes is left out, the classes are regrouped, and
 broken data is refused with an exception instead of a status. Draco ships no NOTICE file, so there is nothing to carry
-beyond the notice below and the licence, whose full text is this engine's own `LICENSE`.
+beyond the notice below and the license, whose full text is this engine's own `LICENSE`.
 
 ```
 Copyright 2016 The Draco Authors.
@@ -51,7 +51,7 @@ stretched marks ('stch') follow its `record_stch` and `apply_stch` (`src/hb-ot-s
 around their base in a font that positions none follow its `hb-ot-shape-fallback.cc`; the Hebrew presentation forms
 composed for a font without mark positioning follow its `compose_hebrew` (`src/hb-ot-shaper-hebrew.cc`). All are
 ported to C#. HarfBuzz is under the
-"Old MIT" licence:
+"Old MIT" license:
 
 ```
 Copyright © 2010-2022  Google, Inc.
@@ -164,6 +164,40 @@ codes, unchanged, taken from the code tables SIL International publishes as the 
 
 ---
 
+## Brotli static dictionary and tables (RFC 7932)
+
+**Where:** `Adamantium.Core/Compression/BrotliDictionary.bin` — the static dictionary of RFC 7932 appendix A, unchanged,
+embedded in `Adamantium.Core`; the transforms of appendix B in `BrotliDictionary.cs` and the context lookup tables of
+section 7.1 in `BrotliContext.cs`, the same values written as C#.
+
+Data, not code: the decoder that reads them is this project's own. RFC 7932, "Brotli Compressed Data Format", by
+J. Alakuijala and Z. Szabadka (https://www.rfc-editor.org/rfc/rfc7932), code components under the Simplified BSD
+License of the IETF Trust's Legal Provisions:
+
+```
+Copyright (c) 2016 IETF Trust and the persons identified as authors of the code. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the
+following conditions are met:
+
+- Redistributions of source code must retain the above copyright notice, this list of conditions and the following
+  disclaimer.
+- Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following
+  disclaimer in the documentation and/or other materials provided with the distribution.
+- Neither the name of Internet Society, IETF or IETF Trust, nor the names of specific contributors, may be used to
+  endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES,
+INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY,
+WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF
+THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+---
+
 ## Hyphenation patterns (hyph-utf8)
 
 **Where:** `Adamantium.Fonts/Data/Hyphenation/` — `hyph-ru.tex`, `hyph-en-us.tex`, `hyph-en-gb.tex`,
@@ -172,9 +206,9 @@ package of the TeX hyphenation project (https://github.com/hyphenation/tex-hyphe
 `5684c0f51c0b81133db2efbe60a408b4155a3ff5`).
 
 Data, not code: TeX's hyphenation patterns and exception lists, read by `Hyphenator`. Each file keeps its own header,
-which names its authors and its licence and must stay with it:
+which names its authors and its license and must stay with it:
 
-| File | Copyright | Licence |
+| File | Copyright | License |
 |------|-----------|---------|
 | `hyph-ru.tex` | © 1999-2003 Alexander I. Lebedev | LaTeX Project Public License 1.2 or later (https://latex-project.org/lppl/) |
 | `hyph-en-us.tex` | © 1990, 2004, 2005 Gerard D.C. Kuiken | Copying and distribution, with or without modification, permitted provided the copyright notice and this notice are preserved |
@@ -183,7 +217,7 @@ which names its authors and its licence and must stay with it:
 | `hyph-fr.tex` | © 1994-2002 Daniel Flipo, Bernard Gaulle, 2016 Arthur Reutenauer | MIT |
 | `hyph-es.tex` | © 1993, 1997 Javier Bezos, 2001-2019 Javier Bezos, CervanTeX | MIT |
 
-The Russian patterns are under the LPPL, not the MIT licence: they are distributed unmodified, as the LPPL allows, and
+The Russian patterns are under the LPPL, not the MIT license: they are distributed unmodified, as the LPPL allows, and
 a change to them would have to go into a file of another name. The British patterns were made from a word list of
 Oxford University Press that is not part of them and is not distributed.
 
@@ -282,7 +316,7 @@ without its `HVAR` and layout tables, and with the phantom-point variations of o
 https://github.com/notofonts/hebrew, used only by the tests. Copyright 2022 The Noto Project Authors, under the SIL
 Open Font License 1.1, whose text is `LICENSE-NotoSansHebrew.txt` beside it. `NotoSansHebrew-NoGpos.subset.ttf` beside
 it is a modified version of that font, made for the tests: its Hebrew letters, points and presentation forms, without
-its `GPOS` table. `NotoSansHebrew-DfltGpos.subset.ttf` is another: the same characters, its `GPOS` kept for the `DFLT`
+its `GPOS` table. `NotoSansHebrew-DfltGpos.subset.ttf` is another: the same characters, its `GPOS` left for the `DFLT`
 script only.
 
 ---
@@ -361,7 +395,7 @@ wayland-protocols (https://gitlab.freedesktop.org/wayland/wayland-protocols), un
 The protocols' descriptions, read by `Adamantium.BindingGenerator` into C#: the interfaces, their messages and
 enums, and the summaries that become the documentation comments. Each XML file names its authors in its own
 `<copyright>`, and each generated file repeats the notice of the protocol it was generated from. All but two are under
-the MIT licence below, with their own copyright lines; `text-input-unstable-v3.xml` and
+the MIT license below, with their own copyright lines; `text-input-unstable-v3.xml` and
 `pointer-gestures-unstable-v1.xml` are under the permissive notices they carry in full.
 
 ```

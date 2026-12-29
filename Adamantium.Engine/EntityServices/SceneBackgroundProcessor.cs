@@ -10,7 +10,6 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Assets;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 using Serilog;
 
 namespace Adamantium.Engine.EntityServices;
@@ -19,7 +18,9 @@ namespace Adamantium.Engine.EntityServices;
 /// The very first thing in an output's frame: the <see cref="Adamantium.ECS.Components.Skybox"/> of the scene a
 /// <see cref="ForwardPlusRenderingProcessor"/> draws, behind everything else - an editor's ground grid too, which lies
 /// over it - and the scene's environment map the PBR surfaces are lit by, drawn from the skybox by the first view that
-/// needs it. A skybox naming an asset gets its cube loaded here. The scene's processor attaches it beside itself.
+/// needs it. Without a skybox, the map is of the sky the scene's processor draws itself
+/// (<see cref="ForwardPlusRenderingProcessor.SkyLight"/>). A skybox naming an asset gets its cube loaded here. The
+/// scene's processor attaches it beside itself.
 /// </summary>
 public sealed class SceneBackgroundProcessor : RenderingProcessor
 {
@@ -55,6 +56,9 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
     /// <summary>The scene's skybox this frame: none without one, with one that is not a cube, or once the scene has no
     /// environment map - removed, or its universe stopped.</summary>
     internal ITexture Skybox { get; private set; }
+
+    /// <summary>Whether the scene is lit by a sky this frame - its skybox, or the one its processor draws.</summary>
+    internal bool HasSky => irradiance != null;
 
     /// <summary>How bright the skybox is this frame, as a background and as a light.</summary>
     internal float SkyboxStrength { get; private set; }
@@ -107,17 +111,31 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         var skybox = IsCube(shown?.Texture) ? shown.Texture : null;
         irradiance = null;
         reflection = null;
-        if (skybox != null && map != null && map.Take(GraphicsDevice, skybox, out irradiance, out reflection))
+        if (skybox != null)
         {
-            DrawEnvironmentMap(skybox, irradiance, reflection);
+            TakeMap(skybox, skybox, 0, Vector3F.Zero);
         }
-        else if (skybox == null)
+        else if (scene.SkyLight is { Cube.IsDisposed: false } sky)
+        {
+            SkyboxStrength = sky.Strength;
+            SkyFromWorld = CubeFromSky;
+            TakeMap(sky.Cube, sky.Source, sky.Version, sky.LightBesides);
+        }
+        else
         {
             map?.Clear();
         }
 
         // A scene removed, or its universe stopped, has no map to light by: drawn as without a skybox.
         Skybox = irradiance != null ? skybox : null;
+    }
+
+    private void TakeMap(ITexture cube, object source, long version, Vector3F lightBesides)
+    {
+        if (map != null && map.Take(GraphicsDevice, source, version, out irradiance, out reflection))
+        {
+            DrawEnvironmentMap(cube, irradiance, reflection, lightBesides);
+        }
     }
 
     /// <summary>Opens the scene's frame - its high dynamic range target, when it has one - then draws the skybox over the
@@ -158,16 +176,18 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
     }
 
     /// <summary>The cubes PBR surfaces take light from, drawn from a <paramref name="source"/> cube - the skybox, or what
-    /// an environment capture took: the light round each normal, then what each level's roughness mirrors. Outside
-    /// rendering.</summary>
-    internal void DrawEnvironmentMap(ITexture source, ITexture irradianceCube, ITexture reflectionCube)
+    /// an environment capture took: the light round each normal, with <paramref name="lightBesides"/> from every side,
+    /// then what each level's roughness mirrors. Outside rendering.</summary>
+    internal void DrawEnvironmentMap(ITexture source, ITexture irradianceCube, ITexture reflectionCube,
+        Vector3F lightBesides)
     {
         effect.Skybox.SetResource(source);
         effect.SkyboxSampler.SetResource(SamplerStates.LinearClampToEdge);
+        effect.LightBesides.SetValue(lightBesides);
         effect.Roughness.SetValue(0f);
         effect.FaceStep.SetValue(1f / irradianceCube.Width);
         DrawIntoLevel(irradianceCube, 0, effect.SkyboxIrradiancePass);
-        var levels = Math.Max(1u, reflectionCube.Info.SubresourceRange.LevelCount);
+        var levels = Math.Max(1u, reflectionCube.Description.MipLevels);
         for (var level = 0u; level < levels; level++)
         {
             effect.Roughness.SetValue(level / (float)Math.Max(1u, levels - 1));
@@ -176,34 +196,21 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         }
     }
 
-    // Every face of one level of a cube at once, an instance a face, the level then left to be read. Before the frame's
-    // pass, which sets its own viewport after.
     private void DrawIntoLevel(ITexture cube, uint level, IEffectPass pass)
     {
         var device = GraphicsDevice;
-        var commands = device.CurrentCommandBuffer;
         var width = Math.Max(1u, cube.Width >> (int)level);
         var height = Math.Max(1u, cube.Height >> (int)level);
-        device.InsertImageMemoryBarrier(commands, cube, AccessFlagBits2.ShaderReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
-            ImageLayout.Undefined, ImageLayout.ColorAttachmentOptimal,
-            PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ColorAttachmentOutputBit,
-            PipelineStageFlagBits2.ColorAttachmentOutputBit, level, 1);
-        var samples = device.MSAALevel;
-        device.MSAALevel = MSAALevel.None;
-        device.SetViewports(new Viewport { X = 0, Y = 0, Width = width, Height = height, MinDepth = 0, MaxDepth = 1 });
-        device.SetScissors(new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = width, Height = height } });
-        device.BeginRendering(cube, level);
+        device.BeginRendering(new RenderingDescription { Texture = cube, Level = level, ColorLoad = LoadAction.DontCare });
         try
         {
-            DrawOverTarget(pass, ColorBlendEquations.Opaque, Math.Max(1u, cube.Info.SubresourceRange.LayerCount));
+            device.SetViewports(new Viewport<float>(0, 0, width, height, 0, 1));
+            device.SetScissors(new Rectangle<int>(0, 0, (int)width, (int)height));
+            DrawOverTarget(pass, ColorBlendEquations.Opaque, Math.Max(1u, cube.Description.ArrayLayers));
         }
         finally
         {
-            device.SuspendRendering();
-            device.MSAALevel = samples;
-            device.InsertImageMemoryBarrier(commands, cube, AccessFlagBits2.ColorAttachmentWriteBit,
-                AccessFlagBits2.ShaderReadBit, ImageLayout.ColorAttachmentOptimal, ImageLayout.ShaderReadOnlyOptimal,
-                PipelineStageFlagBits2.ColorAttachmentOutputBit, PipelineStageFlagBits2.FragmentShaderBit, level, 1);
+            device.EndRendering();
         }
     }
 
@@ -267,7 +274,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         loadingFor = skybox;
         loadingAsset = asset;
         loading = Assets.LoadAsync<Texture>(asset, TextureLoadOptions.Colors);
-        // Kept by the assets already - another view loaded it, say: drawn this frame.
+        // Cached by the assets already - another view loaded it, say: drawn this frame.
         if (loading.IsCompleted)
         {
             TakeLoaded();
@@ -315,7 +322,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
             return false;
         }
 
-        if (texture.Info.ViewType == ImageViewType.Cube)
+        if (texture.Description is { Dimension: Imaging.TextureDimension.TextureCube, ArrayLayers: <= 6 })
         {
             return true;
         }
@@ -331,7 +338,7 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
 
     // The effect and the white cube - by the device that made it, which may no longer be the processor's; the environment
     // map stays with its scene.
-    private void ReleaseDeviceResources()
+    protected override void ReleaseDeviceResources()
     {
         effect?.Dispose();
         if (white is { IsDisposed: false })
@@ -343,5 +350,6 @@ public sealed class SceneBackgroundProcessor : RenderingProcessor
         white = null;
         shownScene = null;
         map = null;
+        base.ReleaseDeviceResources();
     }
 }

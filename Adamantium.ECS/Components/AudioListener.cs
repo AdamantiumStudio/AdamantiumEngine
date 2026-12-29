@@ -2,10 +2,7 @@ using Adamantium.MVVM;
 
 namespace Adamantium.ECS.Components;
 
-/// <summary>Where a game is heard from - its ears - while it plays: its entity's place, the way its right points, and how
-/// it moves. One hears at a time: turning one on - or adding one on to an entity in a scene - turns the others there off;
-/// of several on all the same, an entity copied with its listener, say, the first found hears. With none on, the game is
-/// heard from its active camera.</summary>
+/// <summary>Where a game is heard from while it plays - its entity's place, facing as the entity does or as the camera it is on looks -, one at a time; with none on, the active camera.</summary>
 [ViewModel]
 [InspectorComponent(ComponentGroups.Audio, Icon = "AudioListenerIcon")]
 public partial class AudioListener : Component

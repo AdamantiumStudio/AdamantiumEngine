@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<PropertyGroup>
+		<TargetFramework>net11.0</TargetFramework>
+		<Platforms>AnyCPU</Platforms>
+		<LangVersion>latestmajor</LangVersion>
+		<Configurations>Debug;Release</Configurations>
+		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<OutputType>Library</OutputType>
+		<IsPackable>true</IsPackable>
+		<Description>The WebGPU back end of the Adamantium engine, for applications in the browser: graphics device, memory, texture and buffer implementations.</Description>
+		<PackageTags>adamantium;engine;webgpu;browser;wasm;graphics;rendering</PackageTags>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<AdamantiumVulkanReference Include="Adamantium.WebGpu" Version="$(AdamantiumWebGpuVersion)" />
+		<ProjectReference Include="..\Adamantium.Graphics\Adamantium.Graphics.csproj" />
+		<ProjectReference Include="..\Adamantium.Graphics.Core\Adamantium.Graphics.Core.csproj" />
+	</ItemGroup>
+
+</Project>

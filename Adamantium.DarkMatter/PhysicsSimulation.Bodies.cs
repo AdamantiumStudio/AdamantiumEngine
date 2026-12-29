@@ -39,7 +39,7 @@ public sealed partial class PhysicsSimulation
     // The caller's own of a body of one shape, before any is given: shared, as it is never written.
     private static readonly object[] OnePart = [null];
 
-    /// <summary>The bodies added and not taken out, in no order kept; good until the next add or removal.</summary>
+    /// <summary>The bodies added and not taken out, in no set order; good until the next add or removal.</summary>
     public ReadOnlySpan<BodyId> Bodies => CollectionsMarshal.AsSpan(_liveBodies);
 
     /// <summary>The touches of two parts begun and ended - a trigger entered and left among them - in the steps read
@@ -64,6 +64,8 @@ public sealed partial class PhysicsSimulation
         body.PartTraits = description.PartTraits;
         body.Layer = description.Layer;
         body.Material = description.Material;
+        body.Frame = _frames[description.Frame];
+        body.FrameAsked = body.Frame;
         body.Pose = new Pose(settings.Position, QuaternionF.Normalize(settings.Rotation));
         body.PreviousPose = body.Pose;
         TakeCenter(slot, body, settings.Position);
@@ -135,37 +137,39 @@ public sealed partial class PhysicsSimulation
     }
 
     /// <summary>Where <paramref name="body"/>'s origin stood after the last step read, and how it was turned.</summary>
-    public Pose PoseOf(BodyId body) => FindAny(body).Pose;
+    public Pose PoseOf(BodyId body)
+    {
+        var record = FindAny(body);
+        return record.Frame.ToWorld(record.Pose);
+    }
 
     /// <summary>Where to draw <paramref name="body"/> now: between its last two steps read by the time since, turned
     /// about its center of mass, so its motion is smooth at any frame rate; put somewhere by hand, there until a step
     /// from there is read. Stepped one step at a time, where it stood after the last.</summary>
-    public Pose InterpolatedPoseOf(BodyId body)
-    {
-        var record = FindAny(body);
-        if (record.JumpBatch != 0)
-            return record.JumpPose;
-
-        var blend = MeasureBlend();
-        var turn = QuaternionF.Slerp(record.PreviousPose.Rotation, record.Pose.Rotation, blend);
-        // Its center of mass in its own axes: the point it turns about, carried from each pose to blend between.
-        var center = Vector3F.Transform(record.CenterOfMass.OffsetFrom(record.Pose.Position),
-            QuaternionF.Conjugate(record.Pose.Rotation));
-        var from = record.PreviousPose.TransformPoint(center);
-        var to = record.Pose.TransformPoint(center);
-        return new Pose(WorldPosition.Lerp(from, to, blend) - Vector3F.Transform(center, turn), turn);
-    }
+    public Pose InterpolatedPoseOf(BodyId body) => FindAny(body).FrameAsked.ToWorld(InterpolatedPoseInFrameOf(body));
 
     /// <summary>Where <paramref name="body"/>'s center of mass stood after the last step read.</summary>
-    public WorldPosition CenterOfMassOf(BodyId body) => FindAny(body).CenterOfMass;
+    public WorldPosition CenterOfMassOf(BodyId body)
+    {
+        var record = FindAny(body);
+        return record.Frame.ToWorld(record.CenterOfMass);
+    }
 
     /// <summary>The velocity of <paramref name="body"/>'s center of mass after the last step read, in meters per
     /// second.</summary>
-    public Vector3F LinearVelocityOf(BodyId body) => FindAny(body).LinearVelocity;
+    public Vector3F LinearVelocityOf(BodyId body)
+    {
+        var record = FindAny(body);
+        return record.Frame.ToWorld(record.LinearVelocity);
+    }
 
     /// <summary>The spin of <paramref name="body"/> after the last step read, in radians per second around each world
     /// axis.</summary>
-    public Vector3F AngularVelocityOf(BodyId body) => FindAny(body).AngularVelocity;
+    public Vector3F AngularVelocityOf(BodyId body)
+    {
+        var record = FindAny(body);
+        return record.Frame.ToWorld(record.AngularVelocity);
+    }
 
     /// <summary>What <paramref name="body"/> weighs, in kilograms; zero for one not dynamic or not yet taken.</summary>
     public float MassOf(BodyId body) => FindAny(body).Mass;
@@ -184,18 +188,19 @@ public sealed partial class PhysicsSimulation
     public void ApplyImpulse(BodyId body, Vector3F impulse)
     {
         RequireFinite(impulse, nameof(impulse));
-        FindKind(body, true, false);
-        Ask(SimulationCommandKind.ApplyImpulse, body.Index, impulse);
+        var record = FindKind(body, true, false);
+        Ask(SimulationCommandKind.ApplyImpulse, body.Index, record.FrameAsked.FromWorld(impulse));
     }
 
     /// <summary>Strikes a dynamic body at <paramref name="point"/> of the world with <paramref name="impulse"/>.</summary>
     public void ApplyImpulse(BodyId body, Vector3F impulse, WorldPosition point)
     {
         RequireFinite(impulse, nameof(impulse));
-        FindKind(body, true, false);
+        var frame = FindKind(body, true, false).FrameAsked;
         _commands.Add(new SimulationCommand
         {
-            Kind = SimulationCommandKind.ApplyImpulseAtPoint, Slot = body.Index, Vector = impulse, Point = point
+            Kind = SimulationCommandKind.ApplyImpulseAtPoint, Slot = body.Index, Vector = frame.FromWorld(impulse),
+            Point = frame.FromWorld(point)
         });
     }
 
@@ -204,24 +209,24 @@ public sealed partial class PhysicsSimulation
     public void ApplyAngularImpulse(BodyId body, Vector3F impulse)
     {
         RequireFinite(impulse, nameof(impulse));
-        FindKind(body, true, false);
-        Ask(SimulationCommandKind.ApplyAngularImpulse, body.Index, impulse);
+        var record = FindKind(body, true, false);
+        Ask(SimulationCommandKind.ApplyAngularImpulse, body.Index, record.FrameAsked.FromWorld(impulse));
     }
 
     /// <summary>Sets the velocity of a dynamic or kinematic body's center of mass, in meters per second.</summary>
     public void SetLinearVelocity(BodyId body, Vector3F velocity)
     {
         RequireFinite(velocity, nameof(velocity));
-        FindKind(body, false, false);
-        Ask(SimulationCommandKind.SetLinearVelocity, body.Index, velocity);
+        var record = FindKind(body, false, false);
+        Ask(SimulationCommandKind.SetLinearVelocity, body.Index, record.FrameAsked.FromWorld(velocity));
     }
 
     /// <summary>Sets the spin of a dynamic or kinematic body, in radians per second around each world axis.</summary>
     public void SetAngularVelocity(BodyId body, Vector3F velocity)
     {
         RequireFinite(velocity, nameof(velocity));
-        FindKind(body, false, false);
-        Ask(SimulationCommandKind.SetAngularVelocity, body.Index, velocity);
+        var record = FindKind(body, false, false);
+        Ask(SimulationCommandKind.SetAngularVelocity, body.Index, record.FrameAsked.FromWorld(velocity));
     }
 
     /// <summary>Pushes a dynamic body's center of mass with <paramref name="force"/>, in newtons, at every step until set
@@ -229,8 +234,8 @@ public sealed partial class PhysicsSimulation
     public void SetForce(BodyId body, Vector3F force)
     {
         RequireFinite(force, nameof(force));
-        FindKind(body, true, false);
-        Ask(SimulationCommandKind.SetForce, body.Index, force);
+        var record = FindKind(body, true, false);
+        Ask(SimulationCommandKind.SetForce, body.Index, record.FrameAsked.FromWorld(force));
     }
 
     /// <summary>Turns a dynamic body with <paramref name="torque"/>, in newton meters around each world axis, at every
@@ -238,8 +243,8 @@ public sealed partial class PhysicsSimulation
     public void SetTorque(BodyId body, Vector3F torque)
     {
         RequireFinite(torque, nameof(torque));
-        FindKind(body, true, false);
-        Ask(SimulationCommandKind.SetTorque, body.Index, torque);
+        var record = FindKind(body, true, false);
+        Ask(SimulationCommandKind.SetTorque, body.Index, record.FrameAsked.FromWorld(torque));
     }
 
     /// <summary>Puts <paramref name="body"/>'s origin at <paramref name="pose"/> at the next step, as a jump, not a
@@ -248,13 +253,7 @@ public sealed partial class PhysicsSimulation
     {
         RequireTurn(pose.Rotation, nameof(pose));
         var record = FindToActOn(body);
-        // Drawn where it was put, not back where the steps under way leave it, until the step of the jump is read.
-        record.JumpPose = new Pose(pose.Position, QuaternionF.Normalize(pose.Rotation));
-        if (record.JumpBatch == 0)
-            _jumpingBodies.Add(body);
-
-        record.JumpBatch = _handedBatches + 1;
-        _commands.Add(new SimulationCommand { Kind = SimulationCommandKind.SetPose, Slot = body.Index, Pose = pose });
+        Put(body, record, record.FrameAsked, record.FrameAsked.FromWorld(pose));
     }
 
     /// <summary>Moves a kinematic body's origin to <paramref name="pose"/> over the next step, pushing what it meets; it
@@ -262,10 +261,10 @@ public sealed partial class PhysicsSimulation
     public void MoveKinematic(BodyId body, in Pose pose)
     {
         RequireTurn(pose.Rotation, nameof(pose));
-        FindKind(body, false, true);
+        var record = FindKind(body, false, true);
         _commands.Add(new SimulationCommand
         {
-            Kind = SimulationCommandKind.MoveKinematic, Slot = body.Index, Pose = pose
+            Kind = SimulationCommandKind.MoveKinematic, Slot = body.Index, Pose = record.FrameAsked.FromWorld(pose)
         });
     }
 
@@ -339,16 +338,19 @@ public sealed partial class PhysicsSimulation
     }
 
     /// <summary>Weighs <paramref name="body"/> by <paramref name="mass"/> in kilograms, or by
-    /// <paramref name="density"/> in kilograms per cubic meter when the mass is zero; kept for a body not dynamic until
-    /// it is.</summary>
-    public void SetMass(BodyId body, float mass, float density)
+    /// <paramref name="density"/> in kilograms per cubic meter when the mass is zero; held for a body not dynamic until
+    /// it is; its center of mass at <paramref name="centerOfMass"/>, in its own axes, or its parts' middle for none.
+    /// </summary>
+    public void SetMass(BodyId body, float mass, float density, Vector3F? centerOfMass = null)
     {
         RequireAmount(mass, nameof(mass));
         RequireAmount(density, nameof(density));
+        BodyDescription.RequireCenter(centerOfMass, nameof(centerOfMass));
         FindToActOn(body);
         _commands.Add(new SimulationCommand
         {
-            Kind = SimulationCommandKind.SetMass, Slot = body.Index, Mass = mass, Density = density
+            Kind = SimulationCommandKind.SetMass, Slot = body.Index, Mass = mass, Density = density,
+            CenterOfMass = centerOfMass
         });
     }
 
@@ -407,6 +409,7 @@ public sealed partial class PhysicsSimulation
                 continue;
 
             // From where it stood before - as it was added, for its first - unless it was put here by hand.
+            body.Frame = _frames[reading.Frame];
             body.PreviousPose = reading.Jumped ? reading.Pose : body.Pose;
             body.Pose = reading.Pose;
             TakeCenter(reading.Slot, body, reading.CenterOfMass);
@@ -459,7 +462,7 @@ public sealed partial class PhysicsSimulation
         {
             if (!IsTakenOut(touch.First) && !IsTakenOut(touch.Second))
             {
-                _contactEvents.Add(touch);
+                Tell(touch);
                 continue;
             }
 
@@ -471,9 +474,12 @@ public sealed partial class PhysicsSimulation
             }
 
             if (!_untoldTouches.Remove(key))
-                _contactEvents.Add(touch);
+                Tell(touch);
         }
     }
+
+    private void Tell(in ContactEventArgs touch) =>
+        _contactEvents.Add(touch.In(_bodySlots[touch.First.Index].Frame));
 
     private bool IsTakenOut(BodyId body)
     {
@@ -495,7 +501,7 @@ public sealed partial class PhysicsSimulation
                 body.PartTraits = news.PartTraits;
                 body.Layer = news.Layer;
                 _snapshot?.Place(news.Slot, news.Generation, news.Shape, news.PartTraits, news.Layer, body.Material,
-                    body.Pose);
+                    body.Pose, body.Frame.Index);
                 break;
             case NewsKind.Refused when body.Status == PhysicsStatus.Adding:
                 body.Status = PhysicsStatus.Refused;
@@ -510,7 +516,7 @@ public sealed partial class PhysicsSimulation
                 body.PartData = news.PartData;
                 body.PartTraits = news.PartTraits;
                 _snapshot?.Place(news.Slot, news.Generation, news.Shape, news.PartTraits, body.Layer, body.Material,
-                    body.Pose);
+                    body.Pose, body.Frame.Index);
                 break;
             case NewsKind.LayerTaken when body.Status == PhysicsStatus.Active:
                 body.Layer = news.Layer;
@@ -533,7 +539,7 @@ public sealed partial class PhysicsSimulation
         {
             var body = _bodySlots[id.Index];
             if (body.Generation == id.Generation && body.Status == PhysicsStatus.Active)
-                _snapshot.Move(id.Index, id.Generation, body.Pose);
+                _snapshot.Move(id.Index, id.Generation, body.Pose, body.Frame.Index);
         }
 
         _snapshotMoves.Clear();
@@ -587,7 +593,7 @@ public sealed partial class PhysicsSimulation
             var body = _bodySlots[id.Index];
             if (body.Status == PhysicsStatus.Active)
                 snapshot.Place(id.Index, id.Generation, body.Shape, body.PartTraits, body.Layer, body.Material,
-                    body.Pose);
+                    body.Pose, body.Frame.Index);
         }
 
         return snapshot;
@@ -604,6 +610,7 @@ public sealed partial class PhysicsSimulation
         RequireTurn(settings.Rotation, nameof(settings));
         RequireFinite(settings.LinearVelocity, nameof(settings));
         RequireFinite(settings.AngularVelocity, nameof(settings));
+        BodyDescription.RequireCenter(settings.CenterOfMass, nameof(settings));
         PhysicsMaterial.RequireUsable(settings.Material, nameof(settings));
         Layers.RequireDefined(settings.Layer, nameof(settings));
         var shape = settings.Shape;
@@ -616,12 +623,14 @@ public sealed partial class PhysicsSimulation
         {
             Kind = settings.Kind,
             Shape = shape,
+            Frame = FindFrame(settings.Frame).Index,
             Position = settings.Position,
             Rotation = settings.Rotation,
             LinearVelocity = settings.LinearVelocity,
             AngularVelocity = settings.AngularVelocity,
             Mass = settings.Mass,
             Density = settings.Density,
+            CenterOfMass = settings.CenterOfMass,
             Material = settings.Material,
             Layer = settings.Layer,
             PartTraits = partTraits,

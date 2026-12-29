@@ -9,8 +9,8 @@ using Adamantium.Mathematics;
 namespace Adamantium.Engine.Tools;
 
 /// <summary>
-/// Rings that turn a target about a world axis or about the view, and a ball inside them that turns it freely. The
-/// target turns about its pivot. A ring turns by the pointer's way along it, a radian per radius on screen, as in Unity.
+/// Rings that turn a target about an axis chosen (<see cref="Handles.Axes"/>) or about the view, and a ball inside them
+/// that turns it freely. The target turns about its pivot. A ring turns by the pointer's way along it, a radian per radius on screen, as in Unity.
 /// </summary>
 public class RotationHandles : Handles
 {
@@ -24,7 +24,7 @@ public class RotationHandles : Handles
     private readonly Entity ball;
     private readonly RingDrag ringDrag = new();
     private WorldPosition anchor;
-    private QuaternionF startRotation;
+    private Quaternion<double> startRotation;
     private Vector3F axis;
     private Vector3F startVector;
     private Vector3F viewForward;
@@ -46,7 +46,7 @@ public class RotationHandles : Handles
     {
         var at = PivotInWorld(target);
         var scale = Pixels * UnitsPerPoint(camera, at) / Radius;
-        PlaceShape(camera, at, QuaternionF.Identity, scale);
+        PlaceShape(camera, at, AxesFor(target, camera), scale);
 
         var facing = Matrix4x4.CreateScale<float>(scale)
                      * Matrix4x4.CreateFromQuaternion<float>(FacingCamera(camera))
@@ -92,11 +92,13 @@ public class RotationHandles : Handles
             return;
         }
 
-        axis = handle == rightOrbit ? Vector3F.UnitX
+        // The ring's axis in its own space, as drawn, and in the world, as turned about.
+        Vector3F? local = handle == rightOrbit ? Vector3F.UnitX
             : handle == upOrbit ? Vector3F.UnitY
             : handle == forwardOrbit ? Vector3F.UnitZ
-            : viewForward;
-        ringDrag.Begin(ray, handle, handle == viewOrbit ? null : axis, axis, origin);
+            : null;
+        axis = local is { } own ? Axis(AxesFor(target, ray.Camera), own) : viewForward;
+        ringDrag.Begin(ray, handle, local, axis, origin);
     }
 
     public override void Drag(Entity target, in PickRay ray)
@@ -123,8 +125,9 @@ public class RotationHandles : Handles
             angle = ringDrag.Angle(ray, origin);
         }
 
-        var inParent = Vector3F.Normalize(ToParent(target, turnAxis));
-        target.Transform.Rotation = QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(inParent, angle), startRotation);
+        var inParent = Vector3<double>.Normalize(ToParent(target, turnAxis.As<double>()));
+        target.Transform.Rotation = Quaternion<double>.Multiply(
+            Quaternion.CreateFromAxisAngle<double>(inParent, angle), startRotation);
     }
 
     public override void Draw(ToolsOverlayProcessor overlay)

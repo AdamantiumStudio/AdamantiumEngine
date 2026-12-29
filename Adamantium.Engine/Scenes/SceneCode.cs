@@ -17,7 +17,7 @@ public static class SceneCode
     /// entity keeps whose type the code now has becomes a component again, its fields from the entry. The game services
     /// of the leaving code leave the world; one of each kind the arriving code brings joins it, asleep until a game plays
     /// (<see cref="GameRun"/>). Either list may be empty. On the world's thread, between its frames. Returns the
-    /// components whose code threw; their entries are kept.</summary>
+    /// components whose code threw; their entries stay.</summary>
     public static IReadOnlyList<GameComponentProblem> Replace(EntityWorld world, IReadOnlyList<Assembly> leaving,
         IReadOnlyList<Assembly> arriving)
     {
@@ -42,7 +42,7 @@ public static class SceneCode
 
     /// <summary>Makes the component <paramref name="entity"/> keeps as <paramref name="entry"/> - one whose type the code
     /// does not have, renamed, say - a component of <paramref name="type"/>: the fields of the entry that type has, by
-    /// name; the entry is no longer kept. On the world's thread. Returns the problem when the type's code throws; the
+    /// name; the entry is no longer held. On the world's thread. Returns the problem when the type's code throws; the
     /// entry stays then.</summary>
     /// <exception cref="ArgumentException"><paramref name="type"/> is no component a scene keeps by type, or the entity
     /// has one of it already.</exception>
@@ -52,7 +52,7 @@ public static class SceneCode
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(type);
         CheckMadeType(entity, type);
-        if (!SceneComponents.Keeps(entity, entry))
+        if (!SceneComponents.HasUnloaded(entity, entry))
             throw new ArgumentException($"{entity.Name} does not keep that entry.", nameof(entry));
 
         var problems = new List<GameComponentProblem>(1);
@@ -86,10 +86,10 @@ public static class SceneCode
     /// <summary>Whether a scene keeps a component of <paramref name="type"/> by its type: one of the game's, or one of the
     /// engine's marked <see cref="InspectorComponentAttribute"/> that no section of an entry keeps - not a rigid body, a collider or
     /// a joint.</summary>
-    public static bool KeepsByType(Type type)
+    public static bool IsSavedByType(Type type)
     {
         ArgumentNullException.ThrowIfNull(type);
-        return typeof(Component).IsAssignableFrom(type) && SceneComponents.IsKept(type);
+        return typeof(Component).IsAssignableFrom(type) && SceneComponents.IsSaved(type);
     }
 
     /// <summary>Takes off <paramref name="entity"/> the entry it keeps for a component whose code is not loaded: the
@@ -108,15 +108,15 @@ public static class SceneCode
     {
         ArgumentNullException.ThrowIfNull(entity);
         ArgumentNullException.ThrowIfNull(entry);
-        if (!SceneComponents.Keeps(entity, entry))
+        if (!SceneComponents.HasUnloaded(entity, entry))
         {
-            SceneComponents.Keep(entity, entry);
+            SceneComponents.AddUnloaded(entity, entry);
         }
     }
 
     private static void CheckMadeType(Entity entity, Type type)
     {
-        if (!KeepsByType(type) || type.IsAbstract || type.ContainsGenericParameters ||
+        if (!IsSavedByType(type) || type.IsAbstract || type.ContainsGenericParameters ||
             type.GetConstructor(Type.EmptyTypes) == null)
             throw new ArgumentException($"{type.FullName} is not a component a scene keeps by type that can be made.", nameof(type));
 
@@ -166,7 +166,7 @@ public static class SceneCode
 
         foreach (var gameComponent in leavingGameComponents)
         {
-            SceneComponents.Keep(entity, SceneComponents.Write(gameComponent, entity.Uid));
+            SceneComponents.AddUnloaded(entity, SceneComponents.Write(gameComponent, entity.Uid));
             entity.RemoveComponent(gameComponent);
         }
     }

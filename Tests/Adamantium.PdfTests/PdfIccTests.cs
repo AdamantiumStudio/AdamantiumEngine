@@ -211,16 +211,16 @@ public class PdfIccTests
     {
         var header = Find(jp2, "jp2h", 0, jp2.Length);
         var headerLength = ReadUInt32(jp2, header);
-        var colour = Find(jp2, "colr", header + 8, header + headerLength);
-        var colourLength = ReadUInt32(jp2, colour);
+        var color = Find(jp2, "colr", header + 8, header + headerLength);
+        var colorLength = ReadUInt32(jp2, color);
         var box = new byte[8 + 3 + profile.Length];
         WriteUInt32(box, 0, box.Length);
         Encoding.ASCII.GetBytes("colr").CopyTo(box, 4);
         box[8] = 2;
         profile.CopyTo(box, 11);
 
-        var result = PdfFileBuilder.Concat(jp2[..colour], box, jp2[(colour + colourLength)..]);
-        WriteUInt32(result, header, headerLength - colourLength + box.Length);
+        var result = PdfFileBuilder.Concat(jp2[..color], box, jp2[(color + colorLength)..]);
+        WriteUInt32(result, header, headerLength - colorLength + box.Length);
         return result;
     }
 

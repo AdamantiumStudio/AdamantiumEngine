@@ -5,7 +5,7 @@ using NUnit.Framework;
 
 namespace Adamantium.MathTests;
 
-/// <summary>Colors premultiplied by their alpha: red, green and blue each times alpha over 255, rounded, alpha kept - one
+/// <summary>Colors premultiplied by their alpha: red, green and blue each times alpha over 255, rounded, alpha as is - one
 /// color, and rows of them with blocks wholly clear, wholly opaque and mixed, and the tail past the last block.</summary>
 [TestFixture]
 public class ColorPremultiplyTests

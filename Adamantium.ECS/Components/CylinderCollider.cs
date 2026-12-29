@@ -154,7 +154,7 @@ public partial class CylinderCollider : Collider
     }
 
     // A fit that does not choose the axis keeps the one the cylinder has.
-    protected override void WriteKept(ColliderShapeEdits shape)
+    protected override void WriteFitOptions(ColliderShapeEdits shape)
     {
         shape.ChoosesAxis = ChoosesAxis;
         if (!ChoosesAxis)
@@ -163,7 +163,7 @@ public partial class CylinderCollider : Collider
         }
     }
 
-    protected override void TakeKept(ColliderShapeEdits shape)
+    protected override void TakeFitOptions(ColliderShapeEdits shape)
     {
         ChoosesAxis = shape.ChoosesAxis;
         if (!shape.ChoosesAxis)

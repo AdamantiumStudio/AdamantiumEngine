@@ -73,7 +73,7 @@ public class TextLayoutWrappingTests
         Assert.That(layout.LineCount, Is.EqualTo(2), "the word goes down to a line of its own");
     }
 
-    // Untrimmed, the line that starts inside is kept and cut by the area, as CSS clips it.
+    // Untrimmed, the line that starts inside stays and is cut by the area, as CSS clips it.
     [TestCase(TextTrimming.None, 3)]
     [TestCase(TextTrimming.WordEllipses, 2)]
     [TestCase(TextTrimming.CharEllipses, 2)]

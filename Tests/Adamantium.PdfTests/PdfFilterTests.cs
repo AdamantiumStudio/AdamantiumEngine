@@ -95,7 +95,7 @@ public class PdfFilterTests
     }
 
     [Test]
-    public void AStreamExactlyAtTheLimitIsKept()
+    public void AStreamExactlyAtTheLimitIsNotCut()
     {
         var limits = new PdfDecodeLimits { MaxDecodedLength = 100_000 };
         Assert.That(Decode("<< /Filter /FlateDecode >>", PdfFileBuilder.Flate(new byte[100_000]), limits).Length,

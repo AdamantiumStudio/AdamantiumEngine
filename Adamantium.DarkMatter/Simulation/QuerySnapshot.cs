@@ -20,10 +20,10 @@ internal sealed class QuerySnapshot
     public PhysicsWorld World => _world;
 
     /// <summary>Puts the body in <paramref name="slot"/> at <paramref name="pose"/> on <paramref name="layer"/> of
-    /// <paramref name="material"/>, a copy of <paramref name="shape"/> and its parts' own; a copy there already is
-    /// moved, or made anew for a shape not its own.</summary>
+    /// <paramref name="material"/>, a copy of <paramref name="shape"/> and its parts' own, in the frame of reference
+    /// <paramref name="frame"/>; a copy there already is moved, or made anew for a shape not its own.</summary>
     public void Place(int slot, int generation, CollisionShape shape, PartTraits[] partTraits, Layer layer,
-        in PhysicsMaterial material, in Pose pose)
+        in PhysicsMaterial material, in Pose pose, int frame)
     {
         while (_handleOfSlot.Count <= slot)
         {
@@ -35,7 +35,7 @@ internal sealed class QuerySnapshot
         var handle = _handleOfSlot[slot];
         if (handle.IsValid && _generationOfSlot[slot] == generation && _shapeOfSlot[slot] == shape)
         {
-            _world.SetPose(handle, pose);
+            _world.SetPose(handle, pose, frame, QuaternionF.Identity);
             _world.SetLayer(handle, layer);
             _world.SetMaterial(handle, material);
             return;
@@ -45,7 +45,7 @@ internal sealed class QuerySnapshot
         handle = _world.Add(new BodyDescription
         {
             Kind = BodyKind.Static, Shape = shape, PartTraits = partTraits, Layer = layer, Material = material,
-            Position = pose.Position, Rotation = pose.Rotation
+            Frame = frame, Position = pose.Position, Rotation = pose.Rotation
         });
         while (_slotOfCopy.Count <= handle.Index)
         {
@@ -75,10 +75,10 @@ internal sealed class QuerySnapshot
     }
 
     /// <summary>Moves the copy of the body in <paramref name="slot"/>, if there is one of its generation.</summary>
-    public void Move(int slot, int generation, in Pose pose)
+    public void Move(int slot, int generation, in Pose pose, int frame)
     {
         if (slot < _handleOfSlot.Count && _handleOfSlot[slot].IsValid && _generationOfSlot[slot] == generation)
-            _world.SetPose(_handleOfSlot[slot], pose);
+            _world.SetPose(_handleOfSlot[slot], pose, frame, QuaternionF.Identity);
     }
 
     public void Remove(int slot)

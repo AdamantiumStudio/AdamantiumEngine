@@ -619,7 +619,7 @@ namespace Adamantium.Engine.Compiler.Models.ConversionUtils
                     }
 
                     // A vertex may be bound to more than four bones. Dropping the extras is not enough - the
-                    // HEAVIEST ones must be kept and the weights renormalized, or they sum to less than one and
+                    // HEAVIEST ones must be retained and the weights renormalized, or they sum to less than one and
                     // skinning drags that vertex towards the origin.
                     if (influences.Count > 4)
                     {
@@ -649,7 +649,7 @@ namespace Adamantium.Engine.Compiler.Models.ConversionUtils
                 if (trimmedVertices > 0)
                 {
                     ReportUnsupported($"{controller.id}: {trimmedVertices} vertices had more than 4 bones - the four " +
-                                      "heaviest were kept and the weights renormalized");
+                                      "heaviest were retained and the weights renormalized");
                 }
 
                 //Joint -1 is the bind shape alone: the engine has no such joint, so the rest of the weight carries it
@@ -803,13 +803,13 @@ namespace Adamantium.Engine.Compiler.Models.ConversionUtils
 
         private bool Prune(SceneData model, SceneData.Model branch)
         {
-            var kept = carriers.Contains(branch);
+            var isNeeded = carriers.Contains(branch);
             for (var i = branch.Dependencies.Count - 1; i >= 0; i--)
             {
                 var child = branch.Dependencies[i];
                 if (Prune(model, child))
                 {
-                    kept = true;
+                    isNeeded = true;
                 }
                 else
                 {
@@ -817,7 +817,7 @@ namespace Adamantium.Engine.Compiler.Models.ConversionUtils
                 }
             }
 
-            return kept;
+            return isNeeded;
         }
 
         private SceneData.Model GetMeshStructure(SceneData model, node rootNode, Dictionary<node, SceneData.Model> nodeToMesh, List<geometry> geometries, List<controller> controllers)
@@ -974,7 +974,7 @@ namespace Adamantium.Engine.Compiler.Models.ConversionUtils
 
         /// <summary>Points each skin's joints at the nodes they are: a skin names a joint by its sid among the nodes
         /// under the skeleton roots its instance gives - or by an id - and a joint is known by <see cref="IdOf"/>. A
-        /// name found nowhere is reported and kept. Each skin is then known by the node that draws with it, as the model
+        /// name found nowhere is reported and left as it is. Each skin is then known by the node that draws with it, as the model
         /// knows that node.</summary>
         public void ResolveSkinJoints(SceneData data, List<visual_scene> visualScenes)
         {

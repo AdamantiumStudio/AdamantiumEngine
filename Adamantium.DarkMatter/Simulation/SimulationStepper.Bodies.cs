@@ -81,7 +81,9 @@ internal sealed partial class SimulationStepper
                     Push(command.Slot, body);
                     break;
                 case SimulationCommandKind.SetPose:
-                    _world.SetPose(body.Handle, command.Pose);
+                    _world.SetPose(body.Handle, command.Pose, command.Frame, command.Turn);
+                    body.Force = Vector3F.Transform(body.Force, command.Turn);
+                    body.Torque = Vector3F.Transform(body.Torque, command.Turn);
                     body.Jumped = true;
                     Follow(command.Slot, body);
                     break;
@@ -130,7 +132,7 @@ internal sealed partial class SimulationStepper
                     });
                     break;
                 case SimulationCommandKind.SetMass:
-                    _world.SetMass(body.Handle, command.Mass, command.Density);
+                    _world.SetMass(body.Handle, command.Mass, command.Density, command.CenterOfMass);
                     Follow(command.Slot, body);
                     break;
                 case SimulationCommandKind.SetDamping:
@@ -338,6 +340,7 @@ internal sealed partial class SimulationStepper
         {
             Slot = slot,
             Generation = body.Generation,
+            Frame = state.Frame,
             Pose = state.OriginPose,
             CenterOfMass = state.Position,
             LinearVelocity = state.LinearVelocity,

@@ -84,6 +84,45 @@ public class SelectDragTests
         });
     }
 
+    // Let go as the pointer leaves the output, in one frame: the drag ends where it was dropped, and the next press - as
+    // the pointer comes back, where the entity stood - does not take it up again.
+    [Test]
+    public void ADragLetGoAsThePointerLeaves_EndsWhereItWasDropped()
+    {
+        var marked = new Entity(null, "Empty");
+        marked.Transform.Position = new WorldPosition(0, 0, 10);
+        marked.AddComponent(new Marker());
+        universe.EntityWorld.EntityManager.AddEntity(marked);
+
+        Frame();
+        var grab = PixelOf(marked.Transform.Position);
+        output.Pointer = grab;
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        for (var step = 1; step <= 4; step++)
+        {
+            output.Pointer = grab + new Vector2F(-15 * step, 0);
+            Frame();
+        }
+
+        output.Button(MouseButton.Left, InputType.Up);
+        output.PointerOver = false;
+        Frame();
+        var dropped = marked.Transform.Position;
+
+        output.PointerOver = true;
+        output.Pointer = grab;
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        output.Pointer = grab + new Vector2F(0, 15);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+
+        Assert.That((marked.Transform.Position - dropped).Length(), Is.LessThan(1e-6));
+    }
+
     private void Drag(Entity entity)
     {
         Frame();

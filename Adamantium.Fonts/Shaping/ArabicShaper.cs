@@ -1,5 +1,5 @@
 // Ported from HarfBuzz's Arabic shaper (src/hb-ot-shaper-arabic.cc).
-// Copyright © 2010-2022 Google, Inc. and the HarfBuzz authors. Under the "Old MIT" licence, details:
+// Copyright © 2010-2022 Google, Inc. and the HarfBuzz authors. Under the "Old MIT" license, details:
 // THIRD-PARTY-NOTICES.md.
 
 using System;

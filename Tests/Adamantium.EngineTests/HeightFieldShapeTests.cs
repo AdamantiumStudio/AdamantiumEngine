@@ -14,7 +14,7 @@ namespace Adamantium.EngineTests;
 [TestFixture]
 public class HeightFieldShapeTests
 {
-    // Three columns a metre apart and two rows two metres apart, each column a metre higher (up is -Y).
+    // Three columns a meter apart and two rows two meters apart, each column a meter higher (up is -Y).
     private static HeightFieldCollisionShape Ground() =>
         new(3, 2, [0, -1, -2, 0, -1, -2], 1, 2);
 
@@ -118,7 +118,7 @@ public class HeightFieldShapeTests
         Assert.Multiple(() =>
         {
             Assert.That(copy.Shape, Is.SameAs(collider.Shape));
-            Assert.That(copy.Bounds.Size.Y, Is.EqualTo(2).Within(1e-5), "from nought up to two metres");
+            Assert.That(copy.Bounds.Size.Y, Is.EqualTo(2).Within(1e-5), "from nought up to two meters");
         });
     }
 }

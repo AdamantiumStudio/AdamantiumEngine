@@ -12,7 +12,8 @@ namespace Adamantium.Engine.Tools;
 /// <summary>
 /// A tool: a modifier or creator driven by the mouse, one in use at a time. A drag goes to the nearest of its handles; a
 /// click anywhere else selects what is under the pointer. A selected light brings its own handles to whichever tool is in
-/// use, so a light is moved and sized without switching tools. A drag is measured from where the eye stood when it began,
+/// use, so a light is moved and sized without switching tools; a selected body shows its center of mass in every tool,
+/// dragged where the tool has no handles of its own in the way. A drag is measured from where the eye stood when it began,
 /// so a camera riding on what is dragged does not carry the pointer, and the target after it, further every frame; it
 /// stops when the selection or the output's camera changes under it.
 /// </summary>
@@ -20,6 +21,7 @@ public abstract class PointerTool : ToolsProcessor
 {
     private readonly Handles[] own;
     private readonly Handles[] lightHandles = [new PointLightHandles(), new SpotLightHandles()];
+    private readonly CenterOfMassHandles centerHandles = new();
     private readonly List<Handles> active = [];
     private const float ClickSlop = 4;
     private Handles dragged;
@@ -27,12 +29,14 @@ public abstract class PointerTool : ToolsProcessor
     private Camera dragCamera;
     private WorldPosition dragEye;
     private bool dragBegun;
+    private Entity pressedHandle;
     private PickRay pressRay;
     private Vector2F pressedAt;
     private readonly Entity group = new(null, "Selection");
     private readonly List<Held> held = [];
     private IReadOnlyList<Entity> groupItems;
     private WorldPosition groupStart;
+    private bool groupTurned;
     private Scene targetScene;
     private readonly List<Entity> _edited = [];
     private readonly List<EditedState> _editedBefore = [];
@@ -51,9 +55,16 @@ public abstract class PointerTool : ToolsProcessor
     /// stand-in at the center takes the handles, and each entity follows what is done to it.</summary>
     protected virtual bool WorksGroups => false;
 
-    /// <summary>Whether a selected light brings its own handles to the tool; a tool that changes nothing by dragging
-    /// leaves them out.</summary>
+    /// <summary>Whether a selected light and a selected body's center of mass bring their own handles to the tool; a
+    /// tool that changes nothing by dragging leaves them out.</summary>
     protected virtual bool ShowsLightHandles => true;
+
+    /// <summary>Whether it moves, turns or scales what it chooses: a plate under the pointer is then chosen to change, not
+    /// pressed.</summary>
+    public virtual bool Transforms => false;
+
+    /// <summary>Along which axes its handles stand; set on the world's thread, it shows from the next frame.</summary>
+    public HandleAxes HandleAxes { get; set; }
 
     public override void Update(AppTime appTime)
     {
@@ -72,6 +83,14 @@ public abstract class PointerTool : ToolsProcessor
 
         if (Tools.Observatory.PointerOutput is not { Camera: { } camera, Input: { CanLocatePointer: true } input })
         {
+            // Held, the pointer stays over its output: gone, it was let go - in the frame it left in, too.
+            if (dragged != null)
+            {
+                dragged = null;
+                EndEdit();
+            }
+
+            EndGesture();
             Highlight(null, null);
             return;
         }
@@ -93,21 +112,33 @@ public abstract class PointerTool : ToolsProcessor
                 var fromEye = dragEye.OffsetFrom(camera.WorldPosition);
                 if (!dragBegun)
                 {
-                    // A press on the entity is a click until the pointer moves away from where it went down.
-                    if (Vector2F.Distance(input.RelativePosition, pressedAt) <= ClickSlop * camera.PixelsPerPoint)
+                    // A press on the entity is a click until the pointer moves away from where it went down; one on a
+                    // handle, until it moves at all: what turns or goes by itself goes on till then.
+                    var slop = pressedHandle == null ? ClickSlop * camera.PixelsPerPoint : 0;
+                    if (Vector2F.Distance(input.RelativePosition, pressedAt) <= slop)
                     {
                         return;
                     }
 
+                    if (target == group)
+                    {
+                        HoldGroup();
+                    }
+
                     BeginEdit(target);
-                    dragged.BeginDrag(target, null, pressRay.Moved(fromEye));
+                    dragged.BeginDrag(target, pressedHandle, pressRay.Moved(fromEye));
                     dragBegun = true;
                 }
 
+                var stood = target.Transform.Rotation;
                 dragged.Drag(target, ray.Moved(fromEye));
                 if (target == group)
                 {
                     FollowGroup();
+                }
+                else if (target.Transform.Rotation != stood)
+                {
+                    EntityPlacements.FollowTurn(target);
                 }
 
                 return;
@@ -125,7 +156,7 @@ public abstract class PointerTool : ToolsProcessor
 
         var hit = PickHandles(ray, PickAperture * camera.PixelsPerPoint, out var owner);
         Highlight(owner, hit.Entity);
-        var under = hit.IsHit ? null : Tools.ChosenAt(ray, removing: Modifier(Keys.Control));
+        var under = hit.IsHit ? null : Tools.GetClickTarget(ray, removing: Modifier(Keys.Control));
         Tools.Hovered = under;
 
         if (!input.IsMouseButtonPressed(MouseButton.Left))
@@ -135,18 +166,8 @@ public abstract class PointerTool : ToolsProcessor
 
         if (hit.IsHit)
         {
-            dragged = owner;
-            dragTarget = target;
-            dragCamera = camera;
-            dragEye = camera.WorldPosition;
-            dragBegun = true;
-            if (target == group)
-            {
-                HoldGroup();
-            }
-
-            BeginEdit(target);
-            dragged.BeginDrag(target, hit.Entity, ray);
+            Press(owner, hit.Entity, target, camera, ray, input.RelativePosition);
+            groupItems = Tools.Selection.Items;
             return;
         }
 
@@ -158,14 +179,20 @@ public abstract class PointerTool : ToolsProcessor
         Clicked(under);
         if (!Modifier(Keys.Shift) && !Modifier(Keys.Control) && DragsClicked(under) is { } mover)
         {
-            dragged = mover;
-            dragTarget = under;
-            dragCamera = camera;
-            dragEye = camera.WorldPosition;
-            dragBegun = false;
-            pressRay = ray;
-            pressedAt = input.RelativePosition;
+            Press(mover, null, under, camera, ray, input.RelativePosition);
         }
+    }
+
+    private void Press(Handles handles, Entity handle, Entity target, Camera camera, in PickRay ray, Vector2F at)
+    {
+        dragged = handles;
+        pressedHandle = handle;
+        dragTarget = target;
+        dragCamera = camera;
+        dragEye = camera.WorldPosition;
+        dragBegun = false;
+        pressRay = ray;
+        pressedAt = at;
     }
 
     /// <summary>A click on <paramref name="entity"/>, or on nothing for null: selects it - with Shift adding it to the
@@ -205,7 +232,7 @@ public abstract class PointerTool : ToolsProcessor
             }
 
             group.Transform.Position = first + fromFirst / items.Count;
-            group.Transform.Rotation = QuaternionF.Identity;
+            group.Transform.Rotation = Quaternion<double>.Identity;
             group.Transform.ScaleFactor = Vector3F.One;
         }
 
@@ -235,6 +262,7 @@ public abstract class PointerTool : ToolsProcessor
     {
         groupItems = Tools.Selection.Items;
         groupStart = group.Transform.Position;
+        groupTurned = false;
         held.Clear();
         for (int i = 0; i < groupItems.Count; i++)
         {
@@ -243,7 +271,7 @@ public abstract class PointerTool : ToolsProcessor
             {
                 var transform = entity.Transform;
                 held.Add(new Held(entity, Handles.PivotOf(entity), transform.Position, transform.Rotation, transform.ScaleFactor,
-                    Matrix4x4.CreateFromQuaternion<float>(Handles.WorldRotationOf(entity, transform.Rotation))));
+                    Matrix4x4.CreateFromQuaternion<float>(Handles.WorldRotationOf(entity, transform.Rotation.As<float>()))));
             }
         }
     }
@@ -254,16 +282,26 @@ public abstract class PointerTool : ToolsProcessor
         var turn = transform.Rotation;
         var scale = transform.ScaleFactor;
         var moved = transform.Position - groupStart;
+        var turns = turn.Angle > 1e-6;
+        // Only moved, an entity keeps its own turn, which something else may be turning on - a planet's spin.
+        groupTurned |= turns;
         for (int i = 0; i < held.Count; i++)
         {
             var item = held[i];
-            var fromCenter = (item.Pivot - groupStart).As<float>() * scale;
-            var pivot = groupStart + Vector3F.Transform(fromCenter, turn).As<double>() + moved;
+            var fromCenter = (item.Pivot - groupStart) * scale.As<double>();
+            var pivot = groupStart + Vector3.Transform(fromCenter, turn) + moved;
             var entity = item.Entity;
-            entity.Transform.Position = item.Position + Handles.ParentVector(entity, (pivot - item.Pivot).As<float>()).As<double>();
-            entity.Transform.Rotation = turn.Angle > 1e-6f
-                ? QuaternionF.Multiply(Quaternion.CreateFromAxisAngle<float>(Vector3F.Normalize(Handles.ParentVector(entity, turn.Axis)), turn.Angle), item.Rotation)
-                : item.Rotation;
+            entity.Transform.Position = item.Position + Handles.ParentVector(entity, pivot - item.Pivot);
+            if (groupTurned)
+            {
+                entity.Transform.Rotation = turns
+                    ? Quaternion<double>.Multiply(Quaternion.CreateFromAxisAngle<double>(
+                        Vector3<double>.Normalize(Handles.ParentVector(entity, turn.Axis)), turn.Angle),
+                        item.Rotation)
+                    : item.Rotation;
+                EntityPlacements.FollowTurn(entity);
+            }
+
             entity.Transform.ScaleFactor = item.Scale * AlongOwnAxes(item.Axes, scale);
         }
     }
@@ -281,7 +319,7 @@ public abstract class PointerTool : ToolsProcessor
         return false;
     }
 
-    private readonly record struct Held(Entity Entity, WorldPosition Pivot, WorldPosition Position, QuaternionF Rotation, Vector3F Scale,
+    private readonly record struct Held(Entity Entity, WorldPosition Pivot, WorldPosition Position, Quaternion<double> Rotation, Vector3F Scale,
         Matrix4x4F Axes);
 
     private static Vector3F AlongOwnAxes(in Matrix4x4F axes, Vector3F worldScale) => new(
@@ -307,13 +345,18 @@ public abstract class PointerTool : ToolsProcessor
     /// lasts.</summary>
     protected virtual bool ContinueGesture(InputWormhole input, Camera camera) => false;
 
+    /// <summary>Ends a gesture of the tool's own where it last was: the pointer is over no output any more.</summary>
+    protected virtual void EndGesture()
+    {
+    }
+
     /// <summary>Whether the key is held on the output taking the keyboard: Shift adds a click's entity to the selection,
     /// Control takes it out.</summary>
-    protected bool Modifier(Keys key) =>
-        Tools.Observatory.PointerInput?.IsKeyDown(key) == true || Tools.Observatory.KeyboardInput?.IsKeyDown(key) == true;
+    protected bool Modifier(Keys key) => Tools.Observatory.IsKeyHeld(key);
 
-    // The handles stand on what is selected in the scene worked in: only its outputs show them.
-    public override void DrawOverlay(ToolsOverlayProcessor overlay)
+    // The handles stand on what is selected in the scene worked in: only its outputs show them, over the scene's
+    // controls too, so a plate never hides the handle that moves it.
+    public override void DrawOnTop(ToolsOverlayProcessor overlay)
     {
         if (overlay.Scene != targetScene)
         {
@@ -324,6 +367,13 @@ public abstract class PointerTool : ToolsProcessor
         {
             active[i].Draw(overlay);
         }
+    }
+
+    // As Update finds them under the pointer: a handle drawn over a plate takes the press, not the plate's controls.
+    public override bool IsOnTopAt(Camera camera, Vector2F pixel)
+    {
+        return camera.Owner?.Scene == targetScene
+               && PickHandles(PickRay.FromCamera(camera, pixel), PickAperture * camera.PixelsPerPoint, out _).IsHit;
     }
 
     protected override void OnDetached()
@@ -388,6 +438,12 @@ public abstract class PointerTool : ToolsProcessor
         if (ShowsLightHandles)
         {
             AddApplying(lightHandles, target);
+            // Under the tool's own handles, which stand at nearly the same place, it is only shown.
+            centerHandles.CanDrag = active.Count == 0;
+            if (centerHandles.AppliesTo(target))
+            {
+                active.Insert(0, centerHandles);
+            }
         }
     }
 
@@ -397,6 +453,7 @@ public abstract class PointerTool : ToolsProcessor
         {
             if (handles[i].AppliesTo(target))
             {
+                handles[i].Axes = HandleAxes;
                 active.Add(handles[i]);
             }
         }

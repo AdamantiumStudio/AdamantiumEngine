@@ -131,7 +131,7 @@ public class TextAlongPathTests
     }
 
     [Test]
-    public void APathRunningLeft_IsReadFromItsEnd_KeptUpright()
+    public void APathRunningLeft_IsReadFromItsEnd_StayingUpright()
     {
         var placed = new List<GlyphOnPath>();
 
@@ -145,7 +145,7 @@ public class TextAlongPathTests
     }
 
     [Test]
-    public void APathRunningLeft_NotKeptUpright_TurnsTheTextOver()
+    public void APathRunningLeft_NotHeldUpright_TurnsTheTextOver()
     {
         var placed = new List<GlyphOnPath>();
 

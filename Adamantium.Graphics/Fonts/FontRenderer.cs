@@ -4,7 +4,6 @@ using Adamantium.FX;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Fonts;
 
@@ -114,7 +113,7 @@ public class FontRenderer : GraphicsResource
     /// write their depth where <paramref name="writesDepth"/>.</summary>
     public void DrawLayoutDirect(SamplerState samplerState, Buffer<FontItem> glyphs, uint count, FontAtlas atlas, float fontSize, Color foreground, Matrix4x4F mvp, float opacity,
         Vector4F clipBox = default, Vector4F clipRadii = default, ulong effects = 0, int effectHead = -1,
-        CompareOp depthCompare = CompareOp.Always, bool writesDepth = true)
+        CompareFunction depthCompare = CompareFunction.Always, bool writesDepth = true)
     {
         if (count == 0) return;
 
@@ -127,16 +126,14 @@ public class FontRenderer : GraphicsResource
         GraphicsDevice.DepthCompareFunction = depthCompare;
 
         var fg = foreground.ToVector4();
-        // The fade goes in raised to 2.2 so the pixel shader's gamma boost hands it back linear; the color's own alpha stays
-        // under the boost.
-        fg.W *= MathF.Pow(opacity, 2.2f);
+        fg.W *= opacity;
 
         effectSampler.SetResource(samplerState);
         effectTexture.SetResource(atlas.Atlas);
-        effectMatrixTransform.SetValue(mvp);
+        effectMatrixTransform.SetValue(GraphicsDevice.ToClipSpace(mvp));
         effectUVCornerCoords.SetValue(UVCornerCoords);
         effectForegroundColor.SetValue(fg);
-        effectGlyphFade.SetValue(MathF.Pow(opacity, 2.2f));
+        effectGlyphFade.SetValue(opacity);
         effectFontSize.SetValue(fontSize);
         effectFontSizeThreshold.SetValue(FontSizeThreshold);
         effectFontWeight.SetValue(FontWeight);
@@ -152,7 +149,7 @@ public class FontRenderer : GraphicsResource
         SetPaints(atlas);
         GraphicsDevice.VertexType = vertexType;
         GraphicsDevice.SetVertexBuffer(glyphs);   // the component's own buffer, uploaded from the FROZEN glyph run (no live layout)
-        GraphicsDevice.PrimitiveTopology = PrimitiveTopology.TriangleStrip;
+        GraphicsDevice.PrimitiveTopology = PrimitiveType.TriangleStrip;
         fontEffect.FontBatchRenderMsdfPass.Apply();   // direct text is never stroked - both text paths pass no stroke
 
         GraphicsDevice.Draw(4, count);   // 4 strip verts x glyph instances
@@ -162,7 +159,7 @@ public class FontRenderer : GraphicsResource
     // on the GPU by the transform table. instancesAddress is pre-offset to this segment's slice. Tested against the depth
     // already drawn by depthCompare - always passing by default - writing theirs where writesDepth, as DrawLayoutDirect.
     public void DrawBatch(SamplerState samplerState, FontAtlas atlas, ulong instancesAddress, ulong transformsAddress,
-        uint glyphCount, Matrix4x4F projection, CompareOp depthCompare = CompareOp.Always, bool writesDepth = true)
+        uint glyphCount, Matrix4x4F projection, CompareFunction depthCompare = CompareFunction.Always, bool writesDepth = true)
     {
         if (glyphCount == 0) return;
 
@@ -175,7 +172,7 @@ public class FontRenderer : GraphicsResource
 
         effectSampler.SetResource(samplerState);
         effectTexture.SetResource(atlas.Atlas);
-        effectMatrixTransform.SetValue(projection);
+        effectMatrixTransform.SetValue(GraphicsDevice.ToClipSpace(projection));
         effectUVCornerCoords.SetValue(UVCornerCoords);
         effectFontWeight.SetValue(FontWeight);
         effectPixelRange.SetValue(atlas.PixelRange);
@@ -188,14 +185,14 @@ public class FontRenderer : GraphicsResource
         SetTargetOrigin();
         SetPaints(atlas);
         GraphicsDevice.VertexType = null;
-        GraphicsDevice.PrimitiveTopology = PrimitiveTopology.TriangleStrip;
+        GraphicsDevice.PrimitiveTopology = PrimitiveType.TriangleStrip;
         fontEffect.FontBatchRenderMsdfBatchInstancedPass.Apply();
         GraphicsDevice.Draw(4, glyphCount, 0, 0);   // 4 strip verts x glyphCount instances; address already at this segment
     }
 
     private void SetEdges()
     {
-        var edges = GraphicsDevice.MainDevice.Settings.TextEdges;
+        var edges = GraphicsDevice.TextEdges;
         effectLightInkGamma.SetValue(edges.LightInkGamma);
         effectSmallDarkInkGamma.SetValue(edges.SmallDarkInkGamma);
         effectLargeDarkInkGamma.SetValue(edges.LargeDarkInkGamma);

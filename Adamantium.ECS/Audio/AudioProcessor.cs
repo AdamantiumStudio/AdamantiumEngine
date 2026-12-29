@@ -13,9 +13,12 @@ namespace Adamantium.ECS.Audio;
 /// <summary>The scene's sound while a game plays, attached to its <see cref="AudioService"/>: the scene's
 /// <see cref="AudioSource"/>s played as voices of the service's engine and followed as the scene changes, heard from the
 /// active <see cref="AudioListener"/>, or the active camera where no listener is on. One derived from it may do more in
-/// <see cref="OnStarted"/>, <see cref="OnFrame"/> and <see cref="OnStopped"/>.</summary>
+/// <see cref="OnStarted"/>, <see cref="OnFrame"/> and <see cref="OnStopped"/>, and say what stands in a source's way
+/// (<see cref="OcclusionOf"/>) and where else its sound goes (<see cref="SendsOf"/>).</summary>
 public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
 {
+    private const double OcclusionEasingSeconds = 0.2;
+
     private readonly Dictionary<AudioSource, PlayedSource> _sources = [];
     private readonly Dictionary<string, SoundId> _sounds = new(StringComparer.Ordinal);
     private readonly List<AudioSource> _gone = [];
@@ -26,7 +29,8 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
     private BusId _gameBus;
     private BusId _pausedBus;
     private WorldPosition _listenerPosition;
-    private object _hearer;
+    private IComponent _hearer;
+    private Entity _listenerEntity;
     private bool _listenerPlaced;
     private bool _started;
     private long _frame;
@@ -48,6 +52,8 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
 
     /// <summary>Where the game is heard from this frame: what voices placed in space are placed from.</summary>
     protected WorldPosition ListenerPosition => _listenerPosition;
+
+    protected Entity ListenerEntity => _listenerEntity;
 
     /// <summary>Plays the sources of <paramref name="scene"/> in its service's engine as a game starts, on the game's bus
     /// or, those that play while the game is paused, on the pause's; sounds read through the world's assets.</summary>
@@ -137,6 +143,7 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         _listenerPlaced = false;
         _listenerPosition = WorldPosition.Zero;
         _hearer = null;
+        _listenerEntity = null;
         _frame = 0;
     }
 
@@ -170,7 +177,7 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
 
     /// <summary>Whether <paramref name="source"/> plays: paused with the game, or waiting for its sound to be read, too.
     /// </summary>
-    internal bool IsPlaying(AudioSource source) =>
+    protected internal bool IsPlaying(AudioSource source) =>
         _engine != null && source != null && _sources.TryGetValue(source, out var played) && played.Voice != default
         && _engine.IsPlaying(played.Voice);
 
@@ -193,12 +200,18 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
     {
     }
 
+    /// <summary>How much of the way from <paramref name="position"/>, where <paramref name="source"/> is, to the listener is closed: 0 open, as here, to 1 closed. Asked each frame it plays.</summary>
+    protected virtual float OcclusionOf(AudioSource source, WorldPosition position) => 0;
+
+    /// <summary>The buses of <see cref="Engine"/> the sound of <paramref name="source"/>, at <paramref name="position"/>, goes to beside its own: none, as here. Asked as it begins to play, and each frame it plays.</summary>
+    protected virtual VoiceSends SendsOf(AudioSource source, WorldPosition position) => default;
+
     private void Follow(double seconds)
     {
         _frame++;
         PlaceListener(seconds);
         foreach (var source in _scene.Components.Of<AudioSource>())
-            Keep(source, seconds);
+            UpdateSource(source, seconds);
 
         StopGone();
     }
@@ -218,9 +231,7 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         return played;
     }
 
-    // Keeps a source of the scene played as its component says: one first seen begins where it plays on start, one whose
-    // sound or way of playing changed begins again, one that plays is moved and turned up or down.
-    private void Keep(AudioSource source, double seconds)
+    private void UpdateSource(AudioSource source, double seconds)
     {
         var isNew = !_sources.ContainsKey(source);
         var played = Find(source);
@@ -272,8 +283,20 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
             played.Pitch = pitch;
         }
 
-        if (source.IsSpatial)
-            _engine.SetPlace(played.Voice, PlaceOf(position, VelocityOf(played.Position, position, seconds)));
+        // One somewhere not finite - flung off by the physics, say - stays heard where it was last.
+        if (source.IsSpatial && PlaceOf(position, VelocityOf(played.Position, position, seconds)) is { } place)
+        {
+            var most = (float)(Math.Max(0, seconds) / OcclusionEasingSeconds);
+            played.Occlusion += Math.Clamp(UsableOcclusionOf(source, position) - played.Occlusion, -most, most);
+            _engine.SetPlace(played.Voice, place with { Occlusion = Math.Clamp(played.Occlusion, 0, 1) });
+        }
+
+        var sends = SendsOf(source, position);
+        if (sends != played.Sends)
+        {
+            _engine.SetSends(played.Voice, sends);
+            played.Sends = sends;
+        }
 
         played.Position = position;
     }
@@ -287,21 +310,36 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
         if (!TryFindSound(source, out var sound))
             return false;
 
+        SpatialSettings? spatial = source.IsSpatial
+            ? new SpatialSettings { Place = FirstPlaceOf(source, played), Attenuation = AttenuationOf(source) }
+            : null;
+        played.Sends = SendsOf(source, played.Position);
         played.Voice = _engine.Play(sound, new VoiceSettings
         {
             Bus = source.PlaysWhilePaused ? _pausedBus : _gameBus,
             Volume = played.Volume,
             Pitch = played.Pitch,
             Loops = source.Loops,
-            Spatial = source.IsSpatial
-                ? new SpatialSettings
-                {
-                    Place = PlaceOf(played.Position, Vector3F.Zero),
-                    Attenuation = AttenuationOf(source),
-                }
-                : null,
+            Spatial = spatial,
+            Sends = played.Sends,
         });
         return true;
+    }
+
+    private VoicePlace FirstPlaceOf(AudioSource source, PlayedSource played)
+    {
+        played.Occlusion = 0;
+        if (PlaceOf(played.Position, Vector3F.Zero) is not { } place)
+            return default;
+
+        played.Occlusion = UsableOcclusionOf(source, played.Position);
+        return place with { Occlusion = played.Occlusion };
+    }
+
+    private float UsableOcclusionOf(AudioSource source, WorldPosition position)
+    {
+        var occlusion = OcclusionOf(source, position);
+        return float.IsNaN(occlusion) ? 0 : Math.Clamp(occlusion, 0, 1);
     }
 
     private void StopVoice(PlayedSource played)
@@ -370,24 +408,28 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
     private void PlaceListener(double seconds)
     {
         var position = WorldPosition.Zero;
-        var right = Vector3F.UnitX;
-        object hearer = null;
+        var ears = new Listener();
+        IComponent hearer = null;
+        Entity entity = null;
         if (FindActiveListener() is { } listener)
         {
             var world = listener.Owner.Transform.GetWorldPose();
             position = world.Position;
-            right = world.Linear.Right.As<float>();
+            var carrier = listener.GetComponent<CameraBase>() ?? listener.GetComponentInParents<CameraBase>();
+            ears = carrier != null ? EarsOf(carrier) : EarsOf(world.Linear);
             hearer = listener;
+            entity = listener.Owner;
         }
         else if (FindActiveCamera() is { } camera)
         {
             position = camera.WorldPosition;
-            right = camera.Right.As<float>();
+            ears = EarsOf(camera);
             hearer = camera;
+            entity = camera.Owner;
         }
 
-        if (!IsFinite(right) || right == Vector3F.Zero)
-            right = Vector3F.UnitX;
+        if (!IsAxis(ears.Right) || !IsAxis(ears.Up) || !IsAxis(ears.Forward))
+            ears = new Listener();
 
         // Another taking over has not moved there.
         var velocity = _listenerPlaced && hearer == _hearer
@@ -395,9 +437,28 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
             : Vector3F.Zero;
         _listenerPosition = position;
         _hearer = hearer;
+        _listenerEntity = entity;
         _listenerPlaced = true;
-        _engine.SetListener(new Listener { Right = right, Velocity = velocity });
+        _engine.SetListener(ears with { Velocity = velocity });
     }
+
+    private static Listener EarsOf(CameraBase camera) => new()
+    {
+        Right = camera.Right.As<float>(),
+        // The view's Y runs down the screen.
+        Up = -camera.Up.As<float>(),
+        Forward = camera.Forward.As<float>(),
+    };
+
+    private static Listener EarsOf(Matrix4x4<double> world) => new()
+    {
+        // An entity faces -Z, the world's down is +Y: its +X is on its left, as a camera behind it shows.
+        Right = -world.Right.As<float>(),
+        Up = -world.Up.As<float>(),
+        Forward = world.Forward.As<float>(),
+    };
+
+    private static bool IsAxis(Vector3F vector) => IsFinite(vector) && vector != Vector3F.Zero;
 
     // Turning one on turns the others off; of several on all the same - an entity copied with its listener -, the first.
     private AudioListener FindActiveListener()
@@ -423,8 +484,11 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
     }
 
     // Where a voice is from the listener.
-    private VoicePlace PlaceOf(WorldPosition position, Vector3F velocity) =>
-        new() { Position = position.OffsetFrom(_listenerPosition), Velocity = velocity };
+    private VoicePlace? PlaceOf(WorldPosition position, Vector3F velocity)
+    {
+        var offset = position.OffsetFrom(_listenerPosition);
+        return IsFinite(offset) ? new VoicePlace { Position = offset, Velocity = velocity } : null;
+    }
 
     // How fast it went from one place to the next over the frame: none over no time, or where it is not finite.
     private static Vector3F VelocityOf(WorldPosition from, WorldPosition to, double seconds)
@@ -439,7 +503,8 @@ public class AudioProcessor : EntityProcessor<AudioService>, IGameProcessor
     private static bool IsFinite(Vector3F vector) =>
         float.IsFinite(vector.X) && float.IsFinite(vector.Y) && float.IsFinite(vector.Z);
 
-    private static Attenuation AttenuationOf(AudioSource source)
+    /// <summary>How <paramref name="source"/> gets quieter with its distance: its numbers, made usable.</summary>
+    protected static Attenuation AttenuationOf(AudioSource source)
     {
         var near = float.IsFinite(source.NearDistance) && source.NearDistance > 0 ? source.NearDistance : 1f;
         var far = float.IsNaN(source.FarDistance) ? near : Math.Max(near, source.FarDistance);

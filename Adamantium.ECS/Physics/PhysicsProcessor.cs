@@ -40,8 +40,11 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     private PhysicsSimulation _simulation;
     private Scene _scene;
     private IAssetService _assets;
-    private long _frameNumber;
     private long _lookNumber;
+
+    // How far over its subject or itself a camera's ground is looked for from, and how far down.
+    private const double GroundSearchLift = 0.5;
+    private const float GroundSearchDepth = 1_000f;
 
     /// <summary>The simulation of the game playing; null while none plays.</summary>
     protected PhysicsSimulation Simulation => _simulation;
@@ -51,7 +54,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
     /// <summary>The body of <paramref name="entity"/>; one given a rigid body this frame is made now, so the game can
     /// push it at once. Throws for one the physics does not move. A body made anew - disabled and enabled, refused and
-    /// taken - has a new id: found again each frame, in <see cref="BeforeSteps"/>, not kept from the start.</summary>
+    /// taken - has a new id: found again each frame, in <see cref="BeforeSteps"/>, not stored from the start.</summary>
     protected internal BodyId FindBody(Entity entity) => _links[FindKey(entity)].Id;
 
     /// <summary>The body of <paramref name="entity"/>, which must be dynamic or kinematic.</summary>
@@ -121,7 +124,30 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     internal void EndFrame()
     {
         MoveEntities();
+        TellCamerasTheGround();
         AfterSteps();
+    }
+
+    // Each camera orbiting a subject in the game is told the ground straight under it, so it never goes into it: found
+    // down from as high as its subject stands, or as itself if higher - under a camera gone into the ground too - the
+    // subject's own body passed by.
+    internal void TellCamerasTheGround()
+    {
+        if (_scene == null || AssociatedService is not { } service)
+            return;
+
+        foreach (var camera in _scene.Components.Of<Camera>())
+        {
+            if (!camera.Type.IsThirdPerson() || camera.Subject is not { } subject)
+                continue;
+
+            var up = camera.Upward.As<double>();
+            var eye = camera.Owner.Transform.WorldPosition;
+            var below = Math.Max(Vector3<double>.Dot(subject.Transform.WorldPosition - eye, up), 0) + GroundSearchLift;
+            if (service.RayCast(eye + up * below, -camera.Upward, GroundSearchDepth, out var hit,
+                    new EntityQueryFilter { Except = subject }))
+                camera.TellGround(hit.Point);
+        }
     }
 
     /// <summary>One processor lays the game out: a second would lay each body out twice.</summary>
@@ -183,6 +209,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         _freeKeys.Clear();
         _refused.Clear();
         ForgetJoints();
+        ForgetFrames();
     }
 
     /// <summary>The scene laid out as the game starts: what a processor derived from this one adds to it - step hooks,
@@ -211,6 +238,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     private void FollowBodies()
     {
         _lookNumber++;
+        FollowFrames();
         foreach (var body in _scene.Components.Of<RigidBody>())
         {
             var entity = body.Owner;
@@ -222,10 +250,10 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
                     continue;
 
                 link.Parts.SeenInLook = _lookNumber;
-                if (!KeptBySimulation(link))
+                if (!StaysInSimulation(link))
                     continue;
 
-                if (link.Body != body || link.Parts.HaveChanged())
+                if (link.Body != body || link.Parts.HaveChanged() || MustFollowFrame(link))
                     Refresh(link, body);
                 else if (link.Parts.HaveAncestorsChanged())
                     FollowParents(link, body);
@@ -239,7 +267,8 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
                     continue;
 
                 refused.SeenInLook = _lookNumber;
-                if (!refused.HaveChanged() && !(refused.WaitsToStand && CanStand(entity, body.Kind, out _, out _)))
+                if (!refused.HaveChanged()
+                    && !(refused.WaitsToStand && CanStand(entity, body.Kind, null, out _, out _)))
                     continue;
 
                 _refused.Remove(entity);
@@ -258,6 +287,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         }
 
         ForgetRefusalsGone();
+        CrossFrames();
         FollowJoints();
     }
 
@@ -298,8 +328,8 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     }
 
     // What the simulation told of the body at the last read: one it would not take is left, and tried again once
-    // what it is made of changes; a change it would not do is said once, the body kept as it was.
-    private bool KeptBySimulation(PhysicsBodyLink link)
+    // what it is made of changes; a change it would not do is said once, the body left as it was.
+    private bool StaysInSimulation(PhysicsBodyLink link)
     {
         var status = _simulation.StatusOf(link.Id);
         if (status == PhysicsStatus.Refused)
@@ -317,12 +347,16 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         return true;
     }
 
-    // The body brought up to its entities as they are now, where it stands, its contacts kept: put where it was moved
+    // The body brought up to its entities as they are now, where it stands, its contacts intact: put where it was moved
     // by hand, given its new kind, shape and settings; left as it is when none changed - the entity selected, say.
     private void Refresh(PhysicsBodyLink link, RigidBody body)
     {
         var parts = new BodyParts { SeenInLook = _lookNumber };
-        var layout = LayOut(body, parts, out var parentWorld);
+        // One moved by hand out of its frame goes over to another with the rest (CrossFrames).
+        var frame = body.Kind == BodyKind.Static || link.Kind == BodyKind.Static
+            ? FindFrameFor(link.Entity, body.Kind)
+            : link.Frame;
+        var layout = LayOut(body, parts, frame, out var parentWorld);
         var entity = link.Entity;
         if (layout == null)
         {
@@ -332,7 +366,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             return;
         }
 
-        KeepUsableSettings(layout, link.Made);
+        ReplaceUnusableSettings(layout, link.Made);
         // Made dynamic with nothing to weigh it by, it cannot be: left until it is given a weight.
         if (layout.Kind == BodyKind.Dynamic && !IsWeight(layout.Mass, layout.Density))
         {
@@ -350,7 +384,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             var transform = entity.Transform;
             var keepsPose = link.Kind != BodyKind.Static && body.Kind != BodyKind.Static
                             && transform.Position == link.WrittenPosition && transform.Rotation == link.WrittenRotation;
-            Rehang(link, body, parts, layout, parentWorld, keepsPose);
+            Rehang(link, body, parts, layout, frame, parentWorld, keepsPose);
             return;
         }
 
@@ -358,7 +392,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         var changesSettings = !HasSameSettings(link.Made, layout);
         var changesKind = link.Kind != layout.Kind;
         // A kind changed starts from rest where the entity is drawn, not where the physics' last step left it.
-        var moves = WasMovedByHand(link, layout) || changesKind;
+        var moves = WasMovedByHand(link, layout) || changesKind || frame != link.Frame;
         if (changesShape)
         {
             // After the new parts took their hull and mesh shapes, so the ones both use are not made again.
@@ -366,12 +400,13 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         }
         else
         {
-            KeepShapes(link, parts, layout);
+            ReuseShapes(link, parts, layout);
         }
 
         var before = link.Made;
         link.Parts = parts;
         link.Body = body;
+        link.Frame = frame;
         if (changesKind)
             ChangeKind(link, layout.Kind);
 
@@ -385,18 +420,19 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
     // Its body hung under another, or under none: followed anew from its new place, the same body of the simulation.
     private void Rehang(PhysicsBodyLink previous, RigidBody body, BodyParts parts, BodyLayout layout,
-        WorldPose parentWorld, bool keepsPose)
+        PhysicsFrameLink frame, WorldPose parentWorld, bool keepsPose)
     {
         var changesShape = !ShapeLikeness.AreAlike(previous.Parts.ShapeParts, parts.ShapeParts);
         var changesSettings = !HasSameSettings(previous.Made, layout);
         if (!changesShape)
-            KeepShapes(previous, parts, layout);
+            ReuseShapes(previous, parts, layout);
 
         Retire(previous);
         // Its entity left where its own transform puts it under the new parent: stood back where the body stands.
         var link = new PhysicsBodyLink(body, parts, layout, previous.Key, CountDepth(body.Owner))
         {
-            Id = previous.Id, ParentWorld = parentWorld, PlacedPose = previous.PlacedPose, MustPlace = keepsPose
+            Id = previous.Id, Frame = frame, ParentWorld = parentWorld, PlacedPose = previous.PlacedPose,
+            MustPlace = keepsPose
         };
         _links[link.Key] = link;
         if (link.Kind != BodyKind.Static)
@@ -410,7 +446,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
     // The body keeps the shapes it has, its link's parts handed to parts: compared with them later, so changes too
     // small to count each time add up, and holding the hull and mesh shapes it uses - the link lets go of none.
-    private void KeepShapes(PhysicsBodyLink link, BodyParts parts, BodyLayout layout)
+    private void ReuseShapes(PhysicsBodyLink link, BodyParts parts, BodyLayout layout)
     {
         _carriedShapes.GiveBack(parts.CarriedShapes);
         parts.CarriedShapes.AddRange(link.Parts.CarriedShapes);
@@ -435,14 +471,14 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     private void FollowParents(PhysicsBodyLink link, RigidBody body)
     {
         link.Parts.RereadAncestors();
-        if (link.Entity.Owner?.Transform.GetWorldPose() != link.ParentWorld)
+        if (StandInFrame(link.Entity.Owner, link.Frame, true) != link.ParentWorld)
             Refresh(link, body);
     }
 
     // A setting the body cannot have - typed halfway: cleared, a lone minus - is not sent to be refused: the body keeps
     // the one it has until one it can have is given. A dynamic body staying dynamic needs a mass or a density: it keeps
     // the weight it has.
-    private static void KeepUsableSettings(BodyLayout layout, BodyLayout made)
+    private static void ReplaceUnusableSettings(BodyLayout layout, BodyLayout made)
     {
         if (!IsAmount(layout.LinearDamping))
             layout.LinearDamping = made.LinearDamping;
@@ -459,6 +495,10 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             layout.Mass = made.Mass;
             layout.Density = made.Density;
         }
+
+        if (layout.CenterOfMass is { } center
+            && !(float.IsFinite(center.X) && float.IsFinite(center.Y) && float.IsFinite(center.Z)))
+            layout.CenterOfMass = made.CenterOfMass;
     }
 
     private static bool IsAmount(float value) => float.IsFinite(value) && value >= 0;
@@ -508,7 +548,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             _simulation.SetMaterial(id, layout.Material);
             _simulation.SetLayer(id, layout.Layer);
             if (layout.Kind == BodyKind.Dynamic)
-                _simulation.SetMass(id, layout.Mass, layout.Density);
+                _simulation.SetMass(id, layout.Mass, layout.Density, layout.CenterOfMass);
 
             _simulation.SetDamping(id, layout.LinearDamping, layout.AngularDamping);
             _simulation.SetGravityScale(id, layout.GravityScale);
@@ -524,17 +564,19 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         var transform = link.Entity.Transform;
         link.WrittenPosition = transform.Position;
         link.WrittenRotation = transform.Rotation;
-        _simulation.SetPose(id, putAt ?? new Pose(layout.Position, layout.Rotation));
+        _simulation.SetPose(id, link.Frame?.Frame ?? ReferenceFrame.World,
+            putAt ?? new Pose(layout.Position, layout.Rotation));
         // As the simulation draws it, so the next frame finds it standing there.
-        link.PlacedPose = _simulation.InterpolatedPoseOf(id);
+        link.PlacedPose = _simulation.InterpolatedPoseInFrameOf(id);
     }
 
     // Makes a body of body under a key of its own; one the physics cannot make is left until it changes.
     private void MakeBody(RigidBody body)
     {
         var parts = new BodyParts { SeenInLook = _lookNumber };
-        var layout = LayOut(body, parts, out var parentWorld);
         var entity = body.Owner;
+        var frame = FindFrameFor(entity, body.Kind);
+        var layout = LayOut(body, parts, frame, out var parentWorld);
         if (layout == null)
         {
             _carriedShapes.GiveBack(parts.CarriedShapes);
@@ -543,15 +585,20 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         }
 
         var key = TakeKey();
-        var link = new PhysicsBodyLink(body, parts, layout, key, CountDepth(entity)) { ParentWorld = parentWorld };
+        var link = new PhysicsBodyLink(body, parts, layout, key, CountDepth(entity))
+        {
+            Frame = frame, ParentWorld = parentWorld
+        };
         link.Id = _simulation.AddBody(new BodySettings
         {
+            Frame = frame?.Frame ?? ReferenceFrame.World,
             Kind = layout.Kind,
             Parts = layout.Parts,
             Position = layout.Position,
             Rotation = layout.Rotation,
             Mass = layout.Mass,
             Density = layout.Density,
+            CenterOfMass = layout.CenterOfMass,
             Material = layout.Material,
             Layer = layout.Layer,
             LinearDamping = layout.LinearDamping,
@@ -562,7 +609,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         });
         // As the simulation draws it, its turn of length one; a static body is not stood.
         if (link.Kind != BodyKind.Static)
-            link.PlacedPose = _simulation.InterpolatedPoseOf(link.Id);
+            link.PlacedPose = _simulation.InterpolatedPoseInFrameOf(link.Id);
 
         _keys[entity] = key;
         _links[key] = link;
@@ -604,13 +651,14 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         return _links.Count - 1;
     }
 
-    // The body that body and its colliders ask for, its entities put in parts; null - logged - for one the physics
-    // cannot make.
-    private BodyLayout LayOut(RigidBody body, BodyParts parts, out WorldPose parentWorld)
+    // The body that body and its colliders ask for in frame, its entities put in parts; null - logged - for one the
+    // physics cannot make.
+    private BodyLayout LayOut(RigidBody body, BodyParts parts, PhysicsFrameLink frame,
+        out WorldPose parentWorld)
     {
         var entity = body.Owner;
         parts.Add(entity);
-        if (!CanStand(entity, body.Kind, out parentWorld, out var world)
+        if (!CanStand(entity, body.Kind, frame, out parentWorld, out var world)
             || !TurnAndScaleOf(world).Decompose(out var scale, out var rotation, out _))
         {
             Log.Logger.Warning("{Entity} or its parent is flattened, mirrored, skewed or stretched unevenly; "
@@ -630,7 +678,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         }
 
         var translation = world.Position;
-        if (!LayOutParts(entity, body.Kind, translation, rotation, scale, parts))
+        if (!LayOutParts(entity, body.Kind, frame, translation, rotation, scale, parts))
         {
             Log.Logger.Warning("{Entity} has a rigid body but no collider on it or below it; the physics leaves it",
                 entity.Name);
@@ -645,6 +693,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             Rotation = rotation,
             Mass = body.Mass,
             Density = body.Density,
+            CenterOfMass = body.HasCenterOfMass ? body.CenterOfMass * scale.As<float>() : null,
             Material = FindMaterial(body.MaterialPath, entity) ?? PhysicsMaterial.Default,
             Layer = FindLayer(body.Layer, entity) ?? _simulation.Layers.Default,
             LinearDamping = body.LinearDamping,
@@ -659,8 +708,8 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     /// turned by <paramref name="rotation"/>, the entity scaled by <paramref name="scale"/>, for a body of
     /// <paramref name="kind"/>; false when there are none. The entities below it it looks at, and the hull and mesh
     /// shapes it takes, go in <paramref name="parts"/> too.</summary>
-    private bool LayOutParts(Entity entity, BodyKind kind, WorldPosition origin, QuaternionF rotation,
-        Vector3F scale, BodyParts parts)
+    private bool LayOutParts(Entity entity, BodyKind kind, PhysicsFrameLink frame, WorldPosition origin,
+        QuaternionF rotation, Vector3F scale, BodyParts parts)
     {
         _shapeParts.Clear();
         var unturn = QuaternionF.Conjugate(rotation);
@@ -668,7 +717,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         {
             if (current == entity)
             {
-                AddColliders(entity, kind, current, origin, unturn, scale, parts.CarriedShapes);
+                AddColliders(entity, kind, current, frame, origin, unturn, scale, parts.CarriedShapes);
                 return true;
             }
 
@@ -687,7 +736,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
             if (!current.IsEnabled)
                 return false;
 
-            AddColliders(entity, kind, current, origin, unturn, scale, parts.CarriedShapes);
+            AddColliders(entity, kind, current, frame, origin, unturn, scale, parts.CarriedShapes);
             return true;
         });
 
@@ -698,8 +747,8 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         return true;
     }
 
-    private void AddColliders(Entity body, BodyKind kind, Entity entity, WorldPosition origin, QuaternionF unturn,
-        Vector3F bodyScale, List<CarriedShapeKey> carriedShapesTaken)
+    private void AddColliders(Entity body, BodyKind kind, Entity entity, PhysicsFrameLink frame, WorldPosition origin,
+        QuaternionF unturn, Vector3F bodyScale, List<CarriedShapeKey> carriedShapesTaken)
     {
         // The body's own colliders stand on it exactly, as their offsets say.
         var placed = entity == body;
@@ -727,7 +776,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
             if (!placed)
             {
-                var placedWorld = entity.Transform.GetWorldPose();
+                var placedWorld = StandInFrame(entity, frame, kind == BodyKind.Static);
                 var world = TurnAndScaleOf(placedWorld);
                 isSkewed = world.Determinant() != 0 && IsSkewed(world);
                 if (!isSkewed && (world.Determinant() == 0 || !world.Decompose(out scale, out turn, out _)))
@@ -881,7 +930,6 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     // parents before their children.
     private void MoveEntities()
     {
-        _frameNumber++;
         _placing.Clear();
         foreach (var link in _movers)
         {
@@ -892,9 +940,9 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         _placing.Sort(CompareDepths);
         foreach (var link in _placing)
         {
-            var pose = _simulation.InterpolatedPoseOf(link.Id);
+            var pose = _simulation.InterpolatedPoseInFrameOf(link.Id);
             var parent = link.Entity.Owner;
-            var parentWorld = parent?.Transform.GetWorldPose() ?? WorldPose.Identity;
+            var parentWorld = StandInFrame(parent, link.Frame, true);
             var stands = pose.Position == link.PlacedPose.Position && pose.Rotation == link.PlacedPose.Rotation;
             if (stands && parentWorld == link.ParentWorld && !link.MustPlace)
                 continue;
@@ -913,7 +961,12 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
             link.WarnedOfParent = false;
             link.PlacedPose = pose;
-            PlaceEntity(link, parent != null, parentWorld, pose);
+            PlaceEntity(link, parent != null || link.Frame != null, parentWorld, pose);
+        }
+
+        foreach (var frame in _frames)
+        {
+            frame.TakeAsPlaced();
         }
     }
 
@@ -924,16 +977,17 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         var isAsRead = link.Parts.IsBodyAsRead();
         if (!hasParent)
         {
-            transform.SetPose(pose.Position, pose.Rotation, transform.BaseScale);
+            transform.SetPose(pose.Position, pose.Rotation.As<double>(), transform.BaseScale);
         }
         else
         {
-            if (!TurnAndScaleOf(parentWorld).Decompose(out _, out var parentRotation, out _))
+            if (!parentWorld.Linear.Decompose(out _, out var parentRotation, out _))
                 return;
 
             // Into the parent's axes, the way from it taken exactly: both may stand far out, the way between them small.
             var local = new WorldPosition(parentWorld.ToLocal(pose.Position));
-            transform.SetPose(local, QuaternionF.Conjugate(parentRotation) * pose.Rotation, transform.BaseScale);
+            transform.SetPose(local, Quaternion<double>.Conjugate(parentRotation) * pose.Rotation.As<double>(),
+                transform.BaseScale);
         }
 
         // The physics' own change, not one to make the body anew for.
@@ -957,7 +1011,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
     private bool TryFindKey(Entity entity, out int key)
     {
         // One the simulation would not take is left now, not pushed in vain.
-        if (_keys.TryGetValue(entity, out key) && KeptBySimulation(_links[key]))
+        if (_keys.TryGetValue(entity, out key) && StaysInSimulation(_links[key]))
             return true;
 
         if (_simulation == null || entity.Scene != Scene || entity.GetComponent<RigidBody>() is not { } body
@@ -967,7 +1021,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         if (_refused.TryGetValue(entity, out var refused))
         {
             // Tried again as the next look would.
-            if (!refused.HaveChanged() && !(refused.WaitsToStand && CanStand(entity, body.Kind, out _, out _)))
+            if (!refused.HaveChanged() && !(refused.WaitsToStand && CanStand(entity, body.Kind, null, out _, out _)))
                 return false;
 
             _refused.Remove(entity);
@@ -982,7 +1036,7 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
         {
             if (_keys.TryGetValue(owner, out var ownerKey))
             {
-                if (owner.GetComponent<RigidBody>() is { } ownerBody && KeptBySimulation(_links[ownerKey]))
+                if (owner.GetComponent<RigidBody>() is { } ownerBody && StaysInSimulation(_links[ownerKey]))
                     Refresh(_links[ownerKey], ownerBody);
 
                 break;
@@ -1019,10 +1073,11 @@ public partial class PhysicsProcessor : EntityProcessor<PhysicsService>, IGamePr
 
     // Whether the physics can stand entity: a body that moves needs a turn and an even scale above it and no mirror,
     // and none may be flattened or skewed.
-    private static bool CanStand(Entity entity, BodyKind kind, out WorldPose parentWorld, out WorldPose world)
+    private static bool CanStand(Entity entity, BodyKind kind, PhysicsFrameLink frame,
+        out WorldPose parentWorld, out WorldPose world)
     {
-        parentWorld = entity.Owner?.Transform.GetWorldPose() ?? WorldPose.Identity;
-        world = entity.Transform.GetWorldPose();
+        parentWorld = StandInFrame(entity.Owner, frame, kind == BodyKind.Static);
+        world = StandInFrame(entity, frame, kind == BodyKind.Static);
         var turnAndScale = TurnAndScaleOf(world);
         if (kind != BodyKind.Static && (turnAndScale.Determinant() <= 0 || !IsTurnAndEvenScale(parentWorld)))
             return false;

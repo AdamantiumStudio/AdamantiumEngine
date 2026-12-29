@@ -164,25 +164,85 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
     public void ApplyRadialImpulse(WorldPosition center, float radius, float strength) =>
         RequireGame().ApplyRadialImpulse(center, radius, strength);
 
+    /// <inheritdoc/>
+    public bool TryFindBody(Entity entity, out BodyId body)
+    {
+        body = BodyId.None;
+        return entity != null && FindProcessor() is { } processor && processor.TryFindBody(entity, out body);
+    }
+
+    /// <inheritdoc/>
+    public bool TryFindFrame(Entity source, out ReferenceFrame frame)
+    {
+        frame = ReferenceFrame.World;
+        return source != null && FindProcessor() is { } processor && processor.TryFindFrame(source, out frame);
+    }
+
+    /// <inheritdoc/>
+    public void AddStepHook(IStepHook hook)
+    {
+        ArgumentNullException.ThrowIfNull(hook);
+        RequireGame().AddStepHook(hook);
+    }
+
+    /// <inheritdoc/>
+    public void RemoveStepHook(IStepHook hook)
+    {
+        ArgumentNullException.ThrowIfNull(hook);
+        _simulation?.RemoveStepHook(hook);
+    }
+
+    /// <summary>Awake through a pause, though nothing steps: the cameras orbiting in the game are still told the
+    /// ground, so one turned while paused keeps out of it.</summary>
+    public override bool UpdatesWhilePaused => true;
+
     /// <summary>The frame of the game playing: the physics processor brings the bodies up to the scene, the simulation
-    /// steps, the contacts are told, the physics processor stands the entities - then every processor's own frame.
-    /// </summary>
+    /// steps - unless ground is still being made under a body (<see cref="Components.IMadeGround.IsGroundReady"/>)
+    /// -, the contacts are told, the physics processor stands the entities - then every processor's own frame. Paused,
+    /// only the cameras are told the ground.</summary>
     public override void Update(AppTime appTime)
     {
+        if (State == GameServiceState.Paused)
+        {
+            FindProcessor()?.TellCamerasTheGround();
+            return;
+        }
+
         if (_simulation != null)
         {
-            FindProcessor()?.BeginFrame();
-            if (_stepsOnOwnThread)
-                _simulation.Update();
-            else
-                _simulation.Advance(appTime.FrameTime);
-
+            var processor = FindProcessor();
+            processor?.BeginFrame();
+            Step(appTime.FrameTime, processor?.IsGroundReady ?? true);
             TellContacts();
             // Found again: a step hook or a contact's handler may have detached it, or attached another.
             FindProcessor()?.EndFrame();
         }
 
         base.Update(appTime);
+    }
+
+    /// <inheritdoc/>
+    public void FollowGravitySources()
+    {
+        if (_simulation != null)
+            FindProcessor()?.CarryEntities();
+    }
+
+    // Ground still being made is waited for: no time passes for the bodies meanwhile.
+    private void Step(double seconds, bool isGroundReady)
+    {
+        if (!_stepsOnOwnThread)
+        {
+            _simulation.Advance(isGroundReady ? seconds : 0);
+            return;
+        }
+
+        if (isGroundReady)
+            _simulation.Start();
+        else
+            _simulation.Pause();
+
+        _simulation.Update(seconds);
     }
 
     /// <summary>Stops the game's physics too when the service leaves its world while a game plays.</summary>
@@ -198,7 +258,7 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
     {
         TakeProjectSection();
         var settings = _project?.ToSettings() ?? _settings;
-        var gravity = _project?.Gravity ?? _gravity;
+        var gravity = Scene?.Environment is { HasOwnGravity: true } own ? own.Gravity : _project?.Gravity ?? _gravity;
         _simulation = new PhysicsSimulation(settings) { Gravity = gravity };
         _settingsBeforeGame = _settings;
         _gravityBeforeGame = _gravity;
@@ -218,7 +278,7 @@ public sealed partial class PhysicsService : GameService, IPhysicsService
     protected override void OnStarted()
     {
         if (_stepsOnOwnThread)
-            _simulation?.Start();
+            _simulation?.Start(followsFrames: true);
     }
 
     // The project's physics from the section the game was started with, when there is one; one that cannot be read is

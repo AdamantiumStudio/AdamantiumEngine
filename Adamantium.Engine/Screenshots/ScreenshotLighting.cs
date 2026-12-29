@@ -33,13 +33,13 @@ public sealed class ScreenshotLighting
     {
         var key = new LightTemplate().BuildEntity(null, "Key light", LightType.Directional);
         key.Transform.Position = new WorldPosition(4, -8, -6);
-        key.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(float.DegreesToRadians(-30),
-            float.DegreesToRadians(140), 0);
+        key.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<double>(double.DegreesToRadians(-30),
+            double.DegreesToRadians(140), 0);
 
         var fill = new LightTemplate().BuildEntity(null, "Fill light", LightType.Directional);
         fill.Transform.Position = new WorldPosition(-6, -2, -4);
-        fill.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(float.DegreesToRadians(50),
-            float.DegreesToRadians(170), 0);
+        fill.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<double>(double.DegreesToRadians(50),
+            double.DegreesToRadians(170), 0);
         fill.GetComponent<Light>().Intensity = 0.4f;
 
         return new ScreenshotLighting([key.GetComponent<Light>(), fill.GetComponent<Light>()],

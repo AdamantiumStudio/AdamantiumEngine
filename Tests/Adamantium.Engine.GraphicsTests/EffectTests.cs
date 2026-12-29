@@ -6,6 +6,8 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Graphics.Effects;
+using Adamantium.Graphics.Vulkan;
+using Adamantium.Graphics.Vulkan.Effects;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Vulkan.Core;
@@ -47,15 +49,15 @@ namespace Adamantium.Engine.GraphicsTests
         [Test]
         public void TheMainDevicesFrameEnd_LeavesARenderDevicesConstantsAlone()
         {
-            var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+            var device = GpuFixture.CreateRenderDevice();
             using var effect = Effect.CompileFromFile(Path.Combine("EffectsData", "FontEffect.fx"), device);
-            var pool = device.CurrentBufferPool;
-            var first = pool.Allocate(64, 16);
+            var constants = new byte[64];
+            var first = device.UploadFrameData<byte>(constants);
 
             GpuFixture.Main.OnFrameFinished();
-            var second = pool.Allocate(64, 16);
+            var second = device.UploadFrameData<byte>(constants);
 
-            Assert.That(second.Page != first.Page || second.Offset >= first.Offset + 64, Is.True,
+            Assert.That(second >= first + 64 || second + 64 <= first, Is.True,
                 "the second constants landed on the first ones");
         }
 
@@ -66,7 +68,7 @@ namespace Adamantium.Engine.GraphicsTests
         public void ABufferOfItsOwn_IsTakenAgainWhileNeeded_AndDisposedOnceNot()
         {
             var device = GpuFixture.CreateRenderDevice();
-            using var pool = new EffectPass.DynamicBufferPool(device, 1024);
+            using var pool = new DynamicBufferPool(device, 1024);
 
             var twice = pool.Allocate(3000, 16).Page;
             var same = pool.Allocate(1500, 16).Page;
@@ -78,7 +80,7 @@ namespace Adamantium.Engine.GraphicsTests
             pool.Reset();
             var waitsForTheFrames = !fourTimes.IsDisposed;
             GpuFixture.Main.OnFrameStarted();
-            var keptWhileNeeded = !same.IsDisposed && !twice.IsDisposed && !third.IsDisposed;
+            var aliveWhileNeeded = !same.IsDisposed && !twice.IsDisposed && !third.IsDisposed;
             pool.Reset();
             GpuFixture.Main.OnFrameStarted();
 
@@ -91,7 +93,7 @@ namespace Adamantium.Engine.GraphicsTests
                 Assert.That(third, Is.Not.SameAs(fourTimes), "not four times its size");
                 Assert.That(waitsForTheFrames, Is.True, "not disposed of while frames may read it");
                 Assert.That(fourTimes.IsDisposed, Is.True, "disposed of after a use without it");
-                Assert.That(keptWhileNeeded, Is.True);
+                Assert.That(aliveWhileNeeded, Is.True);
                 Assert.That(same.IsDisposed && twice.IsDisposed && third.IsDisposed, Is.True,
                     "disposed of once the next use did not take them");
             });
@@ -103,7 +105,7 @@ namespace Adamantium.Engine.GraphicsTests
         public void AnUploadLargerThanAPage_GetsABufferOfItsOwn_AndThePagesGoOn()
         {
             var device = GpuFixture.CreateRenderDevice();
-            using var pool = new EffectPass.DynamicBufferPool(device, 1024);
+            using var pool = new DynamicBufferPool(device, 1024);
             var first = pool.Allocate(64, 16);
 
             var large = pool.Allocate(4096, 16);
@@ -124,7 +126,7 @@ namespace Adamantium.Engine.GraphicsTests
 
         // A texture a pass declares but nobody bound reads the stand-in. One never set wrote no index at all, so the shader
         // read heap slot 0 - and once the texture there was freed, the device was lost. One set to null, or whose texture
-        // was disposed, kept pointing at that texture's slot.
+        // was disposed, went on pointing at that texture's slot.
         [TestCase("never set")]
         [TestCase("set to null")]
         [TestCase("disposed")]
@@ -147,10 +149,10 @@ technique T { pass P { ComputeShader = CS; } }
             var texture = device.CreateTexture(new TextureDescription
             {
                 Width = 1, Height = 1, Depth = 1, ArrayLayers = 1, MipLevels = 1, Samples = MSAALevel.None,
-                Format = Format.R8G8B8A8_UNORM, InitialLayout = ImageLayout.Undefined,
-                DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal, ImageType = ImageType._2d,
-                ImageAspect = ImageAspectFlagBits.ColorBit, ImageTiling = ImageTiling.Optimal,
-                Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit,
+                Format = PixelFormat.R8G8B8A8_UNORM, InitialLayout = TextureLayout.Undefined,
+                DesiredImageLayout = TextureLayout.ShaderRead,
+                ImageAspect = TextureAspects.Color, ImageTiling = TextureTiling.Optimal,
+                Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
                 Dimension = TextureDimension.Texture2D
             }, [0, 255, 0, 255]);
 
@@ -159,12 +161,12 @@ technique T { pass P { ComputeShader = CS; } }
             if (how == "disposed") texture.Dispose();
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, System.IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "unbound_source");
+            using var presenter = device.CreatePresenter(prms, "unbound_source");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.Presenter = presenter;
 
-            Assert.That(device.BeginDraw(beforeRenderPass: _ => pass.Apply()), Is.True);
+            Assert.That(device.BeginDraw(beforeRenderPass: () => pass.Apply()), Is.True);
             device.EndDraw();
             device.Submit();
             device.FrameEnded();
@@ -193,7 +195,7 @@ technique T { pass P { ComputeShader = CS; } }
             using var effect = new Effect(device, compiled.EffectData);
             var pass = effect.Techniques[0].Passes[0];
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, System.IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "left_unbound_source");
+            using var presenter = device.CreatePresenter(prms, "left_unbound_source");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.Presenter = presenter;
@@ -212,7 +214,7 @@ technique T { pass P { ComputeShader = CS; } }
 
             void Draw()
             {
-                Assert.That(device.BeginDraw(beforeRenderPass: _ => pass.Apply()), Is.True);
+                Assert.That(device.BeginDraw(beforeRenderPass: () => pass.Apply()), Is.True);
                 device.EndDraw();
                 device.Submit();
                 device.FrameEnded();
@@ -236,28 +238,27 @@ technique T { pass P { ComputeShader = CS; } }
             var compiled = EffectCompiler.Compile(source, "UnboundBuffer.fx");
             Assert.That(compiled.HasErrors, Is.False, string.Join("\n", compiled.Logger.Messages));
             var device = GpuFixture.CreateRenderDevice();
-            var gd = (GraphicsDevice)device;
             using var effect = new Effect(device, compiled.EffectData);
             var pass = effect.Techniques[0].Passes[0];
-            using var output = Adamantium.Graphics.Buffer.New(gd, 16,
+            using var output = Adamantium.Graphics.Buffer.New(device, 16,
                 BufferUsageFlags.StorageBuffer | BufferUsageFlags.ShaderDeviceAddress,
                 MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
             output.SetData(new Vector4F[1]);
             effect.Parameters["Output"].SetValue(output.GetDeviceAddress());
 
             var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, System.IntPtr.Zero);
-            using var presenter = GraphicsPresenter.Create(device, prms, "unbound_buffer");
+            using var presenter = device.CreatePresenter(prms, "unbound_buffer");
             device.SetRenderTargets(presenter.RenderTarget);
             device.SetDepthBuffer(presenter.DepthBuffer);
             device.Presenter = presenter;
 
-            Assert.That(device.BeginDraw(beforeRenderPass: _ =>
+            Assert.That(device.BeginDraw(beforeRenderPass: () =>
             {
                 pass.Apply();
-                gd.Dispatch(1);
-                gd.BufferBarrier(output,
-                    PipelineStageFlagBits2.ComputeShaderBit, AccessFlagBits2.ShaderWriteBit,
-                    PipelineStageFlagBits2.HostBit, AccessFlagBits2.HostReadBit);
+                device.Dispatch(1);
+                device.BufferBarrier(output,
+                    PipelineStages.ComputeShader, MemoryAccess.ShaderWrite,
+                    PipelineStages.Host, MemoryAccess.HostRead);
             }), Is.True);
             device.EndDraw();
             device.Submit();

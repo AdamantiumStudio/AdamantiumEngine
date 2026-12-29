@@ -19,6 +19,9 @@ public class InputService : EntityService
     private const double ZoomNotchesPerMeter = 8;
     private const float PinchNotchesPerDoubling = 4;
 
+    // Far from every surface the keys reach the nearest in this many seconds.
+    private const double SecondsToSurface = 2;
+
     // In how many steps to the middle of the view something is looked for, with nothing under the pointer.
     private const int StepsToMiddle = 8;
 
@@ -53,6 +56,8 @@ public class InputService : EntityService
     private readonly InputAction followAlt;
     private readonly InputAction followLocked;
     private readonly InputAction lookBack;
+    private readonly InputAction returnBehind;
+    private readonly InputAction returnOnItsOwn;
     private readonly InputAction wireframe;
     private readonly InputAction screenshot;
     private bool panning;
@@ -64,7 +69,6 @@ public class InputService : EntityService
     private double slideDepth;
     private bool orbiting;
     private Camera orbitCamera;
-    private WorldPosition orbitPivot;
     private Vector2F orbitedFrom;
     private WorldPosition orbitedTo;
     private QuaternionF orbitedRotation;
@@ -84,6 +88,8 @@ public class InputService : EntityService
     private WorldPosition _zoomedTo;
     // Asks a universe that draws only on change for frames.
     private readonly IUniverseWatcher _frames;
+    // What the player was last in charge of in each scene played: its cameras go along to the next.
+    private readonly Dictionary<Scene, IPlayerControlled> _inCharge = new(ReferenceEqualityComparer.Instance);
 
     public InputService(EntityWorld world) : base(world)
     {
@@ -139,6 +145,9 @@ public class InputService : EntityService
         followAlt = Button("FollowAlt", Keys.F4);
         followLocked = Button("FollowLocked", Keys.F5);
         lookBack = Button("LookBack", Keys.C);
+        returnBehind = CameraActions.Add("ReturnBehind", InputActionType.Button, InputBinding.Control(Key(Keys.V)),
+            InputBinding.Control(InputControl.Gamepad(GamepadButton.RightThumb)));
+        returnOnItsOwn = Button("ReturnOnItsOwn", Keys.B);
         wireframe = Button("Wireframe", Keys.F11);
         screenshot = Button("Screenshot", Keys.F12);
         EntityWorld.Satellites.Get<InputActions>().Add(CameraActions);
@@ -172,17 +181,20 @@ public class InputService : EntityService
     public bool FollowsWholeObject { get; set; } = true;
 
     /// <summary>The entity the application put the player in charge of - what the third-person keys follow when nothing
-    /// is selected.</summary>
+    /// is selected and the scene has none that asks for the player (<see cref="Scene.PlayerControlled"/>).</summary>
     public Entity UserControlledEntity { get; set; }
 
     /// <summary>
     /// The mouse turns and zooms the camera of the output under the pointer - with the middle button down, a free one is
     /// dragged across its screen plane with the pointer, as far as the plane it looks at moves - the keys and gamepad drive the camera of
-    /// the output taking the keyboard - which may be another output, or none. Every visible camera is updated either way.
+    /// the output taking the keyboard - which may be another output, or none. It only steers them:
+    /// the <see cref="TransformService"/> updates every camera.
     /// </summary>
     public override void Update(AppTime appTime)
     {
-        userControlledEntity = Selection.Current ?? UserControlledEntity;
+        userControlledEntity = Selection.Current ?? observatory.KeyboardOutput?.Scene?.PlayerControlled?.Owner
+            ?? UserControlledEntity;
+        FollowPlayer();
         FollowSteering(appTime);
 
         if (observatory.PointerOutput is { Camera: { } pointerCamera } && observatory.Controls(pointerCamera))
@@ -207,29 +219,8 @@ public class InputService : EntityService
         }
 
         GlideZoom(appTime);
-        var cameras = observatory.CurrentCameras;
-        for (int i = 0; i < cameras.Count; i++)
-        {
-            cameras[i].Update(appTime);
-            TakeOffWhenFree(cameras[i]);
-        }
-
-        UpdateIdleCameras(appTime);
     }
 
-    // At a breakpoint: the cameras take a size given and a move the game made meanwhile - no time goes by.
-    public override void UpdateAtBreakpoint()
-    {
-        var cameras = observatory.CurrentCameras;
-        for (int i = 0; i < cameras.Count; i++)
-        {
-            cameras[i].Update(default);
-        }
-
-        UpdateIdleCameras(default);
-    }
-
-    // The cameras of the scenes shown that no output looks through - one travelling to its subject, say.
     private void FollowSteering(AppTime appTime)
     {
         var steered = SteeredSceneCamera();
@@ -320,21 +311,6 @@ public class InputService : EntityService
         return true;
     }
 
-    private void UpdateIdleCameras(AppTime appTime)
-    {
-        foreach (var scene in observatory.ShownScenes)
-        {
-            var cameras = scene.Cameras;
-            for (int i = 0; i < cameras.Count; i++)
-            {
-                if (cameras[i].GetComponent<Camera>() is { } camera && !Contains(observatory.CurrentCameras, camera))
-                {
-                    camera.Update(appTime);
-                }
-            }
-        }
-    }
-
     private static bool Contains(IReadOnlyList<Camera> cameras, Camera camera)
     {
         for (int i = 0; i < cameras.Count; i++)
@@ -348,28 +324,22 @@ public class InputService : EntityService
         return false;
     }
 
-    // A camera free again - its travel over, its subject gone, the user's choice - comes off its subject where it stands;
-    // a first-person camera rides on its host for good.
-    private void TakeOffWhenFree(CameraBase camera)
-    {
-        var entity = camera.Owner;
-        if (entity?.Owner == null || camera.Type.IsThirdPerson() || camera.Type == CameraType.FirstPerson) return;
-
-        var scene = entity.Scene;
-        entity.Transform.Position = entity.Transform.WorldPosition;
-        EntityWorld.EntityManager.RemoveOwner(entity);
-        EntityWorld.EntityManager.AddEntity(entity, scene);
-    }
-
     private void HandlePointer(Camera currentCamera)
     {
         // The orbit's chord holds Alt over the look's drag, so while it is held the look gets nothing.
         Orbit(currentCamera);
         if (look.IsDown)
         {
-            currentCamera.RotateRelativeXY(
-                look.Vector.Y * currentCamera.MouseSensitivity * LookPerPixel,
-                -look.Vector.X * currentCamera.MouseSensitivity * LookPerPixel);
+            var pitch = look.Vector.Y * currentCamera.MouseSensitivity * LookPerPixel;
+            var yaw = -look.Vector.X * currentCamera.MouseSensitivity * LookPerPixel;
+            if (currentCamera.Type == CameraType.Free)
+            {
+                currentCamera.Look(pitch, yaw, observatory.PointerOutput?.OrbitStyle ?? CameraOrbitStyle.Turntable);
+            }
+            else
+            {
+                currentCamera.RotateRelativeXY(pitch, yaw);
+            }
         }
 
         if (zoom.Value != 0)
@@ -442,6 +412,16 @@ public class InputService : EntityService
         return null;
     }
 
+    // How far the wheel reaches over nothing: to the nearest surface told of - a step in space a share of the way to the
+    // nearest world, not of where the camera last looked - else the focus distance.
+    private static double DepthOverNothing(Camera camera) =>
+        double.IsFinite(camera.SurfaceDistance) ? camera.SurfaceDistance : camera.FocusDistance;
+
+    private static double SpeedOf(Camera camera) =>
+        ZoomsToDepth(camera) && double.IsFinite(camera.SurfaceDistance)
+            ? Math.Max(camera.Velocity, Math.Min(camera.SurfaceDistance, camera.SightDistance) / SecondsToSurface)
+            : camera.Velocity;
+
     private static bool ZoomsToDepth(Camera camera) =>
         camera.Type == CameraType.Free && camera.ProjectionType != CameraProjectionType.Ortho;
 
@@ -474,7 +454,7 @@ public class InputService : EntityService
         {
             var depth = _zoomPoint is { } point
                 ? Vector3<double>.Dot(point - _zoomCamera.WorldPosition, _zoomCamera.Forward)
-                : _zoomCamera.FocusDistance;
+                : DepthOverNothing(_zoomCamera);
             _zoomCamera.ZoomAt(notches, pixel, depth);
         }
         else
@@ -585,7 +565,7 @@ public class InputService : EntityService
         if (!orbiting || camera != orbitCamera || byPan != orbitingByPan ||
             byPan && (at != orbitedFrom || camera.WorldPosition != orbitedTo || HasTurned(camera.Rotation, orbitedRotation)))
         {
-            orbitPivot = PointUnder(camera, at);
+            camera.OrbitPivot = PointUnder(camera, at);
             orbitCamera = camera;
             orbitedFrom = at;
             orbitingByPan = byPan;
@@ -594,7 +574,8 @@ public class InputService : EntityService
 
         if (action.IsDown)
         {
-            camera.Orbit(orbitPivot, pitch, yaw, observatory.PointerOutput?.OrbitStyle ?? CameraOrbitStyle.Turntable);
+            var about = camera.OrbitPivot ?? PointUnder(camera, at);
+            camera.Orbit(about, pitch, yaw, observatory.PointerOutput?.OrbitStyle ?? CameraOrbitStyle.Turntable);
             orbitedTo = camera.WorldPosition;
             orbitedRotation = camera.Rotation;
         }
@@ -619,14 +600,24 @@ public class InputService : EntityService
     private bool HitUnder(Camera camera, Vector2F pixel, out Vector3F fromCamera)
     {
         var roots = (observatory.PointerScene ?? EntityWorld.MainScene).RootEntities;
-        var hit = Picking.Pick(roots, PickRay.FromCamera(camera, pixel), PickMode.Triangles);
+        var ray = PickRay.FromCamera(camera, pixel);
+        var hit = Picking.Pick(roots, ray, PickMode.Triangles);
         fromCamera = hit.Point;
-        return hit.IsHit && Vector3F.Dot(hit.Point, camera.Forward.As<float>()) > camera.ZNear;
+        var ahead = hit.IsHit && Vector3F.Dot(hit.Point, camera.Forward.As<float>()) > camera.ZNear;
+        var sight = (float)camera.SightDistance;
+        var direction = ray.Ray.Direction;
+        if (float.IsFinite(sight) && sight > camera.ZNear && (!ahead || Vector3F.Dot(hit.Point, direction) > sight))
+        {
+            fromCamera = ray.Ray.Position + direction * (sight - Vector3F.Dot(ray.Ray.Position, direction));
+            return true;
+        }
+
+        return ahead;
     }
 
     private void HandleKeyboard(UniverseOutput output, Camera currentCamera, AppTime appTime)
     {
-        Double cameraMovementSpeed = currentCamera.Velocity * appTime.FrameTime;
+        Double cameraMovementSpeed = SpeedOf(currentCamera) * appTime.FrameTime;
         float rotationAngle = currentCamera.RotationSpeed * (float)appTime.FrameTime;
 
         if (slowerTurn.IsPressed)
@@ -669,14 +660,24 @@ public class InputService : EntityService
             currentCamera.MouseSensitivity += 0.1f;
         }
 
-        if (turn.Vector.X != 0)
+        if (currentCamera.Type == CameraType.Free)
         {
-            currentCamera.RotateUp(-rotationAngle * turn.Vector.X);
+            if (turn.Vector.X != 0 || turn.Vector.Y != 0)
+            {
+                currentCamera.Look(-rotationAngle * turn.Vector.Y, -rotationAngle * turn.Vector.X, output.OrbitStyle);
+            }
         }
-
-        if (turn.Vector.Y != 0)
+        else
         {
-            currentCamera.RotateRight(-rotationAngle * turn.Vector.Y);
+            if (turn.Vector.X != 0)
+            {
+                currentCamera.RotateUp(-rotationAngle * turn.Vector.X);
+            }
+
+            if (turn.Vector.Y != 0)
+            {
+                currentCamera.RotateRight(-rotationAngle * turn.Vector.Y);
+            }
         }
 
         if (roll.Value != 0)
@@ -765,6 +766,17 @@ public class InputService : EntityService
             }
         }
 
+        // A camera locked behind its subject: back behind it now, and swinging back on its own or staying where turned.
+        if (returnBehind.IsPressed)
+        {
+            currentCamera.ReturnBehind();
+        }
+
+        if (returnOnItsOwn.IsPressed)
+        {
+            currentCamera.ReturnsOnItsOwn = !currentCamera.ReturnsOnItsOwn;
+        }
+
     }
 
     // Keys that do not move the camera, so they work whatever camera the output shows.
@@ -820,6 +832,44 @@ public class InputService : EntityService
         EntityWorld.EntityManager.SetOwner(camera.Owner, subject);
         camera.SetThirdPersonCamera(subject, relativeRotation, type);
     }
+
+    // In a game, the cameras behind what the player was in charge of go behind what they are in charge of now.
+    private void FollowPlayer()
+    {
+        foreach (var scene in observatory.ShownScenes)
+        {
+            if (!scene.IsPlayed || scene.PlayerControlled is not { } now)
+            {
+                continue;
+            }
+
+            if (_inCharge.TryGetValue(scene, out var before) && before != now)
+            {
+                foreach (var output in observatory.OutputsOf(scene))
+                {
+                    if (output.Camera is { } camera && camera.Type.IsThirdPerson()
+                        && IsBehind(camera, before.Owner, now.Owner))
+                    {
+                        Follow(camera, now.Owner, new Vector3F(-10, 0, 0), camera.Type);
+                    }
+                }
+            }
+
+            _inCharge[scene] = now;
+        }
+
+        foreach (var scene in _inCharge.Keys)
+        {
+            if (scene.IsRemoved || !scene.IsPlayed)
+            {
+                _inCharge.Remove(scene);
+            }
+        }
+    }
+
+    // Whether it is hung on entity, a part of it or what holds it - and not other as well.
+    private static bool IsBehind(CameraBase camera, Entity entity, Entity other) => camera.Subject is { } subject &&
+        (IsUnder(subject, entity) || IsUnder(entity, subject) && !IsUnder(other, subject));
 
     private static Entity RootOf(Entity entity)
     {

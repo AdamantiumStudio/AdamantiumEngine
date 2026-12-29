@@ -279,7 +279,7 @@ public class EntityImportTemplate : IEntityTemplate
                 PhysicsParts.SetCollider(part, kind);
             }
 
-            // Only on a collider of the kind the edits keep - the import's box for none: one kept for a mesh it could
+            // Only on a collider of the kind the edits keep - the import's box for none: one left for a mesh it could
             // not be fitted to has sizes of its own.
             if (edits.ColliderShape is { } shape && part.GetComponent<Collider>() is { } collider
                 && PhysicsParts.KindOf(collider) == (edits.Collider ?? ColliderKind.Box))
@@ -304,13 +304,21 @@ public class EntityImportTemplate : IEntityTemplate
                     ApplyJoint(model, part, path, joint);
                 }
             }
+
+            foreach (var (plate, place) in edits.ControlsPlaces ?? [])
+            {
+                if (place != null)
+                {
+                    ControlsPlace.Stand(part, plate, place);
+                }
+            }
         }
     }
 
     private static void SetTransformation(Entity entity, Vector3<double> pos, Vector3F scale, QuaternionF rot)
     {
         entity.Transform.Position = new WorldPosition(pos);
-        entity.Transform.Rotation = rot;
+        entity.Transform.Rotation = rot.As<double>();
         entity.Transform.BaseScale = scale;
     }
 
@@ -394,7 +402,7 @@ public class EntityImportTemplate : IEntityTemplate
         }
     }
 
-    private Texture LoadMap(string imageKey, string path, MaterialTexture slot) =>
+    private ITexture LoadMap(string imageKey, string path, MaterialTexture slot) =>
         !string.IsNullOrEmpty(imageKey) && sceneData.Images.TryGetValue(imageKey, out var image)
             ? LoadTexture(image, path, slot)
             : null;
@@ -413,7 +421,7 @@ public class EntityImportTemplate : IEntityTemplate
     // An image carried inside the model is embedded under its path, so the asset service owns its texture as it owns
     // one read from a file, and loads it again for a new device. A picture that cannot be read leaves the part untextured.
     // Loaded as its slot's textures are.
-    private Texture LoadTexture(SceneData.Image image, string path, MaterialTexture slot)
+    private ITexture LoadTexture(SceneData.Image image, string path, MaterialTexture slot)
     {
         if (assets == null)
         {

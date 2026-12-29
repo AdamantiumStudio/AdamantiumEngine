@@ -251,7 +251,7 @@ public class GifCodecTests
     {
         public uint Width => inner.Width;
         public uint Height => inner.Height;
-        public SurfaceFormat PixelFormat => inner.PixelFormat;
+        public SurfaceFormat Format => inner.Format;
         public bool IsMultiFrame => inner.IsMultiFrame;
         public bool HasMipLevels => false;
         public uint MipLevelsCount => 0;
@@ -263,7 +263,7 @@ public class GifCodecTests
         public FrameData GetFrameData(uint frameIndex) => inner.GetFrameData(frameIndex);
     }
 
-    // A byte of no block kind between frames ends the file there, as browsers end it: the frames before are kept.
+    // A byte of no block kind between frames ends the file there, as browsers end it: the frames before remain.
     [Test]
     public void ABlockOfNoKind_EndsTheFile()
     {

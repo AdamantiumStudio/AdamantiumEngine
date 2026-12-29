@@ -2,7 +2,6 @@ using System;
 using System.Diagnostics;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics;
 
@@ -22,6 +21,7 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
     private Action _askFrame;
     private SharedSurfaceDescriptor _unannouncedDescriptor;
     private ulong _unannouncedFrame;
+    private ulong _lastSubmitted;
 
     /// <summary>A producer for <paramref name="consumer"/>, in <paramref name="format"/>, rotating through
     /// <paramref name="bufferCount"/> surfaces: with three, the frame drawn on the consumer's ask goes to the surface of
@@ -62,12 +62,9 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
             return;
         }
 
-        var target = _surface.SurfaceAt(index);
-        device.AddWaitSemaphore(target.ConsumeSemaphore, PipelineStageFlagBits2.AllTransferBit, _written[index]);
-        device.RecordSharedSurfaceCopy(frame, target);
+        _surface.SurfaceAt(index).CopyInFrame(device, frame, _written[index], _lastProduced + 1);
         _lastProduced++;
         _written[index] = _lastProduced;
-        device.AddSignalSemaphore(target.ProduceSemaphore, _lastProduced);
         _unannouncedDescriptor = _surface.Descriptor;
         _unannouncedFrame = _lastProduced;
     }
@@ -81,6 +78,7 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
 
         _unannouncedDescriptor.NoteSubmitted(_unannouncedFrame);
         _unannouncedDescriptor = null;
+        _lastSubmitted = _unannouncedFrame;
         _consumer.NoteFrameSubmitted();
     }
 
@@ -93,9 +91,17 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
 
         var start = Stopwatch.GetTimestamp();
         _demandSeen = _surface.Descriptor.Demand.WaitBeyond(_demandSeen, timeout);
-        var left = timeout - Stopwatch.GetElapsedTime(start);
+        // One frame is drawn on the card while the next is prepared: more queued on a busy card come out in bunches,
+        // some never shown. A surface written since has been given back, so its frame is done.
+        var before = _lastSubmitted - 1;
+        var index = Array.IndexOf(_written, before);
+        if (index >= 0)
+        {
+            _surface.SurfaceAt(index).WaitProduced(before, Left(timeout, start));
+        }
+
         var oldest = OldestSurface();
-        var shown = _surface.SurfaceAt(oldest).WaitConsumed(_written[oldest], left > TimeSpan.Zero ? left : TimeSpan.Zero);
+        var shown = _surface.SurfaceAt(oldest).WaitConsumed(_written[oldest], Left(timeout, start));
         if (!shown)
         {
             _surface.Descriptor.Demand.WhenBeyond(_demandSeen, _askFrame ??= _consumer.AskFrame);
@@ -127,6 +133,12 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
     }
 
     public void Dispose() => Release(retire: true);
+
+    private static TimeSpan Left(TimeSpan timeout, long start)
+    {
+        var left = timeout - Stopwatch.GetElapsedTime(start);
+        return left > TimeSpan.Zero ? left : TimeSpan.Zero;
+    }
 
     private int FreeSurface()
     {
@@ -169,8 +181,7 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
         _pendingSurface = inDevice
             ? SharedSurface.CreateInDevice(device, width, height, _format, bufferCount: _bufferCount)
             : SharedSurface.CreateExportable(device, width, height, _format, bufferCount: _bufferCount);
-        device.RecordSharedSurfaceCopy(frame, _pendingSurface);
-        device.AddSignalSemaphore(_pendingSurface.ProduceSemaphore, 1);
+        _pendingSurface.CopyInFrame(device, frame, 0, 1);
         _unannouncedDescriptor = _pendingSurface.Descriptor;
         _unannouncedFrame = 1;
         return true;
@@ -187,6 +198,7 @@ public sealed class SharedSurfaceProducer : ISharedSurfaceProducer
         _surface = _pendingSurface;
         _pendingSurface = null;
         _lastProduced = 1;
+        _lastSubmitted = 1;
         _written = new ulong[_surface.BufferCount];
         _written[0] = 1;
         _demandSeen = 0;

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 
 namespace Adamantium.Win32
 {
-    /// <summary>One input event for <see cref="Win32Interop.SendInput"/>: a key here; the mouse event is kept in the
+    /// <summary>One input event for <see cref="Win32Interop.SendInput"/>: a key here; the mouse event is present in the
     /// union only so the structure has the size the system expects.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct INPUT

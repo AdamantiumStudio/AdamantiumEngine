@@ -52,7 +52,7 @@ public class Jpeg2000DecoderTests
         Assert.That((level.Description.Width, level.Description.Height), Is.EqualTo((79u, 47u)));
         var expected = File.ReadAllBytes(Path.Combine(Folder(), "rgb-layers@r1l1.rgba8"));
         Assert.That(MaxDifference(level.RawPixels, expected), Is.LessThanOrEqualTo(1));
-        Assert.That(bitmap.GetLevelData(1, 2), Is.SameAs(level), "kept");
+        Assert.That(bitmap.GetLevelData(1, 2), Is.SameAs(level), "cached");
         Assert.That(bitmap.GetMipLevelData(2).Description.Width, Is.EqualTo(40u));
         Assert.That(bitmap.GetLevelData(6, 0), Is.Null);
         Assert.That(bitmap.GetLevelData(0, 3), Is.Null);
@@ -63,7 +63,7 @@ public class Jpeg2000DecoderTests
     {
         IRawBitmap bitmap = BitmapLoader.Load(Path.Combine(Folder(), "rgb-codestream.j2k"));
 
-        Assert.That(bitmap.PixelFormat, Is.EqualTo(SurfaceFormat.R8G8B8A8.UNorm));
+        Assert.That(bitmap.Format, Is.EqualTo(SurfaceFormat.R8G8B8A8.UNorm));
         Assert.That(MaxDifference(bitmap.GetRawPixels(0),
             File.ReadAllBytes(Path.Combine(Folder(), "rgb-codestream.rgba8"))), Is.Zero);
     }

@@ -10,21 +10,16 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Assets;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.EntityServices;
 
 public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
 {
-    private const ColorComponentFlagBits AllChannels = ColorComponentFlagBits.RBit | ColorComponentFlagBits.GBit
-                                                       | ColorComponentFlagBits.BBit | ColorComponentFlagBits.ABit;
+    private const ColorWriteMask AllChannels = ColorWriteMask.All;
 
-    private readonly IRenderTarget[] sideTarget = new IRenderTarget[1];
     private readonly IRenderTarget[] returnTarget = new IRenderTarget[1];
     // The frames left for targets beside them, the last left on top, with what is given back on return.
-    private readonly Stack<(IRenderTarget Target, Color ClearColor, ColorComponentFlagBits Channels)> leftFrames = new();
-    private Viewport[] keptViewports = [];
-    private Rect2D[] keptScissors = [];
+    private readonly Stack<(IRenderTarget Target, Color ClearColor, ColorWriteMask Channels)> leftFrames = new();
 
     protected IGraphicsDeviceService GraphicsDeviceService;
     protected IGraphicsDevice GraphicsDevice { get; set; }
@@ -34,8 +29,6 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
     protected UniverseOutput Window { get; set; }
 
     protected InputWormhole InputManager => Window.Input;
-
-    protected SpriteBatch SpriteBatch { get; set; }
 
     protected Camera ActiveCamera { get; set; }
     protected bool ShowDebugOutput { get; set; }
@@ -77,15 +70,21 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
 
     }
 
+    /// <summary>Lets go of what <see cref="CreateDeviceResources"/> made, while the device it was made on is still alive;
+    /// nothing is drawn until it is made again.</summary>
+    protected virtual void ReleaseDeviceResources()
+    {
+    }
+
+    internal void OnOutputDeviceChanging()
+    {
+        ReleaseDeviceResources();
+    }
+
     internal void OnOutputDeviceChanged()
     {
         GraphicsDevice = AssociatedService.GraphicsDevice;
         CreateDeviceResources();
-    }
-
-    protected virtual void OnDeviceChangeBegin()
-    {
-        SpriteBatch?.Dispose();
     }
 
     public override void EndDraw()
@@ -93,62 +92,29 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
         Window.CopyOutput(GraphicsDevice);
     }
 
-    protected virtual void OnDeviceChangeEnd()
-    {
-        SpriteBatch = new SpriteBatch(GraphicsDevice, 25000);
-    }
-
     /// <summary>See <see cref="OverTargetDrawing.DrawOverTarget"/>, on the processor's device.</summary>
-    protected void DrawOverTarget(IEffectPass pass, ColorBlendEquationEXT blendEquation, uint instances = 1) =>
+    protected void DrawOverTarget(IEffectPass pass, BlendEquation blendEquation, uint instances = 1) =>
         GraphicsDevice.DrawOverTarget(pass, blendEquation, instances);
 
-    /// <summary><paramref name="pass"/> over the whole of <paramref name="target"/>, beside the frame - without depth or
-    /// samples, the frame's rendering suspended already - replacing what it holds or, <paramref name="adding"/>, blended
-    /// over it; then <paramref name="target"/> is left to be read, and the device's target, depth, samples, viewport and
-    /// scissor are as they were. For a frame of one target: the device tells its current one only.</summary>
-    protected void DrawInto(IRenderTarget target, IEffectPass pass, ColorBlendEquationEXT blendEquation, bool adding)
+    /// <summary><paramref name="pass"/> over the whole of <paramref name="target"/>, without depth, replacing what it holds or, <paramref name="adding"/>, blended over it, then left to be read.</summary>
+    protected void DrawInto(IRenderTarget target, IEffectPass pass, BlendEquation blendEquation, bool adding)
     {
         var device = GraphicsDevice;
-        var output = device.CurrentRenderTarget;
-        var depth = device.CurrentDepthStencilBuffer;
-        var samples = device.MSAALevel;
-        var clearColor = device.ClearColor;
-        Keep(device.CurrentViewports, ref keptViewports);
-        Keep(device.CurrentScissors, ref keptScissors);
-        if (adding)
+        device.BeginRendering(new RenderingDescription
         {
-            device.TransitionToBlend(target);
-        }
-        else
-        {
-            device.TransitionToRenderTarget(target);
-        }
-
-        sideTarget[0] = target;
-        device.SetRenderTargets(sideTarget);
-        device.SetDepthBuffer(null);
-        device.MSAALevel = MSAALevel.None;
-        device.ClearColor = Colors.Transparent;
-        device.SetViewports(new Viewport
-            { X = 0, Y = 0, Width = target.Width, Height = target.Height, MinDepth = 0, MaxDepth = 1 });
-        device.SetScissors(new Rect2D
-            { Offset = new Offset2D(), Extent = new Extent2D { Width = target.Width, Height = target.Height } });
-        device.BeginRendering(device.CurrentCommandBuffer, continueRendering: adding);
+            Colors = new ReadOnlySpan<IRenderTarget>(in target),
+            ColorLoad = adding ? LoadAction.Load : LoadAction.Clear,
+            ClearColor = Colors.Transparent,
+        });
         try
         {
+            device.SetViewports(new Viewport<float>(0, 0, target.Width, target.Height, 0, 1));
+            device.SetScissors(new Rectangle<int>(0, 0, (int)target.Width, (int)target.Height));
             DrawOverTarget(pass, blendEquation);
         }
         finally
         {
-            device.SuspendRendering();
-            device.TransitionToShaderRead(target);
-            returnTarget[0] = output;
-            device.SetRenderTargets(output != null ? returnTarget : []);
-            device.SetDepthBuffer(depth);
-            device.MSAALevel = samples;
-            device.ClearColor = clearColor;
-            device.SetViewports(keptViewports);
-            device.SetScissors(keptScissors);
+            device.EndRendering();
         }
     }
 
@@ -172,7 +138,7 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
             device.SetRenderTargets(targets);
             device.ClearColor = Colors.Transparent;
             device.ColorComponentFlags = AllChannels;
-            device.BeginRendering(device.CurrentCommandBuffer, keepDepth: true);
+            device.BeginRendering(keepDepth: true);
         }
         catch
         {
@@ -187,23 +153,11 @@ public class RenderingProcessor : EntityProcessor<RenderingService>, IDisposable
     {
         var device = GraphicsDevice;
         var (frame, clearColor, channels) = leftFrames.Pop();
-        device.PreserveDepthBetweenPasses();
         device.ColorComponentFlags = channels;
         device.ClearColor = clearColor;
         returnTarget[0] = frame;
         device.SetRenderTargets(returnTarget);
         device.ResumeRendering();
-    }
-
-    // A copy of what the device holds now, in an array kept for it: the device refills its own in place.
-    private static void Keep<T>(ReadOnlySpan<T> current, ref T[] kept)
-    {
-        if (kept.Length != current.Length)
-        {
-            kept = new T[current.Length];
-        }
-
-        current.CopyTo(kept);
     }
 
     public void Dispose()

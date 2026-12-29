@@ -5,9 +5,9 @@ using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>A streamer keeps a source's cells made around its observers: the roots first, then those that look coarsest, a few a frame, a made
-/// parent standing in for children still being made, cells made before for a parent, and nothing held that no one wants.
-/// </summary>
+/// <summary>A streamer keeps a source's cells made around its observers: the roots first, then those that hold up what
+/// looks coarsest, a few a frame, a made parent standing in for children still being made, cells made before for a
+/// parent, and nothing held that no one wants.</summary>
 [TestFixture]
 public class CellStreamerTests
 {
@@ -29,8 +29,7 @@ public class CellStreamerTests
         Assert.That(streamer.IsComplete, Is.False);
     }
 
-    // After the root, the cells that look coarsest come first: the fine ones under the observer before the coarse ones far
-    // off, a parent still before its children.
+    // The fine cells under the observer before the coarse ones far off, a parent still before its children.
     [Test]
     public void TheCellsUnderTheObserver_AreAskedForBeforeCoarseOnesFarOff()
     {
@@ -78,6 +77,29 @@ public class CellStreamerTests
         Assert.That(source.Shown, Is.EquivalentTo(selected));
     }
 
+    [Test]
+    public void TheGroundUnderAnObserverComeFromAfar_GetsFinerAsItIsAskedFor()
+    {
+        var tree = new QuadTreePartition(16384, 10);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 4, MostLoading = 1000 };
+        var observer = At(100, 100);
+
+        for (var frame = 0; !streamer.IsComplete; frame++)
+        {
+            Assert.That(frame, Is.LessThan(1000));
+            streamer.Update(observer);
+            source.MakeAll();
+            streamer.Update(observer);
+            if (source.Shown.Count == 0)
+                continue;
+
+            var finestShown = source.Shown.Max(cell => cell.Level);
+            Assert.That(source.Asked.Max(cell => cell.Level), Is.LessThanOrEqualTo(finestShown + 2),
+                $"frame {frame}: finer cells asked for than could show");
+        }
+    }
+
     // The cells over the chosen ones are made first: while finer ones are made, the ground shows as fine as it is ready
     // place by place - not the root alone until every chosen cell is.
     [Test]
@@ -122,7 +144,7 @@ public class CellStreamerTests
     }
 
     // A mountain brings its cells nearer an observer above the flat ground beside it, so the partition cuts them many levels
-    // finer than their flat neighbours: the flat ones are cut to meet them - the mountain's detail by the observer kept, not
+    // finer than their flat neighbors: the flat ones are cut to meet them - the mountain's detail by the observer stays, not
     // given way to a coarse ancestor.
     [Test]
     public void BesideAMountain_TheDetailByTheObserverStays()
@@ -150,15 +172,15 @@ public class CellStreamerTests
     // Every drawn cell beside a coarser drawn one is a level finer; answers how many such edges there were.
     private static int AssertDrawnCellsMeet(QuadTreePartition tree, RecordingCellSource source)
     {
-        var neighbours = new System.Collections.Generic.List<CellKey>();
+        var neighbors = new System.Collections.Generic.List<CellKey>();
         var edges = 0;
         foreach (var cell in source.Shown)
         {
-            neighbours.Clear();
-            tree.GetNeighbours(cell, neighbours);
-            foreach (var neighbour in neighbours)
+            neighbors.Clear();
+            tree.GetNeighbors(cell, neighbors);
+            foreach (var neighbor in neighbors)
             {
-                var over = neighbour;
+                var over = neighbor;
                 while (!source.Shown.Contains(over) && tree.TryGetParent(over, out over))
                 {
                 }
@@ -236,7 +258,7 @@ public class CellStreamerTests
         Settle(streamer, source, At(400, 400));
 
         Assert.That(source.LetGo, Is.SupersetOf(finest));
-        Assert.That(streamer.Loaded, Does.Contain(QuadTreePartition.Root), "the root is always kept");
+        Assert.That(streamer.Loaded, Does.Contain(QuadTreePartition.Root), "the root always stays");
         Assert.That(streamer.Loaded.Count, Is.EqualTo(source.Made.Count + source.Loading.Count(cell => !source.Made.Contains(cell))));
     }
 
@@ -263,7 +285,7 @@ public class CellStreamerTests
         Assert.That(source.LetGo, Is.Empty);
     }
 
-    // The flat cells cut only to meet a mountain's finer ones are kept across a border as the mountain's are.
+    // The flat cells cut only to meet a mountain's finer ones stay across a border as the mountain's do.
     [Test]
     public void BesideAMountain_ABorderCrossedBackAndForth_LetsNothingGo()
     {

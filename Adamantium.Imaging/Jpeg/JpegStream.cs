@@ -594,7 +594,7 @@ internal sealed class JpegStream
 
             if (progressive)
             {
-                component.Coefficients = new short[component.StoredAcross * component.StoredDown * Kept];
+                component.Coefficients = new short[component.StoredAcross * component.StoredDown * StoredPerBlock];
             }
         }
     }
@@ -959,7 +959,8 @@ internal sealed class JpegStream
             return;
         }
 
-        var coefficients = component.Coefficients.AsSpan((down * component.StoredAcross + across) * Kept, Kept);
+        var firstStored = (down * component.StoredAcross + across) * StoredPerBlock;
+        var coefficients = component.Coefficients.AsSpan(firstStored, StoredPerBlock);
         if (start == 0)
         {
             if (high == 0)
@@ -1215,9 +1216,9 @@ internal sealed class JpegStream
         }
     }
 
-    /// <summary>Coefficients a progressive frame keeps of each block: its DC term alone for the eighth-scale picture.
+    /// <summary>Coefficients a progressive frame stores of each block: its DC term alone for the eighth-scale picture.
     /// </summary>
-    internal int Kept => _preview ? 1 : 64;
+    internal int StoredPerBlock => _preview ? 1 : 64;
 
     // The coefficients of a progressive frame into samples, once every scan is in - rows of blocks at once.
     private void FinishProgressive()
@@ -1240,8 +1241,9 @@ internal sealed class JpegStream
         Span<short> natural = stackalloc short[64];
         for (var across = 0; across < component.StoredAcross; across++)
         {
-            var coefficients = component.Coefficients.AsSpan((down * component.StoredAcross + across) * Kept, Kept);
-            if (Kept == 1)
+            var first = (down * component.StoredAcross + across) * StoredPerBlock;
+            var coefficients = component.Coefficients.AsSpan(first, StoredPerBlock);
+            if (StoredPerBlock == 1)
             {
                 Store(component, coefficients, 0, across, down);
                 continue;

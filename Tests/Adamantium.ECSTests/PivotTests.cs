@@ -29,7 +29,7 @@ public class PivotTests
         entity.Transform.Pivot = pivot;
         var atPivot = Vector3F.TransformCoordinate(pivot.OffsetFrom(WorldPosition.Zero), Matrix4x4F.Invert(entity.Transform.GetLocalMatrixF()));
 
-        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(40)) * entity.Transform.Rotation;
+        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(40)).As<double>() * entity.Transform.Rotation;
 
         var after = Vector3F.TransformCoordinate(atPivot, entity.Transform.GetLocalMatrixF());
         Assert.That((after - pivot.OffsetFrom(WorldPosition.Zero)).Length(), Is.LessThan(1e-3f));
@@ -64,7 +64,7 @@ public class PivotTests
     {
         var entity = new Entity(null, "Turned");
         entity.Transform.Position = new WorldPosition(10, 0, 0);
-        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90));
+        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90)).As<double>();
         entity.Transform.BaseScale = new Vector3F(0.5f);
         return entity;
     }

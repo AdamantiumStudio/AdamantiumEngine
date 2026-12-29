@@ -9,7 +9,7 @@ using NUnit.Framework;
 namespace Adamantium.EngineTests;
 
 /// <summary>Ruby, as HTML's: an annotation centered over its base, a base spread to a longer annotation, a line grown
-/// to hold it unless its height is set, the annotation under the line when asked, a base kept on one line.</summary>
+/// to hold it unless its height is set, the annotation under the line when asked, a base whole on one line.</summary>
 [TestFixture]
 public class RubyTests
 {
@@ -350,7 +350,7 @@ public class RubyTests
     }
 
     [Test]
-    public void InAFixedHeight_EveryLineKeptStartsInside()
+    public void InAFixedHeight_EveryRemainingLineStartsInside()
     {
         var text = new AttributedText(Text + Text + Text + Text);
         for (var i = 0; i < 4; i++)
@@ -439,7 +439,7 @@ public class RubyTests
     }
 
     [Test]
-    public void OnABaselineGrid_InAFixedHeight_EveryLineKeptStartsInside()
+    public void OnABaselineGrid_InAFixedHeight_EveryRemainingLineStartsInside()
     {
         var text = new AttributedText(Text + Text + Text + Text);
         for (var i = 0; i < 4; i++)

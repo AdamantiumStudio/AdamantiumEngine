@@ -94,7 +94,7 @@ public class QuadTreePartitionTests
         var selected = new List<CellKey>();
         tree.Select(At(x, 3, z), 1, selected);
 
-        // Each finest cell's level, then every pair of finest neighbours compared.
+        // Each finest cell's level, then every pair of finest neighbors compared.
         var finest = 1L << tree.Depth;
         var levels = new int[finest, finest];
         foreach (var cell in selected)
@@ -170,16 +170,16 @@ public class QuadTreePartitionTests
     }
 
     [Test]
-    public void ACellsNeighbours_AreOfItsLevel_BesideItsSides_WithinTheSquare()
+    public void ACellsNeighbors_AreOfItsLevel_BesideItsSides_WithinTheSquare()
     {
         var tree = new QuadTreePartition(1024, 3);
         var inside = new List<CellKey>();
         var corner = new List<CellKey>();
         var root = new List<CellKey>();
 
-        tree.GetNeighbours(new CellKey(2, 1, 2), inside);
-        tree.GetNeighbours(new CellKey(2, 3, 0), corner);
-        tree.GetNeighbours(QuadTreePartition.Root, root);
+        tree.GetNeighbors(new CellKey(2, 1, 2), inside);
+        tree.GetNeighbors(new CellKey(2, 3, 0), corner);
+        tree.GetNeighbors(QuadTreePartition.Root, root);
 
         Assert.That(inside, Is.EquivalentTo(new[]
         {

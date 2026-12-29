@@ -37,11 +37,11 @@ public class TransformFarOutTests
     {
         var root = new Entity(null, "Root");
         root.Transform.Position = at;
-        root.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90));
+        root.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90)).As<double>();
         root.Transform.BaseScale = new Vector3F(2);
         var child = new Entity(root, "Child");
         child.Transform.Position = new WorldPosition(1, 2, 3);
-        child.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, 0.4f);
+        child.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, 0.4f).As<double>();
         var leaf = new Entity(child, "Leaf");
         leaf.Transform.Position = new WorldPosition(0.000001, 0.5, 0);
         return (root, child, leaf);

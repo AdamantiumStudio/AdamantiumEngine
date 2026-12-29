@@ -16,7 +16,7 @@ internal sealed class CeltDecoder
     private readonly int _channels;
     private readonly CeltBands _bands = new();
     private readonly CeltTransform _transform = new();
-    // By channel: BufferLength of history and output, then the overlap kept for the next frame.
+    // By channel: BufferLength of history and output, then the overlap saved for the next frame.
     private readonly float[][] _memory;
     private readonly float[] _energies = new float[2 * Bands];
     private readonly float[] _logEnergies = new float[2 * Bands];
@@ -329,14 +329,14 @@ internal sealed class CeltDecoder
             }
 
             var synthesis = BufferLength - size;
-            var kept = memory.AsSpan(BufferLength, overlap);
+            var tail = memory.AsSpan(BufferLength, overlap);
             for (var at = 0; at < overlap; at++)
             {
-                memory[synthesis + at] = block[at] + kept[at];
+                memory[synthesis + at] = block[at] + tail[at];
             }
 
             block[overlap..size].CopyTo(memory.AsSpan(synthesis + overlap));
-            block.Slice(size, overlap).CopyTo(kept);
+            block.Slice(size, overlap).CopyTo(tail);
             _period = Math.Max(_period, ShortestPeriod);
             _oldPeriod = Math.Max(_oldPeriod, ShortestPeriod);
             CombFilter(memory, synthesis, _oldPeriod, _period, CeltTables.ShortBlock, _oldGain, _gain, _oldTapset,

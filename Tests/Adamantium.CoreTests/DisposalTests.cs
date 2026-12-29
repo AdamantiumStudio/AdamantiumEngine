@@ -60,12 +60,12 @@ public class DisposalTests
     {
         var log = new List<string>();
         using var owner = new Owner();
-        var kept = owner.Keep(new Counted(log, "kept"));
-        var held = kept;
+        var freed = owner.Keep(new Counted(log, "freed"));
+        var held = freed;
 
-        owner.Free(ref kept);
+        owner.Free(ref freed);
 
-        Assert.That(kept, Is.Null);
+        Assert.That(freed, Is.Null);
         Assert.That(held.Times, Is.EqualTo(1));
     }
 

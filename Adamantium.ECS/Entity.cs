@@ -119,6 +119,8 @@ namespace Adamantium.ECS
                 OnOwnerChanged(owner, value);
                 owner = value;
                 rootUid = GetRoot().rootUid;
+                // Told as its other properties are, for a binding to follow; counted as changed above already.
+                base.RaisePropertyChanged(nameof(Owner));
                 (World ?? before)?.EntityManager.NoteOwnerChanged(this, previousScene);
                 before?.Changed(UniverseChangedEventArgs.OneFrame);
                 if (World != before)
@@ -135,7 +137,7 @@ namespace Adamantium.ECS
         /// </summary>
         public Scene Scene => owner != null ? owner.Scene : scene;
 
-        // A root's own scene, kept while it hangs under an owner: the one it comes back to once it has none.
+        // A root's own scene, remembered while it hangs under an owner: the one it comes back to once it has none.
         internal Scene OwnScene => scene;
 
         internal void SetScene(Scene value) => scene = value;
@@ -614,6 +616,10 @@ namespace Adamantium.ECS
                 else if (component is ICloneableComponent cloneable)
                 {
                     var cloned = cloneable.Clone();
+                    // One that says what this entity alone is has no copy.
+                    if (cloned == null)
+                        continue;
+
                     cloneable.CloneValues(cloned);
                     clonedEntity.AddComponent(cloned);
                     clones.Add((cloneable, cloned));

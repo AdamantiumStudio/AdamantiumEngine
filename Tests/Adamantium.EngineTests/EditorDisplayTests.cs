@@ -1,3 +1,4 @@
+using System;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.EntityServices;
 using NUnit.Framework;
@@ -12,6 +13,7 @@ public class EditorDisplayTests
     [TestCase(ViewDisplay.Shaded, true, false)]
     [TestCase(ViewDisplay.Wireframe, false, true)]
     [TestCase(ViewDisplay.ShadedWireframe, true, true)]
+    [TestCase(ViewDisplay.Meshlets, true, false)]
     public void AsView_DrawsAsTheViewIs(ViewDisplay view, bool shaded, bool wired)
     {
         Assert.Multiple(() =>
@@ -29,7 +31,7 @@ public class EditorDisplayTests
     {
         Assert.Multiple(() =>
         {
-            foreach (var view in new[] { ViewDisplay.Shaded, ViewDisplay.Wireframe, ViewDisplay.ShadedWireframe })
+            foreach (var view in Enum.GetValues<ViewDisplay>())
             {
                 Assert.That(ForwardPlusRenderingProcessor.Drawn(view, entity), Is.EqualTo((shaded, wired)), $"{view}");
             }

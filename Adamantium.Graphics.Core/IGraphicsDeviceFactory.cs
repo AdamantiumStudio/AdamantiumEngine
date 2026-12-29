@@ -1,17 +1,14 @@
-﻿using Adamantium.Graphics.Core.Presentation;
+﻿using System.Threading.Tasks;
 
 namespace Adamantium.Graphics.Core;
 
+/// <summary>Makes the main devices of one graphics back end.</summary>
 public interface IGraphicsDeviceFactory
 {
-    IGraphicsDevice Create(MainGraphicsDevice mainDevice, GraphicsDeviceType deviceType);
+    /// <summary>Ends once the platform has given what main devices are made of: at once, but in a browser, which gives
+    /// its graphics card later and makes no main device before.</summary>
+    Task OpenAsync() => Task.CompletedTask;
 
-    /// <summary>The heap or the descriptor sets for <paramref name="model"/>, which MainGraphicsDevice owns.</summary>
-    IDescriptorManager CreateDescriptorManager(IGraphicsDevice device, DescriptorModel model);
-
-    // Same bridge for the shared device-memory allocator (one per logical device, owned by MainGraphicsDevice).
-    IDeviceMemoryAllocator CreateMemoryAllocator(IGraphicsDevice device);
-
-    /// <summary>The shaders of effect passes for <paramref name="model"/>, which MainGraphicsDevice owns.</summary>
-    IEffectPassShaderCache CreateEffectPassShaderCache(IGraphicsDevice device, DescriptorModel model);
+    /// <summary>A main device for <paramref name="settings"/>, named <paramref name="name"/>.</summary>
+    IMainGraphicsDevice CreateMainDevice(GraphicsSettings settings, string name, bool enableDebug);
 }

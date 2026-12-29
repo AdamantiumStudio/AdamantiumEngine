@@ -31,6 +31,10 @@ public class TestOutput : UniverseOutput
 
     public override OutputCursor Cursor { get; set; }
 
+    public override RectangleF InputMethodCaret { get; set; }
+
+    public override bool IsInputMethodEnabled { get; set; } = true;
+
     public override object NativeWindow => null;
 
     public override OutputState State => OutputState.Shown;
@@ -49,6 +53,11 @@ public class TestOutput : UniverseOutput
     public void Type(string text)
     {
         OnTextInput(text);
+    }
+
+    public void Compose(InputType type, string text, int cursorPosition)
+    {
+        OnKeyInput(new KeyboardInput { InputType = type, Text = text, CursorPosition = cursorPosition });
     }
 
     public void Move(float x, float y)

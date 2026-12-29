@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using Adamantium.Graphics;
+using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
@@ -17,9 +18,9 @@ namespace Adamantium.Engine.GraphicsTests;
 [TestFixture]
 public class DdsTextureTests
 {
-    private const ImageUsageFlagBits CopyableUsage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferSrcBit;
+    private const TextureUsage CopyableUsage = TextureUsage.Sampled | TextureUsage.CopySource;
 
-    private static GraphicsDevice Device => (GraphicsDevice)GpuFixture.Main.ResourceLoaderDevice;
+    private static IGraphicsDevice Device => GpuFixture.Main.ResourceLoaderDevice;
 
     private static string Asset(string name)
     {
@@ -70,7 +71,7 @@ public class DdsTextureTests
         using var cubes = Image.New(new ImageDescription
         {
             Dimension = TextureDimension.TextureCube, Width = 4, Height = 4, Depth = 1, ArraySize = 12,
-            MipLevels = 1, Format = Format.R8G8B8A8_UNORM
+            MipLevels = 1, Format = PixelFormat.R8G8B8A8_UNORM
         });
         for (var layer = 0; layer < 12; layer++)
         {
@@ -104,7 +105,7 @@ public class DdsTextureTests
         Assert.That(() => Texture.Load(Device, Asset("dds/volume-r8.dds")).Dispose(), Throws.Nothing);
     }
 
-    private static byte[] Bytes(Texture texture, uint layer, uint level)
+    private static byte[] Bytes(ITexture texture, uint layer, uint level)
     {
         using var read = texture.ToImage(layer, level);
         var bytes = new byte[read.TotalSizeInBytes];

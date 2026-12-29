@@ -1,9 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace Adamantium.Core.DependencyInjection;
 
+/// <summary>Where services are registered. An implementation is made by reflection, so its public constructors stay
+/// when an application is trimmed.</summary>
 public interface IContainerRegistry
 {
     /// <summary>See <see cref="AdamantiumDependencyContainer.StrictResolution"/>.</summary>
@@ -13,17 +16,22 @@ public interface IContainerRegistry
 
     public bool IsRegistered(Type type);
         
-    public IContainerRegistry Register<TService, TImplementation>();
+    public IContainerRegistry Register<TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>();
 
-    public IContainerRegistry Register(Type from, Type to);
+    public IContainerRegistry Register(Type from,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type to);
 
-    public IContainerRegistry RegisterSingleton<T>();
+    public IContainerRegistry RegisterSingleton<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] T>();
 
-    public IContainerRegistry RegisterSingleton<TService, TImplementation>();
-    
+    public IContainerRegistry RegisterSingleton<TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>();
+
     public IContainerRegistry RegisterSingleton<TService>(object implementation);
 
-    public IContainerRegistry RegisterSingleton(Type service, Type implementation);
+    public IContainerRegistry RegisterSingleton(Type service,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementation);
 
     public IContainerRegistry RegisterInstance<TService>(object instance, string name = "");
 

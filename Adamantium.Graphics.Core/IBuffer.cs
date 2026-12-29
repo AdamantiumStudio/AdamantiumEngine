@@ -1,14 +1,13 @@
 ﻿using System;
+using System.Threading.Tasks;
 using Adamantium.Core;
-using Adamantium.Vulkan.Core;
-using Buffer = Adamantium.Vulkan.Core.Buffer;
 
 namespace Adamantium.Graphics.Core;
 
 public interface IBuffer: IDisposable
 {
+    IBufferImplementation Implementation { get; }
     BufferUsageFlags Usage { get; }
-    SharingMode SharingMode { get; }
     MemoryPropertyFlags MemoryFlags { get; }
     uint ElementSize { get; }
     ulong ElementCount { get; }
@@ -42,6 +41,12 @@ public interface IBuffer: IDisposable
     /// </value>
     bool IsDisposed { get; }
 
+    /// <summary>Whether it is disposed, or handed to its device to be freed once the frames in flight are done.</summary>
+    bool IsRetired { get; }
+
+    /// <summary>The device memory it holds: its own allocation, or its share of a pooled block.</summary>
+    ulong DeviceMemoryBytes { get; }
+
     /// <summary>
     /// <see cref="GraphicsDevice"/>
     /// </summary>
@@ -54,7 +59,7 @@ public interface IBuffer: IDisposable
     /// </summary>
     /// <typeparam name="TData">The type of the T data.</typeparam>
     /// <remarks>
-    /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+    /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
     /// This method creates internally a staging resource if this texture is not already a staging resource, copies to it and map it to memory. Use method with explicit staging resource
     /// for optimal performances.</remarks>
     TData[] GetData<TData>() where TData : struct;
@@ -66,7 +71,7 @@ public interface IBuffer: IDisposable
     /// <param name="toData">To data.</param>
     /// <exception cref="System.ArgumentException">When strides is different from optimal strides, and TData is not the same size as the pixel format, or Width * Height != toData.Length</exception>
     /// <remarks>
-    /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+    /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
     /// </remarks>
     void GetData<TData>(ref TData toData) where TData : struct;
 
@@ -77,7 +82,7 @@ public interface IBuffer: IDisposable
     /// <param name="toData">To data.</param>
     /// <exception cref="System.ArgumentException">When strides is different from optimal strides, and TData is not the same size as the pixel format, or Width * Height != toData.Length</exception>
     /// <remarks>
-    /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+    /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
     /// </remarks>
     void GetData<TData>(TData[] toData) where TData : struct;
 
@@ -87,9 +92,12 @@ public interface IBuffer: IDisposable
     /// <param name="toData">To data pointer.</param>
     /// <exception cref="System.ArgumentException">When strides is different from optimal strides, and TData is not the same size as the pixel format, or Width * Height != toData.Length</exception>
     /// <remarks>
-    /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+    /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
     /// </remarks>
     void GetData(DataPointer toData);
+
+    /// <summary>As <see cref="GetData{TData}()"/>, without holding the thread: the only way in a browser.</summary>
+    Task<TData[]> GetDataAsync<TData>() where TData : struct;
 
     nuint MapMemory();
     void UnmapMemory();
@@ -114,6 +122,12 @@ public interface IBuffer: IDisposable
     /// <exception cref="System.ArgumentException"></exception>
     unsafe void SetData<TData>(TData[] fromData, uint startIndex = 0, uint elementCount = 0, uint offsetInBytes = 0) where TData : struct;
 
+    /// <summary>Writes <paramref name="fromData"/> into this buffer, <paramref name="offsetInBytes"/> from its start.</summary>
+    void SetData<TData>(ReadOnlySpan<TData> fromData, uint offsetInBytes = 0) where TData : struct;
+
+    /// <summary>Fills this buffer without waiting for the card: what the device draws from then on reads the data.</summary>
+    void SetDataAside<TData>(TData[] fromData) where TData : struct;
+
     /// <summary>
     /// Copies the content an array of data on CPU memory to this buffer into GPU memory.
     /// </summary>
@@ -123,8 +137,6 @@ public interface IBuffer: IDisposable
     void SetData(DataPointer fromData, ulong offsetInBytes = 0);
 
     UInt64 GetDeviceAddress();
-
-    Buffer GetBuffer();
 
     /// <summary>
     /// Occurs when Dispose is called.

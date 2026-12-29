@@ -20,4 +20,8 @@ public sealed class PartEdits
     /// <summary>The part's joints, each of its own kind, holding its body to another part's or to the world; null or
     /// empty for none.</summary>
     public List<JointEdits> Joints { get; set; }
+
+    /// <summary>Where the part's plates stand, each by the key of its place (<c>ControlsPlace.Key</c>); null or empty for
+    /// where the game's code puts them.</summary>
+    public Dictionary<string, ControlsPlaceEdits> ControlsPlaces { get; set; }
 }

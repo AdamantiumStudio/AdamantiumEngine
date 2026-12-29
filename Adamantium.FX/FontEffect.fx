@@ -1,3 +1,6 @@
+#include "Includes/TargetModel.fxh"
+#include "Includes/InkCoverage.fxh"
+
 static const float EPSILON = 1.401298E-45;
 static const int VERTICES_PER_SPRITE = 4;
 
@@ -40,15 +43,25 @@ struct PSInput
     // (see ClipFromSlot).
     nointerpolation float4 ClipBox : TEXCOORD1;
     nointerpolation float4 ClipRadii : TEXCOORD2;
+#ifdef ADAMANTIUM_WGSL
+    // WebGPU promises 16 values between the stages, one fewer than these are: four of a number each share one there.
+    nointerpolation float4 Numbers : TEXCOORD3;
+    property float Layer { [ForceInline] get { return Numbers.x; } set { Numbers.x = newValue; } }
+    property float Embolden { [ForceInline] get { return Numbers.y; } set { Numbers.y = newValue; } }
+    property float PaintProgram { [ForceInline] get { return Numbers.z; } set { Numbers.z = newValue; } }
+    property float OwnFade { [ForceInline] get { return Numbers.w; } set { Numbers.w = newValue; } }
+    float2 PaintPoint : TEXCOORD6;
+#else
     // The atlas array slice, as a runtime value - see the note above for why it was a compile-time 0 for so long.
     nointerpolation float Layer : TEXCOORD3;
     // How far a synthesized bold moves the glyph's edge out, in field units; 0 for a face drawn as it is.
     nointerpolation float Embolden : TEXCOORD4;
     // A 'COLR' version 1 glyph's paint program plus one (0 = an ordinary glyph), the pixel's point in the glyph's space,
-    // and the fade the glyph's own colors take, raised to 2.2.
+    // and the fade the glyph's own colors take.
     nointerpolation float PaintProgram : TEXCOORD5;
     float2 PaintPoint : TEXCOORD6;
     nointerpolation float OwnFade : TEXCOORD7;
+#endif
     // A glyph between two key instances: the point in the second key's cell, and that cell's layer (x, negative for a
     // glyph drawn from one field) and its share (y).
     float2 SecondUV : TEXCOORD8;
@@ -105,14 +118,9 @@ float2 MSDFAtlasSize;
 // at that size). Smoothly blended in between so there is no pop across the size threshold.
 float SdfBlendLo;
 float SdfBlendHi;
-// The edge curve, as TextEdgeSettings gives it: see InkCoverage and AreaCoverage.
-float LightInkGamma;
-float SmallDarkInkGamma;
-float LargeDarkInkGamma;
-float LargeTextFrom;
-float LargeTextAt;
+// As TextEdgeSettings gives it: see AreaCoverage.
 float EdgeWidth;
-// The element's fade, raised to 2.2, for glyphs with a color of their own; ForegroundColor already carries it.
+// The element's fade, for glyphs with a color of their own; ForegroundColor already carries it.
 float GlyphFade;
 
 // Rounded ancestor clip for the per-block draw: xy origin and zw size in device pixels (zw = 0: no clip), plus corner
@@ -126,8 +134,8 @@ float2 TargetOrigin;
 
 // Instanced glyph batch: per-instance GlyphData, and the transform table indexed by slot (0 = identity), so node-local
 // glyphs move with one matrix write instead of a CPU re-bake.
-GlyphData* GlyphInstances;
-NodeSlot* Transforms;
+POINTER_PARAMETER(GlyphData, GlyphInstances);
+POINTER_PARAMETER(NodeSlot, Transforms);
 
 // The paint programs of 'COLR' version 1 glyphs (Adamantium.Graphics/Fonts/ColorPaintStore.cs), in float4s: a header
 // - the glyph's box in font units with y up (xy = its lower left corner, zw = its size), then the number of float4s of
@@ -144,8 +152,8 @@ NodeSlot* Transforms;
 //               (m11 m12 m21 m22), (m31 m32, deepest level, -), the image's cell (u0 v0 u1 v1)
 // Kinds: 0 solid, 1 linear (start, end), 2 radial (the two centers), 3 sweep (center, start and end angle in radians).
 // Extends: 0 pad, 1 repeat, 2 reflect.
-float4* PaintPrograms;
-PaintStop* PaintStops;
+POINTER_PARAMETER(float4, PaintPrograms);
+POINTER_PARAMETER(PaintStop, PaintStops);
 
 static const uint PaintGroupDepth = 8;
 static const uint PaintClipDepth = 8;
@@ -277,7 +285,7 @@ float3 GlyphEffectsAt(float2 p, float4 cell, float2 place, float head, inout flo
         return h;
     }
 
-    NodeSlot* slots = Transforms;
+    POINTER(NodeSlot) slots = Transforms;
     float3 laid = h;
     float clipSlot = -1.0;
     float next = head;
@@ -361,7 +369,7 @@ float ExtendPosition(float t, float extend)
 float4 ColorLine(uint firstStop, uint count, float extend, float t, float4 foreground, float foregroundAlpha,
     float fade, out float lineFade)
 {
-    PaintStop* stops = PaintStops + firstStop;
+    POINTER(PaintStop) stops = PaintStops + firstStop;
     lineFade = 0.0;
     if (count == 0) return float4(0.0, 0.0, 0.0, 0.0);
     float first = stops[0].Params.x;
@@ -427,7 +435,7 @@ bool RadialPosition(float4 shape, float2 radii, float2 p, out float t)
 }
 
 // The fill step at `at`, at a point of the glyph's space: straight color, alpha linear.
-float4 FillColor(float4* steps, uint at, float2 glyphPoint, float4 foreground, float foregroundAlpha, float fade)
+float4 FillColor(POINTER(float4) steps, uint at, float2 glyphPoint, float4 foreground, float foregroundAlpha, float fade)
 {
     float4 head = steps[at];
     float4 linear = steps[at + 1];
@@ -644,29 +652,12 @@ float ScreenPxRange(float2 uv)
     return max(0.5 * dot(unitRange, screenTexSize), 1.0);
 }
 
-// Coverage as the alpha that blends the ink over the paper as light adds up, the blend itself being one of encoded
-// values: light ink on dark paper takes coverage raised by 1/LightInkGamma; dark ink on light paper, once its stems are
-// a few pixels wide, what it leaves uncovered raised by 1/LargeDarkInkGamma - raised the other way, a large dark
-// letter's partly covered pixels came out nearly as dark as its inside, a grey rim round bold text and its slanted
-// edges stepping. Small dark text keeps its coverage raised, by 1/SmallDarkInkGamma, so a stem a pixel wide across two
-// pixels stays dark rather than fading; the two blend as the field's range in screen pixels, `pxRange`, goes from
-// LargeTextFrom to LargeTextAt. Ink between light and dark takes a share of each by its lightness.
-float InkCoverage(float coverage, float3 ink, float pxRange)
-{
-    float light = saturate(dot(ink, float3(0.2126, 0.7152, 0.0722)));
-    float onDark = pow(coverage, 1.0 / LightInkGamma);
-    float grown = saturate((pxRange - LargeTextFrom) / max(LargeTextAt - LargeTextFrom, 0.001));
-    float onLight = lerp(pow(coverage, 1.0 / SmallDarkInkGamma), 1.0 - pow(1.0 - coverage, 1.0 / LargeDarkInkGamma),
-                         grown);
-    return lerp(onLight, onDark, light);
-}
-
 // The alpha a glyph's pixel blends by: crisp text's coverage curved by its ink, a shadow's or a glow's soft edge raised
-// by 1/2.2 as it always was; the reflection's fade and the color's alpha raised by 1/2.2 apart from the curve.
+// by 1/2.2 as it always was, and the reflection's fade too. The color's alpha is taken as it is, as a shape's is.
 float GlyphAlpha(float coverage, float soft, float fade, float4 color, float pxRange)
 {
     float curved = soft > 0.0 ? pow(coverage, 1.0 / 2.2) : InkCoverage(coverage, color.rgb, pxRange);
-    return curved * pow(max(fade, 0.0) * max(color.a, 0.0), 1.0 / 2.2);
+    return curved * pow(max(fade, 0.0), 1.0 / 2.2) * max(color.a, 0.0);
 }
 
 // How much of the pixel the glyph covers, `edge` being its field less the outline's level: crisp over one screen pixel,
@@ -754,7 +745,7 @@ float MaskField(float2 uv, float layer, float blend)
 // reconstruction as a glyph's, its derivatives carried through the step's mapping, as the loop that calls it is not
 // uniform. A point outside the outline's cell is outside the outline. The field's distance becomes pixels along the
 // outline's normal, so a mapping that squeezes one axis (a bar drawn from another bar scaled 1/8 by 8) keeps its edges.
-float MaskCoverage(float4* steps, uint at, float2 p, float2 dx, float2 dy)
+float MaskCoverage(POINTER(float4) steps, uint at, float2 p, float2 dx, float2 dy)
 {
     float4 head = steps[at];
     float4 linear = steps[at + 2];
@@ -778,8 +769,8 @@ float MaskCoverage(float4* steps, uint at, float2 p, float2 dx, float2 dy)
 }
 
 // An image step's color at a point of the glyph's space, premultiplied: the level the point's steps per pixel ask for,
-// trilinear, kept half a texel of that level inside the image's cell so no neighbor bleeds in.
-float4 ImageColor(float4* steps, uint at, float2 p, float2 dx, float2 dy)
+// trilinear, held half a texel of that level inside the image's cell so no neighbor bleeds in.
+float4 ImageColor(POINTER(float4) steps, uint at, float2 p, float2 dx, float2 dy)
 {
     float4 head = steps[at];
     float4 linear = steps[at + 1];
@@ -799,7 +790,7 @@ float4 ImageColor(float4* steps, uint at, float2 p, float2 dx, float2 dy)
 // one under it, and a stack of clips whose coverage multiplies. Premultiplied, its alpha linear.
 float4 RunPaint(float paint, float2 p, float2 dx, float2 dy, float4 foreground, float foregroundAlpha, float fade)
 {
-    float4* steps = PaintPrograms;
+    POINTER(float4) steps = PaintPrograms;
     uint at = (uint)(paint - 1.0);
     uint end = at + 2 + (uint)steps[at + 1].x;
     at += 2;
@@ -876,7 +867,7 @@ PSInput FontVertexShader(FontItem item, uint vertexId : SV_VertexID)
 }
 
 // The rounded ancestor clip and the clip of the glyph's effects, as one coverage.
-float Cut(PSInput input)
+TAKES_PIXEL_INPUT float Cut(PSInput input)
 {
     return ClipCoverage(input.Position.xy, input.ClipBox, input.ClipRadii)
            * EffectClipCoverage(input.EffectClipPoint, input.EffectClipBox, input.EffectClipRadii);
@@ -901,10 +892,9 @@ float4 FontPixelShaderMsdf(PSInput input) : SV_Target
     {
         // A color glyph draws its own coverage, so no gamma boost: its alphas and fades go in linear.
         float4 painted = RunPaint(input.PaintProgram, input.PaintPoint, glyphDx, glyphDy, color,
-            pow(max(color.a, 0.0), 1.0 / 2.2), pow(input.OwnFade, 1.0 / 2.2));
+            max(color.a, 0.0), input.OwnFade);
         return painted * Cut(input);
     }
-    // The element's fade arrives pre-raised to 2.2, so the boost hands it back linear.
     float alpha = GlyphAlpha(opacity, input.Soft, ReflectionFade(input.Reflection, input.ReflectY), color,
                       ScreenPxRange(input.UV));
     // The rounded ancestor clip, as coverage, exactly as the batch pass applies it. Both the premultiplied color and
@@ -925,14 +915,12 @@ float4 FontPixelShaderMsdfBatch(PSInput input) : SV_Target
     float sd = GlyphField(samp, input.UV, input.SecondUV, input.Second);
     float opacity = AreaCoverage(input.UV, input.SecondUV, input.Second, input.Layer, input.Soft, sd,
                         FontWeight + input.Embolden);
-    // Unchanged on purpose - the element's fade is pre-compensated in the vertex stage so that this very boost hands
-    // it back linear. See the FADE line in FontBatchInstancedVS.
     float4 color = input.Color;
     if (input.PaintProgram > 0.5)
     {
         // A color glyph draws its own coverage, so no gamma boost: its alphas and fades go in linear.
         float4 painted = RunPaint(input.PaintProgram, input.PaintPoint, glyphDx, glyphDy, color,
-            pow(max(color.a, 0.0), 1.0 / 2.2), pow(input.OwnFade, 1.0 / 2.2));
+            max(color.a, 0.0), input.OwnFade);
         return painted * Cut(input);
     }
 
@@ -956,7 +944,7 @@ struct GlyphData
     float4 Clip;        // .x = the ROUNDED CLIP's slot, or -1; .yzw = the glyph's synthesis (FontItem.Synthesis.xyz)
     float4 Color;       // straight RGBA, element/brush opacity folded into .w
     float4 Paint;       // .x = a 'COLR' version 1 glyph's paint program plus one, or 0 (LocalRect is then the pen and
-                        // baseline, xy, and pixels per font unit, zw); .y = the element's opacity raised to 2.2, for the
+                        // baseline, xy, and pixels per font unit, zw); .y = the element's opacity, for the
                         // glyph's own colors; .z = a shadow's or a glow's soft edge, in field units; .w = the share of
                         // a reflection's quad it fades over (0 for every other glyph)
     float4 SecondSource; // a glyph between two key instances: the second key's cell over the same quad, or zero
@@ -971,7 +959,7 @@ struct GlyphData
 [shader("vertex")]
 PSInput FontBatchInstancedVS(uint vertexId : SV_VertexID, uint instanceId : SV_InstanceID)
 {
-    GlyphData* items = GlyphInstances;
+    POINTER(GlyphData) items = GlyphInstances;
     GlyphData g = items[instanceId];
 
     PSInput o;
@@ -991,7 +979,7 @@ PSInput FontBatchInstancedVS(uint vertexId : SV_VertexID, uint instanceId : SV_I
         float2 arm = localPos - g.LocalRect.xy;
         localPos = g.LocalRect.xy + float2(arm.x * turn.x - arm.y * turn.y, arm.x * turn.y + arm.y * turn.x);
     }
-    // The block's effects work in the layout's units: there and back again, w kept.
+    // The block's effects work in the layout's units: there and back again, w unchanged.
     float effectW = 1.0;
     float4 recolor = float4(0.0, 0.0, 0.0, -1.0);
     o.EffectClipPoint = float3(0.0, 0.0, 1.0);
@@ -1005,7 +993,7 @@ PSInput FontBatchInstancedVS(uint vertexId : SV_VertexID, uint instanceId : SV_I
         effectW = moved.z;
     }
     // Node-local -> world via the instance's transform-table matrix (slot 0 = identity for legacy world bakes).
-    NodeSlot* nodes = Transforms;
+    POINTER(NodeSlot) nodes = Transforms;
     float4x4 nodeWorld = nodes[(uint)g.Params.x].World;
     float4 worldPos = mul(float4(localPos, g.Params.z * effectW, effectW), nodeWorld);
     o.Position = mul(worldPos, MatrixTransform);   // MatrixTransform = the (transposed-on-upload) projection
@@ -1016,12 +1004,11 @@ PSInput FontBatchInstancedVS(uint vertexId : SV_VertexID, uint instanceId : SV_I
     float fadeSlot = g.Params.w;
     float fade = nodes[(uint)max(fadeSlot, 0.0)].Params.x;
     fade = lerp(1.0, fade, step(0.0, fadeSlot));
-    // The fade is raised to 2.2 so the pixel shader's gamma boost hands back exactly `fade`, matching the shapes beside it.
     float4 color = recolor.a >= 0.0 ? float4(recolor.rgb, recolor.a * g.Place.w) : g.Color;
-    o.Color = float4(color.rgb, color.a * pow(fade, 2.2));
+    o.Color = float4(color.rgb, color.a * fade);
     o.PaintProgram = g.Paint.x;
     o.PaintPoint = paintPoint;
-    o.OwnFade = g.Paint.y * pow(fade, 2.2);
+    o.OwnFade = g.Paint.y * fade;
     // The clip's shape, from the table by the slot the record carries - one fetch per instance, as everywhere else.
     o.Layer = g.Params.y;   // the atlas layer this glyph was packed into
     o.Embolden = g.Clip.y;

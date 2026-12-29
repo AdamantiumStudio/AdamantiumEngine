@@ -21,7 +21,12 @@ internal sealed class CountingAssets : IAssetService
 
     public bool Exists(string assetName) => Assets.ContainsKey(assetName);
 
-    public string Resolve(string assetName) => null;
+    /// <summary>Where the assets read from files are.</summary>
+    public Dictionary<string, string> Files { get; } = new();
+
+    public string Resolve(string assetName) => Files.GetValueOrDefault(assetName);
+
+    public string NameOf(string path) => path;
 
     public IReadOnlyList<AssetFileInfo> GetAssets(string folder) => [];
 

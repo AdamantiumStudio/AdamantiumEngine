@@ -17,8 +17,8 @@ internal static class LanguageMessages
     public static string LanguageNameInvalid(string language) => Say(nameof(LanguageNameInvalid), new PhraseArgument("language", language));
     public static string LanguageFileRoot(string root, string phrase) => Say(nameof(LanguageFileRoot), new PhraseArgument("root", root), new PhraseArgument("phrase", phrase));
 
-    public static string LanguageRootAttribute(string root, string attribute) =>
-        Say(nameof(LanguageRootAttribute), new PhraseArgument("root", root), new PhraseArgument("attribute", attribute));
+    public static string LanguageRootAttribute(string root, string overrides, string attribute) =>
+        Say(nameof(LanguageRootAttribute), new PhraseArgument("root", root), new PhraseArgument("overrides", overrides), new PhraseArgument("attribute", attribute));
 
     public static string LanguageFormatTwice(string format) => Say(nameof(LanguageFormatTwice), new PhraseArgument("format", format));
 
@@ -74,6 +74,12 @@ internal static class LanguageMessages
 
     public static string TableNotFound(string table, string file, string language) =>
         Say(nameof(TableNotFound), new PhraseArgument("table", table), new PhraseArgument("file", file), new PhraseArgument("language", language));
+
+    public static string OverriddenTableNotFound(string table) => Say(nameof(OverriddenTableNotFound), new PhraseArgument("table", table));
+
+    public static string LooksLikeAnOverride(string table, string known, string root, string overrides) =>
+        Say(nameof(LooksLikeAnOverride), new PhraseArgument("table", table), new PhraseArgument("known", known), new PhraseArgument("root", root),
+            new PhraseArgument("overrides", overrides));
 
     public static string TableAmbiguous(string table, string tables) => Say(nameof(TableAmbiguous), new PhraseArgument("table", table), new PhraseArgument("tables", tables));
     public static string TableHasNoKey(string table, string key) => Say(nameof(TableHasNoKey), new PhraseArgument("table", table), new PhraseArgument("key", key));

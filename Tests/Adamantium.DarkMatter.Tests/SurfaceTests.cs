@@ -107,6 +107,59 @@ public class SurfaceTests
         });
     }
 
+    // Slid from one piece of flat ground onto the next, a box goes as it does on one floor whole.
+    [Test]
+    public void ABoxSlidOverASeamOfTwoPieces_GoesAsOnOneFloor()
+    {
+        var overSeam = Slide([Floor(-10, 0), Floor(0, 10)], out var turned);
+        var onOne = Slide([Floor(-10, 10)], out _);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(onOne, Is.GreaterThan(1), "it goes past where the seam is");
+            Assert.That(overSeam, Is.EqualTo(onOne).Within(0.01));
+            Assert.That(turned, Is.LessThan(0.02f));
+        });
+
+        static double Slide(TriangleMeshCollisionShape[] pieces, out float turned)
+        {
+            var scene = new SceneBuilder();
+            foreach (var piece in pieces)
+            {
+                AddStatic(scene.World, piece);
+            }
+
+            var box = scene.AddBox(new Vector3F(-2, 0.5f, 0.3f), new Vector3F(0.5f));
+            scene.World.SetLinearVelocity(box, new Vector3F(8, 0, 0));
+            turned = 0;
+            for (var step = 0; step < 60; step++)
+            {
+                scene.World.Step();
+                turned = MathF.Max(turned, scene.World.GetAngularVelocity(box).Length());
+            }
+
+            return scene.World.GetPose(box).Position.X;
+        }
+
+        static TriangleMeshCollisionShape Floor(float from, float to) => new(
+            [new(from, 0, -10), new(from, 0, 10), new(to, 0, 10), new(to, 0, -10)], [0, 1, 2, 0, 2, 3], true);
+    }
+
+    [Test]
+    public void APieceOfALargerSurface_GoesOnPastItsRimAlone()
+    {
+        var piece = new TriangleMeshCollisionShape([new(0, 0, 0), new(0, 0, 10), new(10, 0, 10), new(10, 0, 0)],
+            [0, 1, 2, 0, 2, 3], true);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(piece.GetActiveEdges(0), Is.Zero);
+            Assert.That(piece.GetActiveEdges(1), Is.Zero);
+            Assert.That(piece.GoesOnPast(new Vector3F(10, 0, 4)), Is.True);
+            Assert.That(piece.GoesOnPast(new Vector3F(5, 0, 5)), Is.False, "the edge within it");
+        });
+    }
+
     [Test]
     public void SphereOverAHoleInAHeightField_FallsThrough()
     {

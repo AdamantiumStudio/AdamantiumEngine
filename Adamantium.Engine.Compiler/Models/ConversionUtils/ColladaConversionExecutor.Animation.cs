@@ -9,7 +9,7 @@ using Adamantium.Mathematics;
 namespace Adamantium.Engine.Compiler.Models.ConversionUtils
 {
     /// <summary>
-    /// Parses library_animations. Kept apart from the rest of the executor because it is shaped differently: a
+    /// Parses library_animations. Separate from the rest of the executor because it is shaped differently: a
     /// COLLADA channel does not target "the joint's animation" but ONE PROPERTY of a node, and one joint often has
     /// many channels - spread across separate &lt;animation&gt; elements and sampled at different times. So every
     /// channel in the document is collected first, then grouped per joint, and only then folded into key frames.

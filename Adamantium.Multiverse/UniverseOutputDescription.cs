@@ -2,7 +2,6 @@
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Multiverse
 {
@@ -13,7 +12,7 @@ namespace Adamantium.Multiverse
             PresenterType = presenterType;
 
             MsaaLevel = MSAALevel.None;
-            PixelFormat = Format.B8G8R8A8_SNORM;
+            Format = PixelFormat.B8G8R8A8_SNORM;
             DepthFormat = DepthFormat.Depth32Stencil8X24;
             BuffersCount = 3;
         }
@@ -26,7 +25,7 @@ namespace Adamantium.Multiverse
             Height = parameters.Height;
             Handle = parameters.OutputHandle;
             DisplayHandle = parameters.DisplayHandle;
-            PixelFormat = parameters.ImageFormat;
+            Format = parameters.ImageFormat;
             DepthFormat = parameters.DepthFormat;
             MsaaLevel = parameters.MSAALevel;
 
@@ -46,7 +45,7 @@ namespace Adamantium.Multiverse
             Handle = handle;
 
             MsaaLevel = MSAALevel.None;
-            PixelFormat = Format.R8G8B8A8_UNORM;
+            Format = PixelFormat.R8G8B8A8_UNORM;
             DepthFormat = DepthFormat.Depth32Stencil8X24;
             
             BuffersCount = 3;
@@ -58,7 +57,7 @@ namespace Adamantium.Multiverse
             UInt32 height, 
             IntPtr handle, 
             MSAALevel msaa,
-            Format pixelFormat = Format.R8G8B8A8_UNORM, 
+            PixelFormat pixelFormat = PixelFormat.R8G8B8A8_UNORM, 
             DepthFormat depthFormat = DepthFormat.Depth32Stencil8X24, 
             UInt32 buffersCount = 3)
         {
@@ -67,7 +66,7 @@ namespace Adamantium.Multiverse
            Width = width;
            Height = height;
            Handle = handle;
-           PixelFormat = pixelFormat;
+           Format = pixelFormat;
            DepthFormat = depthFormat;
            MsaaLevel = msaa;
            BuffersCount = buffersCount;
@@ -80,7 +79,7 @@ namespace Adamantium.Multiverse
             Handle = copy.Handle;
             DisplayHandle = copy.DisplayHandle;
             MsaaLevel = copy.MsaaLevel;
-            PixelFormat = copy.PixelFormat;
+            Format = copy.Format;
             DepthFormat = copy.DepthFormat;
             BuffersCount = copy.BuffersCount;
             PresenterType = copy.PresenterType;
@@ -92,7 +91,7 @@ namespace Adamantium.Multiverse
 
         /// <summary>The window's connection where its surface needs one: the wl_display on Wayland.</summary>
         public IntPtr DisplayHandle { get; set; }
-        public SurfaceFormat PixelFormat { get; set; }
+        public SurfaceFormat Format { get; set; }
         public DepthFormat DepthFormat { get; set; }
         public MSAALevel MsaaLevel { get; set; }
         public UInt32 BuffersCount { get; set; }
@@ -114,7 +113,7 @@ namespace Adamantium.Multiverse
                 Height,
                 Handle,
                 MsaaLevel,
-                PixelFormat,
+                Format,
                 DepthFormat,
                 BuffersCount)
             {

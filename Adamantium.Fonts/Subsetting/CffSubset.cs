@@ -84,7 +84,7 @@ public static class CffSubset
     // Null where the outline does not fit in one.
     private static byte[] CharString(IFont font, uint index, Box box)
     {
-        // A charstring is 65535 bytes at most (5177, appendix B): a glyph of thousands of curves is kept to whole units,
+        // A charstring is 65535 bytes at most (5177, appendix B): a glyph of thousands of curves is limited to whole units,
         // a byte or two each where a fraction takes five.
         var written = CharString(font, index, box, 1);
         if (written?.Length > ushort.MaxValue)
@@ -265,7 +265,7 @@ public static class CffSubset
         }
     }
 
-    /// <summary>Writes a Type 2 charstring. Points are kept in 1/65536 of a unit, and a step is taken between two kept so:
+    /// <summary>Writes a Type 2 charstring. Points are held in 1/65536 of a unit, and a step is taken between two held so:
     /// the rounding does not add up along a contour.</summary>
     private sealed class Pen(Box box, int step)
     {
@@ -326,15 +326,15 @@ public static class CffSubset
             }
 
             box.Add(point);
-            var x = Kept(point.X);
-            var y = Kept(point.Y);
+            var x = RoundToStep(point.X);
+            var y = RoundToStep(point.Y);
             Number(x - _x);
             Number(y - _y);
             _x = x;
             _y = y;
         }
 
-        private int Kept(double value) => (int)Math.Round(value * One / step) * step;
+        private int RoundToStep(double value) => (int)Math.Round(value * One / step) * step;
     }
 
     private static void WriteInteger(Stream output, int value)

@@ -12,7 +12,7 @@ public class JpegImage : IRawBitmap
     {
         Width = width;
         Height = height;
-        PixelFormat = format;
+        Format = format;
         _pixels = pixels;
     }
 
@@ -20,7 +20,7 @@ public class JpegImage : IRawBitmap
 
     public uint Height { get; }
 
-    public SurfaceFormat PixelFormat { get; }
+    public SurfaceFormat Format { get; }
 
     public bool IsMultiFrame => false;
 
@@ -47,7 +47,7 @@ public class JpegImage : IRawBitmap
         Dimension = TextureDimension.Texture2D,
         ArraySize = 1,
         MipLevels = 1,
-        Format = PixelFormat
+        Format = Format
     };
 
     public FrameData GetFrameData(uint frameIndex) => _frame ??= new FrameData(_pixels, GetImageDescription());

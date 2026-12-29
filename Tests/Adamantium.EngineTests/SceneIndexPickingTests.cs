@@ -64,6 +64,21 @@ public class SceneIndexPickingTests
         Frame();
     }
 
+    // By less than its box in the index has to spare.
+    [Test]
+    public void AMeshsOwnBox_MovesHoweverLittleItDoes()
+    {
+        var index = universe.EntityWorld.MainScene.Index;
+        var cube = cubes.Find(static one => one.Visible && one.IsEnabled);
+        Assert.That(index.TryGetMeshBox(cube, out var before), Is.True);
+
+        cube.Transform.Position += new Vector3<double>(0.01, 0, 0);
+        Frame();
+
+        Assert.That(index.TryGetMeshBox(cube, out var after), Is.True);
+        Assert.That(after.Minimum.X - before.Minimum.X, Is.EqualTo(0.01).Within(1e-5));
+    }
+
     [Test]
     public void TheIndex_FindsWhatTheWalkFinds()
     {
@@ -111,6 +126,36 @@ public class SceneIndexPickingTests
             Assert.That(before.Entity, Is.Not.SameAs(cube));
             Assert.That(moved.Entity, Is.SameAs(cube));
             Assert.That(gone.Entity, Is.Not.SameAs(cube));
+        });
+    }
+
+    // The shadows drawn every few frames alone are drawn anew by it.
+    [Test]
+    public void TheIndex_CountsWhatComesMovesAndGoes_AndNothingAtRest()
+    {
+        var index = universe.EntityWorld.MainScene.Index;
+        Frame();
+        Frame();
+        var before = index.Changes;
+        Frame();
+        var atRest = index.Changes;
+
+        var cube = Cube("Moved", new WorldPosition(36, 0, -5), 1);
+        universe.EntityWorld.EntityManager.AddEntity(cube);
+        Frame();
+        var come = index.Changes;
+        cube.Transform.Position = new WorldPosition(37, 0, -5);
+        Frame();
+        var moved = index.Changes;
+        universe.EntityWorld.EntityManager.RemoveEntity(cube);
+        Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(atRest, Is.EqualTo(before));
+            Assert.That(come, Is.GreaterThan(atRest));
+            Assert.That(moved, Is.GreaterThan(come));
+            Assert.That(index.Changes, Is.GreaterThan(moved));
         });
     }
 

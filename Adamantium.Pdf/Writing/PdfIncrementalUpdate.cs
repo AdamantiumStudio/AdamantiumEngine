@@ -216,18 +216,18 @@ public sealed class PdfIncrementalUpdate
 
         if (Document.Resolve(extensions[prefix]) is PdfArray levels)
         {
-            var kept = new PdfArray();
+            var updated = new PdfArray();
             foreach (var item in levels)
             {
                 if (PdfValues.Integer((Document.Resolve(item) as PdfDictionary)?[PdfKeys.ExtensionLevel], Document,
                         -1) != level)
                 {
-                    kept.Add(item);
+                    updated.Add(item);
                 }
             }
 
-            kept.Add(extension);
-            extensions.Set(prefix, kept);
+            updated.Add(extension);
+            extensions.Set(prefix, updated);
         }
         else
         {

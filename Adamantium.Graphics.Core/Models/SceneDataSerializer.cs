@@ -2,40 +2,20 @@ using System;
 using System.IO;
 using Adamantium.Graphics.Core.Assets;
 using MessagePack;
-using MessagePack.Resolvers;
 using Serilog;
 
 namespace Adamantium.Graphics.Core.Models;
 
 /// <summary>
 /// (De)serializes a <see cref="SceneData"/> graph - the body of a baked model (.aemf, an <see cref="AssetFile"/>) -
-/// using MessagePack's contractless resolver plus a custom <see cref="MeshFormatter"/>. Back-references skipped
+/// by the formatters <see cref="AssetFormatters"/> has, a <see cref="Mesh"/> by its own. Back-references skipped
 /// during serialization (Model.Parent) and the mesh lookup tables are restored via
 /// <see cref="SceneData.RebuildHierarchy"/> after deserialization.
 /// </summary>
 public static class SceneDataSerializer
 {
     private static readonly MessagePackSerializerOptions Options =
-        MessagePackSerializerOptions.Standard.WithResolver(
-            CompositeResolver.Create(
-                [
-                    new MeshFormatter(),
-                    new ColorFormatter(),
-                    // Custom Dictionary<,>/List<> subclasses (MessagePack would otherwise mis-resolve them
-                    // via the non-generic collection formatter).
-                    new DictionarySubclassFormatter<SceneData.ImageCollection, string, SceneData.Image>(),
-                    new DictionarySubclassFormatter<SceneData.ControllerCollection, string, SceneData.Controller>(),
-                    new DictionarySubclassFormatter<SceneData.MaterialCollection, string, SceneData.Material>(),
-                    new DictionarySubclassFormatter<SceneData.CameraCollection, string, SceneData.Camera>(),
-                    new DictionarySubclassFormatter<SceneData.LightCollection, string, SceneData.Light>(),
-                    new DictionarySubclassFormatter<SceneData.SamplerCollection, string, SceneData.Sampler>(),
-                    new DictionarySubclassFormatter<SceneData.TextureCollection, string, SceneData.Texture>(),
-                    new DictionarySubclassFormatter<SceneData.AnimationCollection, string, SceneData.FrameCollection>(),
-                    new DictionarySubclassFormatter<SceneData.AnimationSetCollection, string, SceneData.AnimationCollection>(),
-                    new ListSubclassFormatter<SceneData.FrameCollection, SceneData.KeyFrame>()
-                ],
-                [ContractlessStandardResolver.Instance]))
-            .WithCompression(MessagePackCompression.Lz4BlockArray);
+        AssetFormatters.Options.WithCompression(MessagePackCompression.Lz4BlockArray);
 
     public static byte[] Serialize(SceneData scene) => MessagePackSerializer.Serialize(scene, Options);
 

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Adamantium.Graphics.Core.Assets;
 using MessagePack;
-using MessagePack.Resolvers;
 
 namespace Adamantium.Graphics.Core.Models;
 
@@ -10,14 +9,10 @@ namespace Adamantium.Graphics.Core.Models;
 /// </summary>
 public static class ModelEditsSerializer
 {
-    private static readonly MessagePackSerializerOptions Options =
-        MessagePackSerializerOptions.Standard.WithResolver(
-            CompositeResolver.Create([new WorldPositionFormatter()], [ContractlessStandardResolver.Instance]));
-
     public static byte[] Serialize(ModelEdits edits)
     {
         ArgumentNullException.ThrowIfNull(edits);
-        return MessagePackSerializer.Serialize(edits, Options);
+        return MessagePackSerializer.Serialize(edits, AssetFormatters.Options);
     }
 
     /// <summary>The edits <paramref name="data"/> holds; throws <see cref="AssetFormatException"/> when they cannot be
@@ -28,7 +23,7 @@ public static class ModelEditsSerializer
         ModelEdits edits;
         try
         {
-            edits = MessagePackSerializer.Deserialize<ModelEdits>(data, Options);
+            edits = MessagePackSerializer.Deserialize<ModelEdits>(data, AssetFormatters.Options);
         }
         catch (MessagePackSerializationException exception)
         {

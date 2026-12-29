@@ -8,11 +8,11 @@ using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Vertices;
+using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse;
 using Adamantium.ProceduralGeometry;
 using Adamantium.ProceduralGeometry.Shapes;
-using Adamantium.Vulkan.Core;
 using Serilog;
 using Texture = Adamantium.Graphics.Texture;
 
@@ -155,7 +155,7 @@ public partial class ForwardPlusRenderingProcessor
         var scissors = device.CurrentScissors.ToArray();
         var samples = device.MSAALevel;
         var clearColor = device.ClearColor;
-        var viewport = new Viewport { X = 0, Y = 0, Width = side, Height = side, MinDepth = 0, MaxDepth = 1 };
+        var viewport = new Viewport<float>(0, 0, side, side, 0, 1);
         capturing = true;
         try
         {
@@ -163,8 +163,8 @@ public partial class ForwardPlusRenderingProcessor
             device.SetRenderTargets(faceTargets);
             device.SetDepthBuffer(captureDepth);
             device.MSAALevel = MSAALevel.None;
-            // Without a skybox, what no surface hides is the ambient light the scene's environment gives outside the box.
-            device.ClearColor = background.Skybox != null ? ClearColor : new Color(Ambient);
+            // Without a sky, what no surface hides is the ambient light the scene's environment gives outside the box.
+            device.ClearColor = background.HasSky ? backgroundColor : new Color(ambient);
             for (var face = 0; face < FaceAhead.Length; face++)
             {
                 camera.SetFreeCamera(place, FaceAhead[face], FaceDown[face]);
@@ -172,9 +172,9 @@ public partial class ForwardPlusRenderingProcessor
                 ActiveCamera = camera;
                 PrepareView(camera, viewport);
                 device.SetViewports(viewport);
-                device.SetScissors(new Rect2D { Offset = new Offset2D(), Extent = new Extent2D { Width = side, Height = side } });
+                device.SetScissors(new Rectangle<int>(0, 0, (int)side, (int)side));
                 device.TransitionToRenderTarget(captureFace);
-                device.BeginRendering(device.CurrentCommandBuffer);
+                device.BeginRendering();
                 try
                 {
                     background.DrawSky(camera);
@@ -188,8 +188,8 @@ public partial class ForwardPlusRenderingProcessor
                 device.CopyIntoLayer(captureFace, capture.Snapshot, (uint)face);
             }
 
-            capture.Snapshot.FillMipmaps(device.CurrentCommandBuffer);
-            background.DrawEnvironmentMap(capture.Snapshot, capture.Irradiance, capture.Reflection);
+            device.FillMipmaps(capture.Snapshot);
+            background.DrawEnvironmentMap(capture.Snapshot, capture.Irradiance, capture.Reflection, Vector3F.Zero);
         }
         finally
         {
@@ -204,25 +204,25 @@ public partial class ForwardPlusRenderingProcessor
         }
 
         capture.CapturedValue++;
-        device.AddSignalSemaphore(capture.Timeline.Semaphore, capture.CapturedValue);
+        device.SignalTimeline(capture.Timeline, capture.CapturedValue);
         capture.CapturedRequests = capture.CaptureRequests;
         capture.CapturedAt = place;
         capturesTaken.Add(capture);
     }
 
     // New cubes for the capture, on the device every view shares textures on: views on other queues may still read the
-    // ones before, let go of once they are done. Its timeline is kept while its device lives.
+    // ones before, let go of once they are done. Its timeline stays while its device lives.
     private void MakeCubes(EnvironmentCapture capture, uint side)
     {
         capture.RetireCubes();
         var home = GraphicsDevice.MainDevice.ResourceLoaderDevice ?? GraphicsDevice;
         var levels = (uint)Texture.CountMipLevels((int)side, (int)side, 1);
-        capture.Snapshot = TextureCube.New(home, side, levels, Format.R16G16B16A16_SFLOAT, "Environment capture",
-            ImageUsageFlagBits.TransferSrcBit | ImageUsageFlagBits.TransferDstBit);
-        capture.Irradiance = TextureCube.New(home, CaptureIrradianceWidth, 1, Format.R16G16B16A16_SFLOAT,
+        capture.Snapshot = TextureCube.New(home, side, levels, PixelFormat.R16G16B16A16_SFLOAT, "Environment capture",
+            TextureUsage.CopySource | TextureUsage.CopyDestination);
+        capture.Irradiance = TextureCube.New(home, CaptureIrradianceWidth, 1, PixelFormat.R16G16B16A16_SFLOAT,
             "Environment capture light");
         capture.Reflection = TextureCube.New(home, side, Math.Min(levels, CaptureReflectionLevels),
-            Format.R16G16B16A16_SFLOAT, "Environment capture reflections");
+            PixelFormat.R16G16B16A16_SFLOAT, "Environment capture reflections");
         if (capture.Timeline is null or { IsDisposed: true })
         {
             capture.Timeline = new TimelineSemaphore(home, "Environment capture timeline");
@@ -239,8 +239,8 @@ public partial class ForwardPlusRenderingProcessor
         }
 
         ReleaseCaptureFace();
-        captureFace = GraphicsDevice.CreateRenderTarget(side, side, MSAALevel.None, Format.R16G16B16A16_SFLOAT,
-            ImageUsageFlagBits.TransferSrcBit, ImageLayout.ColorAttachmentOptimal, "Environment capture face");
+        captureFace = GraphicsDevice.CreateRenderTarget(side, side, MSAALevel.None, PixelFormat.R16G16B16A16_SFLOAT,
+            TextureUsage.CopySource, TextureLayout.ColorTarget, "Environment capture face");
         captureDepth = GraphicsDevice.CreateDepthBuffer(side, side, DepthFormat.Depth32Stencil8X24, MSAALevel.None,
             name: "Environment capture depth");
     }
@@ -333,10 +333,11 @@ public partial class ForwardPlusRenderingProcessor
     // this frame took itself, before its pass, it signals as it is submitted.
     private void Await(EnvironmentCapture capture)
     {
-        var timeline = capture.Timeline.Semaphore;
-        if (!capturesTaken.Contains(capture) && GraphicsDevice.TimelineValueOf(timeline) < capture.CapturedValue)
+        if (!capturesTaken.Contains(capture) && capture.Timeline.Value < capture.CapturedValue)
         {
-            GraphicsDevice.AddWaitSemaphore(timeline, PipelineStageFlagBits2.FragmentShaderBit, capture.CapturedValue);
+            // The rays sent ahead of the lit passes read them too.
+            GraphicsDevice.WaitForTimeline(capture.Timeline, capture.CapturedValue,
+                PipelineStages.FragmentShader | PipelineStages.ComputeShader);
         }
     }
 
@@ -347,8 +348,8 @@ public partial class ForwardPlusRenderingProcessor
         var owner = capture.Owner;
         var turn = TurnOf(owner);
         var half = Vector3F.Max(capture.Size * 0.5f, new Vector3F(1e-3f));
-        var centre = (PlaceOf(owner) - camera.WorldPosition).As<float>();
-        var boxFromView = Matrix4x4F.Invert(camera.ViewMatrix) * Matrix4x4.CreateTranslation(-centre)
+        var center = (PlaceOf(owner) - camera.WorldPosition).As<float>();
+        var boxFromView = Matrix4x4F.Invert(camera.ViewMatrix) * Matrix4x4.CreateTranslation(-center)
                           * Matrix4x4F.Transpose(turn) * Matrix4x4.CreateScale(1f / half.X, 1f / half.Y, 1f / half.Z);
         var cubeFromBox = Matrix4x4.CreateScale(half.X, half.Y, half.Z) * turn * SceneBackgroundProcessor.CubeFromSky;
         return new CaptureVolume
@@ -356,7 +357,7 @@ public partial class ForwardPlusRenderingProcessor
             BoxFromView = boxFromView,
             CubeFromBox = cubeFromBox,
             HalfSizeBlend = new Vector4F(half, Math.Max(capture.BlendDistance, 0f)),
-            ReflectionLevels = Math.Max(1u, capture.Reflection.Info.SubresourceRange.LevelCount)
+            ReflectionLevels = Math.Max(1u, capture.Reflection.Description.MipLevels)
         };
     }
 
@@ -400,14 +401,14 @@ public partial class ForwardPlusRenderingProcessor
 
     private void ReleaseCaptureFace()
     {
-        if (captureFace is IDisposable face && !captureFace.IsDisposed)
+        if (captureFace is { IsDisposed: false })
         {
-            captureFace.GraphicsDevice.AddToDeferDisposeQueue(face);
+            captureFace.GraphicsDevice.AddToDeferDisposeQueue(captureFace);
         }
 
-        if (captureDepth is IDisposable depth && !captureDepth.IsDisposed)
+        if (captureDepth is { IsDisposed: false })
         {
-            captureDepth.GraphicsDevice.AddToDeferDisposeQueue(depth);
+            captureDepth.GraphicsDevice.AddToDeferDisposeQueue(captureDepth);
         }
 
         captureFace = null;

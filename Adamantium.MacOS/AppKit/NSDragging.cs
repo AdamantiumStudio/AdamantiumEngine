@@ -1,14 +1,14 @@
 using System;
-using Adamantium.MacOS.CoreGraphics;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.CoreGraphics;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
 /// <summary>Drags to and from other applications. Main thread only.</summary>
 public static unsafe class NSDragging
 {
-    private static readonly IntPtr ItemClass = ObjCFrameworks.GetClass("NSDraggingItem");
+    private static readonly IntPtr ItemClass = AppKitFramework.GetClass("NSDraggingItem");
     private static readonly IntPtr RegisterSelector = ObjCRuntime.RegisterSelector("registerForDraggedTypes:");
     private static readonly IntPtr PasteboardSelector = ObjCRuntime.RegisterSelector("draggingPasteboard");
     private static readonly IntPtr SourceSelector = ObjCRuntime.RegisterSelector("draggingSource");

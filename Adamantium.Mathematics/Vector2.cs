@@ -161,7 +161,7 @@ public static class Vector2
             }
         }
 
-        /// <summary>Writes each point of <paramref name="source"/> times <paramref name="transform"/>, W kept, into
+        /// <summary>Writes each point of <paramref name="source"/> times <paramref name="transform"/>, W retained, into
         /// <paramref name="destination"/>.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="destination"/> is shorter than
         /// <paramref name="source"/>.</exception>
@@ -204,7 +204,7 @@ public static class Vector2
         }
 
         /// <summary>Writes <paramref name="source"/> made perpendicular to one another, in order, into
-        /// <paramref name="destination"/> (modified Gram-Schmidt); lengths are kept.</summary>
+        /// <paramref name="destination"/> (modified Gram-Schmidt); lengths are preserved.</summary>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="destination"/> is shorter than
         /// <paramref name="source"/>.</exception>
         public static void Orthogonalize(Span<Vector2<T>> destination, params ReadOnlySpan<Vector2<T>> source)

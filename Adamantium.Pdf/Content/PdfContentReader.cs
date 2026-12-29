@@ -11,7 +11,7 @@ namespace Adamantium.Pdf.Content;
 /// an operator is cut short, an inline image without a clean <c>EI</c> ends where one plausibly stands.</summary>
 public sealed class PdfContentReader
 {
-    /// <summary>The most operands kept for one operator; content that never reaches an operator would grow without end.
+    /// <summary>The most operands held for one operator; content that never reaches an operator would grow without end.
     /// </summary>
     public const int MaxOperands = 4096;
 

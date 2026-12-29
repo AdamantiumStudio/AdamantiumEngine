@@ -6,9 +6,9 @@ namespace Adamantium.ECS;
 
 /// <summary>The components of a scene by type: what a service asks for instead of walking every tree of the scene. Each
 /// type's components are packed in an array of their own, so a selection costs as many steps as there are components of
-/// the type, and adding or taking one out costs the same however many there are. Kept as trees come into the scene and
+/// the type; adding or taking one out costs the same however many there are. Updated as trees come into the scene and
 /// leave it, and as components are added to its entities and taken off; on the world's thread. The scene's cameras
-/// (<see cref="Scene.Cameras"/>) are kept from it.</summary>
+/// (<see cref="Scene.Cameras"/>) are maintained from it.</summary>
 public sealed class SceneComponents
 {
     private readonly Scene _scene;
@@ -125,7 +125,7 @@ public sealed class SceneComponents
             CloseGaps();
     }
 
-    /// <summary>Ends the walks a frame left behind - an enumerator never disposed - so the gaps they kept open close; at
+    /// <summary>Ends the walks a frame left behind - an enumerator never disposed - so the gaps they held open close; at
     /// the world's sync, between frames, when no walk goes on.</summary>
     internal void EndFrame()
     {
@@ -196,6 +196,18 @@ public sealed class SceneComponents
 
     private void Add(IComponent component, Entity entity)
     {
+        // The player stays with what they are in charge of: one coming in after asks for them no more.
+        if (component is IPlayerControlled { IsPlayerControlled: true } coming && _scene.PlayerControlled is { } played
+            && played != coming)
+        {
+            coming.IsPlayerControlled = false;
+        }
+
+        if (component is Camera { IsGameCamera: true } marked && _scene.GameCamera != null)
+        {
+            marked.IsGameCamera = false;
+        }
+
         var type = component.GetType();
         if (!_pools.TryGetValue(type, out var pool))
         {
@@ -207,16 +219,27 @@ public sealed class SceneComponents
         pool.Add(component, entity);
         if (component is CameraBase)
             _scene.Cameras.Add(entity);
+
+        if (component is Camera { IsGameCamera: true })
+            _scene.RaiseGameCameraChanged();
     }
 
     private void Remove(IComponent component)
     {
-        if (!_pools.TryGetValue(component.GetType(), out var pool))
+        var type = component.GetType();
+        if (!_pools.TryGetValue(type, out var pool))
             return;
 
         var hadGaps = pool.HasGaps;
         if (pool.Remove(component, _walks > 0) && _walks > 0 && !hadGaps)
             _gapped.Add(pool);
+
+        // A type of code that can be unloaded - the game's, in the editor - is not held past its last component.
+        if (pool.Live == 0 && type.IsCollectible)
+        {
+            _pools.Remove(type);
+            _poolsOf.Clear();
+        }
     }
 
     private ComponentPool[] GetPoolsOf(Type type)
@@ -232,7 +255,10 @@ public sealed class SceneComponents
         }
 
         pools = [.. found];
-        _poolsOf[type] = pools;
+        // Nor is such a type remembered for being asked about while the scene has none of it.
+        if (pools.Length > 0 || !type.IsCollectible)
+            _poolsOf[type] = pools;
+
         return pools;
     }
 

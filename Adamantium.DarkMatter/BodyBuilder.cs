@@ -3,7 +3,7 @@ using Adamantium.DarkMatter.Shapes;
 
 namespace Adamantium.DarkMatter;
 
-/// <summary>A body told link by link on the caller's stack - its <see cref="BodySettings"/> gathered, nothing kept -
+/// <summary>A body told link by link on the caller's stack - its <see cref="BodySettings"/> gathered, nothing stored -
 /// and added by <see cref="Add"/>, as <see cref="PhysicsSimulation.AddBody"/> adds it. Each link gives a new builder
 /// and leaves the one it was told on as it was.</summary>
 public readonly ref struct BodyBuilder
@@ -28,8 +28,11 @@ public readonly ref struct BodyBuilder
 
     public BodyBuilder WithShape(CollisionShape shape) => With(_settings with { Shape = shape });
 
-    /// <summary>The shapes of a body of several, copied when added; the span is not kept past that.</summary>
+    /// <summary>The shapes of a body of several, copied when added; the span is not held past that.</summary>
     public BodyBuilder WithParts(ReadOnlySpan<BodyPart> parts) => With(_settings with { Parts = parts });
+
+    /// <summary>In a frame of reference, whose axes its place, turn, velocity and spin are told in.</summary>
+    public BodyBuilder In(ReferenceFrame frame) => With(_settings with { Frame = frame });
 
     /// <summary>Where its origin stands.</summary>
     public BodyBuilder At(WorldPosition position) => With(_settings with { Position = position });
@@ -55,7 +58,7 @@ public readonly ref struct BodyBuilder
 
     public BodyBuilder WithGravityScale(float gravityScale) => With(_settings with { GravityScale = gravityScale });
 
-    /// <summary>Kept awake at rest.</summary>
+    /// <summary>Stays awake at rest.</summary>
     public BodyBuilder NeverSleeping() => With(_settings with { CanSleep = false });
 
     /// <summary>The caller's own, given back by <see cref="PhysicsSimulation.DataOf(BodyId)"/>.</summary>

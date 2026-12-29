@@ -6,7 +6,6 @@ using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
 using Adamantium.Imaging.Png;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Fonts;
 
@@ -33,10 +32,10 @@ internal sealed class ColorBitmapAtlas : DisposableObject
     public ColorBitmapAtlas(IGraphicsDevice device)
     {
         _device = device;
-        _maxLayers = device.Adapter.AdapterProperties.Limits.MaxImageArrayLayers;
+        _maxLayers = device.Adapter.MaxTextureArrayLayers;
     }
 
-    public Texture Texture => _layers?.Texture;
+    public ITexture Texture => _layers?.Texture;
 
     public uint LayersTaken
     {
@@ -279,12 +278,11 @@ internal sealed class ColorBitmapAtlas : DisposableObject
             ArrayLayers = InitialLayerCount,
             MipLevels = Levels,
             Samples = MSAALevel.None,
-            Format = Format.R8G8B8A8_UNORM,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit,
+            Format = PixelFormat.R8G8B8A8_UNORM,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource,
             Dimension = TextureDimension.Texture2D
         }, _maxLayers, "Color Glyph Atlas");
     }

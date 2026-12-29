@@ -108,7 +108,7 @@ public class ReferenceSceneTests
     // goes as its square.
     [TestCase(CombineRule.Maximum, 0.5f, 0.15f)]
     [TestCase(CombineRule.Average, 0.25f, 0.05f)]
-    public void Ball_BouncesToTheHeightItsRestitutionKeeps(CombineRule rule, float kept, float tolerance)
+    public void Ball_BouncesToTheHeightItsRestitutionKeeps(CombineRule rule, float combined, float tolerance)
     {
         var scene = new SceneBuilder();
         scene.AddGround();
@@ -131,7 +131,7 @@ public class ReferenceSceneTests
         }
 
         Assert.That(bounced, Is.True);
-        Assert.That(highest - 0.5f, Is.EqualTo(kept * kept * 2f).Within(tolerance));
+        Assert.That(highest - 0.5f, Is.EqualTo(combined * combined * 2f).Within(tolerance));
     }
 
     [Test]
@@ -208,7 +208,7 @@ public class ReferenceSceneTests
     }
 
     [Test]
-    public void LargePyramidKeptAwake_Stands()
+    public void LargePyramidNeverAsleep_Stands()
     {
         var scene = new SceneBuilder(new PhysicsSettings { TimeToSleep = float.MaxValue });
         scene.AddGround();

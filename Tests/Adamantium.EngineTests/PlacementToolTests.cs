@@ -180,9 +180,34 @@ public class PlacementToolTests
     [Test]
     public void AnObject_RestsOnThePointByItsLowestPoint_UpBeingMinusY()
     {
-        var position = PlacementTool.RestOn(new WorldPosition(3, 0, 4), 0.5f);
+        var position = PlacementTool.RestOn(new WorldPosition(3, 0, 4), 0.5f, Quaternion<double>.Identity);
 
         Assert.That(position, Is.EqualTo(new WorldPosition(3, -0.5, 4)));
+    }
+
+    // On a gravity source up is away from its middle, whichever side of it that is and whatever part of it is met.
+    [TestCase(0, -1, 0)]
+    [TestCase(0, 1, 0)]
+    [TestCase(0.6, 0, -0.8)]
+    [TestCase(-0.48, 0.6, 0.64)]
+    public void OnAGravitySource_AnObjectStandsUpright(double x, double y, double z)
+    {
+        var globe = new Adamantium.ECS.Entity(null, "Globe");
+        globe.Transform.Position = new WorldPosition(1e9, 2e8, -3e9);
+        globe.AddComponent(new TestGravitySource());
+        var piece = new Adamantium.ECS.Entity(globe, "Piece");
+        var up = new Vector3<double>(x, y, z);
+        var point = globe.Transform.Position + up * 1000;
+
+        var turn = PlacementTool.UprightTurn(piece, point);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That((Vector3<double>.Transform(-Vector3<double>.UnitY, turn) - up).Length(), Is.LessThan(1e-9));
+            Assert.That((PlacementTool.RestOn(point, 0.5f, turn) - (point + up * 0.5)).Length(), Is.LessThan(1e-5));
+            Assert.That(PlacementTool.UprightTurn(new Adamantium.ECS.Entity(null, "Box"), point),
+                Is.EqualTo(Quaternion<double>.Identity), "upright in the world anywhere else");
+        });
     }
 
     // A drag carried over the scene leads the ghost, the pointer being the drag's; dropped, it goes down where it was
@@ -230,6 +255,38 @@ public class PlacementToolTests
             Assert.That(outcome.Placed, Is.False);
             Assert.That(outcome.Finished, Is.True);
         });
+    }
+
+    [Test]
+    public void AGhostWithPlacesOfItsOwn_GoesDownThere_WhateverIsUnderThePointer()
+    {
+        var (tools, output, scene) = GuidedScene();
+        scene.LookFrom(new WorldPosition(0, -10, -20), new WorldPosition(0, -10, 0));
+        var own = new WorldPosition(5e9, -3e9, 7e9);
+        var placement = new PlacementTool(new Adamantium.ECS.Entity(null, "Dropped")) { Snap = new PlaceOfItsOwn(own) };
+        var outcome = new Outcome(placement);
+        tools.Tool = placement;
+
+        placement.Guide(output, new Vector2F(400, 10));
+        tools.Update(new Adamantium.Core.AppTime());
+        var led = placement.Position;
+        placement.PlaceWhereGuided();
+        tools.Update(new Adamantium.Core.AppTime());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(led, Is.EqualTo(own));
+            Assert.That(outcome.Placed, Is.True);
+        });
+    }
+
+    private sealed class PlaceOfItsOwn(WorldPosition place) : IPlacementSnap
+    {
+        public bool TrySnap(Adamantium.ECS.Scene scene, in PickRay ray, out WorldPosition point)
+        {
+            point = place;
+            return true;
+        }
     }
 
     private sealed class Outcome

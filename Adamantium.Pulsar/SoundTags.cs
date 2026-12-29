@@ -5,5 +5,5 @@ namespace Adamantium.Pulsar;
 public readonly record struct SoundTags(string Title, string Artist, string Album)
 {
     /// <summary>Whether it says anything.</summary>
-    public bool IsEmpty => Title == null && Artist == null && Album == null;
+    public bool IsEmpty => string.IsNullOrEmpty(Title) && string.IsNullOrEmpty(Artist) && string.IsNullOrEmpty(Album);
 }

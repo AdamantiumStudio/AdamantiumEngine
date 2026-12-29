@@ -4,28 +4,37 @@ using Adamantium.Core;
 using Adamantium.Core.Shared;
 using Adamantium.EffectsCompiler;
 using Adamantium.Graphics.Core.EffectsFramework;
+using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
-using Adamantium.Vulkan.Core.Interop;
-using Buffer = Adamantium.Vulkan.Core.Buffer;
 using EffectTechnique = Adamantium.Graphics.Core.EffectsFramework.EffectTechnique;
-using Image = Adamantium.Vulkan.Core.Image;
 
 namespace Adamantium.Graphics.Core;
 
 public interface IDrawableDevice
 {
-    bool BeginDraw(float depth = 0f, uint stencil = 0, Action<CommandBuffer> beforeRenderPass = null);
+    /// <summary>Begins the frame; <paramref name="beforeRenderPass"/> runs before its pass opens: uploads, compute work.</summary>
+    bool BeginDraw(float depth = 0f, uint stencil = 0, Action beforeRenderPass = null);
 
     /// <summary>Why the last <see cref="BeginDraw"/> returned false (a device/surface error), else null.</summary>
     string LastFrameError { get; }
 
     /// <summary>Opens a rendering pass on the targets set; <paramref name="keepDepth"/> clears the colors but loads the
     /// depth the buffer holds, for a pass tested against a scene drawn before.</summary>
-    void BeginRendering(CommandBuffer commandBuffer, bool continueRendering = false, float depth = 0f, uint stencil = 0,
-        bool keepDepth = false);
+    void BeginRendering(bool continueRendering = false, float depth = 0f, uint stencil = 0, bool keepDepth = false);
+
+    /// <summary>Draws from here into what <paramref name="description"/> names, at its target origin, until <see cref="EndRendering"/>, the rendering open before set aside; its viewports and scissors are set after, by the caller.</summary>
+    void BeginRendering(in RenderingDescription description);
+
+    /// <summary>Ends the rendering <see cref="BeginRendering(in RenderingDescription)"/> began, leaves its targets to be read by shaders, and goes on with the rendering set aside as it was: its targets, depth, samples, target origin, viewports and scissors.</summary>
+    void EndRendering();
+
+    /// <summary>Copies <paramref name="from"/> of <paramref name="source"/>, drawn into, scaled over <paramref name="into"/> of <paramref name="target"/>'s first level, read by shaders before and after; a region of negative height is taken upside down; drawing goes on.</summary>
+    void CopyRegion(ITexture source, Rectangle<int> from, ITexture target, Rectangle<int> into, TextureFilter filter);
+
+    /// <summary>Copies the whole of <paramref name="source"/>, drawn into, over the whole of <paramref name="target"/> to be shown; the source is left to be drawn into again.</summary>
+    void BlitImage(ITexture source, ITexture target);
     
     void EndDraw();
 
@@ -34,15 +43,18 @@ public interface IDrawableDevice
     void FrameEnded();
 
     /// <summary>Blocks until the device has completed all pending work (e.g. before reading a target back).</summary>
-    Result DeviceWaitIdle();
+    GraphicsResult DeviceWaitIdle();
 
     /// <summary>Blocks until every frame THIS device still has in flight has retired. The VkDevice is shared by every
     /// window and by the resource loader, so <see cref="DeviceWaitIdle"/> to rebuild one window's swapchain also stops
     /// the other windows and any upload in progress; this waits on this device's own frame fences and nothing else.</summary>
-    Result WaitForFramesInFlight(ulong timeout);
+    GraphicsResult WaitForFramesInFlight(ulong timeout);
 
     void Draw(ulong vertexCount, uint instanceCount, uint firstVertex = 0, uint firstInstance = 0);
-    
+
+    /// <summary>Binds <paramref name="vertexBuffer"/> and draws <paramref name="vertexCount"/> vertices, with no index buffer.</summary>
+    void Draw(IBuffer vertexBuffer, uint vertexCount, uint instanceCount = 1);
+
     void DrawIndexed(IBuffer vertexBuffer, IBuffer indexBuffer, uint instanceCount = 1, uint indexCount = 0);
 
     /// <summary>Draws what <see cref="IDynamicStateDevice.SetVertexBuffers"/> and
@@ -56,16 +68,6 @@ public interface IDrawableDevice
     void DrawMeshTasks(uint groupCountX, uint groupCountY = 1, uint groupCountZ = 1);
 }
 
-public interface IDestroyableDevice
-{
-    void Destroy(Buffer buffer);
-    void Destroy(DeviceMemory deviceMemory);
-    void Destroy(Image image);
-    void Destroy(ImageView imageView);
-    void Destroy(SwapchainKHR swapchain);
-    void Destroy(Semaphore semaphore);
-}
-
 public interface IDynamicStateDevice
 {
     bool DepthTestEnabled { get; set; }
@@ -74,41 +76,41 @@ public interface IDynamicStateDevice
     
     bool ColorBlendEnabled { get; set; }
     
-    ColorComponentFlagBits ColorComponentFlags { get; set; }
+    ColorWriteMask ColorComponentFlags { get; set; }
     
     MSAALevel MSAALevel { get; set; }
         
     bool AlphaToCoverageEnable { get; set; }
     
-    PolygonMode PolygonMode { get; set; }
-    
-    CullModeFlagBits CullMode { get; set; }
+    FillMode PolygonMode { get; set; }
+
+    CullMode CullMode { get; set; }
     
     bool IsWireFrame { get; set; }
         
-    VkSampleMask[] SampleMask { get; set; }
+    uint[] SampleMask { get; set; }
 
     Single LineWidth { get; set; }
 
-    FrontFace FrontFace { get; set; }
+    WindingOrder FrontFace { get; set; }
 
-    /// <summary>How many control points make one patch of a <see cref="Vulkan.Core.PrimitiveTopology.PatchList"/>: what
+    /// <summary>How many control points make one patch of a <see cref="PrimitiveType.PatchList"/>: what
     /// a tessellated pass draws. From 1 to the device's maxTessellationPatchSize, and the size of the input patch of
     /// the pass's hull shader.</summary>
     uint PatchControlPoints { get; set; }
 
     /// <summary>Where the domain shader's tessellation coordinates start: the corner of the domain at (0, 0).</summary>
-    TessellationDomainOrigin TessellationDomainOrigin { get; set; }
+    TessellationOrigin TessellationDomainOrigin { get; set; }
 
-    ColorBlendEquationEXT ColorBlendEquation { get; set; }
+    BlendEquation ColorBlendEquation { get; set; }
 
     /// <summary>How each color target blends, in the order they were set, when they blend apart; null, or a target past
     /// its end, blends by <see cref="ColorBlendEquation"/>.</summary>
-    ColorBlendEquationEXT[] TargetBlendEquations { get; set; }
+    BlendEquation[] TargetBlendEquations { get; set; }
     
     bool DepthWriteEnable { get; set; }
 
-    CompareOp DepthCompareFunction { get; set; }
+    CompareFunction DepthCompareFunction { get; set; }
 
     bool DepthBoundsTestEnabled { get; set; }
         
@@ -126,16 +128,16 @@ public interface IDynamicStateDevice
     float DepthBiasClamp { get; set; }
 
     /// <summary>Whether draws hold each fragment's depth to the depth range instead of clipping at the near and far
-    /// planes; only where <see cref="MainGraphicsDevice.IsDepthClampEnabled"/>.</summary>
+    /// planes; only where <see cref="IMainGraphicsDevice.IsDepthClampEnabled"/>.</summary>
     bool DepthClampEnable { get; set; }
 
     bool StencilTestEnabled { get; set; }
 
     /// <summary>Stencil comparison, the value compared against, and what a passing fragment writes back - for marking
     /// COVERAGE: one pass writes its reference where it drew, a later pass draws only where the mark is absent.</summary>
-    CompareOp StencilCompareOp { get; set; }
+    CompareFunction StencilCompareOp { get; set; }
 
-    StencilOp StencilPassOp { get; set; }
+    StencilOperation StencilPassOp { get; set; }
 
     uint StencilReference { get; set; }
 
@@ -145,19 +147,19 @@ public interface IDynamicStateDevice
 
     bool LogicOperationsEnabled { get; set; }
         
-    LogicOp LogicOperation { get; set; }
-    
-    public void SetViewports(params System.ReadOnlySpan<Viewport> viewports);
+    LogicOperation LogicOperation { get; set; }
 
-    public void SetScissors(params System.ReadOnlySpan<Rect2D> scissors);
+    public void SetViewports(params System.ReadOnlySpan<Viewport<float>> viewports);
+
+    public void SetScissors(params System.ReadOnlySpan<Rectangle<int>> scissors);
 
     /// <summary>The viewports set last, in the coordinates they were given in: a view of the device's own, not a copy,
     /// valid until they are set again.</summary>
-    System.ReadOnlySpan<Viewport> CurrentViewports { get; }
+    System.ReadOnlySpan<Viewport<float>> CurrentViewports { get; }
 
     /// <summary>The scissors set last, in the coordinates they were given in: a view of the device's own, not a copy,
     /// valid until they are set again.</summary>
-    System.ReadOnlySpan<Rect2D> CurrentScissors { get; }
+    System.ReadOnlySpan<Rectangle<int>> CurrentScissors { get; }
 
     bool RasterizerDiscardEnabled { get; set; }
 
@@ -167,13 +169,13 @@ public interface IDynamicStateDevice
     /// <summary>Resets depth only, not stencil, to <paramref name="depth"/> inside one rectangle of the attachment,
     /// mid-pass; the rectangle is in the coordinates scissors are given in. By default the farthest a scene's depth has:
     /// 0, the depth being reversed.</summary>
-    void ClearDepthInRect(Rect2D rect, float depth = 0f);
+    void ClearDepthInRect(Rectangle<int> area, float depth = 0f);
 
     /// <summary>Suspends the render pass mid-frame, so transfer work goes into the same command buffer. Pair with
     /// <see cref="ResumeRendering"/>.</summary>
     void SuspendRendering();
 
-    /// <summary>Re-opens the pass <see cref="SuspendRendering"/> suspended, keeping what the target holds.</summary>
+    /// <summary>Re-opens the pass <see cref="SuspendRendering"/> suspended, keeping what the target holds and the depth it wrote.</summary>
     void ResumeRendering();
 
     /// <summary>Dispatches the bound compute shader; recorded outside a rendering pass.</summary>
@@ -187,20 +189,24 @@ public interface IDynamicStateDevice
     /// <summary>Whether the work <see cref="SubmitCompute"/> gave <paramref name="value"/> for is done on the card.</summary>
     bool IsAsideDone(ulong value);
 
-    /// <summary>A draw whose counts come from <paramref name="indirectBuffer"/> (VkDrawIndirectCommand, 16 bytes each).
-    /// </summary>
+    /// <summary>A draw whose four counts come from <paramref name="indirectBuffer"/>, 16 bytes each.</summary>
     void DrawIndirect(IBuffer vertexBuffer, IBuffer indirectBuffer, uint drawCount = 1, uint stride = 16);
 
     /// <summary><paramref name="drawCount"/> draws whose counts come from <paramref name="indirectBuffer"/> from
-    /// <paramref name="offset"/> on (VkDrawIndirectCommand, 16 bytes each), with no vertex buffer: for passes that read
+    /// <paramref name="offset"/> on (four counts, 16 bytes each), with no vertex buffer: for passes that read
     /// their vertices by address. More than one draw, or a draw naming a first instance other than zero, needs
-    /// <see cref="MainGraphicsDevice.IsMultiDrawIndirectEnabled"/>; at most <see cref="MainGraphicsDevice.MaxDrawIndirectCount"/>
-    /// draws at once.</summary>
+    /// <see cref="IMainGraphicsDevice.IsMultiDrawIndirectEnabled"/>; at most
+    /// <see cref="IMainGraphicsDevice.MaxDrawIndirectCount"/> draws at once.</summary>
     void DrawIndirect(IBuffer indirectBuffer, ulong offset, uint drawCount, uint stride = 16);
 
+    /// <summary>An indexed draw whose five counts - indices, instances, the first index, the vertex offset, the first
+    /// instance - come from <paramref name="indirectBuffer"/> at <paramref name="offset"/>, 20 bytes. A first instance
+    /// other than zero needs <see cref="IMainGraphicsDevice.IsMultiDrawIndirectEnabled"/>.</summary>
+    void DrawIndexedIndirect(IBuffer vertexBuffer, IBuffer indexBuffer, IBuffer indirectBuffer, ulong offset = 0);
+
     /// <summary>A buffer memory barrier on the current frame's command buffer.</summary>
-    void BufferBarrier(IBuffer buffer, PipelineStageFlagBits2 srcStage, AccessFlagBits2 srcAccess,
-        PipelineStageFlagBits2 dstStage, AccessFlagBits2 dstAccess);
+    void BufferBarrier(IBuffer buffer, PipelineStages srcStage, MemoryAccess srcAccess,
+        PipelineStages dstStage, MemoryAccess dstAccess);
 
     /// <summary>Where the top-left corner of the target being drawn into lies in the coordinates viewports and scissors
     /// are given in; zero unless the target holds one region of the surface.</summary>
@@ -215,12 +221,6 @@ public interface IDynamicStateDevice
     void SetIndexBuffer(IBuffer indexBuffer);
 
     void SetVertexBuffers(params ReadOnlySpan<IBuffer> vertexBuffers);
-    
-    Queue GraphicsQueue { get; }
-
-    /// <summary>The lock every submit and present on <see cref="GraphicsQueue"/> goes under: another device may hold the
-    /// same queue.</summary>
-    object GraphicsQueueLock { get; }
 
     IRenderTarget CurrentRenderTarget { get; }
     
@@ -229,11 +229,13 @@ public interface IDynamicStateDevice
     UInt32 CurrentFrame { get; }
 }
 
-public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, IDestroyableDevice, IDisposable
+public interface IGraphicsDevice: IDrawableDevice, IDynamicStateDevice, IDisposable
 {
     Guid DeviceId { get; }
     
     uint MaxFramesInFlight { get; }
+
+    bool IsClipSpaceYUp { get; }
 
     /// <summary>Frames this device has BEGUN, counted after each one's fence wait. Deferred disposal reads it to know
     /// when whatever was in flight at hand-over time has certainly retired. Zero on a device that never draws.</summary>
@@ -268,28 +270,30 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     
     IEffectPass CreateEffectPass(Logger logger, Effect effect, EffectTechnique technique, EffectData.Pass pass, string name);
 
-    void BindShader(CommandBuffer cmd, ShaderStageFlagBits stage, ShaderEXT shader);
-
-    /// <summary>Bind a pass.s stages in ONE call. vkCmdBindShadersEXT takes arrays; binding them one at a time cost a
-    /// marshaled call per stage, four times per pass switch, on every frame.</summary>
-    void BindShaders(CommandBuffer cmd, ShaderStageFlagBits[] stages, ShaderEXT[] shaders);
-
-    /// <summary>Are these shader objects of a pass already bound to the current command buffer? A run of draws of one
-    /// material, or of effects of the same data, re-bound the same handles per draw, and every bind is a marshaled call.
-    /// </summary>
-    bool ShadersBoundFor(object shaders);
-
-    /// <summary>Remember that these shaders of a pass are now bound to the current command buffer.</summary>
-    void ShadersBound(object shaders);
-
-    CommandBuffer CurrentCommandBuffer { get; }
+    /// <summary>The shaders of <paramref name="pass"/> for these Y'CbCr conversions, unmade until their Create;
+    /// <see cref="IMainGraphicsDevice.EffectPassShaders"/> shares them.</summary>
+    IEffectPassShaders CreateEffectPassShaders(EffectData data, EffectData.Pass pass, string effectName,
+        string techniqueName, string passName, YCbCrConversion[] conversions);
 
     /// <summary>Whether this device can record draws with <see cref="BeginRecording"/> and execute them in its pass.</summary>
     bool SupportsRecordedCommands { get; }
 
+    ulong VideoMemorySize { get; }
+
+    /// <summary>Compiles the application's shaders before anything is shown; returns once they are known compiled.</summary>
+    void EnsureShadersCompiled();
+
+    int ShaderCompileResultsVersion { get; }
+
     /// <summary>GPU time of the last finished frame, from its first command to its last, in milliseconds; work other
     /// queues ran in between counts too. 0 when the device cannot time.</summary>
     double LastGpuFrameMs { get; }
+
+    ulong DeviceMemoryBytes { get; }
+
+    ulong DeviceMemoryBudgetBytes { get; }
+
+    double LastFenceWaitMs { get; }
 
     /// <summary>Sends the draws that follow into a secondary command buffer for this frame slot instead of the frame's
     /// own, until <see cref="EndRecording"/>: <paramref name="into"/> recorded over when it is this device's recording for
@@ -312,39 +316,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <summary>Executes recorded draws in the frame's render pass. They must be recorded for this frame slot.</summary>
     void ExecuteRecorded(IRecordedCommands commands);
 
-    /// <summary>
-    /// Records a short piece of work with <paramref name="record"/> and submits it at once, ahead of the frame: it waits
-    /// for <paramref name="wait"/> to reach <paramref name="waitValue"/> and signals each of <paramref name="signals"/> as
-    /// soon as it is done, not when the whole frame is. Outside a render pass. Anything but Success means nothing was
-    /// submitted and nothing will be signaled.
-    /// </summary>
-    Result SubmitAside(Action<CommandBuffer> record, Semaphore wait, PipelineStageFlagBits2 waitStage, ulong waitValue,
-        IReadOnlyList<SemaphoreSignal> signals);
+    /// <summary>The next submit waits for the timeline to reach the value before the stage.</summary>
+    void WaitForTimeline(TimelineSemaphore timeline, ulong value, PipelineStages stage);
 
-    /// <summary>As the other <c>SubmitAside</c>, waiting for each of <paramref name="waits"/>.</summary>
-    Result SubmitAside(Action<CommandBuffer> record, IReadOnlyList<SemaphoreWait> waits,
-        IReadOnlyList<SemaphoreSignal> signals);
-
-    /// <summary>Register a semaphore the next <see cref="IDrawableDevice.Submit"/> must wait on (timelineValue=0 for
-    /// binary).</summary>
-    void AddWaitSemaphore(Semaphore semaphore, PipelineStageFlagBits2 stage, ulong timelineValue = 0);
-
-    /// <summary>Register a semaphore the next <see cref="IDrawableDevice.Submit"/> must signal (timelineValue=0 for
-    /// binary).</summary>
-    void AddSignalSemaphore(Semaphore semaphore, ulong timelineValue = 0);
-
-    /// <summary>A timeline semaphore at 0: what work on one queue signals and work on another waits for. Let go of with
-    /// Destroy.</summary>
-    Semaphore CreateTimelineSemaphore();
-
-    /// <summary>The value the GPU has brought <paramref name="timeline"/> to so far.</summary>
-    ulong TimelineValueOf(Semaphore timeline);
-
-    /// <summary>Opens rendering into every layer of one mip <paramref name="level"/> of <paramref name="target"/> at once,
-    /// over the level's size, without depth: a draw sends each instance into its layer by
-    /// <c>SV_RenderTargetArrayIndex</c>. The level must be in <c>ColorAttachmentOptimal</c>; closed by
-    /// <c>SuspendRendering</c>.</summary>
-    void BeginRendering(ITexture target, uint level);
+    /// <summary>The next submit brings the timeline to the value once its work is done.</summary>
+    void SignalTimeline(TimelineSemaphore timeline, ulong value);
 
     /// <summary>Copies <paramref name="source"/>, of one sample, drawn into and left as an attachment - a target, or the
     /// texture a target of many samples is resolved into - into the first level of one <paramref name="layer"/> of
@@ -362,11 +338,20 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// </exception>
     void CopyIntoTexture(IBuffer source, ITexture target);
 
+    /// <summary>Copies <paramref name="source"/>, of one sample, drawn into and left as an attachment, into the rows of a
+    /// <paramref name="width"/> by <paramref name="height"/> picture, for the processor to read. Outside rendering.</summary>
+    /// <exception cref="ArgumentException">The texture is of many samples, the buffer is not made to be copied into, or the
+    /// picture does not fit in it.</exception>
+    void CopyIntoBuffer(ITexture source, IBuffer target, uint width, uint height);
+
+    /// <summary>Makes every level of <paramref name="texture"/> below the first, in every layer, from the one above, read by shaders before and after; drawing goes on.</summary>
+    void FillMipmaps(ITexture texture);
+
     /// <summary>Transitions <paramref name="target"/> to be drawn into anew: what it held is let go.</summary>
     void TransitionToRenderTarget(IRenderTarget target);
 
-    /// <summary>Transitions <paramref name="target"/>, drawn into, to be read by a shader.</summary>
-    void TransitionToShaderRead(IRenderTarget target);
+    /// <summary>Transitions <paramref name="target"/>, drawn into, to be read by a shader: the texture it resolves into, and with <paramref name="everySample"/> its own samples too.</summary>
+    void TransitionToShaderRead(IRenderTarget target, bool everySample = false);
 
     /// <summary>Transitions <paramref name="target"/>, read before, to be blended over what it holds.</summary>
     void TransitionToBlend(IRenderTarget target);
@@ -386,30 +371,10 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// <see cref="IDynamicStateDevice.ResumeRendering"/>.</summary>
     void CopyDepthBuffer(IDepthStencilBuffer into);
 
-    nuint MapMemory(DeviceMemory memory, ulong offset, ulong size, MemoryMapFlagBits flags);
-
-    public void UnmapMemory(DeviceMemory memory);
-    
     public IEffectPass CurrentEffectPass { get; set; }
 
-    /// <param name="shaderCreateInfo">What the shader is made from.</param>
-    /// <param name="name">Readable identity of the shader (effect.technique.pass.stage) - names its binary-cache file.</param>
-    ShaderEXT CreateShader(ShaderCreateInfoEXT shaderCreateInfo, string name = null);
-
-    void DestroyShader(ShaderEXT shaderObject);
-
-    CommandBuffer BeginSingleTimeCommand();
-
-    /// <summary>Gives back a single-time scope begun but not to be submitted: its command buffer freed, the submission
-    /// lock released.</summary>
-    void AbandonSingleTimeCommand(CommandBuffer commandBuffer);
-
-    void EndSingleTimeCommand(CommandBuffer commandBuffer);
-
     Color ClearColor { get; set; }
-    
-    Device LogicalDevice { get; }
-    
+
     GraphicsAdapter Adapter { get; }
     
     GraphicsPresenter Presenter { get; set; }
@@ -425,20 +390,27 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
 
     /// <summary>Holds this frame back, when asked before EndDraw: no swapchain image is acquired and nothing is presented,
     /// so the window keeps showing the last frame, while the frame's work is still submitted. For a frame drawn
-    /// incomplete that the next one draws whole. A render-target presenter owns its image, so its frame is kept.</summary>
+    /// incomplete that the next one draws whole. A render-target presenter owns its image, so its frame stays.</summary>
     void WithholdFrame();
 
     /// <summary>Whether this frame is held back (<see cref="WithholdFrame"/>): set by EndDraw, so a caller can draw the next
     /// one at once where nobody will ask for it - a one-shot render into a texture.</summary>
     bool FrameWithheld { get; }
 
-    MainGraphicsDevice MainDevice { get; }
+    /// <summary>Whether draws were left out of this frame as their shaders are still being made, which a browser does
+    /// beside the drawing: set by EndDraw. It is held back for a moment, then shown as it is; draw the next one until
+    /// it is whole.</summary>
+    bool IsFrameIncomplete { get; }
 
-    Fence GetCurrentFence();
+    IMainGraphicsDevice MainDevice { get; }
 
-    Semaphore GetRenderFinishedSemaphore();
+    TextEdgeSettings TextEdges => MainDevice.Settings.TextEdges;
 
-    PrimitiveTopology PrimitiveTopology { get; set; }
+    IDescriptorManager DescriptorManager { get; }
+
+    int RegisteredResourceCount { get; }
+
+    PrimitiveType PrimitiveTopology { get; set; }
     
     /// <summary>The structure of the vertices drawn, the first buffer's when there are several; null for none.</summary>
     Type VertexType { get; set; }
@@ -456,25 +428,37 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
         uint height, 
         DepthFormat format, 
         MSAALevel msaa,
-        ImageAspectFlagBits imageAspect = ImageAspectFlagBits.DepthBit,
+        TextureAspects imageAspect = TextureAspects.Depth,
         string name = "");
     
     IRenderTarget CreateRenderTarget(UInt32 width, 
         UInt32 height, 
         MSAALevel msaa, 
         SurfaceFormat format, 
-        ImageUsageFlagBits usage = ImageUsageFlagBits.TransferSrcBit,
-        ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal,
+        TextureUsage usage = TextureUsage.CopySource,
+        TextureLayout desiredLayout = TextureLayout.ColorTarget,
         string name = "");
 
-    ITexture CreateTextureFromImage(Image image,
-        UInt32 width, 
-        UInt32 height, 
-        MSAALevel msaa, 
-        SurfaceFormat format, 
-        ImageUsageFlagBits usage = ImageUsageFlagBits.TransferSrcBit,
-        ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal,
-        string name = "");
+    /// <summary>The image of <paramref name="texture"/> on this device, not made yet.</summary>
+    ITextureImplementation CreateTextureImplementation(ITexture texture);
+
+    /// <summary>The memory of <paramref name="buffer"/> on this device, not made yet.</summary>
+    IBufferImplementation CreateBufferImplementation(IBuffer buffer);
+
+    /// <summary>The semaphore of a <see cref="TimelineSemaphore"/> on this device, at 0.</summary>
+    ITimelineImplementation CreateTimelineImplementation();
+
+    /// <summary>The triangles of a <see cref="RayTracingGeometry"/> on this device, not built yet; refused where
+    /// <see cref="IMainGraphicsDevice.IsRayTracingEnabled"/> is false.</summary>
+    IRayTracingGeometryImplementation CreateRayTracingGeometryImplementation();
+
+    /// <summary>The copies of a <see cref="RayTracingScene"/> on this device, none yet; refused where
+    /// <see cref="IMainGraphicsDevice.IsRayTracingEnabled"/> is false.</summary>
+    IRayTracingSceneImplementation CreateRayTracingSceneImplementation();
+
+    /// <summary>A <see cref="Denoiser"/> on this device, still being made; refused where
+    /// <see cref="GraphicsAdapter.SupportsDenoising"/> is false.</summary>
+    IDenoiserImplementation CreateDenoiserImplementation(in DenoiserDescription description);
 
     ITexture CreateTexture(TextureDescription description, byte[] pixelData);
 
@@ -490,32 +474,11 @@ public unsafe interface IGraphicsDevice : IDrawableDevice, IDynamicStateDevice, 
     /// The producer hands off the <paramref name="descriptor"/> after exporting its memory/semaphores.</summary>
     ITexture ImportSharedSurface(SharedSurfaceDescriptor descriptor);
 
-    SurfaceKHR GetOrCreateSurface(PresentationParameters parameters);
+    ISurfaceSharing SurfaceSharing { get; }
 
-    /// <summary>Lets go of the surface <see cref="GetOrCreateSurface"/> held for this window; the last to let go
-    /// destroys it.</summary>
-    void ReleaseSurface(IntPtr outputHandle);
+    /// <summary>A presenter of the parameters' type, of a kind this device can do.</summary>
+    GraphicsPresenter CreatePresenter(PresentationParameters parameters, string name = "");
 
-    void InsertImageMemoryBarrier(CommandBuffer commandBuffer,
-        ITexture texture,
-        AccessFlagBits2 sourceAccessMask,
-        AccessFlagBits2 destinationAccessMask,
-        ImageLayout oldLayout,
-        ImageLayout newLayout,
-        PipelineStageFlagBits2 sourceStageMask,
-        PipelineStageFlagBits2 destinationStageMask);
-
-    /// <summary>The same barrier over one range of mip levels.</summary>
-    void InsertImageMemoryBarrier(CommandBuffer commandBuffer,
-        ITexture texture,
-        AccessFlagBits2 sourceAccessMask,
-        AccessFlagBits2 destinationAccessMask,
-        ImageLayout oldLayout,
-        ImageLayout newLayout,
-        PipelineStageFlagBits2 sourceStageMask,
-        PipelineStageFlagBits2 destinationStageMask,
-        uint baseMipLevel,
-        uint levelCount);
-
-    void SetObjectDebugName(ulong objectHandle, ObjectType objectType, string name);
+    /// <summary>Whether the surface of the output's window can be composed with its alpha.</summary>
+    bool SurfaceComposesWithAlpha(PresentationParameters parameters);
 }

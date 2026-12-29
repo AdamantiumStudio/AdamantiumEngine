@@ -61,7 +61,7 @@ public class StepHookTests
     {
         using var simulation = new PhysicsSimulation();
         var crate = simulation.AddBody(new BodySettings { Shape = Crate, Mass = 10, CanSleep = false });
-        var hover = new HoverHook(crate, simulation.Gravity);
+        var hover = new HoverHook(crate);
         simulation.AddStepHook(hover);
         simulation.Start();
         var watch = Stopwatch.StartNew();
@@ -87,7 +87,7 @@ public class StepHookTests
     {
         using var simulation = new PhysicsSimulation();
         var crate = simulation.AddBody(new BodySettings { Shape = Crate, Mass = 10 });
-        simulation.AddStepHook(new HoverHook(crate, simulation.Gravity));
+        simulation.AddStepHook(new HoverHook(crate));
         simulation.Step();
 
         simulation.SetKind(crate, BodyKind.Kinematic);
@@ -99,6 +99,25 @@ public class StepHookTests
         {
             Assert.That(simulation.KindOf(crate), Is.EqualTo(BodyKind.Kinematic));
             Assert.That(simulation.LinearVelocityOf(crate), Is.EqualTo(new Vector3F(1, 0, 0)), "pushed by nothing");
+        });
+    }
+
+    // Put elsewhere by a hook, a crate is there from that step on, drawn there and not on its way, as fast as it went.
+    [Test]
+    public void ABodyPutAtAPoseByAHook_JumpsThere()
+    {
+        using var simulation = new PhysicsSimulation(new PhysicsSettings { Gravity = Vector3F.Zero });
+        var crate = simulation.AddBody(new BodySettings { Shape = Crate, Mass = 10 });
+        simulation.SetLinearVelocity(crate, new Vector3F(1, 0, 0));
+        simulation.AddStepHook(new PutHook(crate, new Pose(new WorldPosition(0, 50, 0))));
+
+        simulation.Step();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(simulation.PoseOf(crate).Position.Y, Is.EqualTo(50).Within(1e-6));
+            Assert.That(simulation.InterpolatedPoseOf(crate).Position.Y, Is.EqualTo(50).Within(1e-6), "drawn there");
+            Assert.That(simulation.LinearVelocityOf(crate).X, Is.EqualTo(1f).Within(1e-3f));
         });
     }
 
@@ -116,5 +135,51 @@ public class StepHookTests
         simulation.Step();
 
         Assert.That((bool[])[before, watcher.LastContained], Is.EqualTo((bool[])[true, false]));
+    }
+
+    // A crate held over a field of mud a meter and a half below its center looks down from a hook: the ray meets the
+    // field under it, a ball swept down stops on it, the crate's own box is passed over, and the surface is told.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void AStepHook_LooksDownAtTheGroundAsTheStepSeesIt(bool onItsOwnThread)
+    {
+        using var simulation = new PhysicsSimulation(new PhysicsSettings { Gravity = Vector3F.Zero });
+        var flat = new float[9 * 9];
+        simulation.AddBody(new BodySettings
+        {
+            Kind = BodyKind.Static, Shape = new HeightFieldCollisionShape(9, 9, flat, 1f, 1f),
+            Material = PhysicsMaterial.Default with { Surface = "Mud" }
+        });
+        var crate = simulation.AddBody(new BodySettings { Shape = Crate, Position = new WorldPosition(0.3, 1.5, -0.2) });
+        var look = new LookDownHook(crate);
+        simulation.AddStepHook(look);
+        if (onItsOwnThread)
+        {
+            simulation.Start();
+            var watch = Stopwatch.StartNew();
+            while (look.Steps < 2 && watch.Elapsed.TotalSeconds < 5)
+            {
+                simulation.Update();
+                Thread.Sleep(5);
+            }
+
+            simulation.Stop();
+        }
+        else
+        {
+            simulation.Step();
+            simulation.Step();
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(look.RayMet, "the ray meets the field");
+            Assert.That(look.Ray.Distance, Is.EqualTo(1.5f).Within(1e-3f));
+            Assert.That(look.Ray.Normal.Y, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(look.Ray.Body, Is.Not.EqualTo(crate));
+            Assert.That(look.SweepMet, "the swept ball meets the field");
+            Assert.That(look.Sweep.Distance, Is.EqualTo(1.25f).Within(2e-3f), "its bottom on the ground");
+            Assert.That(look.Surface, Is.EqualTo("Mud"));
+        });
     }
 }

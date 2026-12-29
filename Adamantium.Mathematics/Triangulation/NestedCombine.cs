@@ -11,7 +11,7 @@ namespace Adamantium.Mathematics.Triangulation;
 /// </summary>
 internal static class NestedCombine
 {
-    /// <summary>The rings bounding what <paramref name="mode"/> keeps, each a new array turned so the kept side is on
+    /// <summary>The rings bounding what <paramref name="mode"/> keeps, each a new array turned so what it keeps is on
     /// its left; the rings of both areas must keep clear of one another.</summary>
     public static List<Vector2<double>[]> Combine(RingArea first, RingArea second, AreaCombineMode mode)
     {
@@ -33,17 +33,17 @@ internal static class NestedCombine
             windingFirst[ring] = outFirst + (areas[ring] == 0 ? turn : 0);
             windingSecond[ring] = outSecond + (areas[ring] == 1 ? turn : 0);
 
-            var keptInside = OverlayGraph.Keeps(mode, OverlayGraph.Inside(windingFirst[ring], first.Rule),
+            var isFilledInside = OverlayGraph.IsFilled(mode, OverlayGraph.Inside(windingFirst[ring], first.Rule),
                 OverlayGraph.Inside(windingSecond[ring], second.Rule));
-            var keptOutside = OverlayGraph.Keeps(mode, OverlayGraph.Inside(outFirst, first.Rule),
+            var isFilledOutside = OverlayGraph.IsFilled(mode, OverlayGraph.Inside(outFirst, first.Rule),
                 OverlayGraph.Inside(outSecond, second.Rule));
-            if (keptInside == keptOutside)
+            if (isFilledInside == isFilledOutside)
             {
                 continue;
             }
 
             var copy = (Vector2<double>[])rings[ring].Clone();
-            if (turn > 0 != keptInside)
+            if (turn > 0 != isFilledInside)
             {
                 Array.Reverse(copy);
             }

@@ -125,9 +125,9 @@ public readonly ref struct BodyActions
         return this;
     }
 
-    public BodyActions SetMass(float mass, float density)
+    public BodyActions SetMass(float mass, float density, Vector3F? centerOfMass = null)
     {
-        _simulation.SetMass(Id, mass, density);
+        _simulation.SetMass(Id, mass, density, centerOfMass);
         return this;
     }
 

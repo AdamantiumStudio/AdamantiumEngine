@@ -4,13 +4,10 @@ using Adamantium.Imaging;
 
 namespace Adamantium.Graphics;
 
-/// <summary>An <see cref="ISharedSurfaceProducer"/> for a consumer that shares no GPU memory with this process - on
-/// another GPU, or on a driver that shares none between processes: each frame is copied by the GPU into memory shared
-/// through a file (<see cref="SharedHandleType.HostMemory"/>), into the slot the consumer read last - straight there where
-/// the device imports that memory, else through a buffer of its own, on any device. Once the copy is
-/// done the slot's counter says which frame it holds, and its size; the consumer writes the frame it read. The ring's
-/// slots are as large as the largest screen's frame, so a new size of the frames is only new descriptors of the same
-/// memory, handed over with its first frame in it; a frame larger than that gets a new ring.</summary>
+/// <summary>A producer for a consumer that shares no GPU memory with this process: the GPU copies each frame into memory
+/// shared through a file (<see cref="SharedHandleType.HostMemory"/>), whatever graphics API either side uses.</summary>
+/// <remarks>A new size of the frames is only new descriptors of the same memory, handed over with its first frame in it;
+/// a frame larger than a slot gets a new ring.</remarks>
 public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
 {
     private readonly ISharedSurfaceConsumer _consumer;
@@ -34,9 +31,8 @@ public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
     private uint[] _widths = [];
     private uint[] _heights = [];
 
-    /// <summary>Copies frames for <paramref name="consumer"/> into a ring whose slots hold a frame of
-    /// <paramref name="largestWidth"/> by <paramref name="largestHeight"/> - the largest screen the consumer shows them
-    /// on; a frame larger than that gets a ring of half again its size.</summary>
+    /// <summary>Copies frames for <paramref name="consumer"/> into slots that hold <paramref name="largestWidth"/> by
+    /// <paramref name="largestHeight"/>, the largest screen the consumer shows them on.</summary>
     public HostMemorySurfaceProducer(ISharedSurfaceConsumer consumer, SurfaceFormat format, uint largestWidth = 0,
         uint largestHeight = 0, uint slotCount = 3)
         : this(consumer, format, largestWidth, largestHeight, slotCount, importSlots: true)
@@ -60,8 +56,17 @@ public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
         _largestFrame = HostFrameRing.FrameBytes(largestWidth, largestHeight, format);
     }
 
+    /// <inheritdoc/>
+    /// <exception cref="ArgumentException">The device is of another card than the frames before it; <see cref="Release"/>
+    /// first.</exception>
     public void Produce(IGraphicsDevice device, ITexture frame, uint width, uint height, bool inDevice)
     {
+        var ring = _ring ?? _pendingRing;
+        if (ring != null && ring.Device.MainDevice != device.MainDevice)
+        {
+            throw new ArgumentException("The frames go through memory another card uses.", nameof(device));
+        }
+
         AnnounceDone();
         HandOverPendingRing();
         if (width == 0 || height == 0 || _pendingRing != null || _resizeFrame != 0)
@@ -131,9 +136,8 @@ public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
 
     private void CopyInto(IGraphicsDevice device, ITexture frame, uint slot, uint width, uint height)
     {
-        _ring.RecordCopy(frame, slot, width, height);
         _timelineValue++;
-        device.AddSignalSemaphore(_ring.Timeline, _timelineValue);
+        _ring.CopyIn(device, frame, slot, width, height, _timelineValue);
         _lastFrame++;
         _written[slot] = _lastFrame;
         _doneAt[slot] = _timelineValue;
@@ -141,8 +145,7 @@ public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
         _heights[slot] = height;
     }
 
-    // The copies done are said in the slots; a frame of the size bound is announced, and the first frame of a new size,
-    // once done, hands over that size's descriptors.
+    // Says the copies done in their slots; the first frame of a new size, once done, hands over that size's descriptors.
     private void AnnounceDone()
     {
         if (_ring == null)
@@ -150,7 +153,7 @@ public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
             return;
         }
 
-        var done = _ring.DoneValue;
+        var done = _ring.Timeline.Value;
         var newest = 0UL;
         var resized = false;
         for (uint slot = 0; slot < _written.Length; slot++)
@@ -220,22 +223,22 @@ public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
         return free;
     }
 
-    // Half again as large as a frame past the largest screen's - a window across two of them, or no screen told - so a
-    // window still growing is not a new ring at each step.
+    // Half again as large as a frame past the largest screen's, so a window still growing is not a new ring at each step.
     private void StartRing(IGraphicsDevice device, ITexture frame, uint width, uint height)
     {
         var frameBytes = HostFrameRing.FrameBytes(width, height, _format);
         var capacity = frameBytes <= _largestFrame ? _largestFrame : frameBytes + frameBytes / 2;
-        _pendingRing = new HostFrameRing(device, capacity, _format, _slotCount, _importSlots);
-        _pendingRing.RecordCopy(frame, 0, width, height);
-        device.AddSignalSemaphore(_pendingRing.Timeline, 1);
+        // Of the device that lasts as long as the main one: the one that draws may go before the ring does.
+        _pendingRing = new HostFrameRing(device.MainDevice.ResourceLoaderDevice, capacity, _format, _slotCount,
+            _importSlots);
+        _pendingRing.CopyIn(device, frame, 0, width, height, 1);
         _pendingWidth = width;
         _pendingHeight = height;
     }
 
     private void HandOverPendingRing()
     {
-        if (_pendingRing == null || _pendingRing.DoneValue == 0)
+        if (_pendingRing == null || _pendingRing.Timeline.Value == 0)
         {
             return;
         }
@@ -270,11 +273,6 @@ public sealed class HostMemorySurfaceProducer : ISharedSurfaceProducer
 
     private static void Retire(HostFrameRing ring)
     {
-        if (ring == null)
-        {
-            return;
-        }
-
-        ring.Device.AddToDeferDisposeQueue(ring);
+        ring?.Device.AddToDeferDisposeQueue(ring);
     }
 }

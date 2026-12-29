@@ -7,7 +7,7 @@ namespace Adamantium.Graphics.Fonts;
 /// <summary>
 /// A shape text is set inside (<see cref="TextLayout.Shape"/>) or flows round (<see cref="TextLayout.ExclusionShapes"/>),
 /// in the layout's units: closed <see cref="Contours"/>, filled even-odd - a ring's hole is outside it, and contours may
-/// cross - kept <see cref="Padding"/> away from. A row of text takes the stretches across that are inside the shape all
+/// cross - held <see cref="Padding"/> away from. A row of text takes the stretches across that are inside the shape all
 /// the way down the row, or that nothing of the shape reaches. The contours are not to change once given; a shape is
 /// asked of one layout at a time.
 /// </summary>
@@ -16,7 +16,7 @@ public sealed class TextShape
     private readonly List<double> _crossings = [];
     private readonly List<(double Left, double Right)> _slice = [];
     private readonly List<(double Left, double Right)> _edges = [];
-    private readonly List<(double Left, double Right)> _kept = [];
+    private readonly List<(double Left, double Right)> _merged = [];
 
     /// <summary>A shape of <paramref name="contours"/>, each closed from its last point to its first.</summary>
     public TextShape(IReadOnlyList<Vector2<double>[]> contours, double padding = 0)
@@ -48,11 +48,11 @@ public sealed class TextShape
                     continue;
                 }
 
-                Keep(spans, from + Padding, edgeLeft - Padding);
+                AddSpan(spans, from + Padding, edgeLeft - Padding);
                 from = Math.Max(from, edgeRight);
             }
 
-            Keep(spans, from + Padding, right - Padding);
+            AddSpan(spans, from + Padding, right - Padding);
         }
     }
 
@@ -136,7 +136,7 @@ public sealed class TextShape
     private static double XAt(Vector2<double> a, Vector2<double> b, double y) =>
         a.X + (y - a.Y) / (b.Y - a.Y) * (b.X - a.X);
 
-    private static void Keep(List<(double Left, double Right)> spans, double left, double right)
+    private static void AddSpan(List<(double Left, double Right)> spans, double left, double right)
     {
         if (right > left)
         {
@@ -147,20 +147,20 @@ public sealed class TextShape
     private void Merge(List<(double Left, double Right)> spans)
     {
         spans.Sort((x, y) => x.Left.CompareTo(y.Left));
-        _kept.Clear();
+        _merged.Clear();
         foreach (var span in spans)
         {
-            if (_kept.Count > 0 && span.Left <= _kept[^1].Right)
+            if (_merged.Count > 0 && span.Left <= _merged[^1].Right)
             {
-                _kept[^1] = (_kept[^1].Left, Math.Max(_kept[^1].Right, span.Right));
+                _merged[^1] = (_merged[^1].Left, Math.Max(_merged[^1].Right, span.Right));
             }
             else
             {
-                _kept.Add(span);
+                _merged.Add(span);
             }
         }
 
         spans.Clear();
-        spans.AddRange(_kept);
+        spans.AddRange(_merged);
     }
 }

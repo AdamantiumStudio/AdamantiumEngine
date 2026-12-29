@@ -32,6 +32,10 @@ namespace Adamantium.EffectsCompiler
          [Key(4)]
          public List<string> Includes;
 
+         /// <summary>What the effect was compiled to, so compiling it again gives the same.</summary>
+         [Key(5)]
+         public EffectTargets Targets;
+
          /// <summary>
          /// Returns a string that represents the current object.
          /// </summary>

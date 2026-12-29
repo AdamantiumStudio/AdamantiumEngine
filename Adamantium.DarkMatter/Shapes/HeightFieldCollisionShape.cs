@@ -8,6 +8,9 @@ namespace Adamantium.DarkMatter.Shapes;
 /// are not there.</summary>
 public sealed class HeightFieldCollisionShape : SurfaceCollisionShape
 {
+    // How near its outer edge, in meters, a point is on it.
+    private const float OnTheRim = 1e-3f;
+
     private readonly float[] _heights;
     private readonly byte[] _activeEdges;
     private readonly float _originX;
@@ -226,6 +229,9 @@ public sealed class HeightFieldCollisionShape : SurfaceCollisionShape
     }
 
     internal override int GetActiveEdges(int triangle) => _activeEdges[triangle];
+
+    internal override bool GoesOnPast(Vector3F point) =>
+        MathF.Abs(point.X) >= -_originX - OnTheRim || MathF.Abs(point.Z) >= -_originZ - OnTheRim;
 
     private Vector3F Sample(int column, int row) =>
         new(_originX + column * SpacingX, _heights[row * ColumnCount + column], _originZ + row * SpacingZ);

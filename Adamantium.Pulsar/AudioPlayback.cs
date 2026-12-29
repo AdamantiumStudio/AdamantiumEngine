@@ -18,7 +18,7 @@ public sealed class AudioPlayback : IDisposable
     private readonly Lock _lock = new();
     private readonly AudioEngine _engine;
     // Null for an engine of the application's, played by its own output.
-    private readonly IAudioOutput _output;
+    private readonly PlaybackOutput _output;
     private readonly SynchronizationContext _context;
     private readonly SpectrumAnalyzer _spectrum = new();
     private readonly Timer _endCheck;
@@ -49,35 +49,38 @@ public sealed class AudioPlayback : IDisposable
     }
 
     /// <summary>To <paramref name="output"/>, started at once - the first play is heard as soon as any - and disposed
-    /// with it.</summary>
+    /// with it. On iOS it runs only while something plays: the system shows an application whose device runs as one
+    /// that plays.</summary>
     public AudioPlayback(IAudioOutput output)
-        : this(new AudioEngine(), output)
+        : this(output, runsOnDemand: OperatingSystem.IsIOS())
     {
-        ArgumentNullException.ThrowIfNull(output);
+    }
+
+    internal AudioPlayback(IAudioOutput output, bool runsOnDemand)
+        : this(new AudioEngine(), output ?? throw new ArgumentNullException(nameof(output)), runsOnDemand)
+    {
     }
 
     /// <summary>Through the application's <paramref name="engine"/>, played by an output of its own, on a bus of its own
     /// under the master.</summary>
     /// <exception cref="InvalidOperationException">The engine has as many buses as it was made for.</exception>
     public AudioPlayback(AudioEngine engine)
-        : this(engine ?? throw new ArgumentNullException(nameof(engine)), null)
+        : this(engine ?? throw new ArgumentNullException(nameof(engine)), null, runsOnDemand: false)
     {
     }
 
-    private AudioPlayback(AudioEngine engine, IAudioOutput output)
+    private AudioPlayback(AudioEngine engine, IAudioOutput output, bool runsOnDemand)
     {
         _engine = engine;
-        _output = output;
         _bus = engine.AddBus(BusId.Master);
-        engine.KeepPlayed(_bus);
+        engine.RecordPlayed(_bus);
         _context = SynchronizationContext.Current;
         _endCheck = new Timer(_ => Refresh(), null, Timeout.Infinite, Timeout.Infinite);
-        // The device is kept until disposed: a play, a pause or a new sound is heard at once, and without a click.
         if (output != null)
         {
             try
             {
-                output.Start(engine);
+                _output = new PlaybackOutput(output, engine, runsOnDemand, NeedsOutput, EndStoppedVoices);
             }
             catch
             {
@@ -226,7 +229,7 @@ public sealed class AudioPlayback : IDisposable
         }
     }
 
-    /// <summary>0 is silence, 1 as it is. Set after disposal, it is kept and plays nothing.</summary>
+    /// <summary>0 is silence, 1 as it is. Set after disposal, it is stored and plays nothing.</summary>
     public float Volume
     {
         get => _volume;
@@ -240,7 +243,7 @@ public sealed class AudioPlayback : IDisposable
             lock (_lock)
             {
                 _volume = value;
-                // Disposed, its bus is gone: a slider's last word after the window closed is kept, and no more.
+                // Disposed, its bus is gone: a slider's last word after the window closed is stored, and no more.
                 if (!_disposed)
                 {
                     _engine.SetVolume(_bus, value, Fade);
@@ -427,7 +430,7 @@ public sealed class AudioPlayback : IDisposable
             }
             else if (_state == AudioPlaybackState.Connecting)
             {
-                // Not played yet: it is not told to play, and what comes is kept for when it is.
+                // Not played yet: it is not told to play, and what comes is held for when it is.
                 _state = AudioPlaybackState.Stopped;
                 _endCheck.Change(Timeout.Infinite, Timeout.Infinite);
             }
@@ -454,7 +457,7 @@ public sealed class AudioPlayback : IDisposable
         RaiseChanged(changed, ended: false);
     }
 
-    /// <summary>To <paramref name="position"/>, kept within the sound; playing or paused it goes on from there.</summary>
+    /// <summary>To <paramref name="position"/>, limited to the sound's length; playing or paused it goes on from there.</summary>
     /// <exception cref="InvalidOperationException">The engine has no voice to spare: it is stopped there.</exception>
     public void Seek(TimeSpan position)
     {
@@ -494,6 +497,8 @@ public sealed class AudioPlayback : IDisposable
             _from = frame;
         }
 
+        // Paused, the voice left has to end though no device asks for its sound.
+        _output?.Update();
         RaiseChanged(ended, ended);
         RaiseChanged(failed, ended: false);
         if (failed)
@@ -539,7 +544,7 @@ public sealed class AudioPlayback : IDisposable
             waveform = new SoundWaveform(_sound.Format.Channels, parts, _sound.Frames);
         }
 
-        Task.Run(() => ReadWaveform(storage, waveform, cancellation), cancellation);
+        Task.Run(() => ReadWaveformAsync(storage, waveform, cancellation), cancellation);
         return waveform;
     }
 
@@ -559,7 +564,6 @@ public sealed class AudioPlayback : IDisposable
         _endCheck.Dispose();
         if (_output != null)
         {
-            _output.Stop();
             _output.Dispose();
             _engine.Dispose();
         }
@@ -570,13 +574,19 @@ public sealed class AudioPlayback : IDisposable
         }
     }
 
-    private static void ReadWaveform(ISoundStorage storage, SoundWaveform waveform, CancellationToken cancellation)
+    private static async Task ReadWaveformAsync(ISoundStorage storage, SoundWaveform waveform, CancellationToken cancellation)
     {
+        // A page has one thread: read whole at once, the waveform would hold up what plays meanwhile.
+        var isShared = OperatingSystem.IsBrowser();
         try
         {
             using var decoder = storage.OpenDecoder(storage.Open());
-            while (!cancellation.IsCancellationRequested && waveform.ReadOn(decoder, 1 << 16))
+            while (!cancellation.IsCancellationRequested && waveform.ReadOn(decoder, isShared ? 1 << 12 : 1 << 16))
             {
+                if (isShared)
+                {
+                    await Task.Delay(1);
+                }
             }
         }
         catch (Exception)
@@ -620,7 +630,7 @@ public sealed class AudioPlayback : IDisposable
         return changed;
     }
 
-    // Under the lock: a feed of the station, listened to; what it tells of comes on its thread.
+    // Under the lock: a feed of the station, listened to; what it tells of comes after, by itself.
     private void Connect()
     {
         Problem = AudioPlaybackProblem.None;
@@ -633,7 +643,7 @@ public sealed class AudioPlayback : IDisposable
         _feed.Start();
     }
 
-    // Under the lock: the station's connection and its sound let go; what it is, kept to be shown.
+    // Under the lock: the station's connection and its sound let go; what it is, saved to be shown.
     private void DropFeed()
     {
         if (_feed == null)
@@ -850,10 +860,37 @@ public sealed class AudioPlayback : IDisposable
         return true;
     }
 
+    // Told to play and waiting for its sound too: it is heard at once when that comes.
+    private bool NeedsOutput()
+    {
+        lock (_lock)
+        {
+            return _state is AudioPlaybackState.Playing or AudioPlaybackState.Buffering
+                or AudioPlaybackState.Connecting;
+        }
+    }
+
+    // While no device asks for sound: the voices stopped meanwhile end here, and give their places and files back. Not
+    // once told to play, which can come as the device stops: that sound would go by unheard.
+    private void EndStoppedVoices()
+    {
+        lock (_lock)
+        {
+            if (!NeedsOutput())
+            {
+                // A stop with its fade is done within them.
+                Span<float> silence = stackalloc float[4 * AudioEngine.BlockFrames * AudioFormat.Default.Channels];
+                _engine.Render(silence, AudioFormat.Default);
+            }
+        }
+    }
+
+    // Not under the lock: what runs the output asks for the state under a lock of its own.
     private void RaiseChanged(bool changed, bool ended)
     {
         if (changed)
         {
+            _output?.Update();
             Raise(StateChanged);
         }
 

@@ -116,7 +116,7 @@ public sealed class PdfMeshShading : PdfShading
         }
     }
 
-    // Rows are kept as long as the data has vertices for, not as long as /VerticesPerRow claims.
+    // Rows are only as long as the data has vertices for, not as long as /VerticesPerRow claims.
     private static void Lattice(ReadOnlySpan<byte> data, PdfMeshValues values, int perRow,
         List<PdfMeshTriangle> triangles)
     {

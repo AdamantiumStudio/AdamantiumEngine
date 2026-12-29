@@ -39,6 +39,10 @@ public sealed partial class EffectData
         [Key(6)]
         public int Descriptor;
 
+        /// <summary>Whether a sampled image is an array of layers: a view of another kind than one image is.</summary>
+        [Key(7)]
+        public bool IsArrayed;
+
         /// <summary>A copy that can be changed without changing this one.</summary>
         public PassResource Clone() => (PassResource)MemberwiseClone();
 

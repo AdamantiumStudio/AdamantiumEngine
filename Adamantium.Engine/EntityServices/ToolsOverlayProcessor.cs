@@ -10,8 +10,8 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.EffectsFramework;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Graphics.Core.Vertices;
+using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Engine.EntityServices;
 
@@ -23,8 +23,6 @@ namespace Adamantium.Engine.EntityServices;
 /// </summary>
 public class ToolsOverlayProcessor : RenderingProcessor
 {
-    private const int OutlineDirections = 8;
-
     private static readonly Mesh RingSquare = new Mesh(PrimitiveType.TriangleList)
         .SetPoints(new[] { new Vector3<double>(-1, -1, 0), new Vector3<double>(1, -1, 0), new Vector3<double>(-1, 1, 0), new Vector3<double>(1, 1, 0) })
         .SetIndices(new[] { 0, 1, 2, 2, 1, 3 });
@@ -38,11 +36,13 @@ public class ToolsOverlayProcessor : RenderingProcessor
     private Skeleton paletteSkeleton;
     private WorldPose paletteMesh;
     private bool[] drawn = [];
-    private uint outlineMark;
+    // What an outline is drawn round, white, beside the frame; the frame's size and samples.
+    private readonly IRenderTarget[] outlineMask = new IRenderTarget[1];
     // Whether the parts are being added to an outline one entity at a time, not what an earlier drawing left.
     private bool addingToOutline;
     private BasicEffect effect;
     private GridEffect gridEffect;
+    private OutlineEffect outlineEffect;
     private MeshGeometryCache geometry;
     private ToolsUnderlayProcessor underlay;
     private ToolsTopProcessor top;
@@ -69,13 +69,26 @@ public class ToolsOverlayProcessor : RenderingProcessor
 
     protected override void CreateDeviceResources()
     {
-        geometry?.Dispose();
-        gridEffect?.Dispose();
-        effect?.Dispose();
+        ReleaseDeviceResources();
         effect = new BasicEffect(GraphicsDevice);
         gridEffect = new GridEffect(GraphicsDevice);
+        outlineEffect = new OutlineEffect(GraphicsDevice);
         geometry = new MeshGeometryCache(GraphicsDevice);
         base.CreateDeviceResources();
+    }
+
+    protected override void ReleaseDeviceResources()
+    {
+        ReleaseOutlineMask();
+        geometry?.Dispose();
+        outlineEffect?.Dispose();
+        gridEffect?.Dispose();
+        effect?.Dispose();
+        geometry = null;
+        outlineEffect = null;
+        gridEffect = null;
+        effect = null;
+        base.ReleaseDeviceResources();
     }
 
     protected override void OnAttached()
@@ -95,12 +108,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
         underlay = null;
         top = null;
         attachedTo = null;
-        geometry?.Dispose();
-        gridEffect?.Dispose();
-        effect?.Dispose();
-        geometry = null;
-        gridEffect = null;
-        effect = null;
+        ReleaseDeviceResources();
         base.OnDetached();
     }
 
@@ -138,7 +146,6 @@ public class ToolsOverlayProcessor : RenderingProcessor
             return;
         }
 
-        outlineMark = 0;
         paletteSkeleton = null;
         var processors = tools.Processors;
         for (int i = 0; i < processors.Count; i++)
@@ -195,11 +202,28 @@ public class ToolsOverlayProcessor : RenderingProcessor
         {
             for (var i = 0; i < parts.Count; i++)
             {
-                parts[i] = parts[i] with { Color = target.ToTargetColorSpace(parts[i].Color) };
+                parts[i] = parts[i] with { Color = UnderScene(target, parts[i].Color) };
             }
         }
 
         DrawParts(ActiveCamera.ViewProjectionMatrix, false, Look.Flat);
+    }
+
+    // A color as it is on the screen, in the space of the target under the scene and however the scene is exposed.
+    private Vector4F UnderScene(IRenderTarget target, Vector4F color)
+    {
+        var there = target.ToTargetColorSpace(color);
+        var processors = AssociatedService.Processors;
+        for (var i = 0; i < processors.Count; i++)
+        {
+            if (processors[i] is ForwardPlusRenderingProcessor scene)
+            {
+                var darker = 1 / scene.ShownBrighter;
+                return new Vector4F(there.X * darker, there.Y * darker, there.Z * darker, there.W);
+            }
+        }
+
+        return there;
     }
 
     /// <summary>
@@ -246,7 +270,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
         var blend = GraphicsDevice.ColorBlendEquation;
         GraphicsDevice.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
         geometry.GetOrCreate(RingSquare, typeof(MeshVertex))
-            .Draw(GraphicsDevice, new RenderState(false, CullModeFlagBits.None, false, false, null), 1);
+            .Draw(GraphicsDevice, new RenderState(false, CullMode.None, false, false, null), 1);
         GraphicsDevice.ColorBlendEquation = blend;
     }
 
@@ -267,11 +291,11 @@ public class ToolsOverlayProcessor : RenderingProcessor
             grid.ShownCellPointsOrDefault * pointPixels));
         // Under the scene, in the color space of the target it is drawn into.
         var target = GraphicsDevice.CurrentRenderTarget;
-        gridEffect.MinorColor.SetValue(target.ToTargetColorSpace(grid.MinorColor));
-        gridEffect.MajorColor.SetValue(target.ToTargetColorSpace(grid.MajorColor));
-        gridEffect.AxisXColor.SetValue(target.ToTargetColorSpace(grid.AxisXColor));
-        gridEffect.AxisZColor.SetValue(target.ToTargetColorSpace(grid.AxisZColor));
-        gridEffect.FloorColor.SetValue(target.ToTargetColorSpace(grid.ShowsFloor ? grid.FloorColor : Vector4F.Zero));
+        gridEffect.MinorColor.SetValue(UnderScene(target, grid.MinorColor));
+        gridEffect.MajorColor.SetValue(UnderScene(target, grid.MajorColor));
+        gridEffect.AxisXColor.SetValue(UnderScene(target, grid.AxisXColor));
+        gridEffect.AxisZColor.SetValue(UnderScene(target, grid.AxisZColor));
+        gridEffect.FloorColor.SetValue(UnderScene(target, grid.ShowsFloor ? grid.FloorColor : Vector4F.Zero));
         gridEffect.GridGroundPass.Apply();
 
         // Clamped, not clipped, at the far plane: with the eye far off the ground runs on past it, drawn at the farthest
@@ -283,7 +307,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
         GraphicsDevice.DepthClampEnable = GraphicsDevice.MainDevice.IsDepthClampEnabled;
         try
         {
-            var state = new RenderState(false, CullModeFlagBits.None, true, grid.ShowsFloor, null);
+            var state = new RenderState(false, CullMode.None, true, grid.ShowsFloor, null);
             geometry.GetOrCreate(RingSquare, typeof(MeshVertex)).Draw(GraphicsDevice, state, 1);
         }
         finally
@@ -389,27 +413,56 @@ public class ToolsOverlayProcessor : RenderingProcessor
 
         for (int i = 0; i < parts.Count; i++)
         {
-            parts[i] = parts[i] with { Color = color };
+            parts[i] = parts[i] with { Color = Vector4F.One };
         }
 
-        var colorMask = GraphicsDevice.ColorComponentFlags;
-        GraphicsDevice.StencilTestEnabled = true;
-        GraphicsDevice.StencilReference = ++outlineMark;
-        GraphicsDevice.StencilCompareOp = CompareOp.Always;
-        GraphicsDevice.StencilPassOp = StencilOp.Replace;
-        GraphicsDevice.StencilWriteMask = 0xFF;
-        GraphicsDevice.ColorComponentFlags = 0;
-        DrawParts(ActiveCamera.ViewProjectionMatrix, true, Look.Mask);
+        // Its meshes once, however heavy, into a mask beside the frame; the band is found from it pixel by pixel.
+        var device = GraphicsDevice;
+        EnsureOutlineMask(device.CurrentRenderTarget, device.MSAALevel);
+        LeaveFrameFor(outlineMask);
+        try
+        {
+            DrawParts(ActiveCamera.ViewProjectionMatrix, true, Look.Mask);
+        }
+        finally
+        {
+            device.SuspendRendering();
+            device.TransitionToShaderRead(outlineMask[0]);
+            ReturnToFrame();
+        }
 
-        GraphicsDevice.StencilCompareOp = CompareOp.NotEqual;
-        GraphicsDevice.StencilPassOp = StencilOp.Keep;
-        GraphicsDevice.StencilWriteMask = 0;
-        GraphicsDevice.ColorComponentFlags = colorMask;
+        var mask = outlineMask[0];
         var pixels = points * ActiveCamera.PixelsPerPoint;
-        effect.OutlineStep.SetValue(new Vector2F(2 * pixels / ActiveCamera.Width, 2 * pixels / ActiveCamera.Height));
-        DrawParts(ActiveCamera.ViewProjectionMatrix, true, Look.Outline);
+        outlineEffect.Mask.SetValue(device.MainDevice.DescriptorManager.TextureIndex(mask.ResolveTexture));
+        outlineEffect.EdgeSampler.SetResource(SamplerStates.LinearClampToEdge);
+        outlineEffect.Reach.SetValue(new Vector4F(1f / mask.Width, 1f / mask.Height, pixels / mask.Width, pixels / mask.Height));
+        outlineEffect.BandColor.SetValue(color);
+        DrawOverTarget(outlineEffect.OutlineBandPass, ColorBlendEquations.AlphaBlend);
+    }
 
-        GraphicsDevice.StencilTestEnabled = false;
+    // The mask the size and samples of the frame, as it shares its depth: made anew when they change.
+    private void EnsureOutlineMask(IRenderTarget frame, MSAALevel samples)
+    {
+        if (outlineMask[0] is { IsDisposed: false } mask && mask.Width == frame.Width && mask.Height == frame.Height
+            && mask.MSAALevel == samples)
+        {
+            return;
+        }
+
+        ReleaseOutlineMask();
+        outlineMask[0] = GraphicsDevice.CreateRenderTarget(frame.Width, frame.Height, samples, PixelFormat.R8_UNORM,
+            TextureUsage.Sampled, TextureLayout.ColorTarget, "Outline mask");
+    }
+
+    // By the device that made it, which may no longer be the processor's, once the frames in flight are done with it.
+    private void ReleaseOutlineMask()
+    {
+        if (outlineMask[0] is { IsDisposed: false } mask)
+        {
+            mask.GraphicsDevice.AddToDeferDisposeQueue(mask);
+        }
+
+        outlineMask[0] = null;
     }
 
     private bool IsPlaced(Entity entity) => entity.Transform.GetMetadata(ActiveCamera).Computed;
@@ -484,7 +537,6 @@ public class ToolsOverlayProcessor : RenderingProcessor
             return;
         }
 
-        var directions = look == Look.Outline ? OutlineDirections : 1;
         effect.ViewProjection.SetValue(viewProjection);
 
         if (drawn.Length < parts.Count)
@@ -529,8 +581,6 @@ public class ToolsOverlayProcessor : RenderingProcessor
             }
 
             UploadInstances(instances.AsSpan(0, count));
-            var drawnInstances = (uint)(count * directions);
-
             if (head.Line && look is Look.Shaded or Look.Flat)
             {
                 DrawRibbon(head.Data, inFront, (uint)count);
@@ -546,12 +596,12 @@ public class ToolsOverlayProcessor : RenderingProcessor
             if (inFront)
             {
                 var data = head.Data;
-                var state = new RenderState(data.IsWireFrame, CullModeFlagBits.None, false, false, data.TopologyOverride);
-                geometry.GetOrCreate(data.Mesh, data.ResolveVertexType()).Draw(GraphicsDevice, state, drawnInstances);
+                var state = new RenderState(data.IsWireFrame, CullMode.None, false, false, data.TopologyOverride);
+                geometry.GetOrCreate(data.Mesh, data.ResolveVertexType()).Draw(GraphicsDevice, state, (uint)count);
             }
             else
             {
-                geometry.DrawMesh(GraphicsDevice, head.Data, drawnInstances);
+                geometry.DrawMesh(GraphicsDevice, head.Data, (uint)count);
             }
         }
 
@@ -591,8 +641,8 @@ public class ToolsOverlayProcessor : RenderingProcessor
         effect.BasicSdfLineInstancedPass.Apply();
 
         var state = inFront
-            ? new RenderState(false, CullModeFlagBits.None, false, false, null)
-            : new RenderState(false, CullModeFlagBits.None, data.DepthTestEnabled, data.DepthWriteEnabled, null);
+            ? new RenderState(false, CullMode.None, false, false, null)
+            : new RenderState(false, CullMode.None, data.DepthTestEnabled, data.DepthWriteEnabled, null);
         var blend = GraphicsDevice.ColorBlendEquation;
         GraphicsDevice.ColorBlendEquation = ColorBlendEquations.AlphaBlend;
         geometry.GetOrCreate(RibbonOf(data.Mesh), data.ResolveVertexType()).Draw(GraphicsDevice, state, instances);
@@ -601,11 +651,16 @@ public class ToolsOverlayProcessor : RenderingProcessor
 
     private Mesh RibbonOf(Mesh lines)
     {
-        if (!ribbons.TryGetValue(lines, out var ribbon) || !ReferenceEquals(ribbon.Points, lines.Points)
-            || !ReferenceEquals(ribbon.Indices, lines.Indices))
+        if (!ribbons.TryGetValue(lines, out var ribbon))
         {
             ribbon = new Ribbon(lines.Points, lines.Indices, LineRibbon.Build(lines));
             ribbons[lines] = ribbon;
+        }
+        else if (!ReferenceEquals(ribbon.Points, lines.Points) || !ReferenceEquals(ribbon.Indices, lines.Indices))
+        {
+            // In place: a line that changes every frame holds one geometry, and not one for each frame of late.
+            ribbon.Mesh.ReplaceWith(LineRibbon.Build(lines));
+            ribbons[lines] = ribbon with { Points = lines.Points, Indices = lines.Indices };
         }
 
         return ribbon.Mesh;
@@ -617,7 +672,6 @@ public class ToolsOverlayProcessor : RenderingProcessor
         {
             return look switch
             {
-                Look.Outline => effect.BasicSkinnedOutlineInstancedPass,
                 Look.Mask or Look.Flat => effect.BasicSkinnedFlatInstancedPass,
                 _ => flat ? effect.BasicSkinnedFlatInstancedPass : effect.BasicSkinnedLitInstancedPass
             };
@@ -625,7 +679,6 @@ public class ToolsOverlayProcessor : RenderingProcessor
 
         return look switch
         {
-            Look.Outline => effect.BasicOutlineInstancedPass,
             Look.Mask or Look.Flat => effect.BasicFlatInstancedPass,
             _ => flat ? effect.BasicFlatInstancedPass : effect.BasicLitInstancedPass
         };
@@ -635,8 +688,7 @@ public class ToolsOverlayProcessor : RenderingProcessor
     {
         Shaded,
         Flat,
-        Mask,
-        Outline
+        Mask
     }
 
     private readonly record struct Part(MeshData Data, Matrix4x4F World, Vector4F Color, bool Flat, bool Line, Skin Skin);

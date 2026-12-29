@@ -7,7 +7,6 @@ using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using NUnit.Framework;
 using engine::Adamantium.Engine.Templates;
-using Format = Adamantium.Vulkan.Core.Format;
 
 namespace Adamantium.Engine.GraphicsTests;
 
@@ -181,12 +180,12 @@ public partial class ForwardPlusLightingTests
         }
 
         var pixels = Pixels(_output.ReadFrame(), savedAs);
-        var centre = PixelStart(_output.Camera, point) / 4;
+        var center = PixelStart(_output.Camera, point) / 4;
         var brightest = 0;
         for (var dy = -1; dy <= 1; dy++)
         for (var dx = -1; dx <= 1; dx++)
         {
-            var at = Math.Clamp(centre + dy * (int)Size + dx, 0, (int)(Size * Size) - 1) * 4;
+            var at = Math.Clamp(center + dy * (int)Size + dx, 0, (int)(Size * Size) - 1) * 4;
             brightest = Math.Max(brightest, (pixels[at] + pixels[at + 1] + pixels[at + 2]) / 3);
         }
 
@@ -258,7 +257,7 @@ public partial class ForwardPlusLightingTests
     // a half) or dark, so a glowing wall reads as its own color.
     private static Vector3F CapturedAt(EnvironmentCapture capture, uint face, float across, float down)
     {
-        using var image = Image.New2D(CaptureSide, CaptureSide, 1, Format.R16G16B16A16_SFLOAT);
+        using var image = Image.New2D(CaptureSide, CaptureSide, 1, PixelFormat.R16G16B16A16_SFLOAT);
         capture.Snapshot.CopyTo(image, face, 0);
         var x = Math.Clamp((int)(across * CaptureSide), 0, (int)CaptureSide - 1);
         var y = Math.Clamp((int)(down * CaptureSide), 0, (int)CaptureSide - 1);

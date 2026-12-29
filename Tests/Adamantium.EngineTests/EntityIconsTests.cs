@@ -5,6 +5,7 @@ using Adamantium.ECS.Components;
 using Adamantium.Engine;
 using Adamantium.Engine.EntityServices;
 using Adamantium.Engine.Templates.Lights;
+using Adamantium.Engine.Templates.Markers;
 using Adamantium.Engine.Tools;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Mathematics;
@@ -94,6 +95,36 @@ public class EntityIconsTests
         tools.Update(new AppTime());
 
         Assert.That(icons.IconOf(kinds[hidden]), Is.Not.Null);
+    }
+
+    [Test]
+    public void AMarkedEntityOfAKeyGivenALook_IsShownByIt_AndByAnEmptyOnesOnceItsKeyIsGone()
+    {
+        var universe = new TestUniverse();
+        var output = new TestOutput();
+        universe.Add(output);
+        universe.Satellites.Add(new Observatory(universe, universe.EntityWorld));
+        var own = CameraEntity("Own");
+        var entity = Marked(new Entity(null, "Axle") { IconKey = "EntityIcon.Test" });
+        universe.EntityWorld.EntityManager.AddEntity(own);
+        universe.EntityWorld.EntityManager.AddEntity(entity);
+        output.OwnCamera = own.GetComponent<Camera>();
+        output.Camera = output.OwnCamera;
+        universe.EntityWorld.ForceUpdate();
+        universe.Settle();
+        var tools = new ToolsService(universe.EntityWorld);
+        tools.Initialize();
+        var icons = new EntityIcons();
+        icons.SetLook("EntityIcon.Test", new GroupIconTemplate().BuildEntity(null, "Look"));
+        tools.AttachProcessor(icons);
+        tools.Update(new AppTime());
+        var shown = icons.IconOf(entity).Name;
+
+        entity.IconKey = EntityIconKeys.Entity;
+        tools.Update(new AppTime());
+
+        Assert.That(shown, Is.EqualTo("Look"));
+        Assert.That(icons.IconOf(entity).Name, Is.EqualTo("Entity"));
     }
 
     // An icon is all there is of an entity that shows nothing: whatever it holds, so long as no mesh is on it or under it.
@@ -285,6 +316,43 @@ public class EntityIconsTests
             Assert.That((EntityIcons.CanAskForIcon(fleet), EntityIcons.CanAskForIcon(shown)), Is.EqualTo((true, true)));
             Assert.That(EntityIcons.CanAskForIcon(hiddenLamp), Is.False, "a light always shows its icon");
             Assert.That(EntityIcons.CanAskForIcon(convoy), Is.False, "not marked");
+        });
+    }
+
+    // A game shows the scene as a player sees it: no icons while it plays, back once it stops.
+    [Test]
+    public void APlayedScene_HasNoIcons_TillTheGameStops()
+    {
+        var universe = new TestUniverse();
+        var output = new TestOutput();
+        universe.Add(output);
+        universe.Satellites.Add(new Observatory(universe, universe.EntityWorld));
+        var own = CameraEntity("Own");
+        var marked = Marked(new Entity(null, "Axle"));
+        universe.EntityWorld.EntityManager.AddEntity(own);
+        universe.EntityWorld.EntityManager.AddEntity(marked);
+        output.OwnCamera = own.GetComponent<Camera>();
+        output.Camera = output.OwnCamera;
+        universe.EntityWorld.ForceUpdate();
+        universe.Settle();
+        var tools = new ToolsService(universe.EntityWorld);
+        tools.Initialize();
+        var icons = new EntityIcons();
+        tools.AttachProcessor(icons);
+        tools.Update(new AppTime());
+        var before = icons.IconOf(marked);
+
+        var run = GameRun.Start(marked.Scene);
+        tools.Update(new AppTime());
+        var whilePlayed = icons.IconOf(marked);
+        run.Stop();
+        tools.Update(new AppTime());
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(before, Is.Not.Null, "before");
+            Assert.That(whilePlayed, Is.Null, "while played");
+            Assert.That(icons.IconOf(marked), Is.Not.Null, "once stopped");
         });
     }
 

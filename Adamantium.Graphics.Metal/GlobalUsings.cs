@@ -1,0 +1,24 @@
+// Names both the engine and Metal have: plain ones are the engine's, Metal's own are told by their first word.
+global using CompareFunction = Adamantium.Graphics.Core.CompareFunction;
+global using CullMode = Adamantium.Graphics.Core.CullMode;
+global using ColorWriteMask = Adamantium.Graphics.Core.ColorWriteMask;
+global using LoadAction = Adamantium.Graphics.Core.LoadAction;
+global using PixelFormat = Adamantium.Imaging.PixelFormat;
+global using PrimitiveType = Adamantium.Graphics.Core.PrimitiveType;
+global using SamplerBorderColor = Adamantium.Graphics.Core.SamplerBorderColor;
+global using SamplerState = Adamantium.Graphics.Core.SamplerState;
+global using StencilOperation = Adamantium.Graphics.Core.StencilOperation;
+global using TextureUsage = Adamantium.Graphics.Core.TextureUsage;
+global using Type = System.Type;
+global using MetalColorWriteMask = Adamantium.Metal.ColorWriteMask;
+global using MetalCompareFunction = Adamantium.Metal.CompareFunction;
+global using MetalCullMode = Adamantium.Metal.CullMode;
+global using MetalLoadAction = Adamantium.Metal.LoadAction;
+global using MetalPixelFormat = Adamantium.Metal.PixelFormat;
+global using MetalPrimitiveType = Adamantium.Metal.PrimitiveType;
+global using MetalSamplerBorderColor = Adamantium.Metal.SamplerBorderColor;
+global using MetalSamplerState = Adamantium.Metal.SamplerState;
+global using MetalSize = Adamantium.Metal.Size;
+global using MetalStencilOperation = Adamantium.Metal.StencilOperation;
+global using MetalTexture = Adamantium.Metal.Texture;
+global using MetalTextureUsage = Adamantium.Metal.TextureUsage;

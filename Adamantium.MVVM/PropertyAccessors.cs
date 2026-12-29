@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Reflection;
+using Adamantium.Core.Reflection;
 
 namespace Adamantium.MVVM;
 
@@ -12,7 +13,7 @@ namespace Adamantium.MVVM;
 /// <see cref="DescribePropertiesAttribute"/>. What no description holds - another type, a property another generator
 /// adds, a struct's member, an interface's member, a field - is reached through reflection, and
 /// <see cref="ReachedThroughReflection"/> says so once per type. A collectible type - of code loaded to be unloaded
-/// again - is never kept alive by what is known of it.</summary>
+/// again - is never held in memory by what is known of it.</summary>
 public static class PropertyAccessors
 {
     private static readonly object RegistrationLock = new();

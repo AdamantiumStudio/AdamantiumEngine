@@ -417,7 +417,7 @@ namespace Adamantium.Fonts
         private const string OpticalSizeAxis = "opsz";
         private const int KeyStepsPerAxis = 18;
         private const double KeyTolerance = 1e-3;
-        private const int MovingInstancesKept = 16;
+        private const int MaxMovingInstances = 16;
 
         private static FontVariation[] WithOpticalSize(IReadOnlyList<FontVariation> variations, float size) =>
             variations.Where(v => v.Tag != OpticalSizeAxis).Append(new FontVariation(OpticalSizeAxis, size)).ToArray();
@@ -455,11 +455,11 @@ namespace Adamantium.Fonts
                        "@" + at.ToString("R", CultureInfo.InvariantCulture) + (opticalSize ? "|opsz" : "");
             lock (movingInstances)
             {
-                foreach (var kept in movingInstances)
+                foreach (var made in movingInstances)
                 {
-                    if (kept.Name == name)
+                    if (made.Name == name)
                     {
-                        return kept.Font;
+                        return made.Font;
                     }
                 }
             }
@@ -486,7 +486,7 @@ namespace Adamantium.Fonts
             lock (movingInstances)
             {
                 movingInstances.Add((name, instance));
-                if (movingInstances.Count > MovingInstancesKept)
+                if (movingInstances.Count > MaxMovingInstances)
                 {
                     movingInstances.RemoveAt(0);
                 }

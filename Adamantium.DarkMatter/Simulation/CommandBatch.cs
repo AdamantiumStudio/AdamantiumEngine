@@ -8,4 +8,7 @@ internal sealed class CommandBatch
 {
     public readonly List<SimulationCommand> Commands = [];
     public long Number;
+
+    /// <summary>How many steps to take once they are done, for a thread following the frames.</summary>
+    public int Steps;
 }

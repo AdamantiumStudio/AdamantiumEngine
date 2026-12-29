@@ -32,7 +32,7 @@ public class OpenTypeSubsetTests
             }
             catch (System.Exception)
             {
-                refused.Add(file);   // a file kept to be refused
+                refused.Add(file);   // a file there to be refused
                 continue;
             }
 

@@ -6,7 +6,7 @@ using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>The scene's index of components: what a service asks for instead of walking every tree - kept as trees come
+/// <summary>The scene's index of components: what a service asks instead of walking every tree - updated as trees come
 /// and go, as components are added and taken off, skipping disabled entities, and walked without allocating.</summary>
 [TestFixture]
 public class SceneComponentsTests
@@ -262,7 +262,7 @@ public class SceneComponentsTests
             Assert.That(whileDisabled, Is.EqualTo(new[] { root }));
             Assert.That(grandchildOwnFlag, Is.True, "IsEnabled is not passed down");
             Assert.That(Collect(index.Of<Marker>()), Is.EquivalentTo(new[] { root, child, grandchild }));
-            Assert.That(index.CountOf<Marker>(), Is.EqualTo(3), "the disabled are kept, only not selected");
+            Assert.That(index.CountOf<Marker>(), Is.EqualTo(3), "the disabled stay in it, only not selected");
         });
     }
 

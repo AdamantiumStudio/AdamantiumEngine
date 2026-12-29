@@ -31,12 +31,12 @@ public sealed partial class AudioPlayer : IDisposable
     private AudioPlayback _playback;
     private AudioTrack _passedOnTo;
     private int _currentAt = -1;
-    private int _chosenAt = -1;
+    private int _requestedAt = -1;
     private bool _isCurrentTakenOff;
     private AudioTrack _played;
     private AudioTrack _open;
     private AudioPlaybackProblem _toldProblem;
-    private bool _playsChosen;
+    private bool _playsRequested;
     private volatile bool _isDisposed;
 
     /// <summary>To the default device of the system, through a playback of its own: made at once, so the first play is
@@ -70,7 +70,7 @@ public sealed partial class AudioPlayer : IDisposable
 
     /// <summary>What plays, or will once played; choosing another plays it, if one was playing. Null chosen for the track
     /// just taken off the list - as a list view does when its row goes - is not taken: that track plays on.</summary>
-    [Bindable(Coerce = nameof(KeepTrackJustTakenOff))]
+    [Bindable(Coerce = nameof(CoerceCurrentTrack))]
     public partial AudioTrack CurrentTrack { get; set; }
 
     /// <summary>What it plays through; null where the system has no device output, and after <see cref="Close"/> until a
@@ -101,8 +101,8 @@ public sealed partial class AudioPlayer : IDisposable
     /// <see cref="Position"/> is.</summary>
     public TimeSpan Buffered => _playback?.Buffered ?? TimeSpan.Zero;
 
-    /// <summary>0 is silence, 1 as it is; half to begin with. Kept within those.</summary>
-    [Bindable(Coerce = nameof(KeepVolumeWithin))]
+    /// <summary>0 is silence, 1 as it is; half to begin with. Limited to those.</summary>
+    [Bindable(Coerce = nameof(CoerceVolume))]
     public partial float Volume { get; set; }
 
     [Bindable]
@@ -177,6 +177,7 @@ public sealed partial class AudioPlayer : IDisposable
     public void PlayOrPause()
     {
         _passedOnTo = null;
+        _wasInterrupted = false;
         if (CurrentTrack == null)
         {
             ChooseAt(GetOrder().Count > 0 ? 0 : -1, plays: true);
@@ -214,6 +215,7 @@ public sealed partial class AudioPlayer : IDisposable
     public void Stop()
     {
         _passedOnTo = null;
+        _wasInterrupted = false;
         _playback?.Stop();
         if (IsLive)
             StreamTitle = null;
@@ -281,6 +283,7 @@ public sealed partial class AudioPlayer : IDisposable
             return;
 
         Close();
+        HasSystemControls = false;
         _isDisposed = true;
         if (_playback != null)
             StopListening(_playback);
@@ -291,7 +294,7 @@ public sealed partial class AudioPlayer : IDisposable
         _stationReading.Cancel();
     }
 
-    private AudioTrack KeepTrackJustTakenOff(AudioTrack track) =>
+    private AudioTrack CoerceCurrentTrack(AudioTrack track) =>
         track == null && CurrentTrack is { } current && WasJustTakenOff(current) ? current : track;
 
     // What is known of the track left is forgotten once it is neither listed nor said to have failed.
@@ -309,10 +312,11 @@ public sealed partial class AudioPlayer : IDisposable
         TellTitles();
         IsLive = value is { IsLive: true };
         _passedOnTo = null;
-        _currentAt = _chosenAt >= 0 ? _chosenAt : IndexOf(GetOrder(), value);
+        _wasInterrupted = false;
+        _currentAt = _requestedAt >= 0 ? _requestedAt : IndexOf(GetOrder(), value);
         _isCurrentTakenOff = false;
-        var plays = _playsChosen || IsPlaybackPlaying();
-        _playsChosen = false;
+        var plays = _playsRequested || IsPlaybackPlaying();
+        _playsRequested = false;
         if (Open(value) && plays)
             TryPlay();
 
@@ -341,16 +345,16 @@ public sealed partial class AudioPlayer : IDisposable
             return IsCurrentOpen();
         }
 
-        _playsChosen = plays;
-        _chosenAt = at;
+        _playsRequested = plays;
+        _requestedAt = at;
         try
         {
             CurrentTrack = track;
         }
         finally
         {
-            _playsChosen = false;
-            _chosenAt = -1;
+            _playsRequested = false;
+            _requestedAt = -1;
         }
 
         return IsCurrentOpen();
@@ -540,7 +544,7 @@ public sealed partial class AudioPlayer : IDisposable
         return Duration > position ? Duration - position : TimeSpan.Zero;
     }
 
-    private static float KeepVolumeWithin(float volume) => Math.Clamp(float.IsFinite(volume) ? volume : 1, 0, 1);
+    private static float CoerceVolume(float volume) => Math.Clamp(float.IsFinite(volume) ? volume : 1, 0, 1);
 
     // On every set, not only a change: a playback whose volume was set apart from the player is brought back to it.
     partial void OnVolumeChanging(float value)
@@ -577,6 +581,7 @@ public sealed partial class AudioPlayer : IDisposable
         playback.Ended += OnPlaybackEnded;
         playback.StreamTitleChanged += OnStreamTitleChanged;
         playback.Volume = Volume;
+        HearInterruptions();
         RaisePropertyChanged(nameof(Playback));
     }
 
@@ -585,6 +590,7 @@ public sealed partial class AudioPlayer : IDisposable
         playback.StateChanged -= OnPlaybackStateChanged;
         playback.Ended -= OnPlaybackEnded;
         playback.StreamTitleChanged -= OnStreamTitleChanged;
+        IgnoreInterruptions();
         if (_ownsPlayback)
             _playback = null;
     }
@@ -617,6 +623,7 @@ public sealed partial class AudioPlayer : IDisposable
         PlayPreviousCommand.RaiseCanExecuteChanged();
         PlayNextCommand.RaiseCanExecuteChanged();
         ChangeRepeatCommand.RaiseCanExecuteChanged();
+        TellSystem();
     }
 
     private bool CanPlayOrPause() => CurrentTrack != null || Tracks is { Count: > 0 };

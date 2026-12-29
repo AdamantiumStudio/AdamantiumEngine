@@ -1,6 +1,6 @@
 // The vertical presentation forms HarfBuzz falls back to without a 'vert' feature (hb_vert_char_for in
 // src/hb-ot-shape.cc). Copyright © 2009-2022 Red Hat, Inc., Google, Inc. and the HarfBuzz authors. Under the
-// "Old MIT" licence, details: THIRD-PARTY-NOTICES.md.
+// "Old MIT" license, details: THIRD-PARTY-NOTICES.md.
 
 namespace Adamantium.Fonts.Shaping;
 

@@ -9,13 +9,13 @@ public class SharedDeviceService : IGraphicsDeviceService
 {
     public bool IsInDebugMode { get; set; }
 
-    public IGraphicsDeviceFactory GraphicsDeviceFactory => null;
+    public IGraphicsDeviceFactory GraphicsDeviceFactory { get; set; }
 
     public bool IsReady => GpuFixture.Main != null;
 
     public bool DeviceUpdateNeeded { get; set; }
 
-    public MainGraphicsDevice MainGraphicsDevice => GpuFixture.Main;
+    public IMainGraphicsDevice MainGraphicsDevice => GpuFixture.Main;
 
     public IGraphicsDevice ResourceLoaderDevice => GpuFixture.Main.ResourceLoaderDevice;
 

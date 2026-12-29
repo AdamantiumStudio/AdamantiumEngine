@@ -1,4 +1,4 @@
-using Adamantium.Vulkan.Core;
+using Adamantium.Graphics.Core.Models;
 
 namespace Adamantium.Graphics.Core;
 
@@ -11,67 +11,67 @@ public static class SamplerStates
     /// Linear filtering with texture coordinate wrapping.
     /// </summary>
     public static readonly SamplerState LinearRepeat =
-        GetSamplerSate(nameof(LinearRepeat), Filter.Linear, SamplerAddressMode.Repeat, false);
+        GetSamplerSate(nameof(LinearRepeat), TextureFilter.Linear, TextureAddressMode.Repeat, false);
 
     /// <summary>
     /// Linear filtering with texture coordinate clamping to border.
     /// </summary>
     public static readonly SamplerState LinearClampToBorder =
-        GetSamplerSate(nameof(LinearClampToBorder), Filter.Linear, SamplerAddressMode.ClampToBorder, false);
+        GetSamplerSate(nameof(LinearClampToBorder), TextureFilter.Linear, TextureAddressMode.ClampToBorder, false);
 
     /// <summary>
     /// Linear filtering with texture coordinate clamping to edge.
     /// </summary>
     public static readonly SamplerState LinearClampToEdge =
-        GetSamplerSate(nameof(LinearClampToEdge), Filter.Linear, SamplerAddressMode.ClampToEdge, false);
+        GetSamplerSate(nameof(LinearClampToEdge), TextureFilter.Linear, TextureAddressMode.ClampToEdge, false);
 
     /// <summary>
     /// A picture enlarged in hard squares - the nearest texel, no blend between them - and reduced smoothly, so it does
     /// not shimmer; texture coordinates clamped to the edge. CSS's <c>image-rendering: pixelated</c>.
     /// </summary>
     public static readonly SamplerState PixelatedClampToEdge =
-        GetSamplerSate(nameof(PixelatedClampToEdge), Filter.Linear, SamplerAddressMode.ClampToEdge, false,
-            magFilter: Filter.Nearest);
+        GetSamplerSate(nameof(PixelatedClampToEdge), TextureFilter.Linear, TextureAddressMode.ClampToEdge, false,
+            magFilter: TextureFilter.Nearest);
 
     /// <summary>
     /// Linear filtering with texture coordinate mirroring.
     /// </summary>
     public static readonly SamplerState LinearMirror =
-        GetSamplerSate(nameof(LinearMirror), Filter.Linear, SamplerAddressMode.MirrorClampToEdge, false);
+        GetSamplerSate(nameof(LinearMirror), TextureFilter.Linear, TextureAddressMode.MirrorClampToEdge, false);
 
     /// <summary>
     /// Anisotropic filtering with texture coordinate wrapping.
     /// </summary>
     public static readonly SamplerState AnisotropicRepeat =
-        GetSamplerSate(nameof(AnisotropicRepeat), Filter.Linear, SamplerAddressMode.Repeat);
+        GetSamplerSate(nameof(AnisotropicRepeat), TextureFilter.Linear, TextureAddressMode.Repeat);
 
     /// <summary>
     /// Anisotropic filtering with texture coordinate clamping.
     /// </summary>
     public static readonly SamplerState AnisotropicClampToBorder =
-        GetSamplerSate(nameof(AnisotropicClampToBorder), Filter.Linear, SamplerAddressMode.ClampToBorder);
+        GetSamplerSate(nameof(AnisotropicClampToBorder), TextureFilter.Linear, TextureAddressMode.ClampToBorder);
 
     /// <summary>
     /// Anisotropic filtering with texture coordinate clamping.
     /// </summary>
     public static readonly SamplerState AnisotropicClampToEdge =
-        GetSamplerSate(nameof(AnisotropicClampToEdge), Filter.Linear, SamplerAddressMode.ClampToEdge);
+        GetSamplerSate(nameof(AnisotropicClampToEdge), TextureFilter.Linear, TextureAddressMode.ClampToEdge);
 
     /// <summary>
     /// Anisotropic filtering with texture coordinate mirroring.
     /// </summary>
     public static readonly SamplerState AnisotropicMirror =
-        GetSamplerSate(nameof(AnisotropicMirror), Filter.Linear, SamplerAddressMode.MirrorClampToEdge);
+        GetSamplerSate(nameof(AnisotropicMirror), TextureFilter.Linear, TextureAddressMode.MirrorClampToEdge);
 
     /// <summary>
     /// Plain bilinear with anisotropy off: an MSDF atlas has no mips, and anisotropic taps average the distance field
     /// into soft glyph edges.
     /// </summary>
     public static readonly SamplerState LinearFont =
-        GetSamplerSate(nameof(LinearFont), Filter.Linear, SamplerAddressMode.Repeat, false);
+        GetSamplerSate(nameof(LinearFont), TextureFilter.Linear, TextureAddressMode.Repeat, false);
 
     public static readonly SamplerState NearestFont =
-        GetSamplerSate(nameof(NearestFont), Filter.Nearest, SamplerAddressMode.Repeat);
+        GetSamplerSate(nameof(NearestFont), TextureFilter.Nearest, TextureAddressMode.Repeat);
 
     /// <summary>
     /// Default state is using linear filtering with texture coordinate clamping.
@@ -80,34 +80,29 @@ public static class SamplerStates
 
     private static SamplerState GetSamplerSate(
         string name,
-        Filter filter,
-        SamplerAddressMode samplerMode,
+        TextureFilter filter,
+        TextureAddressMode addressMode,
         bool anisotropyEnabled = true,
         float maxAnisotropy = 16,
         bool unnormalizedCoordinates = false,
         bool compareEnabled = false,
-        CompareOp compareOp = CompareOp.Always,
-        Filter? magFilter = null)
+        CompareFunction compareFunction = CompareFunction.Always,
+        TextureFilter? magFilter = null)
     {
-        var samplerInfo = new SamplerCreateInfo();
-        samplerInfo.MagFilter = magFilter ?? filter;
-        samplerInfo.MinFilter = filter;
-        samplerInfo.AddressModeU = samplerMode;
-        samplerInfo.AddressModeV = samplerMode;
-        samplerInfo.AddressModeW = samplerMode;
-        samplerInfo.AnisotropyEnable = anisotropyEnabled;
-        samplerInfo.MaxAnisotropy = maxAnisotropy;
-        samplerInfo.BorderColor = BorderColor.IntOpaqueWhite;
-        samplerInfo.UnnormalizedCoordinates = unnormalizedCoordinates;
-        samplerInfo.CompareEnable = compareEnabled;
-        samplerInfo.CompareOp = compareOp;
-        samplerInfo.MipmapMode = SamplerMipmapMode.Linear;
-
-        // WITHOUT THIS ONLY LEVEL 0 IS EVER READ: MaxLod defaults to zero, which clamps every sample to the top of
-        // the pyramid however high a level the shader asks for. A texture with one level is unaffected - it has
-        // nothing else to reach.
-        samplerInfo.MaxLod = 32.0f;
-
-        return SamplerState.New(name, samplerInfo);
+        return SamplerState.New(name, new SamplerDescription
+        {
+            MagFilter = magFilter ?? filter,
+            MinFilter = filter,
+            MipmapFilter = TextureFilter.Linear,
+            AddressModeU = addressMode,
+            AddressModeV = addressMode,
+            AddressModeW = addressMode,
+            AnisotropyEnabled = anisotropyEnabled,
+            MaxAnisotropy = maxAnisotropy,
+            BorderColor = SamplerBorderColor.IntOpaqueWhite,
+            UnnormalizedCoordinates = unnormalizedCoordinates,
+            CompareEnabled = compareEnabled,
+            CompareFunction = compareFunction
+        });
     }
 }

@@ -15,10 +15,10 @@ internal static class AxisMath
     /// <summary>Both ways along an axis.</summary>
     public static ReadOnlySpan<int> Signs => SignsArray;
 
-    /// <summary>Whether the separation along a candidate axis beats the one along the axis kept so far by more than a
-    /// small tolerance, overlapping or apart, so a near tie keeps the kept axis and contacts do not flicker.</summary>
-    public static bool IsClearlyGreater(float candidate, float kept) =>
-        candidate > kept + RelativeTolerance * MathF.Abs(kept) + AbsoluteTolerance;
+    /// <summary>Whether the separation along a candidate axis beats the one along the best axis so far by more than a
+    /// small tolerance, overlapping or apart, so a near tie keeps that axis and contacts do not flicker.</summary>
+    public static bool IsClearlyGreater(float candidate, float best) =>
+        candidate > best + RelativeTolerance * MathF.Abs(best) + AbsoluteTolerance;
 
     public static Vector3F GetUnitAxis(int axis) => axis switch
     {

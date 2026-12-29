@@ -1,3 +1,5 @@
+using Adamantium.Mathematics;
+
 namespace Adamantium.Multiverse.Remote;
 
 /// <summary>What a universe host tells its viewer, not waiting for it.</summary>
@@ -18,6 +20,13 @@ public interface IUniverseViewer
 
     /// <summary>The cursor the universe asks for over its frames.</summary>
     void ShowCursor(OutputCursor cursor);
+
+    /// <summary>Where the universe's focused text has its caret, in the surface's pixels: where the input method puts
+    /// its windows.</summary>
+    void ShowInputMethodCaret(Rectangle<float> caret);
+
+    /// <summary>Whether the input method may compose for the universe: off while a field there takes a password.</summary>
+    void EnableInputMethod(bool enabled);
 
     /// <summary>Holds the pointer for a drag the universe runs - hidden, pinned, its motion still given - taken at
     /// <paramref name="origin"/>, a point on the surface in its pixels; with false, lets go of it, the cursor back where

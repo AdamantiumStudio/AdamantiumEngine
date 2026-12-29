@@ -78,7 +78,7 @@ namespace Adamantium.Engine.CompilerTests
             var mesh = SingleMesh(Import(Build(new uint[] { 1, 1 }, withUVs: true)));
 
             Assert.That(mesh.UV0.Length, Is.EqualTo(mesh.Points.Length),
-                "the coordinates were read into a local and never kept, so every model arrived untextured");
+                "the coordinates were read into a local and never stored, so every model arrived untextured");
         }
 
         [Test]

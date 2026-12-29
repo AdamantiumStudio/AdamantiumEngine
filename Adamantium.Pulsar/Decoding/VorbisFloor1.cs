@@ -205,8 +205,8 @@ internal sealed class VorbisFloor1 : VorbisFloor
         return found;
     }
 
-    // render_point of 9.2.6.
-    private static int RenderPoint(int x0, int y0, int x1, int y1, int x)
+    /// <summary>render_point of 9.2.6.</summary>
+    internal static int RenderPoint(int x0, int y0, int x1, int y1, int x)
     {
         var dy = y1 - y0;
         var adx = x1 - x0;
@@ -214,8 +214,9 @@ internal sealed class VorbisFloor1 : VorbisFloor
         return dy < 0 ? y0 - offset : y0 + offset;
     }
 
-    // render_line of 9.2.7, each value of the line multiplied in as table 10.1 has it; none past the spectrum.
-    private static void RenderLine(int x0, int y0, int x1, int y1, Span<float> spectrum)
+    /// <summary>render_line of 9.2.7, each value of the line multiplied in as table 10.1 has it; none past the spectrum.
+    /// </summary>
+    internal static void RenderLine(int x0, int y0, int x1, int y1, Span<float> spectrum)
     {
         var dy = y1 - y0;
         var adx = x1 - x0;

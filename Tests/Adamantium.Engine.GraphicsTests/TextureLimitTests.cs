@@ -17,23 +17,22 @@ public class TextureLimitTests
         Height = height,
         Depth = 1,
         Dimension = TextureDimension.Texture2D,
-        ImageType = ImageType._2d,
-        Format = Format.R8G8B8A8_UNORM,
+        Format = PixelFormat.R8G8B8A8_UNORM,
         MipLevels = 1,
         ArrayLayers = layers,
-        Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit,
-        ImageTiling = ImageTiling.Optimal,
-        SharingMode = SharingMode.Exclusive,
-        InitialLayout = ImageLayout.Undefined,
-        DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-        ImageAspect = ImageAspectFlagBits.ColorBit
+        Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
+        ImageTiling = TextureTiling.Optimal,
+        SharingMode = TextureSharing.Exclusive,
+        InitialLayout = TextureLayout.Undefined,
+        DesiredImageLayout = TextureLayout.ShaderRead,
+        ImageAspect = TextureAspects.Color
     };
 
     [Test]
     public void ATexturePastTheDevicesSide_IsRefused()
     {
-        var device = (GraphicsDevice)GpuFixture.Main.ResourceLoaderDevice;
-        var side = device.Adapter.AdapterProperties.Limits.MaxImageDimension2D;
+        var device = GpuFixture.Main.ResourceLoaderDevice;
+        var side = device.Adapter.MaxTextureDimension2D;
         var registered = device.RegisteredResourceCount;
 
         Assert.That(() => device.CreateTexture(Description(side + 1, 1), new byte[(side + 1) * 4]),
@@ -44,8 +43,8 @@ public class TextureLimitTests
     [Test]
     public void ATexturePastTheDevicesLayers_IsRefused()
     {
-        var device = (GraphicsDevice)GpuFixture.Main.ResourceLoaderDevice;
-        var layers = device.Adapter.AdapterProperties.Limits.MaxImageArrayLayers;
+        var device = GpuFixture.Main.ResourceLoaderDevice;
+        var layers = device.Adapter.MaxTextureArrayLayers;
         var pixels = new byte[layers + 1][];
         for (var i = 0; i < pixels.Length; i++)
         {

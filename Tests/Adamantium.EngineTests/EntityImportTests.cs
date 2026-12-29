@@ -155,7 +155,7 @@ public class EntityImportTests
         scene.CreateMesh(scene.Models, "part", "Part").Meshes.Add(Box(1, 500));
 
         var model = Import(scene, new WorldPosition(0, 0, 5));
-        model.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(70));
+        model.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(70)).As<double>();
 
         Assert.Multiple(() =>
         {
@@ -176,7 +176,7 @@ public class EntityImportTests
         var entity = Find(model, part);
         var before = entity.GetCenterAbsolute().OffsetFrom(WorldPosition.Zero);
 
-        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(40));
+        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(40)).As<double>();
 
         Assert.That((entity.GetCenterAbsolute().OffsetFrom(WorldPosition.Zero) - before).Length(), Is.LessThan(1e-3f));
     }
@@ -244,6 +244,29 @@ public class EntityImportTests
     }
 
     [Test]
+    public void EditsOfTheModel_StandItsPlatesUnderTheirParts()
+    {
+        var scene = NewScene();
+        scene.CreateMesh(scene.Models, "ball", "Ball").Meshes.Add(Box(1));
+        var edits = new ControlsPlaceEdits
+        {
+            Position = new Vector3F(0, -2, 0), Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, 0.5f)
+        };
+        scene.Edits = new ModelEdits();
+        scene.Edits.Parts["Ball"] = new PartEdits { ControlsPlaces = new() { ["Game.SpeedPlate"] = edits } };
+
+        var model = Import(scene, WorldPosition.Zero);
+
+        var place = ControlsPlace.Find(model.Dependencies.First(part => part.Name == "Ball"), "Game.SpeedPlate");
+        Assert.Multiple(() =>
+        {
+            Assert.That(place, Is.Not.Null);
+            Assert.That(ControlsPlace.EditsOf(place), Is.EqualTo(edits));
+            Assert.That(ModelPartPath.Find(model, "Ball"), Is.SameAs(place.Owner), "the part keeps its path");
+        });
+    }
+
+    [Test]
     public void EditsAskingForACylinderOrAHull_GiveThePartThatCollider()
     {
         var scene = NewScene();
@@ -266,7 +289,7 @@ public class EntityImportTests
         });
     }
 
-    // Sizes kept for a part give its collider them, the import's box or the kind asked for; a hull keeps its mesh's hull.
+    // Sizes saved for a part give its collider them, the import's box or the kind asked for; a hull keeps its mesh's hull.
     [Test]
     public void EditsSizingACollider_GiveThePartsColliderThoseSizes()
     {
@@ -327,7 +350,7 @@ public class EntityImportTests
     }
 
     [Test]
-    public void NodePlacement_IsKept()
+    public void NodePlacement_IsPreserved()
     {
         var scene = NewScene();
         var turned = scene.CreateMesh(scene.Models, "turned", "Turned");
@@ -362,7 +385,7 @@ public class EntityImportTests
     }
 
     [Test]
-    public void ADiffuseGivenAsATexture_LeavesTheMaterialItsOpaqueGrey()
+    public void ADiffuseGivenAsATexture_LeavesTheMaterialItsOpaqueGray()
     {
         var scene = NewScene();
         scene.Images.Add("paint", new SceneData.Image("paint", "no such paint.png"));

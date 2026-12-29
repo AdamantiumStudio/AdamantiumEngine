@@ -106,22 +106,22 @@ public class ToolsServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(selection.ChosenByClick(glass), Is.SameAs(model), "nothing selected: the model");
-            Assert.That(selection.ChosenByClick(null), Is.Null);
+            Assert.That(selection.GetClickTarget(glass), Is.SameAs(model), "nothing selected: the model");
+            Assert.That(selection.GetClickTarget(null), Is.Null);
         });
 
         selection.Current = model;
-        Assert.That(selection.ChosenByClick(glass), Is.SameAs(glass), "the model selected: the part under the pointer");
+        Assert.That(selection.GetClickTarget(glass), Is.SameAs(glass), "the model selected: the part pointed at");
 
         selection.Current = wheel;
         Assert.Multiple(() =>
         {
-            Assert.That(selection.ChosenByClick(glass), Is.SameAs(glass), "another part selected: this one");
-            Assert.That(selection.ChosenByClick(body), Is.SameAs(body));
+            Assert.That(selection.GetClickTarget(glass), Is.SameAs(glass), "another part selected: this one");
+            Assert.That(selection.GetClickTarget(body), Is.SameAs(body));
         });
 
         selection.Current = new Entity(null, "Another") { Source = "Another.dae" };
-        Assert.That(selection.ChosenByClick(glass), Is.SameAs(model), "another model selected: this one whole");
+        Assert.That(selection.GetClickTarget(glass), Is.SameAs(model), "another model selected: this one whole");
     }
 
     // Only a root made from a file is a model: a group the user made over models, or an entity made in the scene, is
@@ -137,9 +137,9 @@ public class ToolsServiceTests
         Assert.Multiple(() =>
         {
             Assert.That(Selection.ModelOf(glass), Is.SameAs(model));
-            Assert.That(selection.ChosenByClick(glass), Is.SameAs(model), "the model, not the group over it");
+            Assert.That(selection.GetClickTarget(glass), Is.SameAs(model), "the model, not the group over it");
             Assert.That(Selection.ModelOf(shape), Is.Null);
-            Assert.That(selection.ChosenByClick(shape), Is.SameAs(shape), "made in the scene: itself");
+            Assert.That(selection.GetClickTarget(shape), Is.SameAs(shape), "made in the scene: itself");
         });
     }
 
@@ -156,21 +156,21 @@ public class ToolsServiceTests
 
         Assert.Multiple(() =>
         {
-            Assert.That(selection.ChosenByClick(piece), Is.SameAs(ground));
-            Assert.That(selection.ChosenByClick(deeper), Is.SameAs(ground), "through every generated owner");
-            Assert.That(selection.ChosenByClick(onModel), Is.SameAs(model), "under a model: the model");
-            Assert.That(selection.ChosenToRemove(piece), Is.SameAs(ground), "Control: as a click would");
+            Assert.That(selection.GetClickTarget(piece), Is.SameAs(ground));
+            Assert.That(selection.GetClickTarget(deeper), Is.SameAs(ground), "through every generated owner");
+            Assert.That(selection.GetClickTarget(onModel), Is.SameAs(model), "under a model: the model");
+            Assert.That(selection.GetDeselectTarget(piece), Is.SameAs(ground), "Control: as a click would");
         });
 
         selection.Current = ground;
         Assert.Multiple(() =>
         {
-            Assert.That(selection.ChosenByClick(piece), Is.SameAs(ground), "never the piece, however often clicked");
-            Assert.That(selection.ChosenToRemove(piece), Is.SameAs(ground));
+            Assert.That(selection.GetClickTarget(piece), Is.SameAs(ground), "never the piece, however often clicked");
+            Assert.That(selection.GetDeselectTarget(piece), Is.SameAs(ground));
         });
 
         var alone = new Entity(null, "Alone") { IsTransient = true };
-        Assert.That(selection.ChosenByClick(alone), Is.Null, "nothing lasting over it: nothing");
+        Assert.That(selection.GetClickTarget(alone), Is.Null, "nothing lasting over it: nothing");
     }
 
     // Control takes out what a part belongs to as it is selected: the model, or the part itself.
@@ -181,13 +181,13 @@ public class ToolsServiceTests
         var (model, body, glass, _) = Model();
 
         selection.Current = model;
-        Assert.That(selection.ChosenToRemove(glass), Is.SameAs(model));
+        Assert.That(selection.GetDeselectTarget(glass), Is.SameAs(model));
 
         selection.Current = body;
-        Assert.That(selection.ChosenToRemove(glass), Is.SameAs(body));
+        Assert.That(selection.GetDeselectTarget(glass), Is.SameAs(body));
 
         selection.Current = null;
-        Assert.That(selection.ChosenToRemove(glass), Is.SameAs(model), "nothing of it selected: as a click would");
+        Assert.That(selection.GetDeselectTarget(glass), Is.SameAs(model), "nothing of it selected: as a click would");
     }
 
     private static (Entity Model, Entity Body, Entity Glass, Entity Wheel) Model(Entity owner = null)

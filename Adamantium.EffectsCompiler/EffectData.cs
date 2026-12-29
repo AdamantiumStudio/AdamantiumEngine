@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using MessagePack;
+using MessagePack.Formatters;
+using MessagePack.Resolvers;
 
 namespace Adamantium.EffectsCompiler
 {
@@ -29,7 +31,7 @@ namespace Adamantium.EffectsCompiler
         // stale one meets a newer loader as a wall of characters: without a mark of its own it fails as garbage.
         private static readonly byte[] Magic = [(byte)'A', (byte)'E', (byte)'F', (byte)'X'];
 
-        private const int Version = 4;
+        private const int Version = 5;
 
         /// <summary>
         /// Saves this <see cref="EffectData"/> instance to the specified stream.
@@ -46,8 +48,18 @@ namespace Adamantium.EffectsCompiler
             MessagePackSerializer.Serialize(deflate, this, Packed);
         }
 
+        // Only what is written at build time, so a list missing here fails on every platform and not only where
+        // MessagePack can not make its formatter itself.
+        private static readonly IFormatterResolver Resolver = CompositeResolver.Create(
+        [
+            new ListFormatter<Shader>(), new ListFormatter<ConstantBuffer>(), new ListFormatter<ValueTypeParameter>(),
+            new ListFormatter<ResourceParameter>(), new ListFormatter<WgslResource>(), new ListFormatter<Technique>(),
+            new ListFormatter<Pass>(), new ListFormatter<PassResource>(), new ListFormatter<ShaderLink>(),
+            new ListFormatter<HitGroup>(), new ListFormatter<ShaderMacro>(), new ListFormatter<string>()
+        ], [BuiltinResolver.Instance, AttributeFormatterResolver.Instance, SourceGeneratedFormatterResolver.Instance]);
+
         private static readonly MessagePackSerializerOptions Packed = MessagePackSerializerOptions.Standard
-            .WithCompression(MessagePackCompression.Lz4BlockArray);
+            .WithResolver(Resolver).WithCompression(MessagePackCompression.Lz4BlockArray);
 
         /// <summary>
         /// Saves this <see cref="EffectData"/> instance to the specified file.

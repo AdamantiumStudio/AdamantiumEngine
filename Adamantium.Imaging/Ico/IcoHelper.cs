@@ -70,7 +70,7 @@ namespace Adamantium.Imaging.Ico
         {
             var png = PngHelper.LoadFromMemory(source, length);
             var rgba = png.GetRgba8Pixels()
-                       ?? throw new NotSupportedException($"An ICO image in PNG of {png.PixelFormat} pixels.");
+                       ?? throw new NotSupportedException($"An ICO image in PNG of {png.Format} pixels.");
             return new FrameData(rgba, ImageDescription.Default2D(png.Width, png.Height, SurfaceFormat.R8G8B8A8.UNorm));
         }
 

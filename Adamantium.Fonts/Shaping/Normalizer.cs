@@ -64,7 +64,7 @@ internal struct Normalizer
         }
     }
 
-    // A combining grapheme joiner that kept no marks from being reordered is skipped by lookups as any default
+    // A combining grapheme joiner that stopped no marks from being reordered is skipped by lookups as any default
     // ignorable is, as HarfBuzz unhides it.
     private readonly void UnhideIdleJoiners()
     {

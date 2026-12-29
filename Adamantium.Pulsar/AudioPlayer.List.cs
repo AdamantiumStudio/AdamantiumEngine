@@ -53,7 +53,7 @@ public sealed partial class AudioPlayer
     private void OnListChanged(object sender, NotifyCollectionChangedEventArgs e)
     {
         if (IsShuffled)
-            KeepShuffledOrder();
+            UpdateShuffledOrder();
         else
             FollowCurrent(e);
 
@@ -138,7 +138,7 @@ public sealed partial class AudioPlayer
             if (_context == null)
             {
                 if (!track.IsLive)
-                    ReadInfo(track);
+                    ReadFileInfo(track);
 
                 continue;
             }
@@ -153,7 +153,7 @@ public sealed partial class AudioPlayer
             }
             else
             {
-                _infoReading = _infoReading.ContinueWith(_ => ReadInfo(track), TaskScheduler.Default);
+                _infoReading = _infoReading.ContinueWith(_ => ReadFileInfo(track), TaskScheduler.Default);
             }
         }
     }
@@ -170,17 +170,29 @@ public sealed partial class AudioPlayer
             return;
         }
 
+        SoundInfo info = null;
+        var isBroken = false;
         try
         {
-            ReadInfo(track, cancellation);
+            info = await SoundInfo.ReadAsync(track.Address, cancellation).ConfigureAwait(false);
+        }
+        catch (InvalidDataException)
+        {
+            isBroken = true;
+        }
+        catch (Exception)
+        {
+            // Out of reach, it may be there by the time it plays: nothing is known of it yet.
         }
         finally
         {
             _stationReads.Release();
         }
+
+        Say(track, info, isBroken);
     }
 
-    private void ReadInfo(AudioTrack track, CancellationToken cancellation = default)
+    private void ReadFileInfo(AudioTrack track)
     {
         if (_isDisposed)
             return;
@@ -189,10 +201,7 @@ public sealed partial class AudioPlayer
         var isBroken = false;
         try
         {
-            info = track.IsLive ? SoundInfo.Read(track.Address, cancellation) : SoundInfo.Read(track.Storage);
-        }
-        catch (Exception e) when (track.IsLive && e is not InvalidDataException)
-        {
+            info = SoundInfo.Read(track.Storage);
         }
         catch (Exception)
         {
@@ -240,7 +249,7 @@ public sealed partial class AudioPlayer
         _currentAt = _isCurrentTakenOff ? 0 : IndexOf(GetOrder(), CurrentTrack);
     }
 
-    private void KeepShuffledOrder()
+    private void UpdateShuffledOrder()
     {
         if (Tracks is not { } tracks)
         {
@@ -261,43 +270,43 @@ public sealed partial class AudioPlayer
         if (keepsPlaying)
             unplaced[_shuffled[playingAt]]--;
 
-        var kept = new List<AudioTrack>(tracks.Count);
-        var keptAt = -1;
+        var order = new List<AudioTrack>(tracks.Count);
+        var currentAt = -1;
         for (var at = 0; at < _shuffled.Count; at++)
         {
             var track = _shuffled[at];
             if (at == _currentAt)
-                keptAt = kept.Count;
+                currentAt = order.Count;
 
             if (at == playingAt && keepsPlaying)
             {
-                kept.Add(track);
+                order.Add(track);
             }
             else if (unplaced.GetValueOrDefault(track) > 0)
             {
-                kept.Add(track);
+                order.Add(track);
                 unplaced[track]--;
             }
         }
 
-        if (keptAt < 0 && _currentAt >= 0)
-            keptAt = kept.Count;
+        if (currentAt < 0 && _currentAt >= 0)
+            currentAt = order.Count;
 
         if (playingAt >= 0 && !keepsPlaying)
             _isCurrentTakenOff = true;
 
-        var after = _isCurrentTakenOff ? Math.Max(keptAt, 0) : keptAt + 1;
+        var after = _isCurrentTakenOff ? Math.Max(currentAt, 0) : currentAt + 1;
         foreach (var track in tracks)
         {
             if (unplaced.GetValueOrDefault(track) == 0)
                 continue;
 
-            kept.Insert(_random.Next(after, kept.Count + 1), track);
+            order.Insert(_random.Next(after, order.Count + 1), track);
             unplaced[track]--;
         }
 
-        _shuffled = kept;
-        _currentAt = keptAt;
+        _shuffled = order;
+        _currentAt = currentAt;
     }
 
     private void FollowCurrent(NotifyCollectionChangedEventArgs e)

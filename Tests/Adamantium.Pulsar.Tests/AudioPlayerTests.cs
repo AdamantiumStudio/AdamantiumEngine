@@ -52,7 +52,7 @@ public class AudioPlayerTests
         Assert.That(told, Does.Contain(tracks[0]).And.Contain(tracks[1]).And.Contain(null));
     }
 
-    // Nothing is kept of a track off the list; the tracks left are numbered anew.
+    // Nothing remains of a track off the list; the tracks left are numbered anew.
     [Test]
     public void ATrackTakenOffTheList_IsForgotten()
     {
@@ -227,9 +227,9 @@ public class AudioPlayerTests
         Assert.That(_player.CurrentTrack, Is.SameAs(tracks[0]), "after the last, the first");
     }
 
-    // Its neighbour is a track, not a place: the list changing before it does not move where the list goes on.
+    // Its neighbor is a track, not a place: the list changing before it does not move where the list goes on.
     [Test]
-    public void TheListChangingAfterATrackIsTakenOff_GoesOnFromItsNeighbour()
+    public void TheListChangingAfterATrackIsTakenOff_GoesOnFromItsNeighbor()
     {
         var tracks = Add(("one", 5), ("two", 5), ("three", 5), ("four", 5));
         _player.CurrentTrack = tracks[1];

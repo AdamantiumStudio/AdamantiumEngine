@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Adamantium.DarkMatter;
 using Adamantium.DarkMatter.Shapes;
 using Adamantium.ECS;
@@ -14,6 +15,42 @@ namespace Adamantium.EngineTests;
 /// colliders, and the chains of a body and of the world.</summary>
 public partial class PhysicsServiceTests
 {
+    // A box held up by a hook of the game's own, pushing it against its weight each step: it hangs where it was put, and
+    // falls once the hook is taken away.
+    [Test]
+    public void AStepHookOfTheGames_IsToldOfEachStep_UntilTakenAway()
+    {
+        UseSteppedPhysics();
+        AddGround();
+        var box = AddBox("Box", new WorldPosition(0, -3, 0), 0.5);
+        var foundBefore = _physics.TryFindBody(box, out _);
+        Assert.Throws<InvalidOperationException>(() => _physics.AddStepHook(new HoldingUp(BodyId.None)));
+        Play();
+        Frame(FrameSeconds);
+
+        var found = _physics.TryFindBody(box, out var body);
+        var hook = new HoldingUp(body);
+        _physics.AddStepHook(hook);
+        _physics.SetLinearVelocity(box, Vector3F.Zero);
+        Frame(FrameSeconds);
+        var put = box.Transform.Position.Y;
+        Frames(0.5);
+        var held = box.Transform.Position.Y;
+        var steps = hook.Steps;
+        _physics.RemoveStepHook(hook);
+        Frames(0.3);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(foundBefore, Is.False, "no game plays");
+            Assert.That(found, Is.True);
+            Assert.That(steps, Is.GreaterThan(30));
+            Assert.That(held, Is.EqualTo(put).Within(0.01));
+            Assert.That(hook.Steps, Is.EqualTo(steps), "told of no step more");
+            Assert.That(box.Transform.Position.Y, Is.GreaterThan(put + 0.2), "it falls");
+        });
+    }
+
     // A box on the ground, a ray from above: the box first, then the ground past it.
     [Test]
     public void ARay_MeetsTheEntityAndItsCollider_AndPassesTheOneExcepted()
@@ -42,6 +79,30 @@ public partial class PhysicsServiceTests
             Assert.That(count, Is.EqualTo(2));
             Assert.That((Entity[])[hits[0].Entity, hits[1].Entity], Is.EqualTo((Entity[])[box, ground]));
         });
+    }
+
+    // A shelf over the ground, a part of its body: both met when each part is asked for, the nearest alone otherwise.
+    [TestCase(false, 1)]
+    [TestCase(true, 2)]
+    public void ARayAskedForEachPart_MeetsEveryColliderOfABody(bool eachPart, int expected)
+    {
+        UseSteppedPhysics();
+        var ground = AddGround();
+        var shelf = new Entity(null, "Shelf");
+        shelf.Transform.Position = new WorldPosition(0, -4, 0);
+        shelf.AddComponent(new BoxCollider { Size = new Vector3F(1) });
+        _world.EntityManager.AddEntity(shelf, _world.MainScene);
+        _world.EntityManager.SetOwner(shelf, ground);
+        Settle();
+        Play();
+        Frame(FrameSeconds);
+        var hits = new EntityRayHit[4];
+
+        var count = _physics.RayCast(new WorldPosition(0, -10, 0), Vector3F.UnitY, 20, hits,
+            new EntityQueryFilter { MeetsEachPart = eachPart });
+
+        Collider[] colliders = [shelf.GetComponent<BoxCollider>(), ground.GetComponent<BoxCollider>()];
+        Assert.That(hits[..count].Select(hit => hit.Collider), Is.EqualTo(colliders[..expected]));
     }
 
     // A cart of two boxes under it: the ray meets the cart, by the collider of the box it struck.

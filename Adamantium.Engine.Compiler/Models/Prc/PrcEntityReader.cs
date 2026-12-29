@@ -61,7 +61,7 @@ internal sealed class PrcEntityReader
         entity.Graphics = ReadGraphics();
     }
 
-    /// <summary>The base content and graphics of an entity whose content is not kept.</summary>
+    /// <summary>The base content and graphics of an entity whose content is not stored.</summary>
     internal void SkipPrcBaseWithGraphics()
     {
         ReadContentPrcBase(true, null, null);
@@ -97,7 +97,7 @@ internal sealed class PrcEntityReader
     }
 
     /// <summary>AttributeData: a count of PRC_TYPE_MISC_Attribute, each a title and key and value pairs. The values
-    /// are kept as text, by their keys, prefixed with the title.</summary>
+    /// are stored as text, by their keys, prefixed with the title.</summary>
     internal void ReadAttributes(Dictionary<string, string> into)
     {
         var count = Bits.ReadCount(3, "attributes");

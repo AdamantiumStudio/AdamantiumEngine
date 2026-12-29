@@ -48,6 +48,7 @@ public sealed class GameRun
         }
 
         var run = new GameRun(scene);
+        scene.IsPlayed = true;
         foreach (var service in services)
         {
             run._services.Add(service);
@@ -87,6 +88,7 @@ public sealed class GameRun
 
         _services.Clear();
         _failed.Clear();
+        Scene.IsPlayed = false;
     }
 
     /// <summary>Tells the services that <paramref name="component"/> of the scene played was edited, playing or paused;
@@ -101,7 +103,7 @@ public sealed class GameRun
         foreach (var service in _services)
         {
             // Asleep for throwing: put among the failed on pause, or before it found asleep while playing - or while
-            // paused, of one kept awake then.
+            // paused, of one awake then.
             if (_failed.Contains(service) || !service.IsActive && (!_paused || service.UpdatesWhilePaused))
                 continue;
 
@@ -151,7 +153,7 @@ public sealed class GameRun
             if (_failed.Contains(service))
                 continue;
 
-            // Kept awake while paused, it was put to sleep by a frame that threw.
+            // Awake while paused, it was put to sleep by a frame that threw.
             if (service.UpdatesWhilePaused && !service.IsActive)
             {
                 _failed.Add(service);

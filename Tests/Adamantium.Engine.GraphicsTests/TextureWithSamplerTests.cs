@@ -59,11 +59,11 @@ public class TextureWithSamplerTests
         }
 
         var device = GpuFixture.CreateRenderDevice();
-        using var red = Nv12(device, 63, 102, 240, new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM,
+        using var red = Nv12(device, 63, 102, 240, new YCbCrConversion(PixelFormat.G8_B8R8_2PLANE_420_UNORM,
             YCbCrMatrix.Bt709, YCbCrRange.Limited));
-        using var green = Nv12(device, 150, 43, 21, new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM,
+        using var green = Nv12(device, 150, 43, 21, new YCbCrConversion(PixelFormat.G8_B8R8_2PLANE_420_UNORM,
             YCbCrMatrix.Bt601, YCbCrRange.Full));
-        using var blue = Texture.CreateFrom(device, Description(2, 2, Format.R8G8B8A8_UNORM, null),
+        using var blue = Texture.CreateFrom(device, Description(2, 2, PixelFormat.R8G8B8A8_UNORM, null),
             [0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255, 0, 0, 255, 255]);
 
         using var image = DrawCells(device, red, green, blue);
@@ -84,23 +84,23 @@ public class TextureWithSamplerTests
     {
         var width = (uint)(Cell * pictures.Length);
         using var effect = new Effect(device, EffectCompiler.Compile(Shader, "Pictures.fx").EffectData);
-        using var presenter = GraphicsPresenter.Create(device,
+        using var presenter = device.CreatePresenter(
             new PresentationParameters(PresenterType.RenderTarget, width, Cell, IntPtr.Zero), "texture_with_sampler");
         device.ClearColor = Colors.Black;
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
-        device.CullMode = CullModeFlagBits.None;
-        ((GraphicsDevice)device).ColorBlendEnabled = false;
+        device.CullMode = CullMode.None;
+        device.ColorBlendEnabled = false;
 
         Assert.That(device.BeginDraw(), Is.True);
-        device.SetScissors(new Rect2D { Extent = new Extent2D { Width = width, Height = Cell } });
+        device.SetScissors(new Rectangle<int>(0, 0, (int)width, Cell));
         device.VertexType = null;
-        device.PrimitiveTopology = PrimitiveTopology.TriangleList;
+        device.PrimitiveTopology = PrimitiveType.TriangleList;
         for (var i = 0; i < pictures.Length; i++)
         {
-            device.SetViewports(new Viewport { X = i * Cell, Width = Cell, Height = Cell, MinDepth = 0, MaxDepth = 1 });
+            device.SetViewports(new Viewport<float>(i * Cell, 0, Cell, Cell, 0, 1));
             effect.Parameters["Picture"].SetResource(pictures[i]);
             effect.Techniques[0].Passes[0].Apply();
             device.Draw(3, 1);
@@ -111,7 +111,7 @@ public class TextureWithSamplerTests
         presenter.Present();
         device.FrameEnded();
         device.DeviceWaitIdle();
-        return ((Texture)presenter.RenderTarget.ResolveTexture).ToImage();
+        return presenter.RenderTarget.ResolveTexture.ToImage();
     }
 
     // A plain Texture2D reads no Y'CbCr texture: Vulkan samples one only through a sampler of its conversion.
@@ -130,15 +130,15 @@ public class TextureWithSamplerTests
         var compiled = EffectCompiler.Compile(plain, "Plain.fx");
         Assert.That(compiled.EffectData, Is.Not.Null, string.Join("\n", compiled.Logger.Messages));
         using var effect = new Effect(device, compiled.EffectData);
-        using var frame = Nv12(device, 63, 102, 240, new YCbCrConversion(Format.G8_B8R8_2PLANE_420_UNORM,
+        using var frame = Nv12(device, 63, 102, 240, new YCbCrConversion(PixelFormat.G8_B8R8_2PLANE_420_UNORM,
             YCbCrMatrix.Bt709, YCbCrRange.Limited));
 
         Assert.That(() => effect.Parameters["Picture"].SetResource(frame),
             Throws.TypeOf<NotSupportedException>().With.Message.Contains("Sampler2D"));
     }
 
-    private static Texture Nv12(IGraphicsDevice device, byte y, byte cb, byte cr, YCbCrConversion conversion) =>
-        Texture.CreateFrom(device, Description(Cell, Cell, Format.G8_B8R8_2PLANE_420_UNORM, conversion),
+    private static ITexture Nv12(IGraphicsDevice device, byte y, byte cb, byte cr, YCbCrConversion conversion) =>
+        Texture.CreateFrom(device, Description(Cell, Cell, PixelFormat.G8_B8R8_2PLANE_420_UNORM, conversion),
             Nv12Pixels(Cell, Cell, y, cb, cr));
 
     /// <summary>NV12 pixels of one color all over: Y' of every pixel, then CbCr of each 2 by 2.</summary>
@@ -156,7 +156,7 @@ public class TextureWithSamplerTests
         return pixels;
     }
 
-    private static TextureDescription Description(uint width, uint height, Format format, YCbCrConversion conversion) => new()
+    private static TextureDescription Description(uint width, uint height, PixelFormat format, YCbCrConversion conversion) => new()
     {
         Width = width,
         Height = height,
@@ -165,12 +165,11 @@ public class TextureWithSamplerTests
         MipLevels = 1,
         Samples = MSAALevel.None,
         Format = format,
-        InitialLayout = ImageLayout.Undefined,
-        DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-        ImageType = ImageType._2d,
-        ImageAspect = ImageAspectFlagBits.ColorBit,
-        ImageTiling = ImageTiling.Optimal,
-        Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit,
+        InitialLayout = TextureLayout.Undefined,
+        DesiredImageLayout = TextureLayout.ShaderRead,
+        ImageAspect = TextureAspects.Color,
+        ImageTiling = TextureTiling.Optimal,
+        Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
         Dimension = TextureDimension.Texture2D,
         YCbCrConversion = conversion
     };

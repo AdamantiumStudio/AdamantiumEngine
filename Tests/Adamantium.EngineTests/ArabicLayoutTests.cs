@@ -25,7 +25,7 @@ public class ArabicLayoutTests
         layout.GetTextData().OrderBy(g => g.PositionInString).Select(g => g.Glyph.Index).ToArray();
 
     // A run of its own for the second letter (its own features) must not break the word: each letter keeps the form it
-    // has among its neighbours.
+    // has among its neighbors.
     [Test]
     public void AWordCutIntoRuns_JoinsAsAWhole()
     {

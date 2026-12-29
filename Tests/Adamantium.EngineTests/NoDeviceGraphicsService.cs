@@ -4,18 +4,19 @@ using Adamantium.Graphics.Core;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>A graphics service with no device at all: an output added to a platform gets none and draws nothing.</summary>
+/// <summary>A graphics service with no device unless a test gives it one: an output added to a platform gets none and
+/// draws nothing.</summary>
 public class NoDeviceGraphicsService : IGraphicsDeviceService
 {
     public bool IsInDebugMode { get; set; }
 
-    public IGraphicsDeviceFactory GraphicsDeviceFactory => null;
+    public IGraphicsDeviceFactory GraphicsDeviceFactory { get; set; }
 
     public bool IsReady => false;
 
     public bool DeviceUpdateNeeded { get; set; }
 
-    public MainGraphicsDevice MainGraphicsDevice => null;
+    public IMainGraphicsDevice MainGraphicsDevice { get; init; }
 
     public IGraphicsDevice ResourceLoaderDevice => null;
 
@@ -38,9 +39,12 @@ public class NoDeviceGraphicsService : IGraphicsDeviceService
     {
     }
 
+    /// <summary>Says the device is about to be made again.</summary>
+    public void BeginDeviceChange() => DeviceChangeBegin?.Invoke(this, EventArgs.Empty);
+
     public event EventHandler<EventArgs> DeviceCreated { add { } remove { } }
 
-    public event EventHandler<EventArgs> DeviceChangeBegin { add { } remove { } }
+    public event EventHandler<EventArgs> DeviceChangeBegin;
 
     public event EventHandler<EventArgs> DeviceChangeEnd { add { } remove { } }
 

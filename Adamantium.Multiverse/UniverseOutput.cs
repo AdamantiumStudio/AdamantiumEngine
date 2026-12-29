@@ -11,7 +11,6 @@ using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Adamantium.MVVM;
-using Adamantium.Vulkan.Core;
 using Rectangle = Adamantium.Mathematics.Rectangle<int>;
 
 namespace Adamantium.Multiverse
@@ -57,6 +56,13 @@ namespace Adamantium.Multiverse
         /// </summary>
         public abstract OutputCursor Cursor { get; set; }
 
+        /// <summary>The focused text's caret in the universe, in the output's pixels: where the input method puts its
+        /// windows. Set by what takes text in the universe - its controls - as the caret moves.</summary>
+        public abstract RectangleF InputMethodCaret { get; set; }
+
+        /// <summary>Whether the input method may compose for the universe: off while a field there takes a password.</summary>
+        public abstract bool IsInputMethodEnabled { get; set; }
+
         /// <summary>
         /// Underlying control for rendering
         /// </summary>
@@ -94,9 +100,7 @@ namespace Adamantium.Multiverse
         protected UniverseOutput(IEventAggregator eventAggregator)
         {
             EventAggregator = eventAggregator;
-            Viewport = new Viewport();
-            Viewport.MaxDepth = 1.0f;
-            Scissor = new Rect2D();
+            Viewport = new Viewport<float>(0, 0, 0, 0, 0, 1);
             GenerateWindowName();
             Id = Guid.NewGuid();
         }
@@ -109,9 +113,9 @@ namespace Adamantium.Multiverse
             DepthFormat depthFormat = DepthFormat.Depth32Stencil8X24, 
             MSAALevel msaaLevel = MSAALevel.X4);
 
-        public Rect2D Scissor { get; protected set; }
+        public Rectangle<int> Scissor { get; protected set; }
 
-        public Viewport Viewport { get; protected set; }
+        public Viewport<float> Viewport { get; protected set; }
         
         public GraphicsPresenter Presenter { get; protected set; }
 
@@ -156,12 +160,7 @@ namespace Adamantium.Multiverse
                 return;
             }
 
-            var commandBuffer = GraphicsDevice.CurrentCommandBuffer;
-            graphicsDevice.BlitImage(commandBuffer, frame, target);
-            graphicsDevice.InsertImageMemoryBarrier(commandBuffer, frame,
-                AccessFlagBits2.TransferReadBit, AccessFlagBits2.ColorAttachmentWriteBit,
-                ImageLayout.TransferSrcOptimal, ImageLayout.ColorAttachmentOptimal,
-                PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.ColorAttachmentOutputBit);
+            graphicsDevice.BlitImage(frame, target);
         }
 
         /// <summary>
@@ -188,7 +187,7 @@ namespace Adamantium.Multiverse
         {
             GraphicsDevice = graphicsDevice;
             // Nothing to draw into until the output has an area: a presenter made now would be made of zero-size images.
-            Presenter = HasArea ? GraphicsPresenter.Create(graphicsDevice, Description.ToPresentationParameters()) : null;
+            Presenter = HasArea ? graphicsDevice.CreatePresenter(Description.ToPresentationParameters()) : null;
             ClearState();
             OnDeviceSet();
         }
@@ -245,7 +244,7 @@ namespace Adamantium.Multiverse
 
             if (Presenter == null)
             {
-                Presenter = GraphicsPresenter.Create(GraphicsDevice, Description.ToPresentationParameters());
+                Presenter = GraphicsDevice.CreatePresenter(Description.ToPresentationParameters());
             }
             else
             {
@@ -337,13 +336,8 @@ namespace Adamantium.Multiverse
 
         protected void UpdateViewportAndScissor(uint width, uint height)
         {
-            Viewport.Width = width;
-            Viewport.Height = height;
-
-            Scissor.Extent = new Extent2D();
-            Scissor.Extent.Width = width;
-            Scissor.Extent.Height = height;
-            Scissor.Offset = new Offset2D();
+            Viewport = Viewport with { Width = width, Height = height };
+            Scissor = new Rectangle<int>(0, 0, (int)width, (int)height);
 
             lock (camerasLock)
             {
@@ -437,7 +431,6 @@ namespace Adamantium.Multiverse
         /// leaves the scene with the output. Null until then.</summary>
         public Camera OwnCamera { get; internal set; }
 
-        /// <summary>How the mouse orbits the camera of this output about a point: each output its own way.</summary>
         public CameraOrbitStyle OrbitStyle { get; set; }
 
         /// <summary>The scene the output shows: the universe gives it the main scene of its world as it comes. Another
@@ -579,14 +572,14 @@ namespace Adamantium.Multiverse
             }
         }
 
-        public virtual SurfaceFormat PixelFormat
+        public virtual SurfaceFormat Format
         {
-            get => Description.PixelFormat;
+            get => Description.Format;
             set
             {
-                if (Description.PixelFormat != value)
+                if (Description.Format != value)
                 {
-                    Description.PixelFormat = value;
+                    Description.Format = value;
                     RequestChange(ChangeReason.Resize);
                     RaisePropertyChanged();
                 }

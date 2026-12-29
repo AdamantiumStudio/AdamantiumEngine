@@ -29,7 +29,7 @@ public abstract class LocalizedStrings : INotifyPropertyChanged
     /// <summary>The string <paramref name="key"/> with its placeholders filled, in the application's language - in the
     /// case its choosing value takes, for a string written in cases.</summary>
     protected string Localized(string key, params object[] arguments) =>
-        string.Format(Languages.Culture, Text(key, ChoiceOf(key, arguments)), arguments);
+        string.Format(Languages.Culture, Text(key, CaseValueOf(key, arguments)), arguments);
 
     /// <summary>The string <paramref name="key"/> with each placeholder filled by the argument of its name - none fills
     /// it with null - written the way <paramref name="culture"/> writes numbers and dates; false for a key the table
@@ -52,16 +52,30 @@ public abstract class LocalizedStrings : INotifyPropertyChanged
 
         text = names.Count == 0
             ? Localized(key)
-            : string.Format(culture ?? Languages.Culture, Text(key, ChoiceOf(key, values)), values);
+            : string.Format(culture ?? Languages.Culture, Text(key, CaseValueOf(key, values)), values);
         return true;
     }
 
-    private string Text(string key, object choice) =>
-        Translated(key, choice) ?? ((ILanguageTable)this).Find(key, _spoken ??= Answering(Languages.Current), choice);
+    private string Text(string key, object caseValue)
+    {
+        var translated = Translated(key, caseValue);
+        if (translated != null)
+        {
+            return translated;
+        }
+
+        // The table falls back to a language of its own, and that one may be overridden too.
+        var spoken = Spoken();
+        return Languages.TryTranslate(GetType(), spoken, key, caseValue, out var overridden)
+            ? overridden
+            : ((ILanguageTable)this).Find(key, spoken, caseValue);
+    }
+
+    private string Spoken() => _spoken ??= Answering(Languages.Current);
 
     // The value that chooses the case of a string written in cases: that of its choosing placeholder - the table's, or
     // that of a translation another assembly gave it. The values are in the order of the string's placeholders.
-    private object ChoiceOf(string key, IReadOnlyList<object> values)
+    private object CaseValueOf(string key, IReadOnlyList<object> values)
     {
         var table = (ILanguageTable)this;
         var chooser = table.ChooserOf(key);
@@ -70,6 +84,7 @@ public abstract class LocalizedStrings : INotifyPropertyChanged
             chooser = Languages.ChooserOf(GetType(), language, key);
         }
 
+        chooser ??= Languages.ChooserOf(GetType(), Spoken(), key);
         if (chooser == null)
         {
             return null;
@@ -110,11 +125,11 @@ public abstract class LocalizedStrings : INotifyPropertyChanged
         return languages[0];
     }
 
-    private string Translated(string key, object choice)
+    private string Translated(string key, object caseValue)
     {
         for (var language = Languages.Current; !string.IsNullOrEmpty(language); language = ParentOf(language))
         {
-            if (Languages.TryTranslate(GetType(), language, key, choice, out var translated))
+            if (Languages.TryTranslate(GetType(), language, key, caseValue, out var translated))
             {
                 return translated;
             }

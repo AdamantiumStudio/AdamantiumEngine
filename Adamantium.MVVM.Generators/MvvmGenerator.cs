@@ -41,9 +41,15 @@ public sealed class MvvmGenerator : IIncrementalGenerator
             SymbolDisplayMiscellaneousOptions.UseSpecialTypes |
             SymbolDisplayMiscellaneousOptions.EscapeKeywordIdentifiers);
 
+    // An attribute takes no tuple with names.
+    private static readonly SymbolDisplayFormat AttributeFormat = PlainFormat
+        .AddMiscellaneousOptions(SymbolDisplayMiscellaneousOptions.ExpandValueTuple);
+
     private const string AccessorsName = "Adamantium.MVVM.PropertyAccessors";
     private const string DescribeAttr = "Adamantium.MVVM.DescribePropertiesAttribute";
     private const string UnsafeAccessorName = "System.Runtime.CompilerServices.UnsafeAccessorAttribute";
+    private const string DynamicDependency = "global::System.Diagnostics.CodeAnalysis.DynamicDependency";
+    private const string MemberTypes = "global::System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes";
 
     private static readonly DiagnosticDescriptor MissingInpc = new(
         "AMVVM001",
@@ -154,15 +160,16 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         var generatedProperties = bindable
             .Select(static (r, _) => r.Value is { HasInpcBase: true, DescribedType: not null, Access.IsPublic: true } m
                 ? Generated(m.DescribedType, m.Namespace, m.TypeName,
-                    new DescribedPropertyInfo(m.PropertyName, m.PlainPropertyType, m.Access.GetterIsPublic,
-                        !m.HostIsValueType && m.Access.SetterIsPublic, m.Access.SetterKeyword == "init"))
+                    new DescribedPropertyInfo(m.PropertyName, m.PlainPropertyType, m.ReflectedPropertyType,
+                        m.Access.GetterIsPublic, !m.HostIsValueType && m.Access.SetterIsPublic,
+                        m.Access.SetterKeyword == "init"))
                 : null)
             .Where(static d => d is not null)
             .Collect();
         var generatedCommands = command
             .Select(static (r, _) => r.Value is { DescribedType: not null } m
                 ? Generated(m.DescribedType, m.Namespace, m.TypeName,
-                    new DescribedPropertyInfo(m.CommandName, m.PlainCommandType, true, false, false))
+                    new DescribedPropertyInfo(m.CommandName, m.PlainCommandType, string.Empty, true, false, false))
                 : null)
             .Where(static d => d is not null)
             .Collect();
@@ -307,6 +314,7 @@ public sealed class MvvmGenerator : IIncrementalGenerator
             DescribedTypeOf(type, member, member is IFieldSymbol f ? f.Type : ((IPropertySymbol)member).Type,
                 ctx.SemanticModel.Compilation),
             plainType,
+            ReflectedTypeOf(memberType),
             type.IsValueType,
             access,
             string.IsNullOrEmpty(coerce) ? null : coerce,
@@ -510,22 +518,22 @@ public sealed class MvvmGenerator : IIncrementalGenerator
     // coerced value other than the one set is raised even when nothing was stored, so a binding takes it back.
     private static void EmitSetter(StringBuilder sb, BindableMemberInfo m, string storage)
     {
-        var kept = m.Coerce is null ? "value" : "coerced";
+        var accepted = m.Coerce is null ? "value" : "coerced";
         sb.AppendLine("        {");
         if (m.Coerce is not null)
             sb.AppendLine($"            var coerced = {m.Coerce}(value);");
 
-        sb.AppendLine($"            On{m.PropertyName}Changing({kept});");
-        sb.AppendLine($"            if (!{Same(m, storage, kept)})");
+        sb.AppendLine($"            On{m.PropertyName}Changing({accepted});");
+        sb.AppendLine($"            if (!{Same(m, storage, accepted)})");
         sb.AppendLine("            {");
-        sb.AppendLine($"                {storage} = {kept};");
+        sb.AppendLine($"                {storage} = {accepted};");
         sb.AppendLine($"                RaisePropertyChanged(\"{m.PropertyName}\");");
-        sb.AppendLine($"                On{m.PropertyName}Changed({kept});");
-        EmitSetBody(sb, m, "                ", kept);
+        sb.AppendLine($"                On{m.PropertyName}Changed({accepted});");
+        EmitSetBody(sb, m, "                ", accepted);
         sb.AppendLine("            }");
         if (m.Coerce is not null)
         {
-            sb.AppendLine($"            else if (!{Same(m, kept, "value")})");
+            sb.AppendLine($"            else if (!{Same(m, accepted, "value")})");
             sb.AppendLine("            {");
             sb.AppendLine($"                RaisePropertyChanged(\"{m.PropertyName}\");");
             sb.AppendLine("            }");
@@ -684,6 +692,12 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         sb.AppendLine("    [global::System.Runtime.CompilerServices.ModuleInitializer]");
         sb.AppendLine($"    internal static void Register() => global::{AccessorsName}.Register(typeof({type.Type}), Describe);");
         sb.AppendLine();
+        foreach (var reflected in properties.Select(p => p.ReflectedType).Where(t => t.Length > 0).Distinct())
+        {
+            sb.Append($"    [{DynamicDependency}({MemberTypes}.PublicProperties | {MemberTypes}.PublicFields, ");
+            sb.AppendLine($"typeof({reflected}))]");
+        }
+
         sb.AppendLine("    private static global::Adamantium.MVVM.PropertyAccessor[] Describe() =>");
         sb.AppendLine("    [");
         foreach (var property in properties)
@@ -812,8 +826,8 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         }
 
         return canGet || canSet
-            ? new DescribedPropertyInfo(property.Identifier.ValueText, valueType.ToDisplayString(PlainFormat), canGet, canSet,
-                setter?.IsKind(SyntaxKind.InitAccessorDeclaration) == true)
+            ? new DescribedPropertyInfo(property.Identifier.ValueText, valueType.ToDisplayString(PlainFormat),
+                ReflectedTypeOf(valueType), canGet, canSet, setter?.IsKind(SyntaxKind.InitAccessorDeclaration) == true)
             : null;
     }
 
@@ -830,9 +844,22 @@ public sealed class MvvmGenerator : IIncrementalGenerator
         var canGet = property.GetMethod is { DeclaredAccessibility: Accessibility.Public } getter && !RefusesUse(getter, own);
         var canSet = property.SetMethod is { DeclaredAccessibility: Accessibility.Public } setter && !RefusesUse(setter, own);
         return canGet || canSet
-            ? new DescribedPropertyInfo(property.Name, property.Type.ToDisplayString(PlainFormat), canGet, canSet,
-                property.SetMethod?.IsInitOnly == true)
+            ? new DescribedPropertyInfo(property.Name, property.Type.ToDisplayString(PlainFormat),
+                ReflectedTypeOf(property.Type), canGet, canSet, property.SetMethod?.IsInitOnly == true)
             : null;
+    }
+
+    // Compiled ahead of time, a generic over a value type has only the members it is told of: without this a path finds
+    // no X in a Vector2<double>. Of a nullable, the value inside.
+    private static string ReflectedTypeOf(ITypeSymbol type)
+    {
+        var value = type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
+            ? nullable.TypeArguments[0]
+            : type;
+        return value is INamedTypeSymbol { TypeKind: not TypeKind.Delegate } generic
+               && generic.TypeArguments.Any(argument => argument.IsValueType)
+            ? generic.ToDisplayString(AttributeFormat)
+            : string.Empty;
     }
 
     private static bool MayRefuseUse(SemanticModel model, SyntaxList<AttributeListSyntax> lists, CancellationToken ct) =>

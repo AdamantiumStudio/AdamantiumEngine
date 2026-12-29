@@ -1,42 +1,19 @@
 ﻿using System;
-using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
-using Adamantium.Graphics.Core.Extensions;
-using Adamantium.Vulkan.Core;
-using VulkanBuffer = Adamantium.Vulkan.Core.Buffer;
 
 namespace Adamantium.Graphics
 {
-    /*
-    Member VMA_ALLOCATION_CREATE_USER_DATA_COPY_STRING_BIT
-    Preserved for backward compatibility. Consider using vmaSetAllocationName() instead.
-    Member VMA_MEMORY_USAGE_CPU_COPY
-    Obsolete, preserved for backward compatibility. Prefers not VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT.
-    Member VMA_MEMORY_USAGE_CPU_ONLY
-    Obsolete, preserved for backward compatibility. Guarantees VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT and VK_MEMORY_PROPERTY_HOST_COHERENT_BIT.
-    Member VMA_MEMORY_USAGE_CPU_TO_GPU
-    Obsolete, preserved for backward compatibility. Guarantees VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, prefers VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT.
-    Member VMA_MEMORY_USAGE_GPU_ONLY
-    Obsolete, preserved for backward compatibility. Prefers VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT.
-    Member VMA_MEMORY_USAGE_GPU_TO_CPU
-    Obsolete, preserved for backward compatibility. Guarantees VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT, prefers VK_MEMORY_PROPERTY_HOST_CACHED_BIT.
-    */
-    
     public partial class Buffer : GraphicsResource, IBuffer
     {
-        private VulkanBuffer VulkanBuffer;
-        private DeviceMemoryAllocator.MemoryAllocation _allocation;
+        public IBufferImplementation Implementation { get; }
 
-        private DeviceMemoryAllocator Allocator => ((GraphicsDevice)GraphicsDevice).MemoryAllocator;
-
-        public override ulong DeviceMemoryBytes => _allocation?.Block == null ? 0 : _allocation.Size;
+        public override ulong DeviceMemoryBytes => Implementation?.DeviceMemoryBytes ?? 0;
 
         public BufferUsageFlags Usage { get; private set; }
-
-        public SharingMode SharingMode { get; private set; }
 
         public MemoryPropertyFlags MemoryFlags { get; private set; }
 
@@ -49,61 +26,56 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Initializes a new instance of the <see cref="Adamantium.Graphics.Buffer" /> class.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="memoryFlags">Memory flags.</param>
         /// <param name="bufferFlags">Type of the buffer.</param>
-        /// <param name="sharingMode">Sharing mode.</param>
         /// <param name="dataPointer">The data pointer.</param>
-        protected Buffer(IGraphicsDevice device, 
-            BufferUsageFlags bufferFlags, 
+        protected Buffer(IGraphicsDevice device,
+            BufferUsageFlags bufferFlags,
             DataPointer dataPointer,
-            MemoryPropertyFlags memoryFlags, 
-            SharingMode sharingMode) : base(device)
+            MemoryPropertyFlags memoryFlags) : base(device)
         {
             Usage = bufferFlags;
             MemoryFlags = memoryFlags;
-            SharingMode = sharingMode;
             ElementSize = (uint)(dataPointer.Size / dataPointer.Count);
             ElementCount = dataPointer.Count;
+            Implementation = GraphicsDevice.CreateBufferImplementation(this);
 
-            Build(() => Initialize(dataPointer));
-        }
-
-        protected Buffer(IGraphicsDevice device, 
-            BufferCreateInfo description, 
-            ulong count, 
-            MemoryPropertyFlags memoryFlags) : 
-            this(device, (BufferUsageFlags)description.Usage, description.Size, count, memoryFlags, description.SharingMode)
-        {
+            Build(() =>
+            {
+                Implementation.Create(TotalSize, BufferUsageFlags.TransferDst | Usage, MemoryFlags);
+                Implementation.Write(dataPointer, 0);
+            });
         }
 
         protected Buffer(IGraphicsDevice device,
             BufferUsageFlags bufferFlags,
             ulong size,
             ulong count,
-            MemoryPropertyFlags memoryFlags,
-            SharingMode sharingMode) : base(device)
+            MemoryPropertyFlags memoryFlags) : base(device)
         {
             Usage = bufferFlags;
             MemoryFlags = memoryFlags;
-            SharingMode = sharingMode;
             ElementSize = (uint)(size / count);
             ElementCount = count;
+            Implementation = GraphicsDevice.CreateBufferImplementation(this);
 
-            Build(() =>
-            {
-                CreateBuffer(size,
-                    BufferUsageFlags.TransferDst | Usage,
-                    MemoryFlags,
-                    out VulkanBuffer,
-                    out _allocation);
-                _deviceAddress = 0;
-            });
+            Build(() => Implementation.Create(size, BufferUsageFlags.TransferDst | Usage, MemoryFlags));
+        }
+
+        private Buffer(IGraphicsDevice device, nuint address, ulong size, BufferUsageFlags usage) : base(device)
+        {
+            Usage = usage;
+            MemoryFlags = MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;
+            ElementSize = (uint)size;
+            ElementCount = 1;
+            Implementation = GraphicsDevice.CreateBufferImplementation(this);
+
+            Build(() => Implementation.ImportHostMemory(address, size, Usage));
         }
 
         private bool IsHostVisible => MemoryFlags.HasFlag(MemoryPropertyFlags.HostVisible);
 
-        // A buffer that fails to be made gives back what it took and leaves the device's list of resources.
         private void Build(Action build)
         {
             try
@@ -115,105 +87,6 @@ namespace Adamantium.Graphics
                 Dispose();
                 throw;
             }
-        }
-
-        private void UploadViaStaging(DataPointer dataPointer, ulong dstOffset)
-        {
-            CreateBuffer(dataPointer.Size, BufferUsageFlags.TransferSrc,
-                MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent,
-                out var stagingBuffer, out var stagingAllocation);
-            try
-            {
-                UpdateBufferContent(stagingAllocation, dataPointer);
-                CopyBuffer(stagingBuffer, VulkanBuffer, dataPointer.Size, dstOffset);
-            }
-            finally
-            {
-                GraphicsDevice.Destroy(stagingBuffer);
-                Allocator.Free(stagingAllocation);
-            }
-        }
-
-        private void Initialize(DataPointer dataPointer)
-        {
-            CreateBuffer(TotalSize, BufferUsageFlags.TransferDst | Usage, MemoryFlags, out VulkanBuffer, out _allocation);
-            _deviceAddress = 0;
-            if (IsHostVisible)
-            {
-                UpdateBufferContent(_allocation, dataPointer);
-            }
-            else
-            {
-                UploadViaStaging(dataPointer, 0);
-            }
-        }
-
-        private unsafe void UpdateBufferContent(DeviceMemoryAllocator.MemoryAllocation allocation, DataPointer dataPointer, ulong offset = 0)
-        {
-            System.Buffer.MemoryCopy(dataPointer.Pointer.ToPointer(), (void*)(allocation.MappedBase + (nuint)offset),
-                dataPointer.Size, dataPointer.Size);
-        }
-
-        private void CreateBuffer(ulong size, BufferUsageFlags usage, MemoryPropertyFlags memoryProperties, out VulkanBuffer buffer, out DeviceMemoryAllocator.MemoryAllocation allocation)
-        {
-            if ((usage & (BufferUsageFlags.StorageBuffer | BufferUsageFlags.UniformBuffer)) != 0)
-            {
-                usage |= BufferUsageFlags.ShaderDeviceAddress;
-            }
-
-            var bufferInfo = new BufferCreateInfo();
-            bufferInfo.Size = size;
-            bufferInfo.Usage = (BufferUsageFlagBits)usage;
-            bufferInfo.SharingMode = SharingMode.Exclusive;
-
-            var created = GraphicsDevice.LogicalDevice.CreateBuffer(bufferInfo);
-            DeviceMemoryAllocator.MemoryAllocation allocated = null;
-            try
-            {
-                var memoryRequirements = GraphicsDevice.LogicalDevice.GetBufferMemoryRequirements(created);
-                if (!GraphicsDevice.Adapter.TryFindMemoryIndex(memoryRequirements.MemoryTypeBits, memoryProperties,
-                        out var memoryTypeIndex) && memoryProperties.HasFlag(MemoryPropertyFlags.HostVisible))
-                {
-                    // Written through its mapping: never a type the host cannot see.
-                    throw new NotSupportedException(
-                        $"None of the memory types the buffer may take (0x{memoryRequirements.MemoryTypeBits:X}) is {memoryProperties}.");
-                }
-
-                allocated = Allocator.Allocate(
-                    memoryRequirements.Size,
-                    memoryRequirements.Alignment,
-                    memoryTypeIndex,
-                    memoryRequirements.MemoryTypeBits,
-                    usage.HasFlag(BufferUsageFlags.ShaderDeviceAddress));
-
-                var result = GraphicsDevice.LogicalDevice.BindBufferMemory(created, allocated.Memory, allocated.Offset);
-                if (result != Result.Success)
-                {
-                    throw new GraphicsEngineException("Failed to bind buffer memory to buffer");
-                }
-            }
-            catch
-            {
-                // Out of memory leaves nothing behind: neither the buffer nor what was allocated for it.
-                GraphicsDevice.Destroy(created);
-                Allocator.Free(allocated);
-                throw;
-            }
-
-            buffer = created;
-            allocation = allocated;
-        }
-
-        private void CopyBuffer(VulkanBuffer srcBuffer, VulkanBuffer dstBuffer, ulong size, ulong dstOffset = 0)
-        {
-            var commandBuffer = GraphicsDevice.BeginSingleTimeCommand();
-
-            var copyRegion = new BufferCopy();
-            copyRegion.Size = size;
-            copyRegion.DstOffset = dstOffset;
-            commandBuffer.CopyBuffer(srcBuffer, dstBuffer, 1, copyRegion);
-
-            GraphicsDevice.EndSingleTimeCommand(commandBuffer);
         }
 
         public void CopyFrom(DataBuffer buffer, ulong offset = 0)
@@ -231,7 +104,7 @@ namespace Adamantium.Graphics
         /// </summary>
         /// <typeparam name="TData">The type of the T data.</typeparam>
         /// <remarks>
-        /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+        /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
         /// This method creates internally a staging resource if this texture is not already a staging resource, copies to it and map it to memory. Use method with explicit staging resource
         /// for optimal performances.</remarks>
         public TData[] GetData<TData>() where TData : struct
@@ -250,12 +123,11 @@ namespace Adamantium.Graphics
         /// in native memory as in managed memory (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
         /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
         /// <remarks>
-        /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+        /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
         /// </remarks>
         public unsafe void GetData<TData>(ref TData toData) where TData : struct
         {
             RequireCopiedAsIs<TData>();
-            // Pinned where it is: a GCHandle of the struct would pin a boxed copy, and the caller's would stay as it was.
             fixed (byte* pointer = &Unsafe.As<TData, byte>(ref toData))
             {
                 GetData(new DataPointer((IntPtr)pointer, (ulong)Utilities.SizeOf<TData>()));
@@ -272,7 +144,7 @@ namespace Adamantium.Graphics
         /// (<see cref="Utilities.IsCopiedAsIs{T}"/>).</exception>
         /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
         /// <remarks>
-        /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+        /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
         /// </remarks>
         public unsafe void GetData<TData>(TData[] toData) where TData : struct
         {
@@ -290,7 +162,7 @@ namespace Adamantium.Graphics
         /// <exception cref="System.ArgumentException"><paramref name="toData"/> is larger than the buffer.</exception>
         /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
         /// <remarks>
-        /// This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice"/>.
+        /// This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
         /// </remarks>
         public unsafe void GetData(DataPointer toData)
         {
@@ -299,14 +171,24 @@ namespace Adamantium.Graphics
             if (!IsHostVisible)
                 throw new InvalidOperationException("GetData requires a host-visible buffer; this one is device-local (GPU-only).");
 
-            System.Buffer.MemoryCopy((void*)_allocation.MappedBase, toData.Pointer.ToPointer(), toData.Size, toData.Size);
+            System.Buffer.MemoryCopy((void*)Implementation.MappedPointer, toData.Pointer.ToPointer(), toData.Size,
+                toData.Size);
+        }
+
+        public async Task<TData[]> GetDataAsync<TData>() where TData : struct
+        {
+            RequireCopiedAsIs<TData>();
+            var data = new TData[TotalSize / (ulong)Utilities.SizeOf<TData>()];
+            var bytes = await Implementation.ReadAsync((ulong)data.Length * (ulong)Utilities.SizeOf<TData>());
+            bytes.CopyTo(MemoryMarshal.AsBytes(data.AsSpan()));
+            return data;
         }
 
         public nuint MapMemory()
         {
             if (!IsHostVisible)
                 throw new InvalidOperationException("MapMemory requires a host-visible buffer; this one is device-local (GPU-only). Use SetData instead.");
-            return _allocation.MappedBase;
+            return Implementation.MappedPointer;
         }
 
         public void UnmapMemory()
@@ -362,7 +244,6 @@ namespace Adamantium.Graphics
             }
         }
 
-        // Its bytes are copied as they lie: a type with references, or a bool or char to marshal, has other bytes natively.
         private static void RequireCopiedAsIs<TData>() where TData : struct
         {
             if (!Utilities.IsCopiedAsIs<TData>())
@@ -391,33 +272,12 @@ namespace Adamantium.Graphics
                 MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
             try
             {
-                var submitted = GraphicsDevice.SubmitAside(commands => RecordCopy(commands, staging, size), [], []);
-                if (submitted != Result.Success)
-                    throw new GraphicsEngineException($"The copy into a buffer could not be submitted: {submitted}");
+                Implementation.CopyFromAside(staging, size);
             }
             finally
             {
                 GraphicsDevice.AddToDeferDisposeQueue(staging);
             }
-        }
-
-        private void RecordCopy(CommandBuffer commands, Buffer source, ulong size)
-        {
-            commands.CopyBuffer(source.VulkanBuffer, VulkanBuffer, 1, new BufferCopy { Size = size });
-            commands.PipelineBarrier2(new DependencyInfo
-            {
-                MemoryBarrierCount = 1,
-                PMemoryBarriers = new[]
-                {
-                    new MemoryBarrier2
-                    {
-                        SrcStageMask = PipelineStageFlagBits2.AllTransferBit,
-                        SrcAccessMask = AccessFlagBits2.TransferWriteBit,
-                        DstStageMask = PipelineStageFlagBits2.AllCommandsBit,
-                        DstAccessMask = AccessFlagBits2.MemoryReadBit | AccessFlagBits2.MemoryWriteBit
-                    }
-                }
-            });
         }
 
         /// <summary>
@@ -449,104 +309,65 @@ namespace Adamantium.Graphics
             if ((fromData.Size + offsetInBytes) > TotalSize)
                 throw new ArgumentException("Size of data to upload + offset is larger than size of buffer");
 
-            if (IsHostVisible)
-                UpdateBufferContent(_allocation, fromData, offsetInBytes);
-            else
-                UploadViaStaging(fromData, offsetInBytes);
+            Implementation.Write(fromData, offsetInBytes);
         }
-        
-        private UInt64 _deviceAddress;
 
-        /// <summary>The buffer's GPU address. It does not change while the buffer lives, and it was being asked of the
-        /// driver on EVERY draw that reads through it - a marshaled call each time, on the frame's hot path.</summary>
+        /// <summary>The buffer's GPU address; it does not change while the buffer lives.</summary>
         public UInt64 GetDeviceAddress()
         {
-            if (_deviceAddress != 0) return _deviceAddress;
-
-            var bufferDeviceAddressInfo = new BufferDeviceAddressInfo();
-            bufferDeviceAddressInfo.Buffer = VulkanBuffer;
-            return _deviceAddress = GraphicsDevice.LogicalDevice.GetBufferDeviceAddress(bufferDeviceAddressInfo);
+            return Implementation.GetDeviceAddress();
         }
 
-        public VulkanBuffer GetBuffer()
+        /// <summary>A buffer that is <paramref name="size"/> bytes of the process's memory at <paramref name="address"/>, not
+        /// a copy, in multiples of <see cref="ISurfaceSharing.HostMemoryAlignment"/>. The memory outlives it.</summary>
+        /// <exception cref="NotSupportedException">The device does not take that memory.</exception>
+        public static Buffer ImportHostMemory(IGraphicsDevice device, nuint address, ulong size, BufferUsageFlags usage)
         {
-            return VulkanBuffer;
+            var alignment = device.SurfaceSharing.HostMemoryAlignment;
+            if (alignment == 0 || size == 0 || address % alignment != 0 || size % alignment != 0)
+            {
+                throw new NotSupportedException(
+                    $"The device takes no {size} bytes at 0x{address:X}: it takes multiples of {alignment} (0: none).");
+            }
+
+            return new Buffer(device, address, size, usage);
         }
 
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
-        /// <param name="description">The description of the buffer.</param>
-        /// <param name="count">How many elements the buffer holds.</param>
-        /// <param name="memoryFlags">The memoryFlags.</param>
-        /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
-        public static Buffer New(IGraphicsDevice device, BufferCreateInfo description, uint count, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal)
-        {
-            return new Buffer(device, description, count, memoryFlags);
-        }
-
-        /// <summary>
-        /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
-        /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="bufferSize">Size of the buffer in bytes.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
         /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
         public static Buffer New(IGraphicsDevice device, ulong bufferSize, BufferUsageFlags bufferFlags, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal)
         {
-            // One element, the whole buffer: its size taken as an int would wrap for a buffer of 2 GB or more.
-            return new Buffer(device, bufferFlags, bufferSize, 1, memoryFlags, SharingMode.Exclusive);
+            return new Buffer(device, bufferFlags, bufferSize, 1, memoryFlags);
         }
 
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="elementCount">Number of T elements in this buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
-        /// <param name="sharingMode">Sharing mode</param>
         /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
         public static Buffer<T> New<T>(
-            IGraphicsDevice device, 
-            ulong elementCount, 
-            BufferUsageFlags bufferFlags, 
-            MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal, 
-            SharingMode sharingMode = SharingMode.Exclusive) where T : struct
+            IGraphicsDevice device,
+            ulong elementCount,
+            BufferUsageFlags bufferFlags,
+            MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal) where T : struct
         {
-            var elementSize = Utilities.SizeOf<T>();
-            var bufferSize = (ulong)elementSize * elementCount;
-            var info = new BufferCreateInfo();
-            info.SharingMode = sharingMode;
-            info.Size = (ulong)bufferSize;
-            info.Usage = (BufferUsageFlagBits)bufferFlags;
-
-            return new Buffer<T>(device, info, elementCount, memoryFlags);
+            var bufferSize = (ulong)Utilities.SizeOf<T>() * elementCount;
+            return new Buffer<T>(device, bufferFlags, bufferSize, elementCount, memoryFlags);
         }
 
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
-        /// <param name="bufferSize">Size of the buffer in bytes.</param>
-        /// <param name="elementSize">Size of an element in the buffer.</param>
-        /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
-        /// <param name="memoryFlags">The memoryFlags.</param>
-        /// <param name="sharingMode">Sharing mode</param>
-        /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
-        public static Buffer New(IGraphicsDevice device, ulong bufferSize, int elementSize, BufferUsageFlags bufferFlags, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal, SharingMode sharingMode = SharingMode.Exclusive)
-        {
-            uint count = (uint)(bufferSize / (ulong)elementSize);
-
-            return new Buffer(device, bufferFlags, bufferSize, count, memoryFlags, sharingMode);
-        }
-
-        /// <summary>
-        /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
-        /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="bufferSize">Size of the buffer in bytes.</param>
         /// <param name="elementSize">Size of an element in the buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
@@ -554,13 +375,15 @@ namespace Adamantium.Graphics
         /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
         public static Buffer New(IGraphicsDevice device, ulong bufferSize, int elementSize, BufferUsageFlags bufferFlags, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal)
         {
-            return New(device, bufferSize, elementSize, bufferFlags, memoryFlags, SharingMode.Exclusive);
+            uint count = (uint)(bufferSize / (ulong)elementSize);
+
+            return new Buffer(device, bufferFlags, bufferSize, count, memoryFlags);
         }
 
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <typeparam name="T">Type of the buffer, to get the sizeof from.</typeparam>
         /// <param name="value">The initial value of this buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
@@ -587,27 +410,12 @@ namespace Adamantium.Graphics
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
         /// <typeparam name="T">Type of the buffer, to get the sizeof from.</typeparam>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="initialValue">The initial value of this buffer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
         /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
         public static Buffer<T> New<T>(IGraphicsDevice device, T[] initialValue, BufferUsageFlags bufferFlags, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal) where T : struct
-        {
-            return New(device, initialValue, bufferFlags, memoryFlags, SharingMode.Exclusive);
-        }
-
-        /// <summary>
-        /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
-        /// </summary>
-        /// <typeparam name="T">Type of the buffer, to get the sizeof from.</typeparam>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
-        /// <param name="initialValue">The initial value of this buffer.</param>
-        /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
-        /// <param name="memoryFlags">The memoryFlags.</param>
-        /// <param name="sharingMode">Sharing mode</param>
-        /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
-        public static Buffer<T> New<T>(IGraphicsDevice device, T[] initialValue, BufferUsageFlags bufferFlags, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal, SharingMode sharingMode = SharingMode.Exclusive) where T : struct
         {
             GCHandle handle = GCHandle.Alloc(initialValue, GCHandleType.Pinned);
             try
@@ -616,7 +424,7 @@ namespace Adamantium.Graphics
                 ulong bufferSize = (ulong)(elementSize * initialValue.Length);
                 var data = new DataPointer(handle.AddrOfPinnedObject(), bufferSize, (uint)initialValue.Length);
 
-                return new Buffer<T>(device, bufferFlags, data, memoryFlags, sharingMode);
+                return new Buffer<T>(device, bufferFlags, data, memoryFlags);
             }
             finally
             {
@@ -627,7 +435,7 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance from a byte array.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="initialValue">The initial value of this buffer.</param>
         /// <param name="elementSize">Size of an element. Must be equal to 2 or 4 for an index buffer, or to the size of a struct for a structured/typed buffer. Can be set to 0 for other buffers.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
@@ -641,7 +449,7 @@ namespace Adamantium.Graphics
                 ulong bufferSize = (ulong)initialValue.Length;
                 var data = new DataPointer(handle.AddrOfPinnedObject(), bufferSize, (uint)initialValue.Length);
 
-                return new Buffer(device, bufferFlags, data, memoryFlags, SharingMode.Exclusive);
+                return new Buffer(device, bufferFlags, data, memoryFlags);
             }
             finally
             {
@@ -652,44 +460,19 @@ namespace Adamantium.Graphics
         /// <summary>
         /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
         /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+        /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
         /// <param name="dataPointer">The data pointer.</param>
         /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
         /// <param name="memoryFlags">The memoryFlags.</param>
         /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
         public static Buffer New(IGraphicsDevice device, DataPointer dataPointer, BufferUsageFlags bufferFlags, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal)
         {
-            return New(device, dataPointer, bufferFlags, memoryFlags, SharingMode.Exclusive);
-        }
-
-        /// <summary>
-        /// Creates a new <see cref="Adamantium.Graphics.Buffer" /> instance.
-        /// </summary>
-        /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
-        /// <param name="dataPointer">The data pointer.</param>
-        /// <param name="bufferFlags">The buffer flags to specify the type of buffer.</param>
-        /// <param name="memoryFlags">The memoryFlags.</param>
-        /// <param name="sharingMode">Sharing mode</param>
-        /// <returns>An instance of a new <see cref="Adamantium.Graphics.Buffer" /></returns>
-        public static Buffer New(IGraphicsDevice device, DataPointer dataPointer, BufferUsageFlags bufferFlags, MemoryPropertyFlags memoryFlags = MemoryPropertyFlags.DeviceLocal, SharingMode sharingMode = SharingMode.Exclusive)
-        {
-            return new Buffer(device, bufferFlags, dataPointer, memoryFlags, sharingMode);
-        }
-
-        public static implicit operator VulkanBuffer(Buffer buffer)
-        {
-            return buffer.VulkanBuffer;
-        }
-        
-        public static implicit operator DeviceMemory(Buffer buffer)
-        {
-            return buffer._allocation.Memory;
+            return new Buffer(device, bufferFlags, dataPointer, memoryFlags);
         }
 
         protected override void Dispose(bool disposeManagedResources)
         {
-            GraphicsDevice.Destroy(VulkanBuffer);
-            Allocator.Free(_allocation);
+            Implementation?.Dispose();
         }
     }
 }

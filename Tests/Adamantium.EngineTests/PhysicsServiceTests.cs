@@ -98,14 +98,14 @@ public partial class PhysicsServiceTests
         AddGround();
         var box = MakeBox("Turned", new WorldPosition(0, -0.5, 0), 0.5);
         var turn = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, 0.6f);
-        box.Transform.Rotation = turn;
+        box.Transform.Rotation = turn.As<double>();
         _world.EntityManager.AddEntity(box, _world.MainScene);
         Settle();
 
         Play();
         Frames(1);
 
-        Assert.That(MathF.Abs(QuaternionF.Dot(box.Transform.Rotation, turn)), Is.GreaterThan(0.9999f));
+        Assert.That(MathF.Abs(QuaternionF.Dot(box.Transform.Rotation.As<float>(), turn)), Is.GreaterThan(0.9999f));
     }
 
     [Test]
@@ -197,7 +197,7 @@ public partial class PhysicsServiceTests
 
         var log = new Entity(null, "Log");
         log.Transform.Position = new WorldPosition(0, -2, 0);
-        log.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, 0.4f);
+        log.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, 0.4f).As<double>();
         log.AddComponent(new MeshData { Mesh = new Mesh(PrimitiveType.TriangleList).SetPoints(corners.ToArray()) });
         log.AddComponent(new CylinderCollider());
         log.AddComponent(new RigidBody());
@@ -209,7 +209,7 @@ public partial class PhysicsServiceTests
 
         Assert.That(_physics.Moves(log), Is.True);
         Assert.That(log.Transform.Position.Y, Is.EqualTo(-0.4).Within(0.02), "a radius above the ground");
-        var axis = Vector3<float>.Transform(Vector3<float>.UnitZ, log.Transform.Rotation);
+        var axis = Vector3<float>.Transform(Vector3<float>.UnitZ, log.Transform.Rotation.As<float>());
         Assert.That(MathF.Abs(axis.Y), Is.LessThan(0.01f), "its axis level");
     }
 
@@ -313,7 +313,7 @@ public partial class PhysicsServiceTests
         {
             Frame(1.0 / 240);
             var weight = spinner.Transform.Position
-                         + Vector3<float>.Transform(new Vector3<float>(2, 0, 0), spinner.Transform.Rotation).As<double>();
+                         + Vector3<float>.Transform(new Vector3<float>(2, 0, 0), spinner.Transform.Rotation.As<float>()).As<double>();
             farthest = Math.Max(farthest, (weight - new WorldPosition(2, 0, 0)).Length());
         }
 
@@ -407,7 +407,7 @@ public partial class PhysicsServiceTests
     }
 
     [Test]
-    public void SceneKeptBeforeTheGame_PutsTheBodiesBackAfterIt()
+    public void SceneTakenBeforeTheGame_PutsTheBodiesBackAfterIt()
     {
         UseSteppedPhysics();
         AddGround();
@@ -597,7 +597,7 @@ public partial class PhysicsServiceTests
     }
 
     // The middle box's density dragged along by a slider, a frame at a time: changed where it stands, its contacts
-    // kept, the stack stands as it stood.
+    // preserved, the stack stands as it stood.
     [Test]
     public void StackedBoxsMassDraggedEachFrame_LeavesTheStackStanding()
     {
@@ -861,7 +861,7 @@ public partial class PhysicsServiceTests
         UseSteppedPhysics();
         AddGround();
         var box = MakeBox("Box", new WorldPosition(0, -2, 0), 0.5);
-        box.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.Normalize(new Vector3F(1, 0.3f, 0.7f)), 0.8f);
+        box.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.Normalize(new Vector3F(1, 0.3f, 0.7f)), 0.8f).As<double>();
         AddPart(box, "Side", new WorldPosition(0.8, 0.2, 0.1), new Vector3<double>(0.3));
         _world.EntityManager.AddEntity(box, _world.MainScene);
         Settle();
@@ -1162,7 +1162,7 @@ public partial class PhysicsServiceTests
     }
 
     [Test]
-    public void ForceSetInAFrameShorterThanAStep_IsKept()
+    public void ForceSetInAFrameShorterThanAStep_IsNotLost()
     {
         UseSteppedPhysics();
         _physics.Gravity = Vector3F.Zero;
@@ -1214,7 +1214,7 @@ public partial class PhysicsServiceTests
         parent.Transform.ScaleFactor = new Vector3F(4, 1, 1);
         _world.EntityManager.AddEntity(parent, _world.MainScene);
         var box = MakeBox("Skewed", WorldPosition.Zero, 0.5, parent);
-        box.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 4);
+        box.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 4).As<double>();
         Settle();
 
         Play();
@@ -1270,13 +1270,13 @@ public partial class PhysicsServiceTests
         Settle();
         Play();
         Frames(1);
-        var kept = box.Transform.State;
+        var state = box.Transform.State;
 
         parent.Transform.ScaleFactor = new Vector3F(4, 1, 1);
         Frames(0.2);
 
         Assert.That(_physics.Moves(box), Is.True);
-        Assert.That(box.Transform.State, Is.EqualTo(kept));
+        Assert.That(box.Transform.State, Is.EqualTo(state));
     }
 
     [TestCase(1.0 / 60)]
@@ -1466,7 +1466,7 @@ public partial class PhysicsServiceTests
         var box = MakeBox("Box", new WorldPosition(0, -4, 0), 0.5);
         box.Transform.BaseScale = new Vector3F(2, 1, 1);
         var part = AddPart(box, "Leg", new WorldPosition(0, 1, 0), new Vector3<double>(0.5));
-        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, float.DegreesToRadians(45));
+        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, float.DegreesToRadians(45)).As<double>();
         _world.EntityManager.AddEntity(box, _world.MainScene);
         Settle();
         Play();
@@ -1484,7 +1484,7 @@ public partial class PhysicsServiceTests
         var box = MakeBox("Box", new WorldPosition(0, -4, 0), 0.5);
         box.Transform.BaseScale = new Vector3F(2, 1, 1);
         var part = AddPart(box, "Leg", new WorldPosition(0, 1, 0), new Vector3<double>(0.5));
-        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, float.DegreesToRadians(30));
+        part.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitY, float.DegreesToRadians(30)).As<double>();
         part.Transform.BaseScale = new Vector3F(-1, 1, 1);
         _world.EntityManager.AddEntity(box, _world.MainScene);
         Settle();
@@ -1546,7 +1546,7 @@ public partial class PhysicsServiceTests
         var ground = new Entity(null, "Ground");
         ground.AddComponent(new MeshData { Mesh = FloorMesh(1) });
         var heights = new float[11 * 11];
-        // Up is -Y: the ground stands a metre up everywhere.
+        // Up is -Y: the ground stands a meter up everywhere.
         Array.Fill(heights, -1f);
         var collider = new HeightFieldCollider();
         collider.SetShape(new HeightFieldCollisionShape(11, 11, heights, 1, 1));
@@ -1617,7 +1617,7 @@ public partial class PhysicsServiceTests
         var door = MakeBox("Door", new WorldPosition(0.5, -3, 0), 0.5);
         var hinges = new Entity(door, "Hinges");
         hinges.Transform.Position = new WorldPosition(-0.5, 0, 0);
-        hinges.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 2);
+        hinges.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, MathF.PI / 2).As<double>();
         hinges.AddComponent(new HingeJoint { Axis = Vector3F.UnitX });
         _world.EntityManager.AddEntity(door, _world.MainScene);
         Settle();
@@ -1742,6 +1742,92 @@ public partial class PhysicsServiceTests
             new(-half, 0, -half), new(-half, 0, half), new(half, 0, half), new(half, 0, -half)
         ];
         return new Mesh(PrimitiveType.TriangleList).SetPoints(points).SetIndices([0, 1, 2, 0, 2, 3]);
+    }
+
+    // A tall box leaned past where it topples weighed by its volume: so it falls; its center of mass given low, near its
+    // foot, it rights itself, as a truck does whose weight is in its frame, not in its cab.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ATallBoxLeaned_TopplesOrRightsItself_ByItsCenterOfMass(bool isWeighedLow)
+    {
+        UseSteppedPhysics();
+        AddGround();
+        var box = new Entity(null, "Tall box");
+        box.Transform.Position = new WorldPosition(0, -2.1, 0);
+        box.Transform.Rotation = Quaternion.CreateFromAxisAngle(Vector3F.UnitZ, 20f * MathF.PI / 180).As<double>();
+        box.AddComponent(new BoxCollider { Size = new Vector3F(1, 4, 1) });
+        box.AddComponent(new RigidBody { HasCenterOfMass = isWeighedLow, CenterOfMass = new Vector3F(0, 1.8f, 0) });
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        Play();
+        Frames(4);
+
+        var up = Vector3<double>.Transform(new Vector3<double>(0, -1, 0), box.Transform.Rotation);
+        var leaned = Math.Acos(Math.Clamp(-up.Y, -1, 1)) * 180 / Math.PI;
+        TestContext.Out.WriteLine($"leaned {leaned:F1} degrees");
+        Assert.That(leaned, isWeighedLow ? Is.LessThan(3) : Is.GreaterThan(60));
+    }
+
+    // A camera orbiting a box from under the ground is held over it while the game plays: the physics tells it the ground
+    // under it, the box's own body passed by.
+    [Test]
+    public void ACameraOrbitingFromUnderTheGround_IsHeldOverIt()
+    {
+        UseSteppedPhysics();
+        AddGround();
+        var box = MakeBox("Box", new WorldPosition(0, -0.5, 0), 0.5);
+        var camera = new Camera(60, 800, 600, 0.1f, 10000f);
+        new Entity(box, "Camera").AddComponent(camera);
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        camera.Update(new AppTime());
+        // Down is +Y: pitched to look up from under the box, the orbit puts it six meters into the ground.
+        camera.SetThirdPersonCamera(box, new Vector3F(-60, 0, 0), CameraType.ThirdPersonLocked, distanceToObject: 8);
+        camera.Update(new AppTime());
+        var unheld = camera.Owner.Transform.WorldPosition.Y;
+        Play();
+        for (var frame = 0; frame < 30; frame++)
+        {
+            Frame(FrameSeconds);
+            camera.Update(new AppTime { FrameTime = FrameSeconds });
+        }
+
+        var held = camera.Owner.Transform.WorldPosition.Y;
+        TestContext.Out.WriteLine($"{unheld:F2} m down unheld, {held:F2} m held");
+        Assert.Multiple(() =>
+        {
+            Assert.That(unheld, Is.GreaterThan(1), "in the ground unheld");
+            Assert.That(held, Is.EqualTo(-0.3).Within(0.01), "just over the ground");
+        });
+    }
+
+    // Paused, the camera still turns: turned under the ground then, it is held over it all the same.
+    [Test]
+    public void ACameraTurnedUnderTheGroundWhilePaused_IsHeldOverIt()
+    {
+        UseSteppedPhysics();
+        AddGround();
+        var box = MakeBox("Box", new WorldPosition(0, -0.5, 0), 0.5);
+        var camera = new Camera(60, 800, 600, 0.1f, 10000f);
+        new Entity(box, "Camera").AddComponent(camera);
+        _world.EntityManager.AddEntity(box, _world.MainScene);
+        Settle();
+        camera.Update(new AppTime());
+        camera.SetThirdPersonCamera(box, new Vector3F(-10, 0, 0), CameraType.ThirdPersonLocked, distanceToObject: 8);
+        Play();
+        Frame(FrameSeconds);
+        _run.IsPaused = true;
+        // Down is +Y: pitched to look up from under the box, the orbit puts it six meters into the ground.
+        camera.SetThirdPersonCamera(box, new Vector3F(-60, 0, 0), CameraType.ThirdPersonLocked, distanceToObject: 8);
+        for (var frame = 0; frame < 30; frame++)
+        {
+            Frame(FrameSeconds);
+            camera.Update(new AppTime { FrameTime = FrameSeconds });
+        }
+
+        var held = camera.Owner.Transform.WorldPosition.Y;
+        TestContext.Out.WriteLine($"{held:F2} m held while paused");
+        Assert.That(held, Is.EqualTo(-Camera.GroundClearance).Within(0.01), "just over the ground");
     }
 
     private Entity AddGround()

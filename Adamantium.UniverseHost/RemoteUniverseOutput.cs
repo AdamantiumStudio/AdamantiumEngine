@@ -7,7 +7,6 @@ using Adamantium.Mathematics;
 using Adamantium.Multiverse;
 using Adamantium.Multiverse.Input;
 using Adamantium.Multiverse.Remote;
-using Adamantium.Vulkan.Core;
 using Image = Adamantium.Imaging.Image;
 
 namespace Adamantium.UniverseHost;
@@ -28,6 +27,8 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
     private SharedSurfaceDescriptor _descriptor;
     private ulong _announced;
     private OutputCursor _cursor;
+    private Rectangle<float> _inputMethodCaret;
+    private bool _inputMethodEnabled = true;
     private Vector2F _pointer;
     private volatile bool _pointerOver;
     private volatile bool _keyboardFocused;
@@ -48,7 +49,7 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
         {
             Width = width,
             Height = height,
-            PixelFormat = Format.B8G8R8A8_UNORM,
+            Format = PixelFormat.B8G8R8A8_UNORM,
             MsaaLevel = MSAALevel.X4
         };
         OutputContext = new OutputContext(this);
@@ -70,6 +71,36 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
 
             _cursor = value;
             _viewer.ShowCursor(value);
+        }
+    }
+
+    public override Rectangle<float> InputMethodCaret
+    {
+        get => _inputMethodCaret;
+        set
+        {
+            if (value == _inputMethodCaret)
+            {
+                return;
+            }
+
+            _inputMethodCaret = value;
+            _viewer.ShowInputMethodCaret(value);
+        }
+    }
+
+    public override bool IsInputMethodEnabled
+    {
+        get => _inputMethodEnabled;
+        set
+        {
+            if (value == _inputMethodEnabled)
+            {
+                return;
+            }
+
+            _inputMethodEnabled = value;
+            _viewer.EnableInputMethod(value);
         }
     }
 
@@ -146,9 +177,10 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
             return;
         }
 
+        ISharedSurfaceProducer producer;
         try
         {
-            _producer ??= CreateProducer(graphicsDevice);
+            producer = _producer ??= CreateProducer(graphicsDevice);
         }
         catch (Exception exception) when (exception is NotSupportedException or PlatformNotSupportedException)
         {
@@ -160,10 +192,10 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
         if (_newSurfaceAsked)
         {
             _newSurfaceAsked = false;
-            _producer.Release(retire: true);
+            producer.Release(retire: true);
         }
 
-        _producer.Produce(graphicsDevice, frame, Width, Height, inDevice: false);
+        producer.Produce(graphicsDevice, frame, Width, Height, inDevice: false);
     }
 
     /// <summary>Why the frames cannot be shared with the viewer; null while they can, or before the first frame.</summary>
@@ -233,9 +265,13 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
         base.Dispose(disposeManagedResources);
     }
 
+    // The producer is the device's, as the presenter is: the next frame makes one on the device that comes, which may
+    // share where this one could not.
     protected override void ReleaseDeviceResources()
     {
         _producer?.Release(retire: false);
+        _producer = null;
+        SharingFailure = null;
         base.ReleaseDeviceResources();
     }
 
@@ -265,11 +301,12 @@ internal sealed class RemoteUniverseOutput : UniverseOutput, ISharedSurfaceConsu
                          && SharedSurface.CanExport(device);
         if (gpuHandles)
         {
-            _handles = new HandleTransfer(_viewerProcessId);
+            _handles ??= new HandleTransfer(_viewerProcessId);
             return new SharedSurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm);
         }
 
-        return new HostMemorySurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm, _largestScreenWidth, _largestScreenHeight);
+        return new HostMemorySurfaceProducer(this, SurfaceFormat.B8G8R8A8.UNorm, _largestScreenWidth,
+            _largestScreenHeight);
     }
 
     private RemoteSurfaceBuffer Describe(SharedSurfaceDescriptor surface) =>

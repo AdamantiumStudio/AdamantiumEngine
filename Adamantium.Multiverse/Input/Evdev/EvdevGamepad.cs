@@ -14,6 +14,7 @@ public sealed unsafe class EvdevGamepad : Gamepad
     private readonly object sync = new();
     private readonly int fd;
     private readonly string name;
+    private readonly GamepadModel model;
     private readonly (int Minimum, int Maximum)[] ranges;
     private readonly int[] axes = new int[AxisCount];
     private GamepadButton buttons;
@@ -22,14 +23,16 @@ public sealed unsafe class EvdevGamepad : Gamepad
     private GamepadState state = new() { IsConnected = true };
 
     /// <summary>A gamepad with these axis ranges, fed by <see cref="Take"/>: for reading recorded events.</summary>
-    public EvdevGamepad(string name, (int Minimum, int Maximum)[] ranges) : this(-1, name, ranges)
+    public EvdevGamepad(string name, (int Minimum, int Maximum)[] ranges)
+        : this(-1, name, GamepadModel.Unknown, ranges)
     {
     }
 
-    private EvdevGamepad(int fd, string name, (int Minimum, int Maximum)[] ranges)
+    private EvdevGamepad(int fd, string name, GamepadModel model, (int Minimum, int Maximum)[] ranges)
     {
         this.fd = fd;
         this.name = name ?? string.Empty;
+        this.model = model;
         this.ranges = ranges;
         for (var axis = 0; axis < AxisCount; axis++)
         {
@@ -42,6 +45,12 @@ public sealed unsafe class EvdevGamepad : Gamepad
     public override string Name => name;
 
     public override GamepadFace Face => EvdevMapping.Face(name);
+
+    public override GamepadModel Model => model;
+
+    public override GamepadButton SupportedButtons => model == GamepadModel.XboxElite
+        ? base.SupportedButtons | EvdevMapping.Paddles
+        : base.SupportedButtons;
 
     public override GamepadState GetState()
     {
@@ -83,7 +92,12 @@ public sealed unsafe class EvdevGamepad : Gamepad
         var text = stackalloc byte[256];
         var length = PosixInterop.Ioctl(fd, Read(0x06, 256), text);
         var deviceName = length > 0 ? Encoding.UTF8.GetString(text, length).TrimEnd('\0') : string.Empty;
-        var gamepad = new EvdevGamepad(fd, deviceName, ranges);
+        // struct input_id: the bus, the vendor, the product, the version.
+        var id = stackalloc ushort[4];
+        var model = PosixInterop.Ioctl(fd, Read(0x02, 8), id) == 0
+            ? GamepadModels.Of(id[1], id[2])
+            : GamepadModel.Unknown;
+        var gamepad = new EvdevGamepad(fd, deviceName, model, ranges);
         gamepad.Resync();
         return gamepad;
     }

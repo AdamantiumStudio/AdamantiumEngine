@@ -1,4 +1,5 @@
 using System;
+using Adamantium.DarkMatter.Shapes;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Graphics.Core;
@@ -26,6 +27,32 @@ public class MeshColliderTests
             Assert.That(collider.IsFitted, Is.True);
             Assert.That(collider.Carry, Is.EqualTo(Matrix4x4F.Identity));
             Assert.That(collider.Bounds.Center.X, Is.EqualTo(2).Within(1e-6));
+        });
+    }
+
+    // Triangles made ready stand as they are, and a mesh the entity draws later leaves them so.
+    [Test]
+    public void TrianglesGivenReady_AreHeld_WhateverMeshItsEntityDraws()
+    {
+        var shape = new TriangleMeshCollisionShape([new(5, 3, -1), new(5, 3, 1), new(7, 3, 1), new(7, 3, -1)],
+            [0, 1, 2, 0, 2, 3], true);
+        var collider = new MeshCollider();
+        collider.SetShape(shape);
+        var entity = new Entity(null, "Ground");
+        entity.AddComponent(collider);
+        entity.AddComponent(new MeshData { Mesh = Floor(Vector3F.Zero, 1) });
+        var down = new Ray<float>(new Vector3F(6, 5, 0), -Vector3F.UnitY);
+
+        var meets = collider.Intersects(ref down, out var point);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(collider.Shape, Is.SameAs(shape));
+            Assert.That(collider.Source, Is.Null);
+            Assert.That(collider.Bounds.Center.X, Is.EqualTo(6).Within(1e-6));
+            Assert.That(collider.Bounds.Size.Z, Is.EqualTo(2).Within(1e-6));
+            Assert.That(meets, Is.True);
+            Assert.That(point.Y, Is.EqualTo(3).Within(1e-5));
         });
     }
 

@@ -28,10 +28,10 @@ public ref struct BodyGroupingEnumerator<TKey>
             return false;
 
         var start = _next;
-        var key = _key(_simulation.ViewOfKept(_bodies[start]));
+        var key = _key(_simulation.ViewOfFound(_bodies[start]));
         _next++;
         while (_next < _bodies.Length
-               && EqualityComparer<TKey>.Default.Equals(key, _key(_simulation.ViewOfKept(_bodies[_next]))))
+               && EqualityComparer<TKey>.Default.Equals(key, _key(_simulation.ViewOfFound(_bodies[_next]))))
             _next++;
 
         Current = new BodyGroup<TKey>(key, _bodies[start.._next]);

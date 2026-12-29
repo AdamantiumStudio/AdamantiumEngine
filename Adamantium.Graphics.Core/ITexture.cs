@@ -1,24 +1,25 @@
 ﻿using System;
+using System.Threading.Tasks;
 using Adamantium.Core;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
-using Image = Adamantium.Vulkan.Core.Image;
 
 namespace Adamantium.Graphics.Core;
 
-public interface ITexture : INamedObject
+public interface ITexture : INamedObject, IDisposable
 {
+    TextureDescription Description { get; }
+    ITextureImplementation Implementation { get; }
     uint Width { get; }
     uint Height { get; }
     uint Depth { get; }
     SurfaceFormat SurfaceFormat { get; }
-    ImageLayout ImageLayout { get; set; }
+    TextureLayout Layout { get; set; }
     ulong TotalSizeInBytes { get; }
     unsafe IntPtr ManagedPointer { get; }
     unsafe void* NativePointer { get; }
     MSAALevel MSAALevel { get; }
     
-    ImageAspectFlagBits ImageAspect { get; }
+    TextureAspects ImageAspect { get; }
 
     /// <summary>The conversion a texture of Y'CbCr is turned to RGB by as it is sampled - through a texture-with-sampler
     /// parameter only; null for any other.</summary>
@@ -32,16 +33,16 @@ public interface ITexture : INamedObject
     /// </value>
     bool IsDisposed { get; }
 
+    /// <summary>Whether it is disposed, or handed to its device to be freed once the frames in flight are done.</summary>
+    bool IsRetired { get; }
+
+    /// <summary>The device memory it holds: its own allocation, or its share of a pooled block.</summary>
+    ulong DeviceMemoryBytes { get; }
+
     /// <summary>
     /// <see cref="GraphicsDevice"/>
     /// </summary>
     IGraphicsDevice GraphicsDevice { get; }
-    
-    Image GetImage();
-    
-    ImageView GetImageView();
-    
-    void SetImageView(ImageView imageView);
 
     void Save(string path, ImageFileType fileType);
 
@@ -55,23 +56,18 @@ public interface ITexture : INamedObject
     /// <paramref name="layer"/> picks a layer of an array texture, <paramref name="level"/> a mip level.</summary>
     Adamantium.Imaging.Image ToImage(uint layer = 0, uint level = 0);
 
+    /// <summary>As <see cref="ToImage"/>, without holding the thread: the only way in a browser.</summary>
+    Task<Image> ToImageAsync(uint layer = 0, uint level = 0);
+
     /// <summary>Copies the texture into <paramref name="destination"/>, a host-memory image of its size and format the
     /// caller keeps - for a copy every frame, which a fresh image each time would only make slower.</summary>
     void CopyTo(Adamantium.Imaging.Image destination, uint layer = 0, uint level = 0);
-
-    ImageViewCreateInfo Info { get; }
-
-    /// <summary>A view of one mip level and every layer of it, made on first use and kept with the texture: what is drawn
-    /// into a level. A cube's level is an array of its six faces.</summary>
-    ImageView GetLevelView(uint level);
-
-    /// <summary>
-    /// Releases unmanaged and - optionally - managed resources
-    /// </summary>
-    void Dispose();
 
     /// <summary>
     /// Occurs when Dispose is called.
     /// </summary>
     event EventHandler<EventArgs> Disposing;
+
+    /// <summary>One mip level of this texture as a texture of its own; it lives as long as this one.</summary>
+    ITexture GetLevelTexture(uint level);
 }

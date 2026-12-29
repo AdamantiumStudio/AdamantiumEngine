@@ -1,17 +1,16 @@
 using System;
 using System.Runtime.InteropServices;
-using Adamantium.MacOS.CoreGraphics;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.CoreGraphics;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
 /// <summary>The input method of a view that takes text (NSTextInputClient). Main thread only.</summary>
 public static unsafe class NSTextInputContext
 {
-    private static readonly IntPtr AppKit = NativeLibrary.Load("/System/Library/Frameworks/AppKit.framework/AppKit");
     private static readonly IntPtr RomanSources = Marshal.ReadIntPtr(
-        NativeLibrary.GetExport(AppKit, "NSAllRomanInputSourcesLocaleIdentifier"));
+        NativeLibrary.GetExport(AppKitFramework.Library, "NSAllRomanInputSourcesLocaleIdentifier"));
     private static readonly IntPtr InputContextSelector = ObjCRuntime.RegisterSelector("inputContext");
     private static readonly IntPtr HandleEventSelector = ObjCRuntime.RegisterSelector("handleEvent:");
     private static readonly IntPtr DiscardSelector = ObjCRuntime.RegisterSelector("discardMarkedText");
@@ -52,6 +51,6 @@ public static unsafe class NSTextInputContext
 
     /// <summary>Opens the system's panel of emoji and symbols.</summary>
     public static void ShowCharacters() => NSObject.Send(
-        NSObject.Send(ObjCFrameworks.GetClass("NSApplication"), ObjCRuntime.RegisterSelector("sharedApplication")),
+        NSObject.Send(AppKitFramework.GetClass("NSApplication"), ObjCRuntime.RegisterSelector("sharedApplication")),
         PaletteSelector, IntPtr.Zero);
 }

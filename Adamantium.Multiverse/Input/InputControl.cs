@@ -2,7 +2,8 @@ namespace Adamantium.Multiverse.Input;
 
 /// <summary>
 /// One control of one device: a key, a mouse button or axis, a gamepad button or axis, an axis of a gesture of fingers.
-/// Written as text it reads "Key:W", "Mouse:Right", "Mouse:Wheel", "Gamepad:A", "Gamepad:LeftStickX", "Gesture:Pinch".
+/// The default one is none: an axis's or a vector's part on nothing. Written as text it reads "Key:W", "Mouse:Right",
+/// "Mouse:Wheel", "Gamepad:A", "Gamepad:LeftStickX", "Gesture:Pinch".
 /// </summary>
 public readonly record struct InputControl(InputControlKind Kind, uint Code)
 {

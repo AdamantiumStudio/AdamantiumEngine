@@ -23,7 +23,7 @@ public sealed partial class PhysicsSimulation
         if (!Enum.IsDefined(settings.Space))
             throw new ArgumentOutOfRangeException(nameof(settings), settings.Space, "Unknown space of a joint.");
 
-        FindToActOn(settings.First);
+        var frame = FindToActOn(settings.First).FrameAsked;
         if (!settings.Second.IsNone)
             FindToActOn(settings.Second);
 
@@ -46,12 +46,13 @@ public sealed partial class PhysicsSimulation
         _liveJoints.Add(id);
         _commands.Add(new SimulationCommand
         {
-            Kind = SimulationCommandKind.AddJoint, Slot = slot, Generation = joint.Generation, Joint = settings
+            Kind = SimulationCommandKind.AddJoint, Slot = slot, Generation = joint.Generation,
+            Joint = settings.In(frame)
         });
         return id;
     }
 
-    /// <summary>Takes <paramref name="joint"/> out, refused or not; its bodies wake, and collide again if it kept them
+    /// <summary>Takes <paramref name="joint"/> out, refused or not; its bodies wake and collide again if it barred them
     /// from it.</summary>
     public void RemoveJoint(JointId joint)
     {

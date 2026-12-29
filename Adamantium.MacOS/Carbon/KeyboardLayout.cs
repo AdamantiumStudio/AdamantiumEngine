@@ -1,6 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
-using Adamantium.MacOS.Foundation;
+using Adamantium.Apple.Foundation;
 
 namespace Adamantium.MacOS.Carbon;
 

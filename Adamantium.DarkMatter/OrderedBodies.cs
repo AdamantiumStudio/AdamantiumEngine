@@ -6,7 +6,7 @@ namespace Adamantium.DarkMatter;
 /// <summary>
 /// A search answered in an order: <c>orderby</c> of the query syntax, <c>ThenBy</c>, or nearest first. The order needs
 /// the caller's buffer: <see cref="Into"/> keeps the first bodies in the order, as many as fit - filled as they come,
-/// sorted once, then a body kept only if it goes before the last - and the rest of the found are passed by. The order is
+/// sorted once, then a body taken only if it goes before the last - and the rest of the found are passed by. The order is
 /// a struct, the sort built for it; nothing is allocated, but by a lambda's closure.
 /// </summary>
 public readonly ref struct OrderedBodies<TFilter, TOrder>
@@ -79,20 +79,20 @@ public readonly ref struct OrderedBodies<TFilter, TOrder>
     {
         var room = Math.Min(bodies.Length, _take);
         if (_skip == 0 || room == 0)
-            return KeepFirst(bodies[..room]);
+            return TakeFirst(bodies[..room]);
 
         var needed = (int)Math.Min((long)_skip + room, _found.Simulation.LiveBodyCount);
         BodyId[] rented = null;
-        var kept = needed <= MostOnTheStack
+        var ordered = needed <= MostOnTheStack
             ? stackalloc BodyId[needed]
             : (rented = ArrayPool<BodyId>.Shared.Rent(needed)).AsSpan(0, needed);
         try
         {
-            var count = KeepFirst(kept);
+            var count = TakeFirst(ordered);
             if (count <= _skip)
                 return 0;
 
-            kept.Slice(_skip, count - _skip).CopyTo(bodies);
+            ordered.Slice(_skip, count - _skip).CopyTo(bodies);
             return count - _skip;
         }
         finally
@@ -114,8 +114,8 @@ public readonly ref struct OrderedBodies<TFilter, TOrder>
     public bool Any() => _take > 0 && _found.Skip(_skip).Any();
 
     /// <summary>Keeps the first of the found in the order, as many as <paramref name="bodies"/> holds, and gives how
-    /// many it kept.</summary>
-    internal int KeepFirst(Span<BodyId> bodies)
+    /// many it took.</summary>
+    internal int TakeFirst(Span<BodyId> bodies)
     {
         if (bodies.IsEmpty)
             return 0;

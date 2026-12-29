@@ -1,7 +1,8 @@
 namespace Adamantium.Pulsar.Decoding;
 
 /// <summary>An Ogg stream read as it comes - a station's - of Vorbis or Opus: link after link of its chain, as stations
-/// begin one each song, its headers anew. A link of the same format goes on as one sound; one of another ends it.</summary>
+/// begin one each song, its headers anew. A link of the same format goes on as one sound; one of another ends it. Fewer
+/// frames than asked are the end of it only where the reader is not <see cref="ForwardReader.IsShort"/>.</summary>
 internal sealed class OggChainDecoder : ISoundDecoder
 {
     private readonly ForwardReader _reader;
@@ -37,9 +38,10 @@ internal sealed class OggChainDecoder : ISoundDecoder
         {
             var got = _link.Read(samples[(done * channels)..]);
             done += got;
-            if (got == 0 && !NextLink())
+            if (got == 0 && (_reader.IsShort || !NextLink()))
             {
-                _hasEnded = true;
+                _hasEnded = !_reader.IsShort;
+                break;
             }
         }
 
@@ -49,29 +51,38 @@ internal sealed class OggChainDecoder : ISoundDecoder
     public void Seek(long frame) =>
         throw new InvalidDataException("An Ogg stream that comes as it plays is not sought in.");
 
-    public void Dispose()
-    {
-        _link.Dispose();
-        _reader.Dispose();
-    }
+    // The reader is whose it was given by.
+    public void Dispose() => _link.Dispose();
 
     // The link after the one that ended, where one began and is of the same format and codec: whether there is. One of
-    // another is let go, the one that ended kept.
+    // another is let go, the one that ended staying. One whose headers did not all come yet is left to begin again.
     private bool NextLink()
     {
-        if (!_ogg.HasNextLink)
+        if (!_ogg.HasNextLink || !OggStream.IsBeginningAhead(_reader))
         {
             return false;
         }
 
+        var ended = _ogg;
         ISoundDecoder next;
+        _reader.Mark();
         try
         {
             next = OpenLink();
         }
-        catch (InvalidDataException)
+        catch (InvalidDataException) when (!_reader.IsShort)
         {
             return false;
+        }
+        catch (InvalidDataException) when (_reader.Marked < ForwardReader.LongestBeginning)
+        {
+            _reader.Rewind();
+            _ogg = ended;
+            return false;
+        }
+        finally
+        {
+            _reader.Unmark();
         }
 
         if (next.Format != Format || next.Codec != Codec)

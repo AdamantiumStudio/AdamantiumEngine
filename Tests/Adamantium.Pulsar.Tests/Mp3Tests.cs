@@ -2,7 +2,7 @@ using NUnit.Framework;
 
 namespace Adamantium.Pulsar.Tests;
 
-/// <summary>MP3 files of LAME and shine, against ffmpeg's decoding of each: kept as 16-bit FLAC, so within half a step of
+/// <summary>MP3 files of LAME and shine, against ffmpeg's decoding of each: stored as 16-bit FLAC, so within half a step of
 /// 16 bits, and what two decoders' rounding leaves.</summary>
 [TestFixture]
 public class Mp3Tests

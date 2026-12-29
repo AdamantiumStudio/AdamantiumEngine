@@ -12,7 +12,7 @@
   texture is.
 - `Scene.Environment` (`SceneEnvironment`): the scene's skybox and how its frame is brought to the screen, saved in its
   file as an `Environment` section (left out while it is as a new scene's):
-  - `Skybox` - a cube texture, kept in the file by its asset (`SkyboxAsset`); none as before - and `SkyboxStrength`: drawn
+  - `Skybox` - a cube texture, saved in the file by its asset (`SkyboxAsset`); none as before - and `SkyboxStrength`: drawn
     behind the scene. Physical surfaces take their light and reflections from it: what a matt surface gathers
     round its normal and what a surface of each roughness mirrors, made once for the skybox. The skybox is drawn first in the
     frame by a `SceneBackgroundProcessor` the scene's processor attaches beside itself, so an editor's ground grid lies

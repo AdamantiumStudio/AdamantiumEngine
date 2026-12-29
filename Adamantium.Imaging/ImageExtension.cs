@@ -21,7 +21,7 @@ internal sealed class ImageBitmap(Image image) : IRawBitmap, ISubresources
 
     public uint Height => image.Description.Height;
 
-    public SurfaceFormat PixelFormat => image.Description.Format;
+    public SurfaceFormat Format => image.Description.Format;
 
     public bool IsMultiFrame => Layers > 1;
 
@@ -52,7 +52,7 @@ internal sealed class ImageBitmap(Image image) : IRawBitmap, ISubresources
     public ImageDescription GetImageDescription() => image.Description;
 
     public FrameData GetFrameData(uint frameIndex) =>
-        new(GetRawPixels(frameIndex), ImageDescription.Default2D(Width, Height, PixelFormat));
+        new(GetRawPixels(frameIndex), ImageDescription.Default2D(Width, Height, Format));
 
     public void CopySubresource(int layer, int level, int slice, PixelBuffer target) =>
         image.GetPixelBuffer(layer, slice, level).CopyTo(target);

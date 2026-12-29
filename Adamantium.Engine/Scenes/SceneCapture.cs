@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.ECS.Physics;
@@ -26,8 +27,8 @@ public static class SceneCapture
 
     /// <summary>Whether the scene keeps <paramref name="entity"/> as an entry of its own - a model's root, a light, a
     /// camera, a spawn point, a group, an empty entity or a shape - and so keeps the game's components on it; a model's
-    /// part is not kept, nor one that is transient or stands under one.</summary>
-    public static bool Keeps(Entity entity)
+    /// part is not saved, nor one that is transient or stands under one.</summary>
+    public static bool IsSaved(Entity entity)
     {
         ArgumentNullException.ThrowIfNull(entity);
         return !IsTransientInTree(entity) && Entry(entity, [], withPhysics: false) != null;
@@ -45,12 +46,67 @@ public static class SceneCapture
         return false;
     }
 
-    public static SceneFile Capture(Scene source)
+    /// <summary>Writes all the scene keeps, each entity where it stands - or where <paramref name="stands"/> has it.</summary>
+    public static SceneFile Capture(Scene source, IReadOnlyDictionary<Entity, TransformState> stands = null)
     {
         ArgumentNullException.ThrowIfNull(source);
 
+        var scene = new SceneFile
+        {
+            Uid = source.Uid, Environment = SceneEnvironmentEntry.Of(source.Environment), Hud = source.Hud,
+        };
+        Write(scene, source.World, source.RootEntities, stands);
+        return scene;
+    }
+
+    /// <summary>Writes only <paramref name="entities"/> of one scene and what stands in them, each where it stands in the world.</summary>
+    public static SceneFile Capture(IReadOnlyList<Entity> entities)
+    {
+        ArgumentNullException.ThrowIfNull(entities);
+
+        var scene = new SceneFile();
+        var tops = new List<Entity>(entities.Count);
+        foreach (var entity in entities)
+        {
+            if (!IsTransientInTree(entity) && !StandsInAnother(entity, entities) && !tops.Contains(entity))
+                tops.Add(entity);
+        }
+
+        if (tops.Count > 0)
+            Write(scene, tops[0].Scene.World, tops, null);
+
+        return scene;
+    }
+
+    /// <summary>Writes <paramref name="entity"/> and what stands in it, where it stands in its owner, with the parts of
+    /// every model.</summary>
+    internal static SceneFile CaptureTree(Entity entity)
+    {
+        var scene = new SceneFile();
+        Write(scene, entity.Scene.World, [entity], null, entity.Owner, withParts: true);
+        return scene;
+    }
+
+    private static bool StandsInAnother(Entity entity, IReadOnlyList<Entity> entities)
+    {
+        for (var owner = entity.Owner; owner != null; owner = owner.Owner)
+        {
+            for (var i = 0; i < entities.Count; i++)
+            {
+                if (entities[i] == owner)
+                    return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void Write(SceneFile scene, EntityWorld world, IReadOnlyList<Entity> tops,
+        IReadOnlyDictionary<Entity, TransformState> stands, Entity under = null,
+        bool withParts = false)
+    {
         var ownCameras = new HashSet<Camera>();
-        if (source.World.Satellites.TryGet(out IUniverse universe))
+        if (world.Satellites.TryGet(out IUniverse universe))
         {
             foreach (var output in universe.Outputs)
             {
@@ -58,20 +114,19 @@ public static class SceneCapture
             }
         }
 
-        var scene = new SceneFile { Uid = source.Uid, Environment = SceneEnvironmentEntry.Of(source.Environment) };
         var stack = new Stack<Visit>();
-        var roots = source.RootEntities;
-        for (var i = roots.Count - 1; i >= 0; i--)
+        for (var i = tops.Count - 1; i >= 0; i--)
         {
-            stack.Push(new Visit(roots[i], null));
+            stack.Push(new Visit(tops[i], under, withParts));
         }
 
-        var entities = source.World.EntityManager;
+        var entities = world.EntityManager;
         while (stack.Count > 0)
         {
             var visit = stack.Pop();
             var entity = visit.Entity;
             var placed = visit.Placed;
+            var inPrefab = visit.InPrefab;
 
             // Taken out and leaving with the next frame - as a view's own camera, its view gone - or made again whenever it
             // is needed: left out with its tree.
@@ -84,37 +139,78 @@ public static class SceneCapture
             if (entry != null)
             {
                 entry.Parent = placed?.Uid;
+                if (stands != null && stands.TryGetValue(entity, out var stood))
+                {
+                    entry.Position = stood.Position;
+                    // A camera's entry holds its view, not its entity's turn.
+                    if (entry is not SceneCamera)
+                        entry.Rotation = stood.Rotation;
+                }
+
                 if (entity.Owner != placed)
                 {
                     PlaceIn(entry, entity, placed);
                 }
 
-                Add(scene, entry);
+                scene.Add(entry);
                 AddComponents(scene, entity);
+                inPrefab |= AddPrefab(scene, entity, entry);
+                if (inPrefab && entry is SceneModel)
+                    scene.Parts[entity.Uid] = IdMap.PartsOf(entity);
+
                 placed = entity;
             }
-            else if (SceneComponents.HasKept(entity))
+            else if (SceneComponents.HasSaved(entity))
             {
-                Log.Logger.Warning("Scene: {Name} is nothing the scene keeps; the components on it are not kept",
+                Log.Logger.Warning("Scene: {Name} is nothing the scene keeps; the components on it are not saved",
                     entity.Name);
             }
 
             for (var i = entity.Dependencies.Count - 1; i >= 0; i--)
             {
-                stack.Push(new Visit(entity.Dependencies[i], placed));
+                stack.Push(new Visit(entity.Dependencies[i], placed, inPrefab));
             }
         }
-
-        return scene;
     }
 
-    // An entity still to write, and the nearest entry it stands in; null for none.
-    private readonly record struct Visit(Entity Entity, Entity Placed);
+    // An entity still to write, the nearest entry it stands in - null for none - and whether the parts of the models in it
+    // are written down: what a copy of a prefab says of them is compared with the prefab.
+    private readonly record struct Visit(Entity Entity, Entity Placed, bool InPrefab);
+
+    // Which prefab the entity is the root of a copy of; whether of one.
+    private static bool AddPrefab(SceneFile scene, Entity entity, ScenePlacement entry)
+    {
+        if (entity.GetComponent<PrefabCopy>() is not { } copy)
+            return false;
+
+        if (copy.Held is { } held)
+        {
+            foreach (var heldEntry in held.Entries().Concat(held.Prefabs))
+                scene.Add(heldEntry);
+
+            scene.Components.AddRange(held.Components);
+        }
+
+        if (copy.Missing != null)
+            return false;
+
+        scene.Prefabs.Add(new ScenePrefab
+        {
+            Uid = entry.Uid, Name = entry.Name, Parent = entry.Parent, Position = entry.Position,
+            Rotation = entry.Rotation, IsEnabled = entry.IsEnabled, Asset = copy.Asset, IsWhole = true,
+            Source = copy.Prefab
+        });
+        return true;
+    }
 
     private static ScenePlacement Entry(Entity entity, HashSet<Camera> ownCameras, bool withPhysics = true)
     {
         ScenePlacement entry;
-        if (!string.IsNullOrEmpty(entity.Source))
+        if (entity.GetComponent<PrefabCopy>()?.Missing is { } missing)
+        {
+            entry = new ScenePrefab { Asset = missing.Asset, Changes = missing.Changes, Removed = missing.Removed };
+        }
+        else if (!string.IsNullOrEmpty(entity.Source))
         {
             entry = new SceneModel { Asset = entity.Source, Scale = entity.Transform.ScaleFactor };
         }
@@ -122,9 +218,11 @@ public static class SceneCapture
         {
             entry = new SceneLight
             {
-                Type = light.Type, Color = light.Color, Intensity = light.Intensity, Range = light.Range,
+                Type = light.Type, IsLightEnabled = light.IsEnabled,
+                Color = light.Color, Intensity = light.Intensity, Range = light.Range,
                 InnerSpotAngle = Degrees(light.InnerSpotAngle), OuterSpotAngle = Degrees(light.OuterSpotAngle),
-                Shadows = light.IsWithShadows
+                Shadows = light.IsWithShadows, SourceRadius = light.SourceRadius,
+                SourceAngle = Degrees(light.SourceAngle)
             };
         }
         else if (entity.GetComponent<Camera>() is { } camera)
@@ -134,10 +232,15 @@ public static class SceneCapture
             var placedCamera = new SceneCamera
             {
                 Uid = entity.Uid, Name = entity.Name ?? "", Position = entity.Transform.Position,
-                // A camera's own rotation is its view, the opposite turn of the way it faces.
-                Rotation = QuaternionF.Conjugate(camera.Rotation),
+                // A camera's own rotation is its view, the opposite turn of the way it faces; a free one under an
+                // entity is written as it is turned in that.
+                Rotation = entity.Owner != null && camera.Type == Graphics.Core.CameraType.Free
+                    ? entity.Transform.Rotation
+                    : QuaternionF.Conjugate(camera.Rotation).As<double>(),
                 Type = camera.Type, Projection = camera.ProjectionType, FieldOfView = camera.Fov,
                 Near = camera.ZNear, Far = camera.ZFar, OrthoScale = camera.OrthoScale,
+                Distance = camera.Type.IsThirdPerson() && camera.Radius > 0 ? camera.Radius : 0,
+                ReturnsOnItsOwn = camera.ReturnsOnItsOwn, IsGameCamera = camera.IsGameCamera,
                 IsEnabled = entity.IsEnabled
             };
             return placedCamera;
@@ -169,7 +272,7 @@ public static class SceneCapture
         }
         else if (entity.GetComponent<UnloadedShape>() is { } unloaded)
         {
-            var kept = new SceneShape
+            var copied = new SceneShape
             {
                 Type = unloaded.Entry.Type, Color = unloaded.Entry.Color, AlphaMode = unloaded.Entry.AlphaMode,
                 AlphaCutoff = unloaded.Entry.AlphaCutoff, Faces = unloaded.Entry.Faces,
@@ -177,12 +280,12 @@ public static class SceneCapture
                 Roughness = unloaded.Entry.Roughness,
                 Scale = entity.Transform.ScaleFactor
             };
-            kept.Values.AddRange(unloaded.Entry.Values);
-            // Nothing made of it to read them from: kept as read.
-            kept.Body = unloaded.Entry.Body;
-            kept.Collider = unloaded.Entry.Collider;
-            kept.Joints = unloaded.Entry.Joints;
-            entry = kept;
+            copied.Values.AddRange(unloaded.Entry.Values);
+            // Nothing made of it to read them from: taken as read.
+            copied.Body = unloaded.Entry.Body;
+            copied.Collider = unloaded.Entry.Collider;
+            copied.Joints = unloaded.Entry.Joints;
+            entry = copied;
         }
         else if (entity.ContainsComponent<Marker>())
         {
@@ -246,33 +349,26 @@ public static class SceneCapture
     {
         var position = entry.Position;
         var rotation = entry.Rotation;
+        var scale = Vector3F.One;
         for (var each = entity.Owner; each != null && each != placed; each = each.Owner)
         {
             var transform = each.Transform;
             // A place in the entity's own frame, turned and scaled into its parent's: in double, as near its origin.
             var scaled = position.ToVector() * transform.Scale.As<double>();
-            position = transform.Position + Vector3.Transform(scaled, transform.Rotation.As<double>());
+            position = transform.Position + Vector3.Transform(scaled, transform.Rotation);
             rotation = transform.Rotation * rotation;
+            scale *= transform.Scale;
         }
 
         entry.Position = position;
         entry.Rotation = rotation;
+        if (entry is SceneModel model)
+            model.Scale *= scale;
+        else if (entry is SceneShape shape)
+            shape.Scale *= scale;
     }
 
     private static float Degrees(float radians) => MathF.Round(float.RadiansToDegrees(radians), AngleDecimals);
-
-    private static void Add(SceneFile scene, ScenePlacement entry)
-    {
-        switch (entry)
-        {
-            case SceneModel model: scene.Models.Add(model); break;
-            case SceneLight light: scene.Lights.Add(light); break;
-            case SceneCamera camera: scene.Cameras.Add(camera); break;
-            case SceneSpawnPoint point: scene.SpawnPoints.Add(point); break;
-            case SceneMarker marker: scene.Markers.Add(marker); break;
-            case SceneShape shape: scene.Shapes.Add(shape); break;
-        }
-    }
 
     private static void AddComponents(SceneFile scene, Entity entity)
     {
@@ -280,14 +376,14 @@ public static class SceneCapture
         {
             if (component is UnloadedComponents unloaded)
             {
-                foreach (var kept in unloaded.Entries)
+                foreach (var unloadedEntry in unloaded.Entries)
                 {
-                    scene.Components.Add(kept.CopyOn(entity.Uid));
+                    scene.Components.Add(unloadedEntry.CopyOn(entity.Uid));
                 }
             }
-            else if (component is Component kept && SceneComponents.IsKept(kept.GetType()))
+            else if (component is Component loaded && SceneComponents.IsSaved(loaded.GetType()))
             {
-                scene.Components.Add(SceneComponents.Write(kept, entity.Uid));
+                scene.Components.Add(SceneComponents.Write(loaded, entity.Uid));
             }
         }
     }

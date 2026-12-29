@@ -29,7 +29,7 @@ public class SceneFileTests
         scene.Models.Add(new SceneModel
         {
             Uid = Robot, Name = "Robot", Asset = "Models/Robot/robot.glb",
-            Position = new WorldPosition(4, 0, -2.5), Rotation = new QuaternionF(0, 0.7071f, 0, 0.7071f),
+            Position = new WorldPosition(4, 0, -2.5), Rotation = new Quaternion<double>(0, 0.7071, 0, 0.7071),
             Scale = new Vector3F(2, 2, 2)
         });
         scene.Models.Add(new SceneModel { Uid = Hangar, Name = "Hangar", Asset = "Models/Hangar/hangar.fbx" });
@@ -37,12 +37,13 @@ public class SceneFileTests
         {
             Uid = 10, Name = "Hangar lamp", Type = LightType.Spot, Parent = Hangar,
             Position = new WorldPosition(0, 6, 0), Color = new Vector3F(1, 0.9f, 0.8f), Intensity = 3, Range = 15,
-            InnerSpotAngle = 20, OuterSpotAngle = 35, Shadows = true
+            InnerSpotAngle = 20, OuterSpotAngle = 35, Shadows = true, SourceRadius = 0.2f, SourceAngle = 2
         });
         scene.Cameras.Add(new SceneCamera
         {
             Uid = 20, Name = "Map", Projection = CameraProjectionType.Ortho, OrthoScale = new Vector2F(40, 30),
-            Near = 1, Far = 500, Type = CameraType.ThirdPersonLocked, Parent = Robot
+            Near = 1, Far = 500, Type = CameraType.ThirdPersonLocked, Parent = Robot, Distance = 7.5,
+            ReturnsOnItsOwn = false
         });
         scene.Markers.Add(new SceneMarker { Uid = 40, Name = "Props", Kind = SceneMarkerKind.Group });
         var floor = new SceneShape
@@ -82,13 +83,29 @@ public class SceneFileTests
     {
         var scene = new SceneFile
         {
-            Environment = new SceneEnvironmentEntry { HighDynamicRange = true, Exposure = 0.5f }
+            Environment = new SceneEnvironmentEntry
+            {
+                Time = 1 / 3d, HighDynamicRange = true, Exposure = 0.5f, HasTracedReflections = true,
+                AmbientColor = new Vector3F(1, 0.5f, 0.25f), AmbientIntensity = 0.3f,
+                BackgroundColor = new Vector3F(0.1f, 0.2f, 0.3f), HasOwnGravity = true,
+                Gravity = new Vector3F(0, 1.62f, 0)
+            }
         };
 
-        var back = WriteAndRead(scene).Environment;
+        Assert.That(WriteAndRead(scene).Environment, Is.EqualTo(scene.Environment));
+    }
 
-        Assert.That((back.HighDynamicRange, back.Exposure, back.Glow),
-            Is.EqualTo((true, 0.5f, Adamantium.ECS.SceneEnvironment.DefaultGlow)));
+    // The HUD the scene starts with is read back as written; a scene with none writes none.
+    [Test]
+    public void TheScenesHud_IsReadBack_AndOneWithNoneWritesNone()
+    {
+        var scene = new SceneFile { Hud = "Drive.GameHud" };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(WriteAndRead(scene).Hud, Is.EqualTo("Drive.GameHud"));
+            Assert.That(WriteAndRead(new SceneFile()).Hud, Is.Null);
+        });
     }
 
     // A see-through shape keeps how its alpha counts; an opaque one, the default, writes nothing of it.
@@ -155,6 +172,27 @@ public class SceneFileTests
 
     // A disabled entry is written so and read back; an enabled one, the default, writes nothing of it.
     [Test]
+    public void ACameraSeeingInfinitelyFar_IsReadBack()
+    {
+        var scene = new SceneFile();
+        scene.Cameras.Add(new SceneCamera { Uid = 7, Name = "Eye" });
+
+        Assert.That(WriteAndRead(scene).Cameras[0].Far, Is.EqualTo(float.PositiveInfinity));
+    }
+
+    [Test]
+    public void ALightSwitchedOff_IsReadBack_ItsEntityLeftOn()
+    {
+        var scene = Sample();
+        scene.Lights[0].IsLightEnabled = false;
+
+        var lamp = WriteAndRead(scene).Lights[0];
+
+        Assert.That((lamp.IsLightEnabled, lamp.IsEnabled), Is.EqualTo((false, true)));
+        Assert.That(WriteAndRead(Sample()).Lights[0].IsLightEnabled, Is.True);
+    }
+
+    [Test]
     public void ADisabledEntry_IsReadBack_AndAnEnabledOneWritesNone()
     {
         var scene = Sample();
@@ -180,7 +218,8 @@ public class SceneFileTests
         var scene = Sample();
         scene.Shapes[0].Body = new SceneBody
         {
-            Kind = Adamantium.DarkMatter.BodyKind.Dynamic, Mass = 2.5f, MaterialPath = "Materials/Ice.aphysmat"
+            Kind = Adamantium.DarkMatter.BodyKind.Dynamic, Mass = 2.5f, MaterialPath = "Materials/Ice.aphysmat",
+            CenterOfMass = new Vector3F(0, 0.5f, -1)
         };
         scene.Shapes[0].Collider = new SceneCollider
         {
@@ -196,6 +235,8 @@ public class SceneFileTests
         {
             Assert.That(back.Shapes[0].Body.Mass, Is.EqualTo(2.5f));
             Assert.That(back.Shapes[0].Body.MaterialPath, Is.EqualTo("Materials/Ice.aphysmat"));
+            Assert.That(back.Shapes[0].Body.CenterOfMass, Is.EqualTo(new Vector3F(0, 0.5f, -1)));
+            Assert.That(back.Markers[0].Body.CenterOfMass, Is.Null, "not written, its colliders' middle");
             Assert.That(back.Shapes[0].Collider.Traits, Is.EqualTo(new ColliderTraits { IsTrigger = true, Layer = "Zones" }));
             Assert.That(back.Shapes[0].Body.Density, Is.EqualTo(new RigidBody().Density), "not written, read as a new body's");
             Assert.That(back.Shapes[0].Collider.Kind, Is.EqualTo(ColliderKind.Sphere));
@@ -203,7 +244,7 @@ public class SceneFileTests
             Assert.That(back.Markers[0].Collider.Kind, Is.EqualTo(ColliderKind.None));
             Assert.That(back.Models[0].Body, Is.Null);
             Assert.That(back.Models[0].Collider, Is.Null);
-            Assert.That(text, Does.Contain("<Body Mass=\"2.5\" Material=\"Materials/Ice.aphysmat\" />"),
+            Assert.That(text, Does.Contain("<Body Mass=\"2.5\" CenterOfMass=\"0, 0.5, -1\" Material=\"Materials/Ice.aphysmat\" />"),
                 "Dynamic and the rest by default");
             Assert.That(text, Does.Contain("<Collider Kind=\"Sphere\" Trigger=\"true\" Layer=\"Zones\" />"));
             Assert.That(text, Does.Contain("<Collider Kind=\"None\" />"));
@@ -360,12 +401,12 @@ public class SceneFileTests
             Assert.That(robot.Name, Is.EqualTo("Robot"));
             Assert.That(robot.Asset, Is.EqualTo("Models/Robot/robot.glb"));
             Assert.That(robot.Position, Is.EqualTo(new WorldPosition(4, 0, -2.5)));
-            Assert.That(robot.Rotation, Is.EqualTo(new QuaternionF(0, 0.7071f, 0, 0.7071f)));
+            Assert.That(robot.Rotation, Is.EqualTo(new Quaternion<double>(0, 0.7071, 0, 0.7071)));
             Assert.That(robot.Scale, Is.EqualTo(new Vector3F(2, 2, 2)));
             Assert.That(robot.Parent, Is.Null);
 
             var hangar = read.Models[1];
-            Assert.That(hangar.Rotation, Is.EqualTo(QuaternionF.Identity));
+            Assert.That(hangar.Rotation, Is.EqualTo(Quaternion<double>.Identity));
             Assert.That(hangar.Scale, Is.EqualTo(Vector3F.One));
 
             var lamp = read.Lights[0];
@@ -374,13 +415,15 @@ public class SceneFileTests
             Assert.That(lamp.Color, Is.EqualTo(new Vector3F(1, 0.9f, 0.8f)));
             Assert.That((lamp.Intensity, lamp.Range, lamp.InnerSpotAngle, lamp.OuterSpotAngle),
                 Is.EqualTo((3f, 15f, 20f, 35f)));
-            Assert.That(lamp.Shadows, Is.True);
+            Assert.That((lamp.Shadows, lamp.SourceRadius, lamp.SourceAngle), Is.EqualTo((true, 0.2f, 2f)));
 
             var map = read.Cameras[0];
             Assert.That(map.Projection, Is.EqualTo(CameraProjectionType.Ortho));
             Assert.That(map.OrthoScale, Is.EqualTo(new Vector2F(40, 30)));
             Assert.That((map.Near, map.Far), Is.EqualTo((1f, 500f)));
             Assert.That((map.Type, map.Parent), Is.EqualTo((CameraType.ThirdPersonLocked, (UInt128?)Robot)));
+            Assert.That(map.Distance, Is.EqualTo(7.5));
+            Assert.That(map.ReturnsOnItsOwn, Is.False);
 
             Assert.That((read.Markers[0].Uid, read.Markers[0].Kind), Is.EqualTo(((UInt128)40, SceneMarkerKind.Group)));
             var floor = read.Shapes[0];

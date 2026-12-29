@@ -8,5 +8,7 @@ internal enum ViewerMethod
     ShowFrame,
     EndUniverse,
     ShowCursor,
-    HoldPointer
+    HoldPointer,
+    ShowInputMethodCaret,
+    EnableInputMethod
 }

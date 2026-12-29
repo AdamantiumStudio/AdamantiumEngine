@@ -6,7 +6,7 @@ namespace Adamantium.MVVM;
 
 /// <summary>The runs of an async command under way, each with its own cancellation: one at a time, or as many as are
 /// started when the command allows concurrent runs. Runs may end on other threads than they started on, with no
-/// context to come back to, so the set is kept under a lock.</summary>
+/// context to come back to, so the set is guarded by a lock.</summary>
 internal sealed class AsyncCommandRuns
 {
     private readonly HashSet<CancellationTokenSource> _running = new();
@@ -70,7 +70,7 @@ internal sealed class AsyncCommandRuns
         }
     }
 
-    // A copy: a cancelled run may end at once, while the runs are being cancelled.
+    // A copy: a canceled run may end at once, while the runs are being canceled.
     public void CancelAll()
     {
         CancellationTokenSource[] running;

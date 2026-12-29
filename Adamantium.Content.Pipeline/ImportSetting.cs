@@ -8,14 +8,14 @@ namespace Adamantium.Content.Pipeline;
 public sealed class ImportSetting
 {
     public ImportSetting(string name, ImportSettingKind kind, string defaultValue, string label,
-        IReadOnlyList<ImportSettingChoice> choices = null)
+        IReadOnlyList<ImportSettingValue> values = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
         Name = name;
         Kind = kind;
         DefaultValue = defaultValue ?? string.Empty;
         Label = label ?? name;
-        Choices = choices ?? [];
+        Values = values ?? [];
     }
 
     /// <summary>The parameter's key.</summary>
@@ -29,6 +29,6 @@ public sealed class ImportSetting
     /// <summary>How the setting is said to a person, in English.</summary>
     public string Label { get; }
 
-    /// <summary>The values a <see cref="ImportSettingKind.Choice"/> setting takes; empty for the other kinds.</summary>
-    public IReadOnlyList<ImportSettingChoice> Choices { get; }
+    /// <summary>The values a <see cref="ImportSettingKind.List"/> setting takes; empty for the other kinds.</summary>
+    public IReadOnlyList<ImportSettingValue> Values { get; }
 }

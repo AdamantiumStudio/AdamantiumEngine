@@ -11,7 +11,7 @@ namespace Adamantium.Graphics.Core.Assets;
 
 /// <summary>Finds assets through its <see cref="Resolvers"/> and reads them with its <see cref="Readers"/>, both
 /// registered before anything is loaded. An asset loaded with <see cref="AssetLoadOptions.AllowDuplication"/> off is
-/// kept and read once: loads of it at the same time wait for the one reading, and a load after it was disposed reads
+/// cached and read once: loads of it at the same time wait for the one reading, and a load after it was disposed reads
 /// it again.</summary>
 public class AssetService : DisposableObject, IAssetService
 {
@@ -24,9 +24,9 @@ public class AssetService : DisposableObject, IAssetService
         OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
 
     private readonly object sync = new();
-    private readonly Dictionary<AssetKey, Task<object>> kept = new();
+    private readonly Dictionary<AssetKey, Task<object>> cached = new();
     private readonly Dictionary<string, byte[]> embedded = new(StringComparer.Ordinal);
-    // The watched files, by full path, with the kept loads each was read for; a watcher per folder holding any.
+    // The watched files, by full path, with the cached loads each was read for; a watcher per folder holding any.
     private readonly Dictionary<string, List<AssetKey>> watched = new(FileNameComparer);
     private readonly Dictionary<string, FileSystemWatcher> watchers = new(FileNameComparer);
     private readonly HashSet<string> changedFiles = new(FileNameComparer);
@@ -85,6 +85,16 @@ public class AssetService : DisposableObject, IAssetService
         return Find(PathOf(assetName, null)) is { } found ? Path.GetFullPath(found) : null;
     }
 
+    public string NameOf(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        if (!Path.IsPathFullyQualified(path))
+            return path;
+
+        return Resolvers.OfType<FileSystemAssetResolver>().Select(resolver => resolver.NameOf(path))
+            .FirstOrDefault(name => name != null) ?? path;
+    }
+
     public IReadOnlyList<AssetFileInfo> GetAssets(string folder)
     {
         ArgumentException.ThrowIfNullOrEmpty(folder);
@@ -96,7 +106,7 @@ public class AssetService : DisposableObject, IAssetService
             .ToList();
         var paths = new HashSet<string>(files, FileNameComparer);
 
-        // A model's source is its asset file's, a scene's picture its scene's: each listed once, as the asset it is of.
+        // A model's source is its asset file's, a scene's or a prefab's picture its own: each listed once, as the asset it is of.
         return files
             .Where(file => !paths.Contains(file + AssetFile.FileExtension) && !IsSceneThumbnail(file, paths))
             .Select(file => new AssetFileInfo(file))
@@ -106,6 +116,11 @@ public class AssetService : DisposableObject, IAssetService
 
     private static bool IsSceneThumbnail(string file, HashSet<string> paths)
     {
+        var prefab = Path.ChangeExtension(file, null);
+        if (prefab.EndsWith(AssetFileInfo.PrefabExtension, StringComparison.OrdinalIgnoreCase) && paths.Contains(prefab)
+            && FileNameComparer.Equals(AssetFileInfo.PrefabThumbnailOf(prefab), file))
+            return true;
+
         var scene = Path.ChangeExtension(file, AssetFileInfo.SceneExtension);
         return paths.Contains(scene) && FileNameComparer.Equals(AssetFileInfo.SceneThumbnailOf(scene), file);
     }
@@ -127,8 +142,8 @@ public class AssetService : DisposableObject, IAssetService
         List<Task<object>> loads;
         lock (sync)
         {
-            loads = new List<Task<object>>(kept.Values);
-            kept.Clear();
+            loads = new List<Task<object>>(cached.Values);
+            cached.Clear();
             watched.Clear();
             changedFiles.Clear();
             UnwatchEmptyFolders();
@@ -151,12 +166,12 @@ public class AssetService : DisposableObject, IAssetService
         var loads = new List<Task<object>>();
         lock (sync)
         {
-            foreach (var (key, load) in kept)
+            foreach (var (key, load) in cached)
             {
                 if (key.Type == assetType && key.Name == assetName)
                 {
                     // A dictionary lets an entry go while it is walked.
-                    kept.Remove(key);
+                    cached.Remove(key);
                     loads.Add(load);
                 }
             }
@@ -188,29 +203,29 @@ public class AssetService : DisposableObject, IAssetService
         ArgumentNullException.ThrowIfNull(assetType);
         ArgumentNullException.ThrowIfNull(assetName);
 
-        if (options is not AssetLoadOptions { AllowDuplication: false } keptLoad)
+        if (options is not AssetLoadOptions { AllowDuplication: false } sharedLoad)
         {
             return Task.Run(() => Read(assetType, assetName, options));
         }
 
-        var key = new AssetKey(assetType, assetName, keptLoad.Variant);
+        var key = new AssetKey(assetType, assetName, sharedLoad.Variant);
         // The file to watch, found before the lock: resolvers look on disk. An embedded asset has none.
-        var file = keptLoad.WatchesFile && !IsEmbedded(assetName) ? Find(PathOf(assetName, keptLoad)) : null;
+        var file = sharedLoad.WatchesFile && !IsEmbedded(assetName) ? Find(PathOf(assetName, sharedLoad)) : null;
         lock (sync)
         {
-            // Watched from now on even when kept already by a load that did not ask to be.
+            // Watched from now on even when cached already by a load that did not ask to be.
             if (file != null)
             {
                 Watch(Path.GetFullPath(file), key);
             }
 
-            if (kept.TryGetValue(key, out var load) && !IsGone(load))
+            if (cached.TryGetValue(key, out var load) && !IsGone(load))
             {
                 return load;
             }
 
             load = Task.Run(() => Read(assetType, assetName, options));
-            kept[key] = load;
+            cached[key] = load;
             return load;
         }
     }
@@ -335,7 +350,7 @@ public class AssetService : DisposableObject, IAssetService
 
                 foreach (var key in keys)
                 {
-                    kept.Remove(key);
+                    cached.Remove(key);
                     changed.Add(new AssetChangedEventArgs(key.Type, key.Name, file));
                 }
             }

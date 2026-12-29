@@ -1,14 +1,14 @@
 using System;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
 /// <summary>The clipboard, and others like it: a list of items, each with data of several types.</summary>
 public static unsafe class NSPasteboard
 {
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSPasteboard");
-    private static readonly IntPtr ItemClass = ObjCFrameworks.GetClass("NSPasteboardItem");
+    private static readonly IntPtr Class = AppKitFramework.GetClass("NSPasteboard");
+    private static readonly IntPtr ItemClass = AppKitFramework.GetClass("NSPasteboardItem");
     private static readonly IntPtr GeneralSelector = ObjCRuntime.RegisterSelector("generalPasteboard");
     private static readonly IntPtr UniqueSelector = ObjCRuntime.RegisterSelector("pasteboardWithUniqueName");
     private static readonly IntPtr ReleaseGloballySelector = ObjCRuntime.RegisterSelector("releaseGlobally");

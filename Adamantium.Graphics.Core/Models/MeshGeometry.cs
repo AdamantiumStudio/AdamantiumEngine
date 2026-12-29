@@ -1,5 +1,4 @@
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Core.Models;
 
@@ -8,7 +7,7 @@ namespace Adamantium.Graphics.Core.Models;
 public class MeshGeometry
 {
     public string Name { get; set; }
-    public PrimitiveTopology MeshTopology { get; set; }
+    public PrimitiveType MeshTopology { get; set; }
     public UpAxis UpAxis { get; set; }
     public string MaterialID { get; set; }
 

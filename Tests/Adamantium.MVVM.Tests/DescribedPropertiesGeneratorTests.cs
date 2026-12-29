@@ -58,7 +58,7 @@ namespace Demo
         public System.Collections.Generic.List<Trial> Trials { get; set; }
 #pragma warning restore DEMO001
         public unsafe int*[] Pointers { get; set; }
-        public int Kept { get; set; }
+        public int Plain { get; set; }
     }
 
     [System.Obsolete(""gone"", true)]
@@ -72,7 +72,7 @@ namespace Demo
         Assert.Multiple(() =>
         {
             Assert.That(diagnostics, Is.Empty);
-            Assert.That(generated, Does.Contain("GetKept"));
+            Assert.That(generated, Does.Contain("GetPlain"));
             Assert.That(generated, Does.Not.Contain("Removed").And.Not.Contain("Tried").And.Not.Contain("Trials")
                 .And.Not.Contain("Pointers").And.Not.Contain("GoneVm"));
         });
@@ -89,7 +89,7 @@ namespace Demo
     {
         [Adamantium.MVVM.Bindable, System.Obsolete(""gone"", true)] public partial int Removed { get; set; }
         [Adamantium.MVVM.Bindable, System.Diagnostics.CodeAnalysis.Experimental(""DEMO002"")] public partial int Tried { get; set; }
-        [Adamantium.MVVM.Bindable] private int _kept;
+        [Adamantium.MVVM.Bindable] private int _plain;
         [Adamantium.MVVM.Command, System.Obsolete(""gone"", true)] private void Old() { }
     }
 
@@ -104,7 +104,7 @@ namespace Demo
         Assert.Multiple(() =>
         {
             Assert.That(diagnostics, Is.Empty);
-            Assert.That(generated, Does.Contain("GetKept"));
+            Assert.That(generated, Does.Contain("GetPlain"));
             Assert.That(generated, Does.Not.Contain("Removed").And.Not.Contain("Tried").And.Not.Contain("OldCommand")
                 .And.Not.Contain("GoneVm"));
         });
@@ -140,14 +140,14 @@ namespace Demo
 #pragma warning restore DEMO003, DEMO004, DEMO005
         public int Accessor { [System.Diagnostics.CodeAnalysis.Experimental(""DEMO006"")] get; set; }
         public int Trimmed { [System.Diagnostics.CodeAnalysis.RequiresUnreferencedCode(""reflects"")] get; set; }
-        public int Kept { get; set; }
+        public int Plain { get; set; }
     }
 }", library);
 
         Assert.Multiple(() =>
         {
             Assert.That(diagnostics, Is.Empty);
-            Assert.That(generated, Does.Contain("GetKept").And.Contain("SetAccessor").And.Contain("SetTrimmed"));
+            Assert.That(generated, Does.Contain("GetPlain").And.Contain("SetAccessor").And.Contain("SetTrimmed"));
             Assert.That(generated, Does.Not.Contain("Marked").And.Not.Contain("Kind").And.Not.Contain("Thing")
                 .And.Not.Contain("GetAccessor").And.Not.Contain("GetTrimmed"));
         });
@@ -297,6 +297,37 @@ namespace Demo
             Assert.That(generated, Does.Contain("Demo.Base)o).A").And.Contain("Demo.Derived)o).B").And.Contain("GetC"));
             Assert.That(generated, Does.Not.Contain("Demo.Derived)o).A").And.Not.Contain("SetC").And.Not.Contain("Demo.Field)o).D")
                 .And.Not.Contain("Demo.Hidden)o).E").And.Not.Contain("Demo.Heir)o).F"));
+        });
+    }
+
+    // A build ahead of time has the members of such a type only when told of them.
+    [Test]
+    public void ThePropertiesOfAGenericOverAValueType_AreToldOf_OnceAType()
+    {
+        var (generated, diagnostics) = Run(@"
+namespace Demo
+{
+    public struct Pair<T> { public T X; public T Y { get; set; } }
+
+    public sealed class Vm : System.ComponentModel.INotifyPropertyChanged
+    {
+        public event System.ComponentModel.PropertyChangedEventHandler PropertyChanged;
+        public Pair<double> Offset { get; set; }
+        public Pair<double>? Home { get; set; }
+        public System.Collections.Generic.List<(int Low, string Name)> Named { get; set; }
+        public System.Collections.Generic.List<string> Texts { get; set; }
+        public System.Func<int> Made { get; set; }
+        public int? Count { get; set; }
+        public System.Type Kind { get; set; }
+    }
+}");
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(diagnostics, Is.Empty);
+            Assert.That(generated.Split("DynamicDependency(").Length - 1, Is.EqualTo(2), generated);
+            Assert.That(generated, Does.Contain("PublicFields, typeof(global::Demo.Pair<double>))]").And.Contain(
+                "typeof(global::System.Collections.Generic.List<global::System.ValueTuple<int, string>>))]"));
         });
     }
 

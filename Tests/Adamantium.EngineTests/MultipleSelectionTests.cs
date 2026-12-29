@@ -159,7 +159,7 @@ public class MultipleSelectionTests
         Assert.Multiple(() =>
         {
             Assert.That(icons.IconOf(pivot), Is.Not.Null);
-            Assert.That(tools.ChosenAt(ray), Is.SameAs(pivot));
+            Assert.That(tools.GetClickTarget(ray), Is.SameAs(pivot));
             Assert.That(tools.PickEntity(ray).Entity, Is.SameAs(pivot));
         });
     }
@@ -239,6 +239,108 @@ public class MultipleSelectionTests
         Frame();
 
         Assert.That(selection.Items, Is.EquivalentTo(new[] { left, right }));
+    }
+
+    // Whatever fills the view - a planet's ground - is under every press: a frame starts on it all the same, and a click
+    // on it selects it once let go.
+    [Test]
+    public void AFrameWithTheSelectTool_StartsOnAnEntityToo_AndAClickSelectsItOnceLetGo()
+    {
+        tools.Tool = new SelectTool();
+        Frame();
+
+        output.Pointer = PixelOf(left.Transform.Position);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        var whilePressed = new List<Entity>(selection.Items);
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+        var clicked = new List<Entity>(selection.Items);
+
+        // Pressed on the right one and drawn to the left past the other: a frame, taking whatever it touches.
+        output.Pointer = PixelOf(right.Transform.Position);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        output.Pointer = PixelOf(left.Transform.Position) - new Vector2F(120);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(whilePressed, Is.Empty, "a click waits for the release");
+            Assert.That(clicked, Is.EqualTo(new[] { left }));
+            Assert.That(selection.Items, Is.EquivalentTo(new[] { left, right }));
+        });
+    }
+
+    // The pointer is read once a frame: let go and moved on before the next, a click is still a click where it was held.
+    [Test]
+    public void AClickWithTheSelectTool_StaysAClick_WhenThePointerMovesOnAsItIsLetGo()
+    {
+        tools.Tool = new SelectTool();
+        Frame();
+
+        output.Pointer = PixelOf(left.Transform.Position);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        output.Pointer = PixelOf(left.Transform.Position) + new Vector2F(60);
+        Frame();
+
+        Assert.That(selection.Items, Is.EqualTo(new[] { left }));
+    }
+
+    // Drawn out past the view's edge and let go there, a frame takes what it held - at once, and not when the pointer
+    // comes back over the view.
+    [Test]
+    public void AFrameLetGoOutsideTheView_TakesWhatItHeld_AtOnce()
+    {
+        tools.Tool = new SelectTool();
+        Frame();
+
+        output.Pointer = PixelOf(left.Transform.Position) - new Vector2F(120);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        output.Pointer = PixelOf(right.Transform.Position) + new Vector2F(120);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        output.PointerOver = false;
+        Frame();
+        var atOnce = new List<Entity>(selection.Items);
+
+        output.PointerOver = true;
+        output.Pointer = new Vector2F(5);
+        Frame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(atOnce, Is.EquivalentTo(new[] { left, right }));
+            Assert.That(selection.Items, Is.EquivalentTo(new[] { left, right }), "nothing is left to end later");
+        });
+    }
+
+    // A click waits for the release: what was pressed may be gone from the world by then - deleted with a key.
+    [Test]
+    public void AClickWithTheSelectTool_SelectsNothing_WhenWhatWasPressedIsRemovedBeforeItIsLetGo()
+    {
+        tools.Tool = new SelectTool();
+        Frame();
+
+        output.Pointer = PixelOf(left.Transform.Position);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        universe.EntityWorld.EntityManager.RemoveEntity(left);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+
+        Assert.That(selection.Items, Is.Empty);
     }
 
     // A tool built on the select tool - one that deletes - is handed what a click or a frame takes, and selects none of
@@ -336,6 +438,25 @@ public class MultipleSelectionTests
         });
     }
 
+    // Handles are drawn over the scene's controls, so a handle over a plate takes the press there, not the plate.
+    [Test]
+    public void TheMoveToolsHandles_CoverWhatIsUnderThem_AndNothingBeside()
+    {
+        selection.Select([left, right]);
+        tools.Tool = new MoveTool();
+        Frame();
+        var center = left.Transform.Position + (right.Transform.Position - left.Transform.Position) / 2;
+        var onArrow = PixelOf(center) + new Vector2F(60, 0);
+        var beside = PixelOf(center) + new Vector2F(-200, 200);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(tools.Tool.IsOnTopAt(camera, onArrow), Is.True, "the arrow along X");
+            Assert.That(tools.Tool.IsOnTopAt(camera, beside), Is.False);
+            Assert.That(tools.Covers(output, onArrow), Is.True);
+        });
+    }
+
     // An edit the editor can take back: told once the button is let go, not frame by frame, with both entities.
     [Test]
     public void ADrag_IsToldOnceLetGo_AndPutsBackEitherWay()
@@ -373,6 +494,115 @@ public class MultipleSelectionTests
             Assert.That(backRight, Is.EqualTo(startRight));
             Assert.That(left.Transform.Position, Is.EqualTo(movedLeft));
         });
+    }
+
+    // A planet goes on spinning while it is moved along with others, and has the numbers it spins by back with the step.
+    [Test]
+    public void ADragOfSeveral_LeavesWhatTurnsThemTurning_AndUndoneGivesItsNumbersBack()
+    {
+        var turning = new Turning();
+        left.AddComponent(turning);
+        selection.Select([left, right]);
+        tools.Tool = new MoveTool();
+        Frame();
+        EntityEdit edit = null;
+        tools.Edited += (_, e) => edit = e.Edit;
+        var grab = PixelOf(left.Transform.Position + (right.Transform.Position - left.Transform.Position) / 2)
+                   + new Vector2F(60, 0);
+        output.Pointer = grab;
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        output.Pointer = grab + new Vector2F(40, 0);
+        Frame();
+        var turned = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitY, 0.5);
+        left.Transform.Rotation = turned;
+        turning.Degrees = 30;
+        output.Pointer = grab + new Vector2F(50, 0);
+        Frame();
+        var whileDragged = left.Transform.Rotation;
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+
+        edit.ApplyBefore();
+        var before = turning.Degrees;
+        edit.ApplyAfter();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(whileDragged, Is.EqualTo(turned));
+            Assert.That(before, Is.Zero);
+            Assert.That(turning.Degrees, Is.EqualTo(30));
+        });
+    }
+
+    [Test]
+    public void SeveralTurned_HaveWhatTurnsThemFollow_OneClickedOnAHandle_DoesNot()
+    {
+        var turning = new Turning();
+        left.AddComponent(turning);
+        tools.Tool = new RotationTool();
+        var edits = 0;
+        tools.Edited += (_, _) => edits++;
+
+        selection.Current = left;
+        Frame();
+        // The gizmo's middle turns freely: the ball is all round it.
+        output.Pointer = PixelOf(left.Transform.Position) + new Vector2F(20, 20);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Down);
+        Frame();
+        left.Transform.Rotation = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitY, 0.5);
+        Frame();
+        output.Button(MouseButton.Left, InputType.Up);
+        Frame();
+        var (clicked, followedClick) = (edits, turning.Followed);
+
+        Turn(PixelOf(left.Transform.Position) + new Vector2F(20, 20));
+        var followedOne = turning.Followed;
+        selection.Select([left, right]);
+        Frame();
+        Turn(PixelOf(left.Transform.Position + (right.Transform.Position - left.Transform.Position) / 2) + new Vector2F(20, 20));
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(clicked, Is.Zero);
+            Assert.That(followedClick, Is.Zero);
+            Assert.That(followedOne, Is.GreaterThan(0));
+            Assert.That(turning.Followed, Is.GreaterThan(followedOne));
+            Assert.That(edits, Is.EqualTo(2));
+        });
+
+        void Turn(Vector2F from)
+        {
+            output.Pointer = from;
+            Frame();
+            output.Button(MouseButton.Left, InputType.Down);
+            Frame();
+            output.Pointer = from + new Vector2F(30, 0);
+            Frame();
+            output.Button(MouseButton.Left, InputType.Up);
+            Frame();
+        }
+    }
+
+    private sealed class Turning : Component, IPlacesEntity
+    {
+        public double Degrees { get; set; }
+
+        public int Followed { get; private set; }
+
+        public void FollowTurn() => Followed++;
+
+        public void HoldPlace()
+        {
+        }
+
+        object IPlacesEntity.Placement
+        {
+            get => Degrees;
+            set => Degrees = (double)value;
+        }
     }
 
     private void Frame()

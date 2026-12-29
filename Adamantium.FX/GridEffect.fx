@@ -105,7 +105,7 @@ float Strength(float rise)
 [shader("fragment")]
 PS_OUTPUT Ground_PS(PS_INPUT input)
 {
-    // Before any pixel of the quad is discarded: the depth's change across the pixel is taken from its neighbours.
+    // Before any pixel of the quad is discarded: the depth's change across the pixel is taken from its neighbors.
     float depth = GroundDepth(input.ground);
     float2 plane = input.ground.xz;
 
@@ -125,7 +125,7 @@ PS_OUTPUT Ground_PS(PS_INPUT input)
     float major = 0.0f;
     for (int k = 0; k < 3; k++)
     {
-        // A level past the phases kept has no place in the world to be drawn at.
+        // A level past the phases stored has no place in the world to be drawn at.
         if ((int)step + k >= Levels)
         {
             break;

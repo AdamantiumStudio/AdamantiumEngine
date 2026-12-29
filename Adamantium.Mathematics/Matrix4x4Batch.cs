@@ -6,7 +6,7 @@ using System.Runtime.Intrinsics;
 namespace Adamantium.Mathematics;
 
 /// <summary>
-/// A 4x4 matrix applied to many points kept as separate arrays of X, Y and Z, and points of double brought near an
+/// A 4x4 matrix applied to many points stored as separate arrays of X, Y and Z, and points of double brought near an
 /// origin as float: eight floats or four doubles at a time in 256 bits (AVX), four or two in 128 (SSE, NEON), the rest
 /// - and every Half - one by one. Each sum is grouped as <see cref="Matrix4x4Simd"/> groups a row, without fused
 /// multiply-add, so a point comes out as the same number as it does alone, on every path; where two NaNs meet, which

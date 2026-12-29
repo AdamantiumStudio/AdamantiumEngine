@@ -3,8 +3,8 @@ using System.Threading.Tasks;
 using Adamantium.Core;
 using Adamantium.Graphics.Core.Presentation;
 using Adamantium.Imaging;
+using Adamantium.Mathematics;
 using Adamantium.MVVM;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Core;
 
@@ -19,7 +19,7 @@ public abstract partial class GraphicsPresenter : DisposableObject
     [Bindable] private PresentInterval presentInterval;
     protected uint currentImageIndex;
         
-    public IGraphicsDevice GraphicsDevice { get; private set; }
+    public abstract IGraphicsDevice GraphicsDevice { get; }
 
     public PresentationParameters Description { get; private set; }
 
@@ -48,7 +48,7 @@ public abstract partial class GraphicsPresenter : DisposableObject
 
     public IDepthStencilBuffer DepthBuffer =>
         depthBuffers == null || depthBuffers.Length == 0 ? null : depthBuffers[FrameSlot % depthBuffers.Length];
-    public Viewport Viewport { get; protected set; }
+    public Viewport<float> Viewport { get; protected set; }
         
     public PresenterType PresenterType { get; private set; }
         
@@ -62,13 +62,14 @@ public abstract partial class GraphicsPresenter : DisposableObject
 
     public ITexture[] BackBuffers { get; protected set; }
 
-    protected GraphicsPresenter(IGraphicsDevice graphicsDevice, PresentationParameters description, String name = "")
+    /// <summary>A presenter of <paramref name="description"/>; the derived one makes its surfaces once it holds its
+    /// device.
+    /// </summary>
+    protected GraphicsPresenter(PresentationParameters description, String name = "")
     {
         Name = name;
-        GraphicsDevice = graphicsDevice;
         Description = description.Clone();
         PresenterType = Description.PresenterType;
-        CreateDepthBuffer();
         CreateViewPort();
     }
 
@@ -105,15 +106,7 @@ public abstract partial class GraphicsPresenter : DisposableObject
 
     private void CreateViewPort()
     {
-        Viewport = new Viewport
-        {
-            X = 0,
-            Y = 0,
-            Width = Description.Width,
-            Height = Description.Height,
-            MinDepth = 0.0f,
-            MaxDepth = 1.0f
-        };
+        Viewport = new Viewport<float>(0, 0, Description.Width, Description.Height, 0, 1);
     }
         
     /// <summary>
@@ -143,13 +136,14 @@ public abstract partial class GraphicsPresenter : DisposableObject
     public virtual bool NeedsRebuild => false;
 
     /// <summary>The size the surface says it is right now, or 0x0 when it has no opinion / there is no surface.</summary>
-    public virtual Extent2D SurfaceExtent => new Extent2D();
+    public virtual Size<uint> SurfaceSize => Size<uint>.Zero;
 
     public abstract ITexture GetImageByIndex(uint index);
 
     public abstract ITexture GetCurrentImage();
 
-    public virtual bool AcquireNextImage(Fence fence, Semaphore semaphore)
+    /// <summary>Takes the image the next frame is shown in; false when there is none to take.</summary>
+    public virtual bool AcquireNextImage()
     {
         CanPresent = true;
         return true;
@@ -161,48 +155,6 @@ public abstract partial class GraphicsPresenter : DisposableObject
     public abstract PresenterState Present();
         
     public PresenterState LastPresenterState { get; protected set; }
-
-    protected PresenterState ConvertState(Result result)
-    {
-        switch (result)
-        {
-            case Result.Success:
-                return PresenterState.Success;
-            case Result.SuboptimalKhr:
-                return PresenterState.Suboptimal;
-            case Result.ErrorDeviceLost:
-                return PresenterState.DeviceLost;
-            case Result.ErrorOutOfHostMemory:
-                return PresenterState.OutOfHostMemory;
-            case Result.ErrorOutOfDeviceMemory:
-                return PresenterState.OutOfDeviceMemory;
-            case Result.ErrorOutOfDateKhr:
-                return PresenterState.OutOfDate;
-            case Result.ErrorSurfaceLostKhr:
-                return PresenterState.SurfaceLost;
-            case Result.ErrorFullScreenExclusiveModeLostExt:
-                return PresenterState.FullScreenExclusiveModeLost;
-            default:
-                return PresenterState.Unknown;
-        }
-    }
-        
-    public static GraphicsPresenter Create(IGraphicsDevice graphicsDevice, PresentationParameters parameters, string name = "")
-    {
-        switch (parameters.PresenterType)
-        {
-            case PresenterType.Swapchain:
-                return new SwapChainGraphicsPresenter(graphicsDevice, parameters, name);
-            case PresenterType.RenderTarget:
-                return new RenderTargetGraphicsPresenter(graphicsDevice, parameters, name);
-            case PresenterType.Headless:
-                return new HeadlessPresenter(graphicsDevice, parameters, name);
-            case PresenterType.Compositor:
-                return new CompositorPresenter(graphicsDevice, parameters, name);
-            default:
-                throw new NotSupportedException($"Presenter type: {parameters.PresenterType} is not supported");
-        }
-    }
 
     /// <summary>
     /// Takes screenshot from current backbuffer frame

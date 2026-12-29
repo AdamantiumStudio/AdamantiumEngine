@@ -48,7 +48,7 @@ internal sealed class OverlayGraph
     }
 
     /// <summary>Whether <paramref name="mode"/> keeps a point inside the first area or not and the second or not.</summary>
-    internal static bool Keeps(AreaCombineMode mode, bool inFirst, bool inSecond) => mode switch
+    internal static bool IsFilled(AreaCombineMode mode, bool inFirst, bool inSecond) => mode switch
     {
         AreaCombineMode.Union => inFirst || inSecond,
         AreaCombineMode.Xor => inFirst != inSecond,
@@ -196,7 +196,7 @@ internal sealed class OverlayGraph
         {
             if (round == MostRounds)
             {
-                throw new InvalidOperationException("The rings' edges kept cutting one another without end.");
+                throw new InvalidOperationException("The rings' edges went on cutting one another without end.");
             }
 
             Apart();
@@ -535,14 +535,14 @@ internal sealed class OverlayGraph
     {
         var winding = FaceWindings(out var face);
         var outgoing = new Dictionary<int, List<(double Angle, int Edge)>>();
-        var kept = new List<(int From, int To)>();
+        var boundary = new List<(int From, int To)>();
         for (var i = 0; i < pieces.Count; i++)
         {
             var (u, v, _, _) = pieces[i];
             var (leftFirst, leftSecond) = winding[face[2 * i]];
             var (rightFirst, rightSecond) = winding[face[2 * i + 1]];
-            var leftFilled = Keeps(mode, Inside(leftFirst, firstRule), Inside(leftSecond, secondRule));
-            var rightFilled = Keeps(mode, Inside(rightFirst, firstRule), Inside(rightSecond, secondRule));
+            var leftFilled = IsFilled(mode, Inside(leftFirst, firstRule), Inside(leftSecond, secondRule));
+            var rightFilled = IsFilled(mode, Inside(rightFirst, firstRule), Inside(rightSecond, secondRule));
             if (leftFilled == rightFilled)
             {
                 continue;
@@ -554,8 +554,8 @@ internal sealed class OverlayGraph
                 outgoing[edge.Item1] = list = [];
             }
 
-            list.Add((Angle(points[edge.Item2] - points[edge.Item1]), kept.Count));
-            kept.Add(edge);
+            list.Add((Angle(points[edge.Item2] - points[edge.Item1]), boundary.Count));
+            boundary.Add(edge);
         }
 
         foreach (var list in outgoing.Values)
@@ -563,9 +563,9 @@ internal sealed class OverlayGraph
             list.Sort((a, b) => a.Angle != b.Angle ? a.Angle.CompareTo(b.Angle) : a.Edge.CompareTo(b.Edge));
         }
 
-        var used = new bool[kept.Count];
+        var used = new bool[boundary.Count];
         var rings = new List<Vector2<double>[]>();
-        for (var start = 0; start < kept.Count; start++)
+        for (var start = 0; start < boundary.Count; start++)
         {
             if (used[start])
             {
@@ -578,8 +578,8 @@ internal sealed class OverlayGraph
             while (current >= 0)
             {
                 used[current] = true;
-                walk.Add(kept[current].From);
-                current = Next(kept, outgoing, current);
+                walk.Add(boundary[current].From);
+                current = Next(boundary, outgoing, current);
                 if (current == start)
                 {
                     closed = true;
@@ -588,11 +588,11 @@ internal sealed class OverlayGraph
 
                 if (current >= 0)
                 {
-                    Remove(outgoing, kept, current);
+                    Remove(outgoing, boundary, current);
                 }
             }
 
-            Remove(outgoing, kept, start);
+            Remove(outgoing, boundary, start);
             if (closed)
             {
                 AddSimpleRings(walk, rings);
@@ -602,9 +602,9 @@ internal sealed class OverlayGraph
         return rings;
     }
 
-    private void Remove(Dictionary<int, List<(double Angle, int Edge)>> outgoing, List<(int From, int To)> kept, int edge)
+    private void Remove(Dictionary<int, List<(double Angle, int Edge)>> outgoing, List<(int From, int To)> boundary, int edge)
     {
-        var (from, to) = kept[edge];
+        var (from, to) = boundary[edge];
         var list = outgoing[from];
         var key = (Angle(points[to] - points[from]), edge);
         var at = list.BinarySearch(key, Comparer<(double Angle, int Edge)>.Create((a, b) =>
@@ -801,9 +801,9 @@ internal sealed class OverlayGraph
     /// <summary>Whether a point of <paramref name="winding"/> is inside under <paramref name="rule"/>.</summary>
     internal static bool Inside(int winding, FillRule rule) => rule == FillRule.NonZero ? winding != 0 : (winding & 1) != 0;
 
-    private int Next(List<(int From, int To)> kept, Dictionary<int, List<(double Angle, int Edge)>> outgoing, int current)
+    private int Next(List<(int From, int To)> boundary, Dictionary<int, List<(double Angle, int Edge)>> outgoing, int current)
     {
-        var (from, at) = kept[current];
+        var (from, at) = boundary[current];
         if (!outgoing.TryGetValue(at, out var candidates) || candidates.Count == 0)
         {
             return -1;

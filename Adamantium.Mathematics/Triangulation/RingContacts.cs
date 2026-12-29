@@ -15,7 +15,7 @@ public static class RingContacts
 
     /// <summary>True when two edges of <paramref name="rings"/> cross, touch or come nearer than a ten-billionth of the
     /// rings' size (or than a few hundred steps of the doubles that far from the origin), or a corner is passed twice -
-    /// but for neighbours in one ring meeting at their shared corner, unless one folds back along or near the other.
+    /// but for neighbors in one ring meeting at their shared corner, unless one folds back along or near the other.
     /// A ring of two points runs back along itself, so it meets; rings of fewer, or with a coordinate not a finite
     /// number, are left out.</summary>
     public static bool AnyMeet(IReadOnlyList<Vector2<double>[]> rings) => AnyMeet(rings, 1, 0);
@@ -57,8 +57,8 @@ public static class RingContacts
     {
         var (a1, b1) = one;
         var (a2, b2) = other;
-        var neighbours = e.Ring == o.Ring && ((e.Index + 1) % e.Count == o.Index || (o.Index + 1) % o.Count == e.Index);
-        if (neighbours)
+        var neighbors = e.Ring == o.Ring && ((e.Index + 1) % e.Count == o.Index || (o.Index + 1) % o.Count == e.Index);
+        if (neighbors)
         {
             var shared = a1 == a2 || a1 == b2 ? a1 : b1;
             var far1 = shared == a1 ? b1 : a1;

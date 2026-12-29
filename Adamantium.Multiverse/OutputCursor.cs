@@ -64,6 +64,26 @@
       /// <summary>
       /// Hourglass
       /// </summary>
-      Wait
+      Wait,
+      /// <summary>
+      /// Open hand: a press here picks something up to drag it
+      /// </summary>
+      Grab,
+      /// <summary>
+      /// Closed hand: something is carried, and a drop here moves it
+      /// </summary>
+      Grabbing,
+      /// <summary>
+      /// Arrow with a move badge: a drop here moves what is dragged
+      /// </summary>
+      DragMove,
+      /// <summary>
+      /// Arrow with a plus: a drop here copies what is dragged
+      /// </summary>
+      DragCopy,
+      /// <summary>
+      /// Arrow with a link badge: a drop here links to what is dragged
+      /// </summary>
+      DragLink
    }
 }

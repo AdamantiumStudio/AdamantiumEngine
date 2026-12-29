@@ -19,6 +19,7 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Adamantium.EngineTests" />
+    <InternalsVisibleTo Include="Adamantium.Engine.MetalTests" />
   </ItemGroup>
   <ItemGroup>
     <Compile Remove="obj\**" />

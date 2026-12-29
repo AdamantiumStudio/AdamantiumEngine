@@ -97,6 +97,19 @@ jobs:
         if: steps.changes.outputs.code == 'true'
         run: dotnet build AdamantiumEngine.sln -c Release -warnaserror
 
+      # Adamantium.Engine.WebGpuTests runs in the runner's own Edge or Chrome, on Windows and Linux with SwiftShader; on
+      # macOS it is ignored if the browser has no WebGPU. The same as in AdamantiumVulkan's CI.
+      - name: WebGPU on the CPU
+        if: steps.changes.outputs.code == 'true' && runner.os != 'macOS'
+        shell: bash
+        run: |
+          arguments="--use-webgpu-adapter=swiftshader --use-angle=swiftshader --enable-unsafe-swiftshader"
+          if [ "$RUNNER_OS" = Linux ]; then
+            arguments="$arguments --no-sandbox --enable-features=Vulkan --use-vulkan=swiftshader"
+          fi
+          echo "ADAMANTIUM_WEBGPU_TESTS_BROWSER_ARGUMENTS=$arguments" >> "$GITHUB_ENV"
+          echo "ADAMANTIUM_WEBGPU_TESTS_NEED_A_BROWSER=1" >> "$GITHUB_ENV"
+
       # The runners have no GPU. Adamantium.Engine.GraphicsTests and Adamantium.UniverseHost.Tests create a Vulkan device, so
       # they are left out; every other test runs without one.
       #
@@ -124,7 +137,8 @@ jobs:
             logs+=("$log")
           }
           for p in Tests/*/*.csproj; do
-            case "$p" in *GraphicsTests*|*UniverseHost.Tests*) continue ;; esac
+            # MetalTests.Pad is an application for the iPad: it needs the ios workload.
+            case "$p" in *GraphicsTests*|*UniverseHost.Tests*|*MetalTests.Pad*) continue ;; esac
             # A test that hangs is stopped after 10 minutes; the blame sequence, uploaded below, says which it was.
             run "$RUNNER_TEMP/$(basename "$p" .csproj).log" \
               dotnet test "$p" -c Release --no-build --blame-hang-timeout 10m --blame-hang-dump-type none
@@ -154,7 +168,7 @@ jobs:
         if: steps.changes.outputs.code == 'true' && matrix.os == 'windows-latest'
         run: dotnet pack AdamantiumEngine.sln -c Release --no-build -o artifacts/nupkg
 
-  # The maths on ARM64 - Apple Silicon - without SIMD: build (macos) runs them with it, 128-bit NEON and the double
+  # The math on ARM64 - Apple Silicon - without SIMD: build (macos) runs them with it, 128-bit NEON and the double
   # matrices' two-half path, which the x64 runners only imitate, and the two paths must give the same answers. Not a
   # check master requires.
   maths-arm64:

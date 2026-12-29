@@ -16,7 +16,7 @@ namespace Adamantium.ECS.Components
         private bool outlineIsStale;
         private int fitDepth;
         private bool isShaped;
-        private TypedAngles angles;
+        private TypedAngles<float> angles;
 
         // A collider's own shape is not built here: it is not made yet. Its constructor sets its defaults between
         // BeginFit and EndFit.
@@ -221,7 +221,7 @@ namespace Adamantium.ECS.Components
         public ColliderShapeEdits GetShape()
         {
             var shape = new ColliderShapeEdits { IsFitted = IsFitted, Scale = Scale };
-            WriteKept(shape);
+            WriteFitOptions(shape);
             if (!IsFitted)
             {
                 shape.Position = Position;
@@ -247,7 +247,7 @@ namespace Adamantium.ECS.Components
                 }
 
                 Scale = shape.Scale;
-                TakeKept(shape);
+                TakeFitOptions(shape);
                 if (!shape.IsFitted)
                 {
                     Position = shape.Position;
@@ -256,7 +256,7 @@ namespace Adamantium.ECS.Components
                     isShaped = true;
                 }
 
-                // Made fitted, it fits at once; a fitted one fits again only for a kept value changed, as it does then.
+                // Made fitted, it fits at once; a fitted one fits again only for a held value changed, as it does then.
                 IsFitted = shape.IsFitted;
             }
             finally
@@ -283,6 +283,9 @@ namespace Adamantium.ECS.Components
         /// <paramref name="stretch"/>, as the physics carries it there: nothing for a round collider, which it leaves
         /// out.</summary>
         public virtual double MeasureCarriedVolume(double stretch) => 0;
+
+        /// <summary>The middle, by volume, of the space the collider holds, in its entity's own space.</summary>
+        public virtual Vector3F VolumeCenter => Position;
 
         // Turned on or off, the body it belongs to weighs anew; one added or taken off its entity tells it so.
         protected override void OnEnabledChanged() => RigidBody.ReweighAbove(Owner);
@@ -334,12 +337,12 @@ namespace Adamantium.ECS.Components
         protected abstract void TakeSizes(ColliderShapeEdits shape);
 
         /// <summary>Writes what a fit leaves as it is, besides the scale: nothing, unless the collider keeps more.</summary>
-        protected virtual void WriteKept(ColliderShapeEdits shape)
+        protected virtual void WriteFitOptions(ColliderShapeEdits shape)
         {
         }
 
         /// <summary>Takes what a fit leaves as it is, besides the scale.</summary>
-        protected virtual void TakeKept(ColliderShapeEdits shape)
+        protected virtual void TakeFitOptions(ColliderShapeEdits shape)
         {
         }
 

@@ -61,7 +61,9 @@ internal sealed partial class SimulationStepper
         }
 
         ReadBack();
-        StopKinematicMoves();
+        if (steps > 0)
+            StopKinematicMoves();
+
         result.Steps = steps;
         result.StepNumber = StepNumber;
         result.Statistics = _world.LastStep;
@@ -75,7 +77,7 @@ internal sealed partial class SimulationStepper
         switch (command.Kind)
         {
             case SimulationCommandKind.SetGravity:
-                _world.Gravity = command.Vector;
+                _world.SetGravity(command.Frame, command.Gravity);
                 break;
             case SimulationCommandKind.SetLayersCollide:
                 _world.SetLayersCollide(command.Layer, command.OtherLayer, command.Collides);
@@ -111,14 +113,22 @@ internal sealed partial class SimulationStepper
             ? _bodies[body.Index].Handle
             : throw new ArgumentException($"{body} is not in the simulation now.", nameof(body));
 
-    /// <summary>Sets <paramref name="body"/>'s velocity from a step hook, kept as a velocity command keeps it.</summary>
+    /// <summary>Puts <paramref name="body"/> at a pose from a step hook, as a pose command puts it.</summary>
+    public void SetPose(BodyId body, BodyHandle handle, in Pose pose)
+    {
+        _world.SetPose(handle, pose);
+        _bodies[body.Index].Jumped = true;
+        Follow(body.Index, _bodies[body.Index]);
+    }
+
+    /// <summary>Sets <paramref name="body"/>'s velocity from a step hook, held as a velocity command keeps it.</summary>
     public void SetLinearVelocity(BodyId body, BodyHandle handle, Vector3F velocity)
     {
         _world.SetLinearVelocity(handle, velocity);
         _bodies[body.Index].StopsMoving = false;
     }
 
-    /// <summary>Sets <paramref name="body"/>'s spin from a step hook, kept as a spin command keeps it.</summary>
+    /// <summary>Sets <paramref name="body"/>'s spin from a step hook, held as a spin command keeps it.</summary>
     public void SetAngularVelocity(BodyId body, BodyHandle handle, Vector3F velocity)
     {
         _world.SetAngularVelocity(handle, velocity);

@@ -9,8 +9,8 @@ namespace Adamantium.ECS;
 /// <summary>
 /// Where the meshes of a world stand, so a ray asks a <see cref="DynamicAabbTree{TItem, TNumber}"/> instead of visiting
 /// every entity: each mesh entity's box in the world, camera-independent, in double so a box far from the origin keeps
-/// its size. Kept frame by frame by whoever walks the world's transforms:
-/// <see cref="BeginFrame"/>, then <see cref="Place"/> for each entity whose box may have changed and <see cref="Keep"/>
+/// its size. Updated frame by frame by whoever walks the world's transforms:
+/// <see cref="BeginFrame"/>, then <see cref="Place"/> for each entity whose box may have changed and <see cref="MarkSeen"/>
 /// for the rest, then <see cref="EndFrame"/>, which lets go of the ones the frame did not meet.
 /// </summary>
 public sealed class SceneIndex
@@ -24,14 +24,17 @@ public sealed class SceneIndex
     /// <summary>How many entities the index holds.</summary>
     public int Count => entries.Count;
 
-    /// <summary>Starts a frame of <see cref="Place"/> and <see cref="Keep"/>.</summary>
+    /// <summary>Goes up as an entity comes, goes, moves or takes another mesh.</summary>
+    public long Changes { get; private set; }
+
+    /// <summary>Starts a frame of <see cref="Place"/> and <see cref="MarkSeen"/>.</summary>
     public void BeginFrame()
     {
         frame++;
     }
 
     /// <summary>Whether <paramref name="entity"/> stands in the index with the box of this version of
-    /// <paramref name="mesh"/> drawn unbent, so <see cref="Keep"/> will do.</summary>
+    /// <paramref name="mesh"/> drawn unbent, so <see cref="MarkSeen"/> will do.</summary>
     public bool IsCurrent(Entity entity, Mesh mesh)
     {
         return entries.TryGetValue(entity, out var entry) && !entry.Bent && ReferenceEquals(entry.Mesh, mesh)
@@ -39,7 +42,7 @@ public sealed class SceneIndex
     }
 
     /// <summary>Leaves <paramref name="entity"/> where it stands for this frame.</summary>
-    public void Keep(Entity entity)
+    public void MarkSeen(Entity entity)
     {
         if (entries.TryGetValue(entity, out var entry))
         {
@@ -53,12 +56,17 @@ public sealed class SceneIndex
     {
         if (entries.TryGetValue(entity, out var entry))
         {
+            // A bent one is placed every frame, moved or not.
+            if (!entry.Box.Equals(box) || !ReferenceEquals(entry.Mesh, mesh) || entry.Version != mesh.Version)
+                Changes++;
+
             tree.Move(entry.Handle, box);
-            entries[entity] = new Entry(entry.Handle, mesh, mesh.Version, frame, bent);
+            entries[entity] = new Entry(entry.Handle, mesh, mesh.Version, frame, bent, box);
             return;
         }
 
-        entries.Add(entity, new Entry(tree.Add(box, entity), mesh, mesh.Version, frame, bent));
+        Changes++;
+        entries.Add(entity, new Entry(tree.Add(box, entity), mesh, mesh.Version, frame, bent, box));
     }
 
     /// <summary>The box <paramref name="entity"/> stands in, grown a little past its mesh's; false when the index does not
@@ -75,6 +83,15 @@ public sealed class SceneIndex
         return false;
     }
 
+    /// <summary>The box of the mesh of <paramref name="entity"/> itself, which moves whenever that does; false when the
+    /// index does not hold it.</summary>
+    public bool TryGetMeshBox(Entity entity, out BoundingBox<double> box)
+    {
+        var isThere = entries.TryGetValue(entity, out var entry);
+        box = entry.Box;
+        return isThere;
+    }
+
     /// <summary>Lets go of every entity this frame did not meet: taken out of the world, or no longer a mesh.</summary>
     public void EndFrame()
     {
@@ -88,6 +105,7 @@ public sealed class SceneIndex
 
         foreach (var entity in unseen)
         {
+            Changes++;
             tree.Remove(entries[entity].Handle);
             entries.Remove(entity);
         }
@@ -104,5 +122,6 @@ public sealed class SceneIndex
         return CollectionsMarshal.AsSpan(found);
     }
 
-    private readonly record struct Entry(int Handle, Mesh Mesh, int Version, int Seen, bool Bent);
+    private readonly record struct Entry(int Handle, Mesh Mesh, int Version, int Seen, bool Bent,
+        BoundingBox<double> Box);
 }

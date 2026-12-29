@@ -91,9 +91,13 @@ internal sealed class InputBindingData
 
     private static InputControl Parse(string text, string part)
     {
-        return text == null
-            ? throw new FormatException($"The binding's '{part}' is missing.")
-            : InputControl.Parse(text);
+        return text switch
+        {
+            null => throw new FormatException($"The binding's '{part}' is missing."),
+            // A part on nothing, as InputControl writes it.
+            "" => default,
+            _ => InputControl.Parse(text)
+        };
     }
 
     private static float? Scale(float scale)

@@ -11,7 +11,7 @@ using NUnit.Framework;
 
 namespace Adamantium.EngineTests;
 
-/// <summary>A joint as a model's edits keep it: read from a component, given to a part held to another, kept in the
+/// <summary>A joint as a model's edits keep it: read from a component, given to a part held to another, saved in the
 /// model's file.</summary>
 [TestFixture]
 public class JointEditsTests
@@ -87,19 +87,19 @@ public class JointEditsTests
     }
 
     [Test]
-    public void JointsNotKept_AreTakenOff()
+    public void JointsNotListed_AreTakenOff()
     {
         var part = new Entity(null, "Part");
         PhysicsParts.SetJoint(part, new JointEdits { Kind = JointKind.Ball }, null);
         PhysicsParts.SetJoint(part, new JointEdits { Kind = JointKind.Fixed }, null);
 
         PhysicsParts.RemoveJointsNotIn(part, [new JointEdits { Kind = JointKind.Fixed }]);
-        var fixedKept = part.GetComponent<FixedJoint>() != null;
+        var fixedStays = part.GetComponent<FixedJoint>() != null;
         PhysicsParts.RemoveJointsNotIn(part, null);
 
         Assert.Multiple(() =>
         {
-            Assert.That(fixedKept, Is.True);
+            Assert.That(fixedStays, Is.True);
             Assert.That(part.GetComponent<Joint>(), Is.Null);
         });
     }

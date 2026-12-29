@@ -192,7 +192,7 @@ public sealed class ContentBuilder
                 continue;
             }
 
-            // The source extension is kept in the logical name so two models that share a base name in
+            // The source extension stays in the logical name so two models that share a base name in
             // different formats (e.g. foo.dae and foo.3ds — which may be entirely different models) don't
             // collide. Cooked artifact is "<source>.aemf", load name is the source-relative path.
             var logicalName = string.IsNullOrEmpty(asset.LogicalName)
@@ -265,7 +265,7 @@ public sealed class ContentBuilder
     /// <summary>Imports each asset an importer takes into its asset file, as <see cref="Build"/> does, and nothing
     /// more: no output is written and no other asset is copied. In the result, <see cref="BuildResult.Cooked"/> counts
     /// the assets imported and <see cref="BuildResult.Skipped"/> those whose asset file is up to date. Stopped through
-    /// <paramref name="cancellation"/>, it ends between two assets, the asset files written so far kept.</summary>
+    /// <paramref name="cancellation"/>, it ends between two assets, the files written so far left in place.</summary>
     public BuildResult Import(ContentManifest manifest, string projectDirectory, Action<string> log = null,
         CancellationToken cancellation = default)
     {
@@ -432,12 +432,12 @@ public sealed class ContentBuilder
         var reason = GetImportReason(assetFull, sourceFull, written, length, Hash, importerName, importer.Revision,
             asset.Parameters,
             defaultsByImporter.GetValueOrDefault(importerName), asked == null ? log : _ => { }, out var hadThumbnail,
-            out var parameters, out var keptAsItIs);
+            out var parameters, out var newerVersionError);
         if (asked != null)
         {
-            if (keptAsItIs != null)
+            if (newerVersionError != null)
             {
-                throw new InvalidDataException(keptAsItIs.Replace("; import its source again", string.Empty) +
+                throw new InvalidDataException(newerVersionError.Replace("; import its source again", string.Empty) +
                                                "; a newer engine wrote it, and this one does not write over it");
             }
 
@@ -510,10 +510,10 @@ public sealed class ContentBuilder
         long sourceLength, Func<string> sourceHash, string importerName, int importerRevision,
         IReadOnlyDictionary<string, string> manifestParameters, IReadOnlyDictionary<string, string> defaults,
         Action<string> log, out bool hadThumbnail, out IReadOnlyDictionary<string, string> parameters,
-        out string keptAsItIs)
+        out string newerVersionError)
     {
         hadThumbnail = false;
-        keptAsItIs = null;
+        newerVersionError = null;
         var givenByManifest = manifestParameters is { Count: > 0 };
         parameters = givenByManifest ? manifestParameters : defaults ?? new Dictionary<string, string>();
         if (!File.Exists(assetFull))
@@ -529,7 +529,7 @@ public sealed class ContentBuilder
         catch (AssetFormatException exception) when (exception.WrittenVersion != null)
         {
             log($"{sourceFull} : warning ACB009: {exception.Message}");
-            keptAsItIs = exception.WrittenVersion > AssetFile.FormatVersion ? exception.Message : null;
+            newerVersionError = exception.WrittenVersion > AssetFile.FormatVersion ? exception.Message : null;
             return null;
         }
         catch (AssetFormatException)
@@ -664,22 +664,22 @@ public sealed class ContentBuilder
             return false;
         }
 
-        var kept = new ModelEdits();
+        var stored = new ModelEdits();
         foreach (var (path, part) in edits.Parts ?? [])
         {
             if (part is { Collider: not null } or { ColliderShape: not null } or { ColliderTraits: not null }
-                or { Body: not null } or { Joints.Count: > 0 })
+                or { Body: not null } or { Joints.Count: > 0 } or { ControlsPlaces.Count: > 0 })
             {
-                kept.Parts[path] = part;
+                stored.Parts[path] = part;
             }
         }
 
-        file.Edits = kept.Parts.Count > 0 ? ModelEditsSerializer.Serialize(kept) : null;
+        file.Edits = stored.Parts.Count > 0 ? ModelEditsSerializer.Serialize(stored) : null;
         Replace(assetFile, file);
         return true;
     }
 
-    // The edits of the asset file a new import writes over, kept as they are; null when it has none or they cannot be
+    // The edits of the asset file a new import writes over, carried over as is; null when it has none or they cannot be
     // read out of it.
     private static byte[] ReadEdits(string assetFull, string sourceFull, Action<string> log)
     {

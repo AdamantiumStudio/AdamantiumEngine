@@ -10,6 +10,7 @@ internal enum CommandKind
     SetVoiceSpeed,
     SetVoicePan,
     SetVoicePlace,
+    SetVoiceSends,
     SetListener,
     AddBus,
     RemoveBus,
@@ -18,5 +19,7 @@ internal enum CommandKind
     SetBusSolo,
     SetBusPaused,
     KeepBusPlayed,
+    RecordBus,
     SetBusProcessor,
+    SetSpatializer,
 }

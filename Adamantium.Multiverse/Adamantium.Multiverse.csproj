@@ -7,6 +7,7 @@
 		<LangVersion>latest</LangVersion>
 		<ImplicitUsings>enable</ImplicitUsings>
 		<AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+		<IsTrimmable>true</IsTrimmable>
 		<IsPackable>true</IsPackable>
 		<Description>Hosting layer of the Adamantium engine: universes, the outputs they render to, windowing platforms and input.</Description>
 		<PackageTags>adamantium;engine;windowing;input</PackageTags>
@@ -18,6 +19,9 @@
 		<ProjectReference Include="..\Adamantium.Engine.Compiler\Adamantium.Engine.Compiler.csproj" />
 		<ProjectReference Include="..\Adamantium.Graphics.Core\Adamantium.Graphics.Core.csproj" />
 		<ProjectReference Include="..\Adamantium.Graphics\Adamantium.Graphics.csproj" />
+		<ProjectReference Include="..\Adamantium.Graphics.Vulkan\Adamantium.Graphics.Vulkan.csproj" />
+		<ProjectReference Include="..\Adamantium.Graphics.Metal\Adamantium.Graphics.Metal.csproj" />
+		<ProjectReference Include="..\Adamantium.Graphics.WebGpu\Adamantium.Graphics.WebGpu.csproj" />
 		<ProjectReference Include="..\Adamantium.ECS\Adamantium.ECS.csproj" />
 		<ProjectReference Include="..\Adamantium.Imaging\Adamantium.Imaging.csproj" />
 		<ProjectReference Include="..\Adamantium.Mathematics\Adamantium.Mathematics.csproj" />

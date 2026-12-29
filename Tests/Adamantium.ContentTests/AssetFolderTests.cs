@@ -5,7 +5,6 @@ using Adamantium.Core;
 using Adamantium.Core.DependencyInjection;
 using Adamantium.Graphics.Core.Assets;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 
 namespace Adamantium.ContentTests;
@@ -184,7 +183,7 @@ public class AssetFolderTests
 
     private static byte[] CreatePng(uint width, uint height)
     {
-        var bitmap = new FrameBitmap(width, height, Format.R8G8B8A8_UNORM, [new byte[width * height * 4]]);
+        var bitmap = new FrameBitmap(width, height, PixelFormat.R8G8B8A8_UNORM, [new byte[width * height * 4]]);
         var stream = new MemoryStream();
         BitmapLoader.Save(bitmap, stream, ImageFileType.Png);
         return stream.ToArray();

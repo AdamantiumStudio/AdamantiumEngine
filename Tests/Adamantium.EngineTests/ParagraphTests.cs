@@ -166,7 +166,7 @@ public class ParagraphTests
         Assert.That(middle, Is.EqualTo(200).Within(1.5));
     }
 
-    // Between two paragraphs only the larger of the room below the first and above the second is kept, as on a page.
+    // Between two paragraphs only the larger of the room below the first and above the second counts, as on a page.
     [Test]
     public void TheRoomBetweenTwoParagraphsIsTheLargerOfTheirs()
     {
@@ -273,9 +273,9 @@ public class ParagraphTests
         });
     }
 
-    // As across a page break, the room above a paragraph is not kept at the top of the next frame.
+    // As across a page break, the room above a paragraph is dropped at the top of the next frame.
     [Test]
-    public void TheRoomAboveAParagraphIsNotKeptAtTheTopOfAFrame()
+    public void TheRoomAboveAParagraphIsDroppedAtTheTopOfAFrame()
     {
         var line = Lay(new AttributedText("x")).GetLine(0).Height;
         RectangleF[] frames = [new RectangleF(0, 0, 100, (float)line + 1), new RectangleF(200, 0, 100, (float)line + 1)];
@@ -471,7 +471,7 @@ public class ParagraphTests
     private static double LineGapAbove(TextLayout layout, int line) =>
         layout.GetLine(line).Top - layout.GetLine(line - 1).Top - layout.GetLine(line - 1).Height;
 
-    // A line break at the end of the last paragraph goes on in it: no room below it, its margin kept.
+    // A line break at the end of the last paragraph goes on in it: no room below it, its margin unchanged.
     [TestCase('\n')]
     [TestCase((char)0x2028)]
     public void ALineBreakEndingTheLastParagraphGoesOnInIt(char lineBreak)

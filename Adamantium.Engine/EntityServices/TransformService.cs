@@ -4,6 +4,7 @@ using Adamantium.Core;
 using Adamantium.Core.Shared;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Multiverse;
 using Adamantium.Mathematics;
@@ -11,6 +12,9 @@ using Serilog;
 
 namespace Adamantium.Engine.EntityServices;
 
+/// <summary>Plays the animations of the scenes shown and updates their cameras, then places what is in those scenes for
+/// the cameras looking at them. Made after the <see cref="InputService"/>, where there is one, it shows the input of the
+/// same frame.</summary>
 public class TransformService : EntityService
 {
     private IUniverse universe;
@@ -22,6 +26,7 @@ public class TransformService : EntityService
     private bool worldMoved;
     private SceneIndex index;
     private readonly List<Scene> shownScenes = [];
+    private readonly List<Camera> currentCameras = [];
 
     public Boolean IsPaused { get; set; }
 
@@ -42,23 +47,91 @@ public class TransformService : EntityService
     }
 
     // Each scene a visible output shows, for the cameras of the outputs showing it; a scene nobody sees waits.
-    public override void Update(AppTime appTime) => UpdateShownScenes(appTime, animates: true);
+    public override void Update(AppTime appTime) => UpdateShownScenes(appTime, runs: true);
 
-    // What the game moved since the last frame placed where it is now, no animation stepped.
-    public override void UpdateAtBreakpoint() => UpdateShownScenes(default, animates: false);
+    // What the game moved since the last frame placed where it is now, no time gone by.
+    public override void UpdateAtBreakpoint() => UpdateShownScenes(default, runs: false);
 
-    private void UpdateShownScenes(AppTime appTime, bool animates)
+    private void UpdateShownScenes(AppTime appTime, bool runs)
     {
         universe.CollectShownScenes(shownScenes);
+        if (runs)
+        {
+            PlayAnimations(appTime);
+        }
+
+        UpdateCurrentCameras(appTime, runs);
+        UpdateIdleCameras(appTime);
         foreach (var scene in shownScenes)
         {
-            UpdateScene(scene, appTime, animates);
+            UpdateScene(scene);
         }
 
         shownScenes.Clear();
+        currentCameras.Clear();
     }
 
-    private void UpdateScene(Scene scene, AppTime appTime, bool animates)
+    private void PlayAnimations(AppTime appTime)
+    {
+        // Before the cameras: one may ride on, or look at, what an animation moves.
+        foreach (var scene in shownScenes)
+        {
+            try
+            {
+                foreach (var animation in scene.Components.Of<AnimationComponent>())
+                {
+                    animation.Update(appTime);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Logger.Error(ex, "Playing the animations of the scene {Scene} failed", scene.Name);
+            }
+        }
+    }
+
+    private void UpdateCurrentCameras(AppTime appTime, bool runs)
+    {
+        universe.CollectCurrentCameras(currentCameras);
+        foreach (var camera in currentCameras)
+        {
+            camera.Update(appTime);
+            if (runs)
+            {
+                TakeOffWhenLeaving(camera);
+            }
+        }
+    }
+
+    private void UpdateIdleCameras(AppTime appTime)
+    {
+        // One no output looks through may be traveling to its subject.
+        foreach (var scene in shownScenes)
+        {
+            var cameras = scene.Cameras;
+            for (int i = 0; i < cameras.Count; i++)
+            {
+                if (cameras[i].GetComponent<Camera>() is { } camera && !currentCameras.Contains(camera))
+                {
+                    camera.Update(appTime);
+                }
+            }
+        }
+    }
+
+    private void TakeOffWhenLeaving(CameraBase camera)
+    {
+        // Sent off from what it followed; a free one put under an entity stays there and goes with it.
+        var entity = camera.Owner;
+        if (entity?.Owner == null || !camera.LeavesHost) return;
+
+        var scene = entity.Scene;
+        entity.Transform.Position = entity.Transform.WorldPosition;
+        EntityWorld.EntityManager.RemoveOwner(entity);
+        EntityWorld.EntityManager.AddEntity(entity, scene);
+    }
+
+    private void UpdateScene(Scene scene)
     {
         try
         {
@@ -69,7 +142,7 @@ public class TransformService : EntityService
             index.BeginFrame();
             foreach (var entity in scene.RootEntities)
             {
-                Transform(entity, appTime, animates);
+                Transform(entity);
             }
 
             IndexSkins();
@@ -87,7 +160,7 @@ public class TransformService : EntityService
         }
     }
         
-    private void Transform(Entity entity, AppTime appTime, bool animates)
+    private void Transform(Entity entity)
     {
         entity.TraverseInDepth(current =>
         {
@@ -165,11 +238,6 @@ public class TransformService : EntityService
                     }
                 }
             }
-
-            if (animates)
-            {
-                current.GetComponent<AnimationComponent>()?.Update(appTime);
-            }
         });
     }
 
@@ -190,7 +258,7 @@ public class TransformService : EntityService
 
         if (!changed && index.IsCurrent(entity, mesh))
         {
-            index.Keep(entity);
+            index.MarkSeen(entity);
             return;
         }
 

@@ -37,7 +37,7 @@ public class BoxColliderMergeTests
         var model = new Entity(null, "Model");
         var part = PickScene.Box(model, "Part", new WorldPosition(0, 0, 5), 1);
         part.Transform.BaseScale = new Vector3F(2, 1, 1);
-        part.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90));
+        part.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90)).As<double>();
 
         var bounds = MergeParts(model, part);
 

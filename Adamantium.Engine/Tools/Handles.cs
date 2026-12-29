@@ -27,6 +27,10 @@ public abstract class Handles
     /// <summary>How big the handles look, in points: pixels at 100% scale.</summary>
     public float Pixels { get; set; } = 110;
 
+    /// <summary>Along which axes handles that follow the choice stand (<see cref="AxesFor"/>); the world's by default.
+    /// </summary>
+    public HandleAxes Axes { get; set; }
+
     /// <summary>Whether these handles work on <paramref name="target"/>.</summary>
     public virtual bool AppliesTo(Entity target)
     {
@@ -62,7 +66,7 @@ public abstract class Handles
 
     internal static WorldPosition PivotOf(Entity target) => PivotInWorld(target);
 
-    internal static Vector3F ParentVector(Entity target, Vector3F worldVector) => ToParent(target, worldVector);
+    internal static Vector3<double> ParentVector(Entity target, Vector3<double> worldVector) => ToParent(target, worldVector);
 
     internal static QuaternionF WorldRotationOf(Entity target, QuaternionF local) => RotationInWorld(target, local);
 
@@ -92,7 +96,7 @@ public abstract class Handles
         return Quaternion.CreateFromRotationMatrix<float>(Matrix4x4.CreateFromQuaternion<float>(local) * basis);
     }
 
-    protected static Vector3F ToParent(Entity target, Vector3F worldVector)
+    protected static Vector3<double> ToParent(Entity target, Vector3<double> worldVector)
     {
         if (target.Owner == null)
         {
@@ -100,7 +104,7 @@ public abstract class Handles
         }
 
         var inverse = Matrix4x4<double>.Invert(target.Owner.Transform.GetWorldPose().Linear);
-        return Vector3<double>.TransformNormal(worldVector.As<double>(), inverse).As<float>();
+        return Vector3<double>.TransformNormal(worldVector, inverse);
     }
 
     protected static float UnitsPerPixel(CameraBase camera, WorldPosition worldPoint)
@@ -118,6 +122,15 @@ public abstract class Handles
         return ScreenSpace.InRender(worldPoint, camera);
     }
 
+    /// <summary>The axes the handles stand along at <paramref name="target"/> as <paramref name="camera"/> sees it, as
+    /// <see cref="Axes"/> says.</summary>
+    protected QuaternionF AxesFor(Entity target, CameraBase camera) => Axes switch
+    {
+        HandleAxes.Own => RotationInWorld(target, target.Transform.Rotation.As<float>()),
+        HandleAxes.View => FacingCamera(camera),
+        _ => QuaternionF.Identity
+    };
+
     protected static Vector3F Axis(QuaternionF axes, Vector3F unit)
     {
         return Vector3F.Normalize(Vector3F.Transform(unit, axes));
@@ -126,23 +139,6 @@ public abstract class Handles
     protected static QuaternionF FacingCamera(CameraBase camera)
     {
         return ScreenSpace.Facing(camera);
-    }
-
-    protected static QuaternionF RotationBetween(Vector3F from, Vector3F to)
-    {
-        var cosine = Vector3F.Dot(from, to);
-        if (cosine > 0.99999f)
-        {
-            return QuaternionF.Identity;
-        }
-
-        var axis = Vector3F.Cross(from, to);
-        if (axis.LengthSquared() < 1e-10f)
-        {
-            axis = Math.Abs(from.X) < 0.9f ? Vector3F.Cross(from, Vector3F.UnitX) : Vector3F.Cross(from, Vector3F.UnitY);
-        }
-
-        return Quaternion.CreateFromAxisAngle<float>(Vector3F.Normalize(axis), (float)Math.Acos(Math.Clamp(cosine, -1f, 1f)));
     }
 
     protected static void PlaceAt(Entity part, WorldPosition worldPoint, float points, CameraBase camera)

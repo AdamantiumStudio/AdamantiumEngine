@@ -11,7 +11,7 @@ namespace Adamantium.ECS.Components;
 /// <param name="PivotRotation">The rotation of the pivot's own axes.</param>
 public readonly record struct TransformState(
     WorldPosition Position,
-    QuaternionF Rotation,
+    Quaternion<double> Rotation,
     Vector3F ScaleFactor,
     Vector3<double> PivotOffset,
-    QuaternionF PivotRotation);
+    Quaternion<double> PivotRotation);

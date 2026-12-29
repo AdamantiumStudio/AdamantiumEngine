@@ -8,6 +8,9 @@ internal struct BodyState
     public bool IsUsed;
     public int Generation;
     public BodyKind Kind;
+
+    /// <summary>The frame of reference it stands in: 0 for the world.</summary>
+    public int Frame;
     public int FirstPart;
 
     /// <summary>How far the body reaches from its center of mass.</summary>
@@ -46,6 +49,10 @@ internal struct BodyState
     public PartTraits[] PartTraits;
     public float Mass;
     public float Density;
+
+    /// <summary>The center of mass it was given in place of its shape's, to weigh it again; none for the shape's.
+    /// </summary>
+    public Vector3F? GivenCenterOfMass;
 
     /// <summary>The body's material, its parts' with none of their own.</summary>
     public PhysicsMaterial Material;

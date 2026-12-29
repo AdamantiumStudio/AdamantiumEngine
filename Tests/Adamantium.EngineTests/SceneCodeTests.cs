@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
@@ -75,6 +76,42 @@ public class SceneCodeTests
         });
     }
 
+    // The scene keeps its components by type: the type of a build that is gone holds all of its code.
+    [Test]
+    public void ABuildThatLeft_IsLetGo_WhileItsSceneStays()
+    {
+        var code = TakeInAndOut();
+
+        for (var attempt = 0; attempt < 10 && code.IsAlive; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(code.IsAlive, Is.False);
+            Assert.That(StartPoint().ContainsComponent<UnloadedComponents>(), Is.True);
+        });
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private WeakReference TakeInAndOut()
+    {
+        var code = Code("Game.First", new TestGameField("Speed", typeof(double))).Assembly;
+        _code.Replace([], [code]);
+        Build(PatrolAtStart(new SceneValue("Speed", "2.5"))).GetAwaiter().GetResult();
+        Assert.That(_world.MainScene.Components.CountOf<GameComponent>(), Is.EqualTo(1));
+
+        SceneCode.Replace(_world, [code], []);
+
+        Assert.That(_world.MainScene.Components.CountOf<GameComponent>(), Is.Zero);
+        // The game asking, as it leaves, for its own components - none are left.
+        var ask = _world.MainScene.Components.GetType().GetMethod("CountOf").MakeGenericMethod(code.GetType(PatrolType));
+        Assert.That(ask.Invoke(_world.MainScene.Components, null), Is.Zero);
+        return new WeakReference(code);
+    }
+
     [Test]
     public async Task ATypeTheNewBuildLacks_StaysAnEntry_AndIsWrittenBack()
     {
@@ -147,7 +184,7 @@ public class SceneCodeTests
     }
 
     [Test]
-    public async Task ASecondComponentOfOneType_IsKept_AndWrittenBack()
+    public async Task ASecondComponentOfOneType_Stays_AndIsWrittenBack()
     {
         var scene = new SceneFile();
         scene.SpawnPoints.Add(new SceneSpawnPoint { Uid = Start, Name = "Start" });
@@ -213,9 +250,9 @@ public class SceneCodeTests
     }
 
     // An entry loaded as another component - the class renamed without saying so: the fields that class has, by name;
-    // the entry is no longer kept.
+    // the entry is no longer held.
     [Test]
-    public async Task AnEntryLoadedAsAnotherComponent_TakesItsFields_AndIsNoLongerKept()
+    public async Task AnEntryLoadedAsAnotherComponent_TakesItsFields_AndIsNoLongerHeld()
     {
         await Build(PatrolAtStart(new SceneValue("Speed", "3"), new SceneValue("Route", "A")));
         var code = new TestGameCode("Game.Renamed").AddComponent("Game.Guard", new TestGameField("Speed", typeof(double))).Assembly;
@@ -299,7 +336,7 @@ public class SceneCodeTests
         });
     }
 
-    // The engine's inspector components are put on as the game's are; one kept in a section of the entry's own is not.
+    // The engine's inspector components are put on as the game's are; one saved in a section of the entry's own is not.
     [Test]
     public async Task AnInspectorComponentOfTheEngine_IsAdded_ButOneWithASectionOfItsOwnIsNot()
     {
@@ -311,10 +348,10 @@ public class SceneCodeTests
         {
             Assert.That(problem, Is.Null);
             Assert.That(StartPoint().ContainsComponent<Beacon>(), Is.True);
-            Assert.That(SceneCode.KeepsByType(typeof(Beacon)), Is.True);
-            Assert.That(SceneCode.KeepsByType(typeof(RigidBody)), Is.False);
-            Assert.That(SceneCode.KeepsByType(typeof(HingeJoint)), Is.False);
-            Assert.That(SceneCode.KeepsByType(typeof(Transform)), Is.False);
+            Assert.That(SceneCode.IsSavedByType(typeof(Beacon)), Is.True);
+            Assert.That(SceneCode.IsSavedByType(typeof(RigidBody)), Is.False);
+            Assert.That(SceneCode.IsSavedByType(typeof(HingeJoint)), Is.False);
+            Assert.That(SceneCode.IsSavedByType(typeof(Transform)), Is.False);
             Assert.That(() => SceneCode.Add(StartPoint(), typeof(RigidBody)), Throws.ArgumentException);
         });
     }
@@ -322,11 +359,11 @@ public class SceneCodeTests
     // Code that unloads keeps only its game components by type: a type of it marked for the inspector but no game
     // component would stay on its entities when the code is replaced, holding the old build.
     [Test]
-    public void AnInspectorTypeOfCodeThatUnloads_ThatIsNoGameComponent_IsNotKeptByType()
+    public void AnInspectorTypeOfCodeThatUnloads_ThatIsNoGameComponent_IsNotSavedByType()
     {
         var assembly = new TestGameCode("Game.Marked").AddInspectorComponent("Game.Glow").Assembly;
 
-        Assert.That(SceneCode.KeepsByType(assembly.GetType("Game.Glow")), Is.False);
+        Assert.That(SceneCode.IsSavedByType(assembly.GetType("Game.Glow")), Is.False);
     }
 
     // A copy of an entity keeps the components whose code is not loaded, written on the copy.

@@ -12,8 +12,8 @@ namespace Adamantium.Engine.Scenes;
 /// entries: the game's, and the engine's inspector components that no section of an entry keeps.</summary>
 internal static class SceneComponents
 {
-    // Whether each engine type is kept by type: an engine type never unloads, so what it is is remembered.
-    private static readonly ConcurrentDictionary<Type, bool> EngineTypesKept = new();
+    // Whether each engine type is saved by type: an engine type never unloads, so what it is is remembered.
+    private static readonly ConcurrentDictionary<Type, bool> SavedEngineTypes = new();
     private static readonly Func<Type, bool> IsMarkedAndUnsectioned = IsInspectorComponentWithoutSection;
 
     /// <summary>Whether the scene keeps a component of <paramref name="type"/> by its type: one of the game's, or one of
@@ -21,21 +21,21 @@ internal static class SceneComponents
     /// <see cref="InspectorComponentAttribute"/>,
     /// but a rigid body, a collider and a joint, which the entry keeps in sections of its own. Code that unloads keeps
     /// only its game components so: those are what a new build of it takes the place of.</summary>
-    public static bool IsKept(Type type)
+    public static bool IsSaved(Type type)
     {
         if (typeof(GameComponent).IsAssignableFrom(type))
             return true;
 
-        return !type.Assembly.IsCollectible && EngineTypesKept.GetOrAdd(type, IsMarkedAndUnsectioned);
+        return !type.Assembly.IsCollectible && SavedEngineTypes.GetOrAdd(type, IsMarkedAndUnsectioned);
     }
 
     /// <summary>Whether <paramref name="entity"/> has a component the scene keeps by type, or keeps entries of ones not
     /// loaded.</summary>
-    public static bool HasKept(Entity entity)
+    public static bool HasSaved(Entity entity)
     {
         foreach (var component in entity.Components)
         {
-            if (component is UnloadedComponents || IsKept(component.GetType()))
+            if (component is UnloadedComponents || IsSaved(component.GetType()))
                 return true;
         }
 
@@ -43,7 +43,7 @@ internal static class SceneComponents
     }
 
     /// <summary>Puts the component <paramref name="entry"/> describes on <paramref name="entity"/>, its type found in
-    /// <paramref name="code"/>. The entry is kept on the entity instead when the type is not loaded or is none the scene
+    /// <paramref name="code"/>. The entry stays on the entity instead when the type is not loaded or is none the scene
     /// keeps by type, the entity has one of that type already, or its code throws - then the throw is added to
     /// <paramref name="problems"/>.</summary>
     public static void Attach(Entity entity, SceneComponent entry, IWorldCode code, List<GameComponentProblem> problems)
@@ -51,34 +51,34 @@ internal static class SceneComponents
         var type = FindType(code, entry.Type);
         if (type == null)
         {
-            Keep(entity, entry);
+            AddUnloaded(entity, entry);
             return;
         }
 
         if (entity.ContainsComponent(type))
         {
-            Log.Logger.Warning("Scene: {Name} already has a {Type}, and an entity can have only one of each; the second one is kept unloaded",
+            Log.Logger.Warning("Scene: {Name} already has a {Type}, and an entity can have only one of each; the second one stays unloaded",
                 entity.Name, entry.Type);
-            Keep(entity, entry);
+            AddUnloaded(entity, entry);
             return;
         }
 
         var component = Make(entity, entry, type, problems);
         if (component == null || !TryAdd(entity, component, entry.Type, problems))
         {
-            Keep(entity, entry);
+            AddUnloaded(entity, entry);
         }
     }
 
     /// <summary>The type of the code named <paramref name="name"/> that the scene keeps by type; null when there is none
-    /// - one that is not kept so is logged.</summary>
+    /// - one that is not saved so is logged.</summary>
     public static Type FindType(IWorldCode code, string name)
     {
         var type = code.FindType<Component>(name);
-        if (type == null || IsKept(type))
+        if (type == null || IsSaved(type))
             return type;
 
-        Log.Logger.Warning("Scene: {Type} is no component a scene keeps by its type; its entry is kept as it was read", name);
+        Log.Logger.Warning("Scene: {Type} is no component a scene keeps by its type; its entry stays as it was read", name);
         return null;
     }
 
@@ -95,7 +95,7 @@ internal static class SceneComponents
         catch (Exception exception)
         {
             // The game's own code: whatever it throws is its fault, and must cost the scene no more than this component.
-            Log.Logger.Error(exception, "Scene: {Type} on {Name} threw as it was added; its saved values are kept unloaded",
+            Log.Logger.Error(exception, "Scene: {Type} on {Name} threw as it was added; its saved values stay unloaded",
                 type, entity.Name);
             problems.Add(new GameComponentProblem(entity, type, exception));
             entity.RemoveComponent(component);
@@ -116,10 +116,30 @@ internal static class SceneComponents
         catch (Exception exception) when (exception is TargetInvocationException or TypeInitializationException)
         {
             var thrown = exception.InnerException ?? exception;
-            Log.Logger.Error(thrown, "Scene: could not create {Type} on {Name}; its saved values are kept unloaded",
+            Log.Logger.Error(thrown, "Scene: could not create {Type} on {Name}; its saved values stay unloaded",
                 type.FullName, entity.Name);
             problems.Add(new GameComponentProblem(entity, entry.Type, thrown));
             return null;
+        }
+    }
+
+    /// <summary><paramref name="entry"/> as its type in <paramref name="code"/> writes it now - with the fields it gained
+    /// since, none it lost - or a copy of it when the type is not loaded or throws.</summary>
+    public static SceneComponent Normalize(SceneComponent entry, IWorldCode code)
+    {
+        if (code == null || FindType(code, entry.Type) is not { } type)
+            return entry.CopyOn(entry.On);
+
+        try
+        {
+            var component = (Component)Activator.CreateInstance(type);
+            Read(entry, component);
+            return Write(component, entry.On);
+        }
+        catch (Exception)
+        {
+            // Told of as the component was made.
+            return entry.CopyOn(entry.On);
         }
     }
 
@@ -138,7 +158,7 @@ internal static class SceneComponents
 
     /// <summary>Keeps <paramref name="entry"/> on <paramref name="entity"/> as it was read, among its
     /// <see cref="UnloadedComponents"/>.</summary>
-    public static void Keep(Entity entity, SceneComponent entry)
+    public static void AddUnloaded(Entity entity, SceneComponent entry)
     {
         var unloaded = entity.GetComponent<UnloadedComponents>();
         var entries = new List<SceneComponent>();
@@ -160,24 +180,24 @@ internal static class SceneComponents
             return;
         }
 
-        var kept = new List<SceneComponent>(unloaded.Entries.Count);
+        var remaining = new List<SceneComponent>(unloaded.Entries.Count);
         foreach (var each in unloaded.Entries)
         {
             if (!ReferenceEquals(each, entry))
             {
-                kept.Add(each);
+                remaining.Add(each);
             }
         }
 
         entity.RemoveComponent(unloaded);
-        if (kept.Count > 0)
+        if (remaining.Count > 0)
         {
-            entity.AddComponent(new UnloadedComponents(kept));
+            entity.AddComponent(new UnloadedComponents(remaining));
         }
     }
 
     /// <summary>Whether <paramref name="entity"/> keeps <paramref name="entry"/>.</summary>
-    public static bool Keeps(Entity entity, SceneComponent entry)
+    public static bool HasUnloaded(Entity entity, SceneComponent entry)
     {
         if (entity.GetComponent<UnloadedComponents>() is not { } unloaded)
         {

@@ -17,7 +17,7 @@ public class CameraModeTests
     {
         var subject = new Entity(null, "Subject");
         subject.Transform.Position = new WorldPosition(30, -5, 12);
-        subject.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(0.7f, 0.2f, 0.1f);
+        subject.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<float>(0.7f, 0.2f, 0.1f).As<double>();
         subject.Transform.ScaleFactor = new Vector3F(0.01f);
         var camera = new Camera(60, 800, 600, 0.1f, 10000f);
         new Entity(null, "Camera").AddComponent(camera);
@@ -116,10 +116,10 @@ public class CameraModeTests
         camera.Update(new AppTime());
 
         part.Transform.Position = new WorldPosition(8, 0, 0);
-        var keptWhileOrbiting = camera.FindSubjectCenter();
+        var whileOrbiting = camera.FindSubjectCenter();
         camera.SetThirdPersonCamera(subject, Vector3F.Zero, CameraType.ThirdPersonFree, distanceToObject: 20);
 
-        Assert.That((keptWhileOrbiting - WorldPosition.Zero).Length(), Is.LessThan(1e-6), "the pivot holds while the orbit lasts");
+        Assert.That((whileOrbiting - WorldPosition.Zero).Length(), Is.LessThan(1e-6), "the pivot holds while the orbit lasts");
         Assert.That((camera.FindSubjectCenter() - new WorldPosition(8, 0, 0)).Length(), Is.LessThan(1e-6));
     }
 

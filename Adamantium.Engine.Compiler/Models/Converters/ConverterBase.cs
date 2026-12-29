@@ -29,7 +29,7 @@ namespace Adamantium.Engine.Compiler.Converter.Converters
       public List<String> UnsupportedFeatures => Notes.Unsupported;
 
       /// <summary>What the import read as the file says, or the file itself keeps out of sight, or the scene data has no
-      /// place for - hidden entities, views kept as cameras, exact geometry beside the tessellation drawn. Worth a log,
+      /// place for - hidden entities, views read as cameras, exact geometry beside the tessellation drawn. Worth a log,
       /// not a warning: nothing the model shows is missing for them.</summary>
       public List<String> Remarks => Notes.Remarks;
 

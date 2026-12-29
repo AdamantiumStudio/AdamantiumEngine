@@ -253,7 +253,7 @@ public class PhysicsSimulationTests
         Assert.Multiple(() =>
         {
             Assert.That(simulation.LinearVelocityOf(pushed).X, Is.EqualTo(2).Within(0.02f), "two meters per second a second");
-            Assert.That(simulation.LinearVelocityOf(struck).X, Is.EqualTo(2).Within(1e-4f), "two at once, and kept");
+            Assert.That(simulation.LinearVelocityOf(struck).X, Is.EqualTo(2).Within(1e-4f), "two at once, and lasting");
         });
     }
 
@@ -323,7 +323,7 @@ public class PhysicsSimulationTests
 
     // Moved and then given a velocity in the same frame, a kinematic body keeps that velocity after the step.
     [Test]
-    public void AVelocitySetAfterAKinematicMove_IsKept()
+    public void AVelocitySetAfterAKinematicMove_Stays()
     {
         using var simulation = new PhysicsSimulation();
         var platform = simulation.AddBody(new BodySettings { Kind = BodyKind.Kinematic, Shape = Crate });
@@ -371,7 +371,7 @@ public class PhysicsSimulationTests
             Assert.That(pairRefusal, Is.Not.Null);
             Assert.That(simulation.KindOf(plate), Is.EqualTo(BodyKind.Kinematic));
             Assert.That(simulation.PoseOf(plate).Position.Y, Is.EqualTo(1).Within(1e-4), "moved as kinematic still");
-            Assert.That(simulation.DataOf(pair, 1), Is.EqualTo("far"), "its parts kept");
+            Assert.That(simulation.DataOf(pair, 1), Is.EqualTo("far"), "its parts are still there");
             Assert.That(simulation.RefusalOf(plate), Is.Null, "told for one step");
         });
     }

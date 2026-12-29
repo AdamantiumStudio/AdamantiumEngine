@@ -68,9 +68,9 @@ public class AssetResolverTests
         Assert.That(new CookedAssetResolver().Exists(_folder + "/m.dae"), Is.False);
     }
 
-    // An image carried inside a model has no file: it is embedded under a name, and loads and is kept like a file.
+    // An image carried inside a model has no file: it is embedded under a name, and loads and is cached like a file.
     [Test]
-    public void AnEmbeddedAsset_IsReadFromItsBytes_AndKept()
+    public void AnEmbeddedAsset_IsReadFromItsBytes_AndCached()
     {
         var assets = new AssetService(new AdamantiumDependencyContainer(), new Satellites());
         assets.Resolvers.Add(new FileSystemAssetResolver());
@@ -86,7 +86,7 @@ public class AssetResolverTests
         {
             Assert.That(assets.Exists("model.glb#image0"), Is.True);
             Assert.That(first.Bytes, Is.SameAs(bytes));
-            Assert.That(again, Is.SameAs(first), "kept");
+            Assert.That(again, Is.SameAs(first), "cached");
         });
     }
 

@@ -21,7 +21,7 @@ internal readonly struct BodyHandle : IEquatable<BodyHandle>
     /// <summary>Where the world keeps the body.</summary>
     public int Index { get; }
 
-    /// <summary>How many bodies the world has kept there, this one included; zero for no body.</summary>
+    /// <summary>How many bodies the world has held there, this one included; zero for no body.</summary>
     public int Generation { get; }
 
     /// <summary>Whether the handle is not a default one; whether its body is still there, its world's

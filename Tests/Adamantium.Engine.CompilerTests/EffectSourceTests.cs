@@ -217,9 +217,9 @@ technique { pass { ComputeShader = CS; } }");
         });
     }
 
-    // A misspelt entry point keeps Slang's guess at what was meant.
+    // A misspelled entry point keeps Slang's guess at what was meant.
     [Test]
-    public void AMisspeltEntryPoint_IsSaidWithWhatItMayHaveMeant()
+    public void AMisspelledEntryPoint_IsSaidWithWhatItMayHaveMeant()
     {
         var result = Compile(Shaders + "technique T { pass { VertexShader = VSS; } }");
 
@@ -326,7 +326,7 @@ technique { pass { ComputeShader = CS; } }");
     public void MeshAndRayTracingPasses_Compile_AndTheirShadersMistakesAreSaid()
     {
         var clean = Compile(MeshAndRayTracingShaders, [new EffectData.ShaderMacro("MISS_COLOR", "0")]);
-        var broken = Compile(MeshAndRayTracingShaders, [new EffectData.ShaderMacro("MISS_COLOR", "missColour")]);
+        var broken = Compile(MeshAndRayTracingShaders, [new EffectData.ShaderMacro("MISS_COLOR", "missColor")]);
 
         Assert.That(clean.HasErrors, Is.False, Messages(clean));
         var passes = clean.EffectData.Description.Techniques[0].Passes;
@@ -338,7 +338,7 @@ technique { pass { ComputeShader = CS; } }");
             Assert.That(hitGroup.Name, Is.EqualTo("Triangles"));
             Assert.That(hitGroup.Shaders.Select(link => $"{link.Stage} {clean.EffectData.Shaders[link.Index].EntryPoint}"),
                 Is.EqualTo(new[] { "ClosestHit Hit" }));
-            Assert.That(Messages(broken), Does.Contain("missColour"));
+            Assert.That(Messages(broken), Does.Contain("missColor"));
         });
     }
 
@@ -531,7 +531,7 @@ technique T
     [Test]
     public void ATechniqueThatBreaksTheRules_IsBlankedToItsClose_AndTheFileReadOn()
     {
-        const string text = "technique A { pass { NotAStage = X; } }\nfloat4 Kept;\ntechnique B { pass { VertexShader = VS; } }";
+        const string text = "technique A { pass { NotAStage = X; } }\nfloat4 Rest;\ntechnique B { pass { VertexShader = VS; } }";
 
         var source = EffectSource.Read(text, "Test.fx");
 
@@ -543,21 +543,21 @@ technique T
                 "PixelShader, TaskShader, MeshShader, ComputeShader, RayGenerationShader, MissShader, CallableShader or HitGroup"
             }));
             Assert.That(source.Techniques.Select(technique => technique.Name), Is.EqualTo(new[] { "B" }));
-            Assert.That(source.Code.Split('\n'), Is.EqualTo(new[] { new string(' ', 39), "float4 Kept;", new string(' ', 43) }));
+            Assert.That(source.Code.Split('\n'), Is.EqualTo(new[] { new string(' ', 39), "float4 Rest;", new string(' ', 43) }));
         });
     }
 
-    // A technique left open ends at the next technique or the end of the file; a misspelt pass or a stray mark inside
+    // A technique left open ends at the next technique or the end of the file; a misspelled pass or a stray mark inside
     // one is blanked with it, to its close; a brace it did not open is the code's, and ends it; a directive inside is
     // no brace of it.
     [TestCase("technique T { pass { VertexShader = VS;\nfloat4 Gone;", "                                       \n            ")]
-    [TestCase("technique T { pass A { VertexShader = VS; } Pass B { VertexShader = VS; } }\nint Kept;",
-        "                                                                           \nint Kept;")]
-    [TestCase("technique T { pass A { VertexShader = VS; } ; }\nint Kept;", "                                               \nint Kept;")]
-    [TestCase("technique A { pass { VertexShader = VS;\ntechnique B { pass { VertexShader = VS; } }\nint Kept;",
-        "                                       \n                                           \nint Kept;")]
-    [TestCase("technique T { pass { NotAStage = X; }\n#define A {\n}\nint Kept;", "                                     \n           \n \nint Kept;")]
-    [TestCase("void F() { technique }\nint Kept;", "void F() {           }\nint Kept;")]
+    [TestCase("technique T { pass A { VertexShader = VS; } Pass B { VertexShader = VS; } }\nint Rest;",
+        "                                                                           \nint Rest;")]
+    [TestCase("technique T { pass A { VertexShader = VS; } ; }\nint Rest;", "                                               \nint Rest;")]
+    [TestCase("technique A { pass { VertexShader = VS;\ntechnique B { pass { VertexShader = VS; } }\nint Rest;",
+        "                                       \n                                           \nint Rest;")]
+    [TestCase("technique T { pass { NotAStage = X; }\n#define A {\n}\nint Rest;", "                                     \n           \n \nint Rest;")]
+    [TestCase("void F() { technique }\nint Rest;", "void F() {           }\nint Rest;")]
     public void ATechniqueBrokenOffEarly_IsBlankedAsFarAsItGoes(string text, string code)
     {
         var source = EffectSource.Read(text, "Test.fx");
@@ -602,12 +602,12 @@ technique T
     [Test]
     public void ALoneCarriageReturn_EndsALine()
     {
-        var misspelt = EffectSource.Read("float4 VS();\rtechnique T { pass { VertexShadr = VS; } }", "Test.fx");
+        var misspelled = EffectSource.Read("float4 VS();\rtechnique T { pass { VertexShadr = VS; } }", "Test.fx");
         var commented = EffectSource.Read("// a comment\rtechnique T { pass { VertexShader = VS; } }\r", "Test.fx");
 
         Assert.Multiple(() =>
         {
-            Assert.That(misspelt.Errors.Single().Location.ToString(), Is.EqualTo("Test.fx(2,22)"));
+            Assert.That(misspelled.Errors.Single().Location.ToString(), Is.EqualTo("Test.fx(2,22)"));
             Assert.That(commented.Errors, Is.Empty);
             Assert.That(commented.Techniques, Has.Count.EqualTo(1));
             Assert.That(commented.Code, Does.Not.Contain("technique"));

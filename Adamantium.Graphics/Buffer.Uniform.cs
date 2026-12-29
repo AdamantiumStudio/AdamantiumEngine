@@ -13,7 +13,7 @@ namespace Adamantium.Graphics
             /// Creates a new uniform buffer in <see cref="MemoryPropertyFlags.HostVisible"/> and
             /// <see cref="MemoryPropertyFlags.HostCoherent"/> memory.
             /// </summary>
-            /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+            /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
             /// <param name="size">The size in bytes.</param>
             /// <returns>A uniform buffer</returns>
             public static Buffer New(IGraphicsDevice device, ulong size)
@@ -31,7 +31,7 @@ namespace Adamantium.Graphics
             /// <see cref="MemoryPropertyFlags.HostCoherent"/> memory by default.
             /// </summary>
             /// <typeparam name="T">Type of the uniform buffer to get the sizeof from</typeparam>
-            /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+            /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
             /// <param name="value">The value to initialize the uniform buffer.</param>
             /// <param name="memoryFlags">The memoryFlags of this resource.</param>
             /// <returns>A uniform buffer</returns>
@@ -45,7 +45,7 @@ namespace Adamantium.Graphics
             /// <see cref="MemoryPropertyFlags.HostCoherent"/> memory by default.
             /// </summary>
             /// <typeparam name="T">Type of the uniform buffer to get the sizeof from</typeparam>
-            /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+            /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
             /// <param name="value">The value to initialize the uniform buffer.</param>
             /// <param name="memoryFlags">The memoryFlags of this resource.</param>
             /// <returns>A uniform buffer</returns>
@@ -58,7 +58,7 @@ namespace Adamantium.Graphics
             /// Creates a new uniform buffer in <see cref="MemoryPropertyFlags.HostVisible"/> and
             /// <see cref="MemoryPropertyFlags.HostCoherent"/> memory by default.
             /// </summary>
-            /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+            /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
             /// <param name="value">The value to initialize the uniform buffer.</param>
             /// <param name="is32BitIndex">The element size the buffer is made with: 4 bytes when true, 2 when false.</param>
             /// <param name="memoryFlags">The memoryFlags of this resource.</param>
@@ -72,7 +72,7 @@ namespace Adamantium.Graphics
             /// Creates a new uniform buffer in <see cref="MemoryPropertyFlags.HostVisible"/> and
             /// <see cref="MemoryPropertyFlags.HostCoherent"/> memory by default.
             /// </summary>
-            /// <param name="device">The <see cref="GraphicsDevice"/>.</param>
+            /// <param name="device">The <see cref="IGraphicsDevice"/>.</param>
             /// <param name="value">The value to initialize the uniform buffer.</param>
             /// <param name="memoryFlags">The memoryFlags of this resource.</param>
             /// <returns>A uniform buffer</returns>

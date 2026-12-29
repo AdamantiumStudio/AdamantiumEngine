@@ -188,7 +188,7 @@ public class ContactEventTests
     }
 
     // A kinematic zone swept across a floor of triangles, half sunk in it: it enters the floor and leaves it once, its
-    // touches of triangles kept by the pair alone.
+    // touches of triangles held by the pair alone.
     [Test]
     public void ATriggerSweptOverAMesh_EntersAndLeavesItOnce()
     {

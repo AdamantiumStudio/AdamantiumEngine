@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Reflection;
 using Adamantium.Core.Events;
@@ -54,25 +55,29 @@ namespace Adamantium.Core.DependencyInjection
             return _registrations.TryGetValue(type, out var details) && details.IsRegisteredExplicitly();
         }
 
-        IContainerRegistry IContainerRegistry.Register<TService, TImplementation>()
+        IContainerRegistry IContainerRegistry.Register<TService,
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
         {
             ((IContainerRegistry)this).Register(typeof(TService), typeof(TImplementation));
             return this;
         }
 
-        IContainerRegistry IContainerRegistry.Register(Type service, Type implementation)
+        IContainerRegistry IContainerRegistry.Register(Type service,
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementation)
         {
             Register(LifeTimeVariant.Transient, service, implementation);
             return this;
         }
 
-        IContainerRegistry IContainerRegistry.RegisterSingleton<T>()
+        IContainerRegistry IContainerRegistry.RegisterSingleton<
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] T>()
         {
             ((IContainerRegistry)this).RegisterSingleton(typeof(T), typeof(T));
             return this;
         }
 
-        public IContainerRegistry RegisterSingleton<TService, TImplementation>()
+        public IContainerRegistry RegisterSingleton<TService,
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>()
         {
             ((IContainerRegistry)this).RegisterSingleton(typeof(TService), typeof(TImplementation));
             return this;
@@ -84,7 +89,8 @@ namespace Adamantium.Core.DependencyInjection
             return this;
         }
 
-        IContainerRegistry IContainerRegistry.RegisterSingleton(Type service, Type implementation)
+        IContainerRegistry IContainerRegistry.RegisterSingleton(Type service,
+            [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementation)
         {
             Register(LifeTimeVariant.Singleton, service, implementation);
             return this;

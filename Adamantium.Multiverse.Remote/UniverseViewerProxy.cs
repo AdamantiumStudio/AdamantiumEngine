@@ -1,3 +1,4 @@
+using Adamantium.Mathematics;
 using MessagePack;
 
 namespace Adamantium.Multiverse.Remote;
@@ -28,4 +29,16 @@ internal sealed class UniverseViewerProxy(RemoteLink link) : IUniverseViewer
             writer.Write(origin.X);
             writer.Write(origin.Y);
         });
+
+    public void ShowInputMethodCaret(Rectangle<float> caret) =>
+        link.Tell((int)ViewerMethod.ShowInputMethodCaret, (ref MessagePackWriter writer) =>
+        {
+            writer.Write(caret.X);
+            writer.Write(caret.Y);
+            writer.Write(caret.Width);
+            writer.Write(caret.Height);
+        });
+
+    public void EnableInputMethod(bool enabled) =>
+        link.Tell((int)ViewerMethod.EnableInputMethod, (ref MessagePackWriter writer) => writer.Write(enabled));
 }

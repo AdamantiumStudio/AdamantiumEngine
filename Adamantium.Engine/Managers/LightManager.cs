@@ -6,6 +6,7 @@ using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.Rendering;
 using Adamantium.Graphics;
+using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Models;
 using Adamantium.Mathematics;
 using Adamantium.Multiverse;
@@ -81,12 +82,12 @@ public class LightManager
     /// <summary>Whether <paramref name="light"/>'s light is among the current frame's <see cref="Lights"/>.</summary>
     public bool Contains(Entity light) => light?.GetComponent<Light>() is { } component && _listed.ContainsKey(component);
 
-    public void DrawPointLightMesh(GraphicsDevice device, MeshGeometryCache geometryCache, AppTime appTime)
+    public void DrawPointLightMesh(IGraphicsDevice device, MeshGeometryCache geometryCache, AppTime appTime)
     {
         geometryCache.DrawMesh(device, _pointLightRenderer);
     }
 
-    public void DrawSpotLightMesh(GraphicsDevice device, MeshGeometryCache geometryCache, AppTime appTime)
+    public void DrawSpotLightMesh(IGraphicsDevice device, MeshGeometryCache geometryCache, AppTime appTime)
     {
         geometryCache.DrawMesh(device, _spotLightRenderer);
     }
@@ -131,7 +132,7 @@ public class LightManager
         return true;
     }
 
-    // Renderers take the first lights up to their cap: the ones kept stay in their order, the new ones come after.
+    // Renderers take the first lights up to their cap: those still there stay in their order, the new ones come after.
     private void OrderAsListed()
     {
         _foundSet.Clear();

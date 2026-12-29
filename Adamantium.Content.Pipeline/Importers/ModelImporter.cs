@@ -37,9 +37,9 @@ public sealed class ModelImporter : IContentImporter
     private static readonly IReadOnlyList<ImportSetting> ModelSettings =
     [
         new(ScaleSetting, ImportSettingKind.Number, "1", "Scale"),
-        new(UpAxisSetting, ImportSettingKind.Choice, FromFile, "Up axis",
+        new(UpAxisSetting, ImportSettingKind.List, FromFile, "Up axis",
             [new(FromFile, "From file"), new("Y", "Y"), new("Z", "Z")]),
-        new(NormalsSetting, ImportSettingKind.Choice, FromFile, "Normals",
+        new(NormalsSetting, ImportSettingKind.List, FromFile, "Normals",
             [new(FromFile, "From the file, computed where missing"), new(AlwaysComputed, "Always computed")]),
         new(AnimationsSetting, ImportSettingKind.Toggle, "true", "Import the model's clips")
     ];
@@ -52,16 +52,16 @@ public sealed class ModelImporter : IContentImporter
     public object Import(string sourcePath, ContentBuildContext context)
     {
         var scale = ReadScale(sourcePath, context);
-        var animations = ImportSettingReader.ReadChoice(sourcePath, context, AnimationsSetting, "true", "false") == "true";
+        var animations = ImportSettingReader.ReadOneOf(sourcePath, context, AnimationsSetting, "true", "false") == "true";
         var config = new ConversionConfig(true)
         {
-            SourceUpAxis = ImportSettingReader.ReadChoice(sourcePath, context, UpAxisSetting, FromFile, "Y", "Z") switch
+            SourceUpAxis = ImportSettingReader.ReadOneOf(sourcePath, context, UpAxisSetting, FromFile, "Y", "Z") switch
             {
                 "Y" => UpAxis.Y_UP_RH,
                 "Z" => UpAxis.Z_UP,
                 _ => null
             },
-            RecalculateNormals = ImportSettingReader.ReadChoice(sourcePath, context, NormalsSetting, FromFile, AlwaysComputed) == AlwaysComputed,
+            RecalculateNormals = ImportSettingReader.ReadOneOf(sourcePath, context, NormalsSetting, FromFile, AlwaysComputed) == AlwaysComputed,
             AnimationEnabled = animations
         };
 

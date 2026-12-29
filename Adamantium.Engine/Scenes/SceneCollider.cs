@@ -13,7 +13,7 @@ public sealed class SceneCollider
 {
     private static readonly ColliderShapeEdits Defaults = new();
 
-    // A kind this engine does not know, kept as read so the entry is written back as it was.
+    // A kind this engine does not know, held as read so the entry is written back as it was.
     private string _unknownKind;
 
     /// <summary>The kind; null for one this engine does not know, which leaves the template's.</summary>

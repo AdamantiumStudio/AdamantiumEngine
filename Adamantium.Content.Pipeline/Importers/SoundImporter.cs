@@ -4,7 +4,7 @@ using Adamantium.Pulsar;
 
 namespace Adamantium.Content.Pipeline.Importers;
 
-/// <summary>Imports a WAV, FLAC, MP3 or Ogg file: the whole of it is decoded to see that it can be, and it is kept as it
+/// <summary>Imports a WAV, FLAC, MP3 or Ogg file: the whole of it is decoded to see that it can be, and it is stored as it
 /// is.</summary>
 [ContentImporter("Sound", ".wav", ".flac", ".mp3", ".ogg", ".oga", ".opus")]
 public sealed class SoundImporter : IContentImporter
@@ -22,22 +22,22 @@ public sealed class SoundImporter : IContentImporter
 
     private static readonly IReadOnlyList<ImportSetting> SoundSettings =
     [
-        new(StreamingSetting, ImportSettingKind.Choice, WhenLong, "Read while it plays",
-            [new(WhenLong, "Long sounds"), new(Always, "Always"), new(Never, "Never, kept in memory")])
+        new(StreamingSetting, ImportSettingKind.List, WhenLong, "Read while it plays",
+            [new(WhenLong, "Long sounds"), new(Always, "Always"), new(Never, "Never, held in memory")])
     ];
 
     public IReadOnlyList<ImportSetting> Settings => SoundSettings;
 
     public object Import(string sourcePath, ContentBuildContext context)
     {
-        var streaming = ImportSettingReader.ReadChoice(sourcePath, context, StreamingSetting, WhenLong, Always, Never);
+        var streaming = ImportSettingReader.ReadOneOf(sourcePath, context, StreamingSetting, WhenLong, Always, Never);
         var file = File.ReadAllBytes(sourcePath);
         using var decoder = SoundFile.Open(new MemoryStream(file, writable: false));
         var duration = decoder.Format.DurationOf(CountFrames(decoder));
         var isStreamed = streaming == Always || (streaming == WhenLong && duration > SoundAsset.LongestInMemory);
         if (isStreamed && decoder.Frames < 0)
         {
-            context.Log($"{sourcePath} : warning ACB014: the file does not say how long it is; it is kept in memory");
+            context.Log($"{sourcePath} : warning ACB014: the file does not say how long it is; it is held in memory");
             isStreamed = false;
         }
 

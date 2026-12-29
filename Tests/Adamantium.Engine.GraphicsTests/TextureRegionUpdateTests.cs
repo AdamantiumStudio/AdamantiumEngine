@@ -5,6 +5,7 @@ using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Graphics.Core.Presentation;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
@@ -29,12 +30,11 @@ public class TextureRegionUpdateTests
             ArrayLayers = 2,
             MipLevels = 2,
             Samples = MSAALevel.None,
-            Format = Format.R8G8B8A8_UNORM,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit,
+            Format = PixelFormat.R8G8B8A8_UNORM,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource,
             Dimension = TextureDimension.Texture2D,
         };
         var black = new byte[Size * Size * 4];
@@ -79,7 +79,7 @@ public class TextureRegionUpdateTests
             Assert.That(PixelAt(array, 1, 0, 6, 6), Is.EqualTo(new byte[] { 0, 0, 0, 0 }), "right of the region");
             Assert.That(PixelAt(array, 1, 0, 4, 9), Is.EqualTo(new byte[] { 0, 0, 0, 0 }), "below the region");
             Assert.That(PixelAt(array, 0, 0, 4, 6), Is.EqualTo(new byte[] { 0, 0, 0, 0 }), "the other layer");
-            Assert.That(array.ImageLayout, Is.EqualTo(ImageLayout.ShaderReadOnlyOptimal), "ready to sample again");
+            Assert.That(array.Layout, Is.EqualTo(TextureLayout.ShaderRead), "ready to sample again");
         });
         array.Dispose();
     }
@@ -108,13 +108,13 @@ public class TextureRegionUpdateTests
     private static void UploadInAFrame(IGraphicsDevice device, ITexture texture, TextureRegionUpdate[] regions)
     {
         var prms = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, prms, "frame_texture");
+        using var presenter = device.CreatePresenter(prms, "frame_texture");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;
         device.Presenter = presenter;
         var before = VulkanInstance.RecentValidationMessages.ToArray();
-        Assert.That(device.BeginDraw(beforeRenderPass: _ => device.UploadFrameTexture(texture, regions)), Is.True);
+        Assert.That(device.BeginDraw(beforeRenderPass: () => device.UploadFrameTexture(texture, regions)), Is.True);
         device.EndDraw();
         device.Submit();
         presenter.Present();
@@ -129,7 +129,7 @@ public class TextureRegionUpdateTests
         var device = GpuFixture.CreateRenderDevice();
         var array = NewArray(device);
         // Out of the sampled layout, as a copy or a general use leaves it.
-        array.TransitionImageLayout(ImageLayout.General);
+        array.TransitionImageLayout(TextureLayout.General);
 
         UploadInAFrame(device, array, [new TextureRegionUpdate(1, 0, 4, 6, 2, 3, Solid(2, 3, 255, 0, 0))]);
 
@@ -138,19 +138,19 @@ public class TextureRegionUpdateTests
             Assert.That(PixelAt(array, 1, 0, 4, 6), Is.EqualTo(new byte[] { 255, 0, 0, 255 }));
             Assert.That(PixelAt(array, 1, 0, 6, 6), Is.EqualTo(new byte[] { 0, 0, 0, 0 }), "right of the region");
             Assert.That(PixelAt(array, 0, 0, 4, 6), Is.EqualTo(new byte[] { 0, 0, 0, 0 }), "the other layer");
-            Assert.That(array.ImageLayout, Is.EqualTo(ImageLayout.ShaderReadOnlyOptimal), "ready to sample again");
+            Assert.That(array.Layout, Is.EqualTo(TextureLayout.ShaderRead), "ready to sample again");
         });
         array.Dispose();
     }
 
     // A texel not a power of two in size: every region's copy starts at a multiple of the texel, not of 16 alone.
-    [TestCase(Format.R32G32B32_SFLOAT, 12u)]
-    [TestCase(Format.R16G16B16_SFLOAT, 6u)]
-    [TestCase(Format.R8G8B8_UNORM, 3u)]
-    public void FrameRegionsOfATexelNotAPowerOfTwoLandWhereTheyBelong(Format format, uint texel)
+    [TestCase(PixelFormat.R32G32B32_SFLOAT, 12u)]
+    [TestCase(PixelFormat.R16G16B16_SFLOAT, 6u)]
+    [TestCase(PixelFormat.R8G8B8_UNORM, 3u)]
+    public void FrameRegionsOfATexelNotAPowerOfTwoLandWhereTheyBelong(PixelFormat format, uint texel)
     {
         var device = GpuFixture.CreateRenderDevice();
-        device.Adapter.Adapter.GetPhysicalDeviceFormatProperties(format, out var properties);
+        GpuFixture.Main.GraphicsAdapter.Adapter.GetPhysicalDeviceFormatProperties((Format)format, out var properties);
         const FormatFeatureFlagBits needed = FormatFeatureFlagBits.SampledImageBit | FormatFeatureFlagBits.TransferDstBit
                                              | FormatFeatureFlagBits.TransferSrcBit;
         Assume.That((properties.OptimalTilingFeatures & needed) == needed, $"this device keeps no {format} textures");
@@ -163,11 +163,10 @@ public class TextureRegionUpdateTests
             MipLevels = 1,
             Samples = MSAALevel.None,
             Format = format,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource,
             Dimension = TextureDimension.Texture2D,
         }, [new byte[Size * Size * texel]]);
 
@@ -218,7 +217,7 @@ public class TextureRegionUpdateTests
                 [new TextureRegionUpdate(2, 0, 0, 0, 1, 1, Solid(1, 1, 1, 1, 1))]), "a third layer of two");
             Assert.Throws<ArgumentException>(() => device.UpdateTextureRegions(array,
                 [new TextureRegionUpdate(0, 0, 0, 0, 2, 2, Solid(1, 1, 1, 1, 1))]), "too few bytes");
-            Assert.Throws<ArgumentException>(() => device.UpdateTextureRegions(((Texture)array).GetLevelTexture(1),
+            Assert.Throws<ArgumentException>(() => device.UpdateTextureRegions(array.GetLevelTexture(1),
                 [new TextureRegionUpdate(0, 0, 0, 0, 1, 1, Solid(1, 1, 1, 1, 1))]), "a view of one level");
         });
         array.Dispose();
@@ -231,12 +230,11 @@ public class TextureRegionUpdateTests
             ArrayLayers = 1,
             MipLevels = 1,
             Samples = MSAALevel.None,
-            Format = Format.BC1_RGBA_UNORM_BLOCK,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit,
+            Format = PixelFormat.BC1_RGBA_UNORM_BLOCK,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
             Dimension = TextureDimension.Texture2D,
         }, [new byte[Size * Size / 2]]);
         Assert.Throws<NotSupportedException>(() => device.UpdateTextureRegions(compressed,

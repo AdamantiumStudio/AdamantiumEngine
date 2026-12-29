@@ -144,7 +144,7 @@ public class WorldPositionTests
         });
     }
 
-    // As a field's meters are typed: one at a time, the others kept.
+    // As a field's meters are typed: one at a time, the others unchanged.
     [Test]
     public void AMeterSet_ChangesOnlyItsAxis()
     {

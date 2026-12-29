@@ -5,11 +5,11 @@ namespace Adamantium.Engine.Compiler.Models.Converters;
 
 /// <summary>A node waiting to be placed: a product occurrence or a representation item, the file structure it lies
 /// in, the model it goes under, the style it inherits, the occurrence it hangs under, where its parent stands in the
-/// world and the inclusive filters that kept an entity above it.</summary>
+/// world and the inclusive filters that let an entity above it stay.</summary>
 internal sealed class PrcPendingNode
 {
     private PrcPendingNode(PrcFileStructure structure, int occurrence, PrcRepresentationItem item, SceneData.Model parent,
-        PrcStyleChoice style, PrcPendingNode owner, Matrix4x4F parentWorld, PrcFilterPass admitted)
+        PrcStyleReference style, PrcPendingNode owner, Matrix4x4F parentWorld, PrcFilterPass admitted)
     {
         Structure = structure;
         Occurrence = occurrence;
@@ -31,7 +31,7 @@ internal sealed class PrcPendingNode
     internal SceneData.Model Parent { get; }
 
     /// <summary>The style the node inherits; null for none.</summary>
-    internal PrcStyleChoice Style { get; }
+    internal PrcStyleReference Style { get; }
 
     /// <summary>The occurrence node this one was found under; null at the root.</summary>
     internal PrcPendingNode Owner { get; }
@@ -46,11 +46,11 @@ internal sealed class PrcPendingNode
     internal PrcOccurrenceContext Context { get; set; }
 
     internal static PrcPendingNode CreateForOccurrence(PrcFileStructure structure, int occurrence, SceneData.Model parent,
-        PrcStyleChoice style, PrcPendingNode owner, Matrix4x4F parentWorld, PrcFilterPass admitted) =>
+        PrcStyleReference style, PrcPendingNode owner, Matrix4x4F parentWorld, PrcFilterPass admitted) =>
         new(structure, occurrence, null, parent, style, owner, parentWorld, admitted);
 
     internal static PrcPendingNode CreateForItem(PrcFileStructure structure, PrcRepresentationItem item, SceneData.Model parent,
-        PrcStyleChoice style, PrcPendingNode owner, Matrix4x4F parentWorld, PrcFilterPass admitted) =>
+        PrcStyleReference style, PrcPendingNode owner, Matrix4x4F parentWorld, PrcFilterPass admitted) =>
         new(structure, -1, item, parent, style, owner, parentWorld, admitted);
 
     /// <summary>Whether an occurrence above this node is <paramref name="occurrence"/> of <paramref name="structure"/>:

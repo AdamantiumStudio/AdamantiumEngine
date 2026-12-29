@@ -16,7 +16,7 @@ public class MorphTarget
     public Vector3F[] Tangents { get; set; } = [];
 
     /// <summary>How the target moves the mesh's other per-vertex data, by the same names as
-    /// <see cref="Mesh.Attributes"/>; kept as the source has it.</summary>
+    /// <see cref="Mesh.Attributes"/>; stored as the source has it.</summary>
     public Dictionary<string, VertexAttribute> Attributes { get; set; } = new();
 
     public MorphTarget Clone()

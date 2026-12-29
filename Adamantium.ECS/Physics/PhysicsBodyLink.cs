@@ -31,6 +31,10 @@ internal sealed class PhysicsBodyLink
     /// <summary>The body in the simulation.</summary>
     public BodyId Id { get; set; }
 
+    /// <summary>The frame of reference the body stands in, which its poses here are told in; null for the world.
+    /// </summary>
+    public PhysicsFrameLink Frame { get; set; }
+
     /// <summary>What the body was made from, to see when it changes.</summary>
     public BodyParts Parts { get; set; }
 
@@ -49,7 +53,7 @@ internal sealed class PhysicsBodyLink
     public WorldPosition WrittenPosition { get; set; }
 
     /// <summary>The entity's rotation the physics last gave it, or found when it made the body.</summary>
-    public QuaternionF WrittenRotation { get; set; }
+    public Quaternion<double> WrittenRotation { get; set; }
 
     /// <summary>Where the body's origin stood when the entity was last stood there, or was made or put by hand.</summary>
     public Pose PlacedPose { get; set; }

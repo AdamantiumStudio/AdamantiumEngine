@@ -1,12 +1,13 @@
 using System;
 using System.Runtime.InteropServices;
-using Adamantium.MacOS.Foundation;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
 /// <summary>What an application tells the Mac's accessibility - VoiceOver, Zoom, Voice Control - of what changed in its
 /// elements: AppKit's notifications by their names. Main thread only.</summary>
-public static class NSAccessibility
+public static unsafe class NSAccessibility
 {
     /// <summary>Another element has the keyboard.</summary>
     public const string FocusedElementChanged = "AXFocusedUIElementChanged";
@@ -41,11 +42,19 @@ public static class NSAccessibility
     /// <summary>An element went.</summary>
     public const string ElementDestroyed = "AXUIElementDestroyed";
 
-    private static readonly IntPtr AppKit = NativeLibrary.Load("/System/Library/Frameworks/AppKit.framework/AppKit");
+    // Looked up, not imported: an application for an iPad carries this library along, and the .NET SDK links every
+    // framework an import names, which iPadOS has not got.
+    private static readonly IntPtr PostNotificationFunction =
+        NativeLibrary.GetExport(AppKitFramework.Library, "NSAccessibilityPostNotification");
+    private static readonly IntPtr ZoomEnabledFunction = NativeLibrary.GetExport(
+        NativeLibrary.Load("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices"),
+        "UAZoomEnabled");
+
     private static readonly IntPtr WorkspaceClass = GetWorkspaceClass();
-    private static readonly IntPtr SharedWorkspaceSelector = ObjectiveC.ObjCRuntime.RegisterSelector("sharedWorkspace");
-    private static readonly IntPtr VoiceOverEnabledSelector = ObjectiveC.ObjCRuntime.RegisterSelector("isVoiceOverEnabled");
-    private static readonly IntPtr SwitchControlEnabledSelector = ObjectiveC.ObjCRuntime.RegisterSelector("isSwitchControlEnabled");
+    private static readonly IntPtr SharedWorkspaceSelector = ObjCRuntime.RegisterSelector("sharedWorkspace");
+    private static readonly IntPtr VoiceOverEnabledSelector = ObjCRuntime.RegisterSelector("isVoiceOverEnabled");
+    private static readonly IntPtr SwitchControlEnabledSelector =
+        ObjCRuntime.RegisterSelector("isSwitchControlEnabled");
 
     /// <summary>Whether VoiceOver, Zoom or Switch Control is on now - what waits to be told of changes before it asks.
     /// Any thread.</summary>
@@ -67,8 +76,8 @@ public static class NSAccessibility
 
     private static IntPtr GetWorkspaceClass()
     {
-        GC.KeepAlive(AppKit);
-        return ObjectiveC.ObjCRuntime.GetClass("NSWorkspace");
+        GC.KeepAlive(AppKitFramework.Library);
+        return ObjCRuntime.GetClass("NSWorkspace");
     }
 
     /// <summary>Tells the Mac's accessibility <paramref name="notification"/> of <paramref name="element"/>.</summary>
@@ -88,10 +97,8 @@ public static class NSAccessibility
         }
     }
 
-    [DllImport("/System/Library/Frameworks/AppKit.framework/AppKit", EntryPoint = "NSAccessibilityPostNotification")]
-    private static extern void Post(IntPtr element, IntPtr notification);
+    private static void Post(IntPtr element, IntPtr notification) =>
+        ((delegate* unmanaged<IntPtr, IntPtr, void>)PostNotificationFunction)(element, notification);
 
-    [DllImport("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices", EntryPoint = "UAZoomEnabled")]
-    [return: MarshalAs(UnmanagedType.U1)]
-    private static extern bool ZoomEnabled();
+    private static bool ZoomEnabled() => ((delegate* unmanaged<byte>)ZoomEnabledFunction)() != 0;
 }

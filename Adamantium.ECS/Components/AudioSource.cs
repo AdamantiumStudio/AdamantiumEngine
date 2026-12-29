@@ -44,11 +44,11 @@ public partial class AudioSource : Component
     [Bindable]
     public partial bool IsSpatial { get; set; }
 
-    /// <summary>In metres: up to how far it is heard as loud as it is. More than 0.</summary>
+    /// <summary>In meters: up to how far it is heard as loud as it is. More than 0.</summary>
     [Bindable]
     public partial float NearDistance { get; set; }
 
-    /// <summary>In metres: from how far it gets no quieter. Not less than <see cref="NearDistance"/>.</summary>
+    /// <summary>In meters: from how far it gets no quieter. Not less than <see cref="NearDistance"/>.</summary>
     [Bindable]
     public partial float FarDistance { get; set; }
 

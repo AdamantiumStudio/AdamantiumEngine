@@ -87,6 +87,14 @@ public class RenderingService : EntityService
     private void DeviceChangeBegin(object sender, EventArgs e)
     {
         OnDeviceChangeBegin();
+        // What the processors made goes while its device is alive, as the output's own does.
+        for (int i = 0; i < Processors.Count; i++)
+        {
+            if (Processors[i] is RenderingProcessor processor)
+            {
+                processor.OnOutputDeviceChanging();
+            }
+        }
     }
 
     private void DeviceChangeEnd(object sender, EventArgs e)
@@ -119,16 +127,12 @@ public class RenderingService : EntityService
         // Must match the presenter's MSAA, or the model is not rasterized.
         GraphicsDevice.MSAALevel = Window.Presenter.MSAALevel;
         // Unless told to, alpha is not written, so the cleared 1 stays and the panel can fade the frame with its own Opacity.
-        var colorWrite = Adamantium.Vulkan.Core.ColorComponentFlagBits.RBit |
-                         Adamantium.Vulkan.Core.ColorComponentFlagBits.GBit |
-                         Adamantium.Vulkan.Core.ColorComponentFlagBits.BBit;
-        GraphicsDevice.ColorComponentFlags = WritesAlpha
-            ? colorWrite | Adamantium.Vulkan.Core.ColorComponentFlagBits.ABit
-            : colorWrite;
+        var colorWrite = ColorWriteMask.Red | ColorWriteMask.Green | ColorWriteMask.Blue;
+        GraphicsDevice.ColorComponentFlags = WritesAlpha ? colorWrite | ColorWriteMask.Alpha : colorWrite;
         // An opaque scene must not inherit the blend the UI pass left set.
         GraphicsDevice.ColorBlendEquation = Adamantium.Graphics.Core.ColorBlendEquations.Opaque;
 
-        if (!GraphicsDevice.BeginDraw(beforeRenderPass: _ =>
+        if (!GraphicsDevice.BeginDraw(beforeRenderPass: () =>
             {
                 drawStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 PreRenderProcessors();

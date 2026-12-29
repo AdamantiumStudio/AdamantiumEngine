@@ -1,12 +1,15 @@
 ﻿using System;
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace Adamantium.Core.TypeParsing;
 
 public static class TypeParser
 {
-    public static TTarget Parse<TTarget>(string value) => (TTarget)Parse(value, typeof(TTarget));
+    // Marked: a type's own Parse is found by name, which a build ahead of time does not see.
+    public static TTarget Parse<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicMethods)] TTarget>(
+        string value) => (TTarget)Parse(value, typeof(TTarget));
 
     // Cached per target type: reflecting on every call froze virtualized lists that re-parse per realized item.
     private static readonly ConcurrentDictionary<Type, Func<string, object>> _parsers = new();

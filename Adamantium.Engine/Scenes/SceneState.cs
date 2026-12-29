@@ -5,6 +5,7 @@ using Adamantium.Multiverse;
 
 namespace Adamantium.Engine.Scenes;
 
+// What is generated under an entity - a terrain's pieces - is not in it: its maker shows it, makes more, takes it out.
 internal sealed class SceneState
 {
     private readonly SceneFile _file;
@@ -50,15 +51,19 @@ internal sealed class SceneState
             if (parts.Count == 0)
                 continue;
 
-            var ownChildren = new Entity[parts.Count];
+            var ownChildren = new List<Entity>();
             for (var i = 0; i < parts.Count; i++)
             {
-                ownChildren[i] = parts[i];
+                if (parts[i].IsTransient)
+                    continue;
+
+                ownChildren.Add(parts[i]);
                 states[parts[i]] = EntityState.Of(parts[i], owner, i);
                 stack.Push(parts[i]);
             }
 
-            children[owner] = ownChildren;
+            if (ownChildren.Count > 0)
+                children[owner] = [.. ownChildren];
         }
 
         return new SceneState(scene, file, states, roots, children);
@@ -70,9 +75,12 @@ internal sealed class SceneState
 
     public bool NamesLayer(string layer) => _file.NamesLayer(layer);
 
+    public bool HasEnvironmentOf(SceneState other) => _file.Environment == other._file.Environment;
+
     public void PutOn(IReadOnlyCollection<Entity> changed, IReadOnlyCollection<Entity> comingBack,
         IReadOnlyCollection<Entity> going, IReadOnlySet<Entity> keep)
     {
+        (_file.Environment ?? new SceneEnvironmentEntry()).ApplyTo(Scene.Environment);
         var manager = Scene.World.EntityManager;
         var toPut = new HashSet<Entity>(changed);
         var returned = ReturnRemoved(comingBack, manager, toPut);
@@ -118,7 +126,8 @@ internal sealed class SceneState
         var leaving = new HashSet<Entity>();
         foreach (var entity in going)
         {
-            if (!_states.ContainsKey(entity) && !IsKept(entity, keep) && !viewCameras.Contains(entity))
+            if (!_states.ContainsKey(entity) && !IsGenerated(entity) && !IsUnderAny(entity, keep)
+                && !viewCameras.Contains(entity))
                 leaving.Add(entity);
         }
 
@@ -127,6 +136,17 @@ internal sealed class SceneState
             if (!GoesWithOwner(entity, leaving))
                 manager.RemoveEntity(entity);
         }
+    }
+
+    private static bool IsGenerated(Entity entity)
+    {
+        for (var current = entity; current.Owner != null; current = current.Owner)
+        {
+            if (current.IsTransient)
+                return true;
+        }
+
+        return false;
     }
 
     private static bool GoesWithOwner(Entity entity, HashSet<Entity> leaving)
@@ -235,7 +255,7 @@ internal sealed class SceneState
         return entities;
     }
 
-    private static bool IsKept(Entity entity, IReadOnlySet<Entity> keep)
+    private static bool IsUnderAny(Entity entity, IReadOnlySet<Entity> keep)
     {
         if (keep == null)
             return false;
@@ -249,7 +269,7 @@ internal sealed class SceneState
         return false;
     }
 
-    // The scene's entities kept, by id: what a joint put back holds to.
+    // The scene's entities recorded, by id: what a joint put back holds to.
     private Dictionary<UInt128, Entity> GetEntitiesById()
     {
         var byId = new Dictionary<UInt128, Entity>(_states.Count);

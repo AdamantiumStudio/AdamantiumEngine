@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
@@ -21,8 +22,8 @@ public class MemoryFallbackTests
     [Test]
     public void UploadBuffer_WhenTheWindowIsFull_TakesSystemMemory()
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
-        var window = FindWindowType(device, out var windowHeapSize);
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
+        var window = FindWindowType(out var windowHeapSize);
         if (window == null || windowHeapSize > 1024UL * 1024 * 1024)
         {
             Assert.Ignore("this GPU has no small host-visible device-local window to fill (Resizable BAR or none)");
@@ -75,7 +76,7 @@ public class MemoryFallbackTests
     [Test]
     public void MemoryTheGpuRefuses_IsOutOfDeviceMemory_AndComesBackOnceGiven()
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.CreateRenderDevice();
         var main = device.MainDevice;
         try
         {
@@ -107,7 +108,7 @@ public class MemoryFallbackTests
     [TestCase(3)]
     public void AnHdrTargetTheGpuRefuses_IsOutOfDeviceMemory(int givenFirst)
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.CreateRenderDevice();
         var main = device.MainDevice;
         try
         {
@@ -134,13 +135,12 @@ public class MemoryFallbackTests
         ArrayLayers = 1,
         MipLevels = 1,
         Samples = MSAALevel.None,
-        Format = Format.R8G8B8A8_UNORM,
-        InitialLayout = ImageLayout.Undefined,
-        DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-        ImageType = ImageType._2d,
-        ImageAspect = ImageAspectFlagBits.ColorBit,
-        ImageTiling = ImageTiling.Optimal,
-        Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit,
+        Format = PixelFormat.R8G8B8A8_UNORM,
+        InitialLayout = TextureLayout.Undefined,
+        DesiredImageLayout = TextureLayout.ShaderRead,
+        ImageAspect = TextureAspects.Color,
+        ImageTiling = TextureTiling.Optimal,
+        Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
         Dimension = TextureDimension.Texture2D
     };
 
@@ -149,18 +149,18 @@ public class MemoryFallbackTests
     [Test]
     public void ABlockMadeForOneLargeAllocation_GoesBackToTheDriver_ASharedOneStays()
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var allocator = new DeviceMemoryAllocator(device);
-        var type = FindSystemType(device);
+        var type = FindSystemType();
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
 
         var small = allocator.Allocate(Chunk, 256, type.Value, 1u << (int)type.Value, false);
         var withShared = allocator.BytesInBlocks;
-        allocator.Free(small);
+        small.Dispose();
         var afterShared = allocator.BytesInBlocks;
         var large = allocator.Allocate(80 * Chunk, 256, type.Value, 1u << (int)type.Value, false);
         var withLarge = allocator.BytesInBlocks;
-        allocator.Free(large);
+        large.Dispose();
         var whileFramesMayReadIt = allocator.BytesInBlocks;
         GpuFixture.Main.OnFrameStarted();
 
@@ -168,26 +168,26 @@ public class MemoryFallbackTests
         {
             Assert.That(afterShared, Is.EqualTo(withShared), "the shared block stays");
             Assert.That(withLarge - withShared, Is.GreaterThanOrEqualTo(80 * Chunk));
-            Assert.That(whileFramesMayReadIt, Is.EqualTo(withLarge), "kept until the frames in flight are done");
+            Assert.That(whileFramesMayReadIt, Is.EqualTo(withLarge), "still there until the frames in flight are done");
             Assert.That(allocator.BytesInBlocks, Is.EqualTo(withShared), "the large one's block went back");
         });
     }
 
     /// <summary>Shared blocks left empty go back to the driver once the frames in flight are done with them, but one,
-    /// kept for the next allocation: a peak would otherwise hold its memory for the life of the device.</summary>
+    /// reserved for the next allocation: a peak would otherwise hold its memory for the life of the device.</summary>
     [Test]
     public void SharedBlocksLeftEmpty_GoBackToTheDriver_ButOne()
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var allocator = new DeviceMemoryAllocator(device);
-        var type = FindSystemType(device);
+        var type = FindSystemType();
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
 
         var before = allocator.BytesInBlocks;
         var allocations = FillBlocks(allocator, type.Value, 3, out var oneBlock);
         foreach (var allocation in allocations)
         {
-            allocator.Free(allocation);
+            allocation.Dispose();
         }
 
         GpuFixture.Main.OnFrameStarted();
@@ -200,16 +200,16 @@ public class MemoryFallbackTests
     [Test]
     public void ASharedBlockWaitingToGoBack_IsTakenBackByTheNextThatNeedsOne()
     {
-        var device = (GraphicsDevice)GpuFixture.CreateRenderDevice();
+        var device = GpuFixture.Main.DeviceOf(GpuFixture.CreateRenderDevice());
         using var allocator = new DeviceMemoryAllocator(device);
-        var type = FindSystemType(device);
+        var type = FindSystemType();
         Assume.That(type, Is.Not.Null, "the GPU has no host-visible memory");
 
         var before = allocator.BytesInBlocks;
         var allocations = FillBlocks(allocator, type.Value, 2, out var oneBlock);
         foreach (var allocation in allocations)
         {
-            allocator.Free(allocation);
+            allocation.Dispose();
         }
 
         var again = Allocate(allocator, type.Value, allocations.Count);
@@ -224,16 +224,16 @@ public class MemoryFallbackTests
 
         foreach (var allocation in again)
         {
-            allocator.Free(allocation);
+            allocation.Dispose();
         }
     }
 
     // Allocations of a shared block's smallest size until `blocks` blocks hold them; oneBlock is a block's size.
-    private static List<DeviceMemoryAllocator.MemoryAllocation> FillBlocks(DeviceMemoryAllocator allocator, uint type,
+    private static List<IMemoryAllocation> FillBlocks(DeviceMemoryAllocator allocator, uint type,
         int blocks, out ulong oneBlock)
     {
         var before = allocator.BytesInBlocks;
-        var allocations = new List<DeviceMemoryAllocator.MemoryAllocation>
+        var allocations = new List<IMemoryAllocation>
         {
             allocator.Allocate(Chunk, 256, type, 1u << (int)type, false),
         };
@@ -242,10 +242,10 @@ public class MemoryFallbackTests
         return allocations;
     }
 
-    private static List<DeviceMemoryAllocator.MemoryAllocation> Allocate(DeviceMemoryAllocator allocator, uint type,
+    private static List<IMemoryAllocation> Allocate(DeviceMemoryAllocator allocator, uint type,
         int count)
     {
-        var allocations = new List<DeviceMemoryAllocator.MemoryAllocation>();
+        var allocations = new List<IMemoryAllocation>();
         while (allocations.Count < count)
         {
             allocations.Add(allocator.Allocate(Chunk, 256, type, 1u << (int)type, false));
@@ -254,9 +254,9 @@ public class MemoryFallbackTests
         return allocations;
     }
 
-    private static uint? FindSystemType(GraphicsDevice device)
+    private static uint? FindSystemType()
     {
-        var properties = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();
+        var properties = GpuFixture.Main.GraphicsAdapter.Adapter.GetPhysicalDeviceMemoryProperties();
         for (var t = 0; t < properties.MemoryTypeCount; t++)
         {
             var flags = (MemoryPropertyFlags)properties.MemoryTypes.Span[t].PropertyFlags;
@@ -269,9 +269,9 @@ public class MemoryFallbackTests
         return null;
     }
 
-    private static uint? FindWindowType(GraphicsDevice device, out ulong heapSize)
+    private static uint? FindWindowType(out ulong heapSize)
     {
-        var properties = device.Adapter.Adapter.GetPhysicalDeviceMemoryProperties();
+        var properties = GpuFixture.Main.GraphicsAdapter.Adapter.GetPhysicalDeviceMemoryProperties();
         var wanted = MemoryPropertyFlags.DeviceLocal | MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent;
         for (var t = 0; t < properties.MemoryTypeCount; t++)
         {

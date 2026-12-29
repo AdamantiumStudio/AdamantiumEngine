@@ -6,7 +6,7 @@ using Adamantium.MVVM;
 namespace Adamantium.ECS.Components;
 
 /// <summary>The scene around its entity captured into a cube: the PBR surfaces inside its box take their light and
-/// reflections from it instead of from the skybox. The box is centred on the entity and turned with it. Captured when it
+/// reflections from it instead of from the skybox. The box is centered on the entity and turned with it. Captured when it
 /// comes into a scene, again when its entity moves or its range or resolution change, and when <see cref="Capture"/>
 /// asks.</summary>
 [ViewModel]
@@ -41,7 +41,7 @@ public sealed partial class EnvironmentCapture : ActivatableComponent
     /// </summary>
     public uint CaptureRequests { get; private set; }
 
-    // The renderer's, not kept in the scene's file: the cube last captured, the light and reflection cubes drawn from
+    // The renderer's, not saved in the scene's file: the cube last captured, the light and reflection cubes drawn from
     // it, what it was captured with, and the timeline the frame that drew them signals at CapturedValue - a view on
     // another queue waits for it.
     internal TextureCube Snapshot { get; set; }

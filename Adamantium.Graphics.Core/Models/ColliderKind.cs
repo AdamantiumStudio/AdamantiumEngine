@@ -1,6 +1,6 @@
 namespace Adamantium.Graphics.Core.Models;
 
-/// <summary>The collider a part of a model gets, fitted to its mesh. Kept as numbers in the asset file: new kinds come
+/// <summary>The collider a part of a model gets, fitted to its mesh. Saved as numbers in the asset file: new kinds come
 /// last.</summary>
 public enum ColliderKind
 {

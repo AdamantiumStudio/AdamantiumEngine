@@ -9,7 +9,7 @@ namespace Adamantium.Engine.GraphicsTests;
 /// <summary>
 /// A retired resource waits for the frames in flight of every render device. A device that is not drawing - an
 /// off-screen one between two bakes - has nothing in flight, so it must not hold the resource back: waiting for it to
-/// begin a frame it may never begin kept every retired resource of the application, and all they referenced, for good.
+/// begin a frame it may never begin held every retired resource of the application, and all they referenced, for good.
 /// </summary>
 [TestFixture]
 public class RetireIdleDeviceTests
@@ -57,6 +57,48 @@ public class RetireIdleDeviceTests
         });
     }
 
+    // Read while another thread makes or lets go of a device: what was there when asked, not a list that changes under
+    // whoever goes through it.
+    // Its holder may not know yet: a service closed right after the card was lost still waits for its frames.
+    [Test]
+    public void ADisposedDevice_HasNoFramesToWaitFor()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        device.Dispose();
+
+        Assert.That(device.WaitForFramesInFlight(ulong.MaxValue), Is.EqualTo(GraphicsResult.Success));
+    }
+
+    [Test]
+    public void TheDevicesRead_AreThoseOfTheMomentTheyWereAskedFor()
+    {
+        var first = GpuFixture.CreateRenderDevice();
+        var read = GpuFixture.Main.GraphicsDevices;
+        var second = GpuFixture.CreateRenderDevice();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(read, Does.Contain(first));
+            Assert.That(read, Does.Not.Contain(second), "made after they were read");
+        });
+    }
+
+    // A holder that never made its device lets go of none.
+    [Test]
+    public void NoDevice_IsRemovedAsNothing()
+    {
+        Assert.That(() => GpuFixture.Main.RemoveDevice(null), Throws.Nothing);
+    }
+
+    // Only the render devices made on it go: the resource loader stays for the uploads that come after.
+    [Test]
+    public void TheResourceLoader_IsNotRemovedAsARenderDevice()
+    {
+        GpuFixture.Main.RemoveDevice(GpuFixture.Main.ResourceLoaderDevice);
+
+        Assert.That(GpuFixture.Main.ResourceLoaderDevice.IsDisposed, Is.False);
+    }
+
     // ...but a device in the middle of a frame may already have recorded the resource: its fences say nothing about a
     // command buffer it has not submitted yet.
     [Test]
@@ -64,7 +106,7 @@ public class RetireIdleDeviceTests
     {
         var device = GpuFixture.CreateRenderDevice();
         var parameters = new PresentationParameters(PresenterType.RenderTarget, 16, 16, IntPtr.Zero);
-        using var presenter = GraphicsPresenter.Create(device, parameters, "retire_recording");
+        using var presenter = device.CreatePresenter(parameters, "retire_recording");
         device.SetRenderTargets(presenter.RenderTarget);
         device.SetDepthBuffer(presenter.DepthBuffer);
         device.MSAALevel = presenter.MSAALevel;

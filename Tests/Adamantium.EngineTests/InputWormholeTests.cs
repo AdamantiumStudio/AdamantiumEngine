@@ -302,7 +302,7 @@ public class InputWormholeTests
         Assert.That(output.Input.PointerEvents, Is.Empty);
     }
 
-    // A fast mouse sends hundreds of moves between two frames: of those in a row only where the last went is kept.
+    // A fast mouse sends hundreds of moves between two frames: of those in a row only where the last went remains.
     [Test]
     public void MovesInARow_ComeAsTheLast()
     {
@@ -438,6 +438,32 @@ public class InputWormholeTests
             Assert.That(events[1].Text, Is.EqualTo("a"));
             Assert.That(events[3].Key, Is.EqualTo(Keys.Back));
             Assert.That(output.Input.KeyboardEvents, Is.Empty, "the next frame has its own");
+        });
+    }
+
+    // An input method composes "ni", then commits "你": the composition comes among the events in order, for a field
+    // to show, while the game's text is only what was committed.
+    [Test]
+    public void AComposition_ComesInOrderWithTheText_AndIsNoTextItself()
+    {
+        var output = new TestOutput();
+        output.Compose(InputType.CompositionStarted, "", 0);
+        output.Compose(InputType.CompositionChanged, "ni", 2);
+        output.Compose(InputType.CompositionEnded, "", 0);
+        output.Type("你");
+        output.Frame();
+
+        var events = output.Input.KeyboardEvents.ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(events.Select(input => input.InputType), Is.EqualTo(new[]
+            {
+                InputType.CompositionStarted, InputType.CompositionChanged, InputType.CompositionEnded, InputType.Text
+            }));
+            Assert.That(events[1].Text, Is.EqualTo("ni"));
+            Assert.That(events[1].CursorPosition, Is.EqualTo(2));
+            Assert.That(output.Input.Text, Is.EqualTo("你"));
         });
     }
 

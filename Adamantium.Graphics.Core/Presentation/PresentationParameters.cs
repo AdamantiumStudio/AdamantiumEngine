@@ -1,6 +1,5 @@
 ﻿using System;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Core.Presentation;
 
@@ -11,7 +10,7 @@ public class PresentationParameters
         PresenterType = presenterType;
 
         MSAALevel = MSAALevel.None;
-        ImageFormat = Format.B8G8R8A8_UNORM;
+        ImageFormat = PixelFormat.B8G8R8A8_UNORM;
         DepthFormat = DepthFormat.Depth32Stencil8X24;
         BuffersCount = 3;
         ImageColorSpace = ColorSpace.SRGBNonlinear;
@@ -60,7 +59,7 @@ public class PresentationParameters
         UInt32 height, 
         IntPtr handle, 
         MSAALevel msaaLevel = MSAALevel.None,
-        Format imageFormat = Format.B8G8R8A8_UNORM,
+        PixelFormat imageFormat = PixelFormat.B8G8R8A8_UNORM,
         DepthFormat depthFormat = DepthFormat.Depth32Stencil8X24,
         UInt32 buffersCount = 3)
     {
@@ -80,7 +79,7 @@ public class PresentationParameters
     public UInt32 Width { get; set; }
     public UInt32 Height { get; set; }
     /// <summary>What is drawn into: on Windows the HWND, on Wayland the wl_surface, on Apple's platforms a CAMetalLayer -
-    /// the view's layer, not the view.</summary>
+    /// the view's layer, not the view; in a browser the number its canvas has in <c>data-adamantium-canvas</c>.</summary>
     public IntPtr OutputHandle { get; set; }
     public IntPtr HInstanceHandle { get; set; }
 
@@ -100,7 +99,7 @@ public class PresentationParameters
     // Should be 1 for monoscopic and 2 for stereoscopic swapchain
     public uint ImageArrayLayers { get; set; }
     public ImageUsage ImageUsage { get; set; }
-    public SharingMode ImageSharingMode { get; set; }
+    public TextureSharing ImageSharingMode { get; set; }
     public SurfaceTransform PreTransform { get; set; }
     public PresentMode PresentMode { get; set; }
     public bool Clipped { get; set; }
@@ -115,7 +114,7 @@ public class PresentationParameters
         uint height, 
         IntPtr handle,
         MSAALevel msaaLevel,
-        Format imageFormat = Format.B8G8R8A8_UNORM, 
+        PixelFormat imageFormat = PixelFormat.B8G8R8A8_UNORM, 
         DepthFormat depthFormat = DepthFormat.Depth32Stencil8X24, 
         uint buffers = 3)
     {
@@ -134,7 +133,7 @@ public class PresentationParameters
         uint width, 
         uint height, 
         MSAALevel msaaLevel,
-        Format imageFormat = Format.B8G8R8A8_UNORM, 
+        PixelFormat imageFormat = PixelFormat.B8G8R8A8_UNORM, 
         DepthFormat depthFormat = DepthFormat.Depth32Stencil8X24, 
         uint buffers = 3)
     {

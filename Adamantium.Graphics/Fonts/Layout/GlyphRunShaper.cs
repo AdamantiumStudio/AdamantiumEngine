@@ -12,11 +12,12 @@ namespace Adamantium.Graphics.Fonts.Layout;
 
 internal sealed class GlyphRunShaper
 {
-    private const int MostKept = 16384;
+    private const int MaxReusedItems = 16384;
 
-    private static readonly char[] LineEnds = ['\n', LineSeparator, ParagraphSeparator];
+    private static readonly char[] LineEnds = ['\r', '\n', LineSeparator, ParagraphSeparator];
 
-    private static readonly char[] LineEndsAndObjects = ['\n', LineSeparator, ParagraphSeparator, ObjectReplacement];
+    private static readonly char[] LineEndsAndObjects =
+        ['\r', '\n', LineSeparator, ParagraphSeparator, ObjectReplacement];
 
     private readonly IFont _font;
     private readonly Dictionary<(IFont Font, int Codepoint), bool> _verticalForms = new();
@@ -34,7 +35,7 @@ internal sealed class GlyphRunShaper
     {
         _pending = false;
         _pieceSegments = null;
-        var items = text.Length > MostKept ? new List<ShapedItem>(text.Length) : _items;
+        var items = text.Length > MaxReusedItems ? new List<ShapedItem>(text.Length) : _items;
         items.Clear();
         items.EnsureCapacity(text.Length);
         ShapeInto(items, text, attributed, runs, fontSize, split, vertical, options, paragraphs, graphemes, 0,
@@ -191,6 +192,12 @@ internal sealed class GlyphRunShaper
                         verticalLine ? objectSize.Height : objectSize.Width, 0,
                         Raise(newlineAttributes, font, newlineAttributes.FontSize ?? fontSize, fontSize, objectSize.Height),
                         newlineAttributes, font, newlineAttributes.FontSize ?? fontSize, upright: verticalLine));
+                }
+                else if (text[newline] == '\r')
+                {
+                    // The first half of a line end of Windows: a space of no width, as the line feed after it ends the line.
+                    items.Add(new ShapedItem(font.GetGlyphByCharacter(' '), ' ', newline, 0, 0, 0, newlineAttributes,
+                        font, newlineAttributes?.FontSize ?? fontSize));
                 }
                 else
                 {
@@ -483,7 +490,7 @@ internal sealed class GlyphRunShaper
     }
 
     // A short text set apart from the text, as a ruby annotation: in the font, or the fallback's font for what it lacks;
-    // kept for the layouts after this one.
+    // cached for the layouts after this one.
     internal List<(IFont Font, ShapedGlyph Glyph, int Cluster)> ShapeAlone(string text, IFont font, string language,
         bool vertical, TextLayoutOptions options, out bool pending)
     {

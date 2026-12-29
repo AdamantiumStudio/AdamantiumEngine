@@ -8,7 +8,6 @@ using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Extensions;
 using Adamantium.Imaging;
 using Adamantium.Mathematics;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics.Fonts
 {
@@ -80,9 +79,9 @@ namespace Adamantium.Graphics.Fonts
 
         protected FontAtlasData AtlasData { get; }
 
-        internal Texture Atlas => _layers.Texture;
+        internal ITexture Atlas => _layers.Texture;
 
-        internal Texture ColorAtlas => _bitmaps.Texture ?? Atlas;
+        internal ITexture ColorAtlas => _bitmaps.Texture ?? Atlas;
 
         internal ColorBitmapAtlas ColorImages => _bitmaps;
 
@@ -143,12 +142,11 @@ namespace Adamantium.Graphics.Fonts
                 ArrayLayers = InitialLayerCount,
                 MipLevels = 1,
                 Samples = MSAALevel.None,
-                Format = Format.R8G8B8A8_UNORM,
-                InitialLayout = ImageLayout.Undefined,
-                DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-                ImageType = ImageType._2d,
-                ImageAspect = ImageAspectFlagBits.ColorBit,
-                Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit,
+                Format = PixelFormat.R8G8B8A8_UNORM,
+                InitialLayout = TextureLayout.Undefined,
+                DesiredImageLayout = TextureLayout.ShaderRead,
+                ImageAspect = TextureAspects.Color,
+                Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource,
                 Dimension = TextureDimension.Texture2D
             };
 
@@ -217,8 +215,9 @@ namespace Adamantium.Graphics.Fonts
                         }
                     });
                 }
-                catch
+                catch (Exception error)
                 {
+                    Serilog.Log.Logger.Error(error, "[FONT] Glyphs could not be rasterized; they are not drawn");
                     lock (_asyncGate)
                     {
                         foreach (var pair in toGenerate)
@@ -354,10 +353,12 @@ namespace Adamantium.Graphics.Fonts
             var deepest = textureDataArray.Max(x => x.DepthLayer);
             while (_layers.Count <= deepest)
             {
-                if (!_layers.TryAdd(out _))
+                if (!_layers.TryAdd(out var layer))
                 {
                     break;
                 }
+
+                Clear(layer);
             }
 
             var regions = new List<TextureRegionUpdate>(textureDataArray.Count);
@@ -384,6 +385,16 @@ namespace Adamantium.Graphics.Fonts
             {
                 GlyphIntegrityProbe.LeaveUpload(this);
             }
+        }
+
+        // A new texture holds what its memory last did, and a letter's edge is sampled past its cell, where no glyph
+        // may lie: anything but zeros there is drawn as a stray dash beside the letter.
+        private void Clear(uint layer)
+        {
+            var width = Atlas.Description.Width;
+            var height = Atlas.Description.Height;
+            GraphicsDevice.UpdateTextureRegions(Atlas,
+                [new TextureRegionUpdate(layer, 0, 0, 0, width, height, new byte[width * height * 4])]);
         }
 
         public RectangleF GetUVCoordinatesForGlyph(IFont font, Glyph glyph)

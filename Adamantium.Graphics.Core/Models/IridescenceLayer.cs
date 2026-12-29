@@ -1,6 +1,6 @@
 namespace Adamantium.Graphics.Core.Models;
 
-/// <summary>A thin film's rainbow, as of soap or oil (KHR_materials_iridescence). Thicknesses in nanometres.</summary>
+/// <summary>A thin film's rainbow, as of soap or oil (KHR_materials_iridescence). Thicknesses in nanometers.</summary>
 public class IridescenceLayer
 {
     public float Factor { get; set; }

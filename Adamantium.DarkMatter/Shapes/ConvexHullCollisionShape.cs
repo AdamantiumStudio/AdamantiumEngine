@@ -257,7 +257,7 @@ public sealed class ConvexHullCollisionShape : CollisionShape
     private static ConvexHull RequireSolid(ConvexHull hull, string parameterName)
     {
         if (hull is { IsFlat: false, Vertices.Count: > MaxCorners })
-            hull = ConvexHull.FromPoints(KeepFarthest(hull));
+            hull = ConvexHull.FromPoints(PickFarthest(hull));
 
         if (hull == null || hull.IsFlat || hull.Triangles.Count < 12)
             throw new ArgumentException("A hull needs points that hold a volume, not all in one plane.", parameterName);
@@ -295,16 +295,16 @@ public sealed class ConvexHullCollisionShape : CollisionShape
         }
 
         // A sharp corner is cut deeper than the radius: the radius shrinks till the first core cutting none deeper.
-        ConvexHull kept = null;
+        ConvexHull shrunk = null;
         for (var attempt = 0; attempt < 3 && radius > 0; attempt++)
         {
             var drawnIn = MoveFacesIn(hull, middle, radius);
             if (drawnIn == null)
                 break;
 
-            // Corners split where faces moved apart: kept to MaxCorners, as many as each query may walk.
+            // Corners split where faces moved apart: limited to MaxCorners, as many as each query may walk.
             if (drawnIn.Vertices.Count > MaxCorners)
-                drawnIn = ConvexHull.FromPoints(KeepFarthest(drawnIn));
+                drawnIn = ConvexHull.FromPoints(PickFarthest(drawnIn));
 
             var deepestCut = 0.0;
             foreach (var vertex in hull.Vertices)
@@ -318,7 +318,7 @@ public sealed class ConvexHullCollisionShape : CollisionShape
 
             if (deepestCut <= requested * 1.001)
             {
-                kept = drawnIn;
+                shrunk = drawnIn;
                 fitted = (float)radius;
                 break;
             }
@@ -326,10 +326,10 @@ public sealed class ConvexHullCollisionShape : CollisionShape
             radius *= requested / deepestCut;
         }
 
-        if (kept == null)
+        if (shrunk == null)
             return false;
 
-        core = HullFaces.Build(kept, size, ContactFlatness);
+        core = HullFaces.Build(shrunk, size, ContactFlatness);
         return true;
     }
 
@@ -369,26 +369,26 @@ public sealed class ConvexHullCollisionShape : CollisionShape
     }
 
     // The corners farthest along the six axes, then along ever finer spreads of directions over the sphere, up to
-    // MaxCorners: the kept ones reach every way the hull does.
-    private static List<Vector3F> KeepFarthest(ConvexHull hull)
+    // MaxCorners: the chosen ones reach every way the hull does.
+    private static List<Vector3F> PickFarthest(ConvexHull hull)
     {
-        var kept = new List<Vector3F>(MaxCorners);
-        var keptSet = new HashSet<Vector3F>();
+        var corners = new List<Vector3F>(MaxCorners);
+        var cornerSet = new HashSet<Vector3F>();
         for (var axis = 0; axis < 3; axis++)
         {
             foreach (var sign in AxisMath.Signs)
             {
                 var direction = axis switch { 0 => Vector3F.UnitX, 1 => Vector3F.UnitY, _ => Vector3F.UnitZ } * sign;
                 var corner = hull.Support(direction);
-                if (keptSet.Add(corner))
-                    kept.Add(corner);
+                if (cornerSet.Add(corner))
+                    corners.Add(corner);
             }
         }
 
         var met = new List<Vector3F>();
         var metSet = new HashSet<Vector3F>();
         var golden = MathF.PI * (3 - MathF.Sqrt(5));
-        for (var directions = MaxCorners; directions <= 16 * MaxCorners && kept.Count < MaxCorners; directions *= 2)
+        for (var directions = MaxCorners; directions <= 16 * MaxCorners && corners.Count < MaxCorners; directions *= 2)
         {
             met.Clear();
             metSet.Clear();
@@ -398,29 +398,29 @@ public sealed class ConvexHullCollisionShape : CollisionShape
                 var across = MathF.Sqrt(1 - height * height);
                 var angle = golden * index;
                 var corner = hull.Support(new Vector3F(across * MathF.Cos(angle), height, across * MathF.Sin(angle)));
-                if (!keptSet.Contains(corner) && metSet.Add(corner))
+                if (!cornerSet.Contains(corner) && metSet.Add(corner))
                     met.Add(corner);
             }
 
-            // The whole spread fits: kept, and a finer one tried; it does not: every so many of it fill what is left.
-            if (kept.Count + met.Count <= MaxCorners)
+            // The whole spread fits: taken, and a finer one tried; it does not: every so many of it fill what is left.
+            if (corners.Count + met.Count <= MaxCorners)
             {
                 foreach (var corner in met)
                 {
-                    keptSet.Add(corner);
-                    kept.Add(corner);
+                    cornerSet.Add(corner);
+                    corners.Add(corner);
                 }
 
                 continue;
             }
 
-            var room = MaxCorners - kept.Count;
+            var room = MaxCorners - corners.Count;
             for (var index = 0; index < room; index++)
             {
-                kept.Add(met[(int)((long)index * met.Count / room)]);
+                corners.Add(met[(int)((long)index * met.Count / room)]);
             }
         }
 
-        return kept;
+        return corners;
     }
 }

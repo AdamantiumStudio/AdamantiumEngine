@@ -6,8 +6,8 @@ using System.Xml.Serialization;
 
 namespace Adamantium.Engine.Scenes;
 
-/// <summary>A component on something put in a scene, kept by its type and the values of its fields as the file writes
-/// them: one of the game's or a mod's code, or one of the engine's that no section of an entry keeps. Kept as it is when
+/// <summary>A component on something put in a scene, saved by its type and the values of its fields as the file writes
+/// them: one of the game's or a mod's code, or one of the engine's that no section of an entry keeps. Left as it is when
 /// its type is not loaded - the code not built, the mod off - so the scene does not lose it.</summary>
 public sealed class SceneComponent
 {
@@ -26,6 +26,11 @@ public sealed class SceneComponent
     [XmlIgnore]
     public List<SceneValue> Values { get; } = [];
 
+    /// <summary>The ids its values name put into those they have in the world, once the models are made; null for values
+    /// that name them as they are.</summary>
+    [XmlIgnore]
+    internal IdMap Ids { get; set; }
+
     [XmlAttribute("On"), EditorBrowsable(EditorBrowsableState.Never)]
     public string OnText
     {
@@ -40,10 +45,17 @@ public sealed class SceneComponent
         set => SceneValues.FromAttributes(value, Values);
     }
 
+    [XmlAnyElement, EditorBrowsable(EditorBrowsableState.Never)]
+    public XmlElement[] ValueElements
+    {
+        get => SceneValues.ToElements(Values);
+        set => SceneValues.FromElements(value, Values);
+    }
+
     /// <summary>A copy of the entry, on <paramref name="on"/>.</summary>
     public SceneComponent CopyOn(UInt128 on)
     {
-        var copy = new SceneComponent { On = on, Type = Type };
+        var copy = new SceneComponent { On = on, Type = Type, Ids = Ids };
         copy.Values.AddRange(Values);
         return copy;
     }

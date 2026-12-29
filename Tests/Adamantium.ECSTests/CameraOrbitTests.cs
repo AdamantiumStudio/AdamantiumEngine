@@ -1,6 +1,7 @@
 using Adamantium.Core;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
+using Adamantium.Graphics.Core;
 using Adamantium.Mathematics;
 using NUnit.Framework;
 
@@ -90,7 +91,7 @@ public class CameraOrbitTests
     }
 
     // A turntable orbit right after the switch goes on with the leveling, not against it: it ends level all the same,
-    // the orbit's turn kept.
+    // the orbit's turn preserved.
     [Test]
     public void ATurntableOrbitWhileItLevels_EndsLevelAllTheSame()
     {
@@ -275,7 +276,7 @@ public class CameraOrbitTests
         }
     }
 
-    // An isometric view stays isometric under a trackball: it turns only about the vertical, the pivot kept.
+    // An isometric view stays isometric under a trackball: it turns only about the vertical, the pivot unmoved.
     [Test]
     public void AnIsometricView_StaysIsometric_UnderATrackball()
     {
@@ -300,9 +301,11 @@ public class CameraOrbitTests
     }
 
     [Test]
-    public void ACameraRidingOnAHost_DoesNotOrbit()
+    public void ACameraThatFollowsItsHost_DoesNotOrbit()
     {
-        var camera = NewCamera(new Entity(null, "Host"));
+        var host = new Entity(null, "Host");
+        var camera = NewCamera(host);
+        camera.SetThirdPersonCamera(host, Vector3F.Zero, CameraType.ThirdPersonFree, distanceToObject: 7);
         var rotation = camera.Rotation;
         var position = camera.Owner.Transform.Position;
 

@@ -1,17 +1,29 @@
 // Clustered forward shading. AssignLights lists, per cluster, the point and spot lights that reach it; the lit passes
 // shade a pixel with its own cluster's list - the ForwardPlus technique by the simple lighting model
 // (Includes/SimpleLighting.fxh), the PBR technique by the PBR one (Includes/PBRLighting.fxh). The see-through layers'
-// composite serves both.
+// composite serves both. FindLight goes ahead of the lit passes of a view with shadows or reflections and finds them by
+// rays, where the card traces them; the lit passes send none. The six passes after it blur what rough surfaces mirror.
 
 #include "Includes/MeshPixel.fxh"
+#include "Includes/Meshlets.fxh"
 #include "Includes/ClusteredLights.fxh"
+#include "Includes/ShadowCaster.fxh"
 #include "Includes/SimpleLighting.fxh"
 #include "Includes/PBRLighting.fxh"
+#include "Includes/Rays.fxh"
+#include "Includes/TracedLighting.fxh"
+#include "Includes/PixelPacking.fxh"
+#include "Includes/MirroredLight.fxh"
+#include "Includes/BlurredMirrors.fxh"
+#include "Includes/TracedLight.fxh"
 #include "Includes/FullscreenTriangle.fxh"
 
 // The see-through layers' textures in meshTextures, resolved: the weighted sums and the coverage.
 uint AccumulatedTexture;
 uint CoverageTexture;
+
+// How deep the last slice goes: what lies past the clusters' far reads its list, so it reaches all there is to see.
+static const float PastTheLastSlice = 1e18f;
 
 float SliceDepth(uint slice)
 {
@@ -34,7 +46,7 @@ void AssignLightsCS(uint3 tid : SV_DispatchThreadID)
 
     // A flat view also sees behind the camera: its first slice reaches back as far as the last reaches ahead.
     float zNear = z == 0 && ClusterW.y > 0.0f ? -ClusterDepth.y : SliceDepth(z);
-    float zFar = SliceDepth(z + 1);
+    float zFar = z == ClusterZ - 1 ? PastTheLastSlice : SliceDepth(z + 1);
     float wNear = zNear * ClusterW.x + ClusterW.y;
     float wFar = zFar * ClusterW.x + ClusterW.y;
     float2 a = (float2(x, y) / float2(ClusterX, ClusterY) * 2.0f - 1.0f) * InverseScale;
@@ -58,10 +70,33 @@ void AssignLightsCS(uint3 tid : SV_DispatchThreadID)
     ClusterCounts[cluster] = count;
 }
 
+// The depth alone: no color. Empty and not left out: KosmicKrisp, the Vulkan driver on macOS, crashes compiling this
+// pass with its vertex shader alone.
+[shader("fragment")]
+void Depth_PS()
+{
+}
+
+[shader("fragment")]
+float4 Shadow_PS(DEPTH_PIXEL input) : SV_TARGET
+{
+    return ShadowOf(input.position.z);
+}
+
+// A masked surface casts its shadow with its holes in it.
+[shader("fragment")]
+float4 ShadowMasked_PS(LIT_PIXEL input) : SV_TARGET
+{
+    float4 shadow = ShadowOf(input.position.z);
+    clip(BaseColorOf(input).a - input.alphaCutoff);
+    return shadow;
+}
+
 [shader("fragment")]
 float4 LitColored_PS(LIT_PIXEL input) : SV_TARGET
 {
-    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy,
+        TracedLight::At(input, 0, 0));
     return float4(lit + EmissionOf(input), 1.0f);
 }
 
@@ -69,7 +104,8 @@ float4 LitColored_PS(LIT_PIXEL input) : SV_TARGET
 float4 LitTextured_PS(LIT_PIXEL input) : SV_TARGET
 {
     float4 surface = SurfaceOf(input);
-    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy,
+        TracedLight::At(input, 0, 0));
     return float4(lit + EmissionOf(input), 1.0f);
 }
 
@@ -78,7 +114,8 @@ float4 LitMaskedTextured_PS(LIT_PIXEL input) : SV_TARGET
 {
     // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
     float4 surface = SurfaceOf(input);
-    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy,
+        TracedLight::At(input, 0, 0));
     CutOut(input, surface.a);
     return float4(lit + EmissionOf(input), 1.0f);
 }
@@ -86,7 +123,8 @@ float4 LitMaskedTextured_PS(LIT_PIXEL input) : SV_TARGET
 [shader("fragment")]
 WEIGHTED_PIXEL LitWeightedColored_PS(LIT_PIXEL input)
 {
-    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(Linear(input.albedo.rgb), input.viewPosition, input.viewNormal, input.position.xy,
+        TracedLight::At(input, 1, SeeThroughLayers));
     return Weighted(lit + EmissionOf(input), input.albedo.a, input.viewPosition.z);
 }
 
@@ -94,14 +132,15 @@ WEIGHTED_PIXEL LitWeightedColored_PS(LIT_PIXEL input)
 WEIGHTED_PIXEL LitWeightedTextured_PS(LIT_PIXEL input)
 {
     float4 surface = SurfaceOf(input);
-    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy);
+    float3 lit = Shade(surface.rgb, input.viewPosition, input.viewNormal, input.position.xy,
+        TracedLight::At(input, 1, SeeThroughLayers));
     return Weighted(lit + EmissionOf(input), surface.a * input.albedo.a, input.viewPosition.z);
 }
 
 [shader("fragment")]
 float4 PBROpaque_PS(LIT_PIXEL input) : SV_TARGET
 {
-    return float4(ToTargetColorSpace(LitPBR(input, BaseColorOf(input)).rgb), 1.0f);
+    return float4(ToTargetColorSpace(LitPBR(input, BaseColorOf(input), TracedLight::At(input, 0, 0)).rgb), 1.0f);
 }
 
 [shader("fragment")]
@@ -109,7 +148,7 @@ float4 PBRMasked_PS(LIT_PIXEL input) : SV_TARGET
 {
     // Lit before the cut: the lighting takes derivatives, which a pixel left out of its quad would make undefined.
     float4 base = BaseColorOf(input);
-    float3 lit = LitPBR(input, base).rgb;
+    float3 lit = LitPBR(input, base, TracedLight::At(input, 0, 0)).rgb;
     clip(base.a - input.alphaCutoff);
     return float4(ToTargetColorSpace(lit), 1.0f);
 }
@@ -117,7 +156,7 @@ float4 PBRMasked_PS(LIT_PIXEL input) : SV_TARGET
 [shader("fragment")]
 WEIGHTED_PIXEL PBRWeighted_PS(LIT_PIXEL input)
 {
-    float4 lit = LitPBR(input, BaseColorOf(input));
+    float4 lit = LitPBR(input, BaseColorOf(input), TracedLight::At(input, 1, SeeThroughLayers));
     return Weighted(ToTargetColorSpace(lit.rgb), lit.a, input.viewPosition.z);
 }
 
@@ -141,6 +180,77 @@ technique ForwardPlus
     pass AssignLights
     {
         ComputeShader = AssignLightsCS;
+    }
+
+    pass FindLight
+    {
+        ComputeShader = FindLight_CS;
+    }
+
+    pass SendMirroredRays
+    {
+        ComputeShader = SendMirroredRays_CS;
+    }
+
+    pass MeanNear
+    {
+        ComputeShader = MeanNear_CS;
+    }
+
+    pass MeanWide
+    {
+        ComputeShader = MeanWide_CS;
+    }
+
+    pass SpreadMirrors
+    {
+        ComputeShader = SpreadMirrors_CS;
+    }
+
+    pass EvenMirrors
+    {
+        ComputeShader = EvenMirrors_CS;
+    }
+
+    pass SmoothMirrors
+    {
+        ComputeShader = SmoothMirrors_CS;
+    }
+
+    pass Depth
+    {
+        VertexShader = Depth_VS;
+        PixelShader = Depth_PS;
+    }
+
+    pass SkinnedDepth
+    {
+        VertexShader = DepthSkinned_VS;
+        PixelShader = Depth_PS;
+    }
+
+    pass Shadow
+    {
+        VertexShader = Depth_VS;
+        PixelShader = Shadow_PS;
+    }
+
+    pass SkinnedShadow
+    {
+        VertexShader = DepthSkinned_VS;
+        PixelShader = Shadow_PS;
+    }
+
+    pass MaskedShadow
+    {
+        VertexShader = Lit_VS;
+        PixelShader = ShadowMasked_PS;
+    }
+
+    pass SkinnedMaskedShadow
+    {
+        VertexShader = LitSkinned_VS;
+        PixelShader = ShadowMasked_PS;
     }
 
     pass Colored
@@ -203,6 +313,57 @@ technique ForwardPlus
         PixelShader = LitWeightedTextured_PS;
     }
 
+    // As the passes without Meshlet in their names, drawn by meshlets.
+    pass MeshletDepth
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Depth_MS;
+        PixelShader = Depth_PS;
+    }
+
+    pass MeshletColored
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = LitColored_PS;
+    }
+
+    pass MeshletTextured
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = LitTextured_PS;
+    }
+
+    pass MeshletMaskedTextured
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = LitMaskedTextured_PS;
+    }
+
+    pass MeshletWeightedColored
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = LitWeightedColored_PS;
+    }
+
+    pass MeshletWeightedTextured
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = LitWeightedTextured_PS;
+    }
+
+    // Counts the meshlets the passes above draw, and draws nothing itself.
+    pass CountMeshlets
+    {
+        TaskShader = CountMeshlets_TS;
+        MeshShader = Depth_MS;
+        PixelShader = Depth_PS;
+    }
+
     pass WeightedComposite
     {
         VertexShader = Fullscreen_VS;
@@ -246,6 +407,27 @@ technique PBR
     pass SkinnedWeighted
     {
         VertexShader = LitSkinned_VS;
+        PixelShader = PBRWeighted_PS;
+    }
+
+    pass MeshletOpaque
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = PBROpaque_PS;
+    }
+
+    pass MeshletMasked
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
+        PixelShader = PBRMasked_PS;
+    }
+
+    pass MeshletWeighted
+    {
+        TaskShader = Meshlets_TS;
+        MeshShader = Lit_MS;
         PixelShader = PBRWeighted_PS;
     }
 }

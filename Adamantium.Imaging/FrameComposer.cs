@@ -24,7 +24,7 @@ internal enum FrameDisposal
 /// is done with.</summary>
 internal readonly record struct ComposedFrame(int X, int Y, int Width, int Height, FrameDisposal Disposal, bool Over);
 
-/// <summary>An animation's frames drawn on a transparent canvas, each when asked for: two canvases are kept, so frames
+/// <summary>An animation's frames drawn on a transparent canvas, each when asked for: two canvases are held, so frames
 /// asked for in order - by one reader or two in turn - cost one frame each, and an earlier one is drawn again from the
 /// canvas saved every 16 frames (up to 64 MB of them). RGBA of 8 bits a channel, or of 16 in little-endian order. Not
 /// thread-safe: its owner takes turns.</summary>
@@ -39,7 +39,7 @@ internal sealed class FrameComposer
     private readonly IReadOnlyList<ComposedFrame> _frames;
     private readonly Func<int, byte[]> _decode;
 
-    // Two canvases, each kept after the frame it was drawn up to; the canvas as frame 16k + 15 leaves it, at k.
+    // Two canvases, each left after the frame it was drawn up to; the canvas as frame 16k + 15 leaves it, at k.
     private readonly Canvas[] _canvases = [new(), new()];
     private long _canvasUses;
     private readonly List<(byte[] Canvas, byte[] Before)> _checkpoints = new();
@@ -60,17 +60,17 @@ internal sealed class FrameComposer
     /// </summary>
     public void ComposeInto(int index, Span<byte> destination) => DrawnUpTo(index).CopyTo(destination);
 
-    // The kept canvas drawn up to frame index: from the kept canvas furthest along short of it, or from the nearest
+    // The held canvas drawn up to frame index: from the held canvas furthest along short of it, or from the nearest
     // saved one before it, or from the start.
     private byte[] DrawnUpTo(int index)
     {
-        var canvas = _canvases.Where(kept => kept.Pixels != null && kept.Frame <= index).MaxBy(kept => kept.Frame);
+        var canvas = _canvases.Where(each => each.Pixels != null && each.Frame <= index).MaxBy(each => each.Frame);
         var saved = Math.Min((index + 1) / CheckpointStride, _checkpoints.Count) - 1;
         var savedFrame = saved * CheckpointStride + CheckpointStride - 1;
         if (canvas == null || canvas.Frame < savedFrame)
         {
-            // Into the canvas used longest ago when neither kept one is short of it.
-            canvas ??= _canvases.MinBy(kept => kept.Used);
+            // Into the canvas used longest ago when neither held one is short of it.
+            canvas ??= _canvases.MinBy(each => each.Used);
             if (saved >= 0)
             {
                 canvas.Pixels = (byte[])_checkpoints[saved].Canvas.Clone();

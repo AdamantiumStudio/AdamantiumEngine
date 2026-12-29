@@ -7,7 +7,7 @@ namespace Adamantium.Imaging.Gif;
 
 /// <summary>A GIF picture or animation (GIF89a, GIF87a) as RGBA of 8 bits a channel, transparent where the file is.
 /// Frames are decoded when asked for and drawn on a transparent canvas as browsers draw them - a frame cleared to the
-/// background is cleared to transparent; two canvases are kept, so frames asked for in order cost one frame each, and
+/// background is cleared to transparent; two canvases are held, so frames asked for in order cost one frame each, and
 /// an earlier one is drawn again from the canvas saved every 16 frames (up to 64 MB of them) - all held until
 /// <see cref="ReleaseDecodedFrames"/>. A file that breaks off keeps the frames before it, a frame that breaks off the
 /// pixels it has.</summary>
@@ -50,7 +50,7 @@ public sealed class GifImage : IRawBitmap
 
     public uint Height => (uint)_file.Height;
 
-    public SurfaceFormat PixelFormat => SurfaceFormat.R8G8B8A8.UNorm;
+    public SurfaceFormat Format => SurfaceFormat.R8G8B8A8.UNorm;
 
     public bool IsMultiFrame => Frames.Count > 1;
 
@@ -85,7 +85,7 @@ public sealed class GifImage : IRawBitmap
     }
 
     /// <summary>The canvas as frame <paramref name="frameIndex"/> leaves it, written into
-    /// <paramref name="destination"/> without a copy kept.</summary>
+    /// <paramref name="destination"/> without a copy left behind.</summary>
     public void CopyFrame(uint frameIndex, Span<byte> destination)
     {
         Check(frameIndex);
@@ -103,7 +103,7 @@ public sealed class GifImage : IRawBitmap
 
     public FrameData GetMipLevelData(uint mipLevel) => GetFrameData(0);
 
-    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, PixelFormat);
+    public ImageDescription GetImageDescription() => ImageDescription.Default2D(Width, Height, Format);
 
     public FrameData GetFrameData(uint frameIndex) => frameIndex == 0
         ? _firstFrame ??= new FrameData(GetRawPixels(0), GetImageDescription())

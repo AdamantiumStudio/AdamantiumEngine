@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 
 namespace Adamantium.Localization;
 
@@ -8,11 +10,13 @@ namespace Adamantium.Localization;
 public static class Languages
 {
     private static readonly object Gate = new();
-    private static readonly List<LocalizedStrings> Tables = [];
-    private static readonly List<(Assembly Assembly, string Language)> Declared = [];
+    private static readonly OSPlatform Browser = OSPlatform.Create("BROWSER");
+    // What an assembly gave is held weakly: code that is unloaded - a game's, a plugin's - takes its tables with it.
+    private static readonly List<WeakReference<LocalizedStrings>> Tables = [];
+    private static readonly List<(WeakReference<Assembly> Assembly, string Language)> Declared = [];
     private static readonly Dictionary<string, LanguageFormat> Formats = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, CultureInfo> Cultures = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<(Type Table, string Language), IReadOnlyDictionary<string, string>> Translations = new();
+    private static readonly ConditionalWeakTable<Type, Dictionary<string, IReadOnlyDictionary<string, string>>> Translations = new();
     private static string _current;
 
     /// <summary>Raised after <see cref="Current"/> changes, once every string table has told its bindings: what follows
@@ -28,7 +32,7 @@ public static class Languages
         set
         {
             var language = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-            LocalizedStrings[] tables;
+            List<LocalizedStrings> tables;
             lock (Gate)
             {
                 if (string.Equals(_current, language, StringComparison.OrdinalIgnoreCase))
@@ -37,7 +41,7 @@ public static class Languages
                 }
 
                 _current = language;
-                tables = Tables.ToArray();
+                tables = CollectTables();
             }
 
             foreach (var table in tables)
@@ -60,8 +64,9 @@ public static class Languages
         {
             lock (Gate)
             {
+                ForgetUnloaded();
                 var entry = Assembly.GetEntryAssembly();
-                var own = Declared.Where(d => d.Assembly == entry).Select(d => d.Language).ToList();
+                var own = Declared.Where(d => IsOf(d.Assembly, entry)).Select(d => d.Language).ToList();
                 var languages = own.Count > 0 ? own : Declared.Select(d => d.Language).ToList();
                 return languages.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             }
@@ -85,6 +90,15 @@ public static class Languages
             }
 
             var culture = new CultureInfo(language);
+            if (culture.IsNeutralCulture && RuntimeInformation.IsOSPlatform(Browser))
+            {
+                // What .NET ships for browsers does not know the country a language alone stands for: its week would be
+                // the world's, Monday first, in English too.
+                var home = CultureInfo.CreateSpecificCulture(language).DateTimeFormat;
+                culture.DateTimeFormat.FirstDayOfWeek = home.FirstDayOfWeek;
+                culture.DateTimeFormat.CalendarWeekRule = home.CalendarWeekRule;
+            }
+
             if (Formats.TryGetValue(language, out var format))
             {
                 format.ApplyTo(culture);
@@ -127,11 +141,12 @@ public static class Languages
     {
         lock (Gate)
         {
+            ForgetUnloaded();
             foreach (var language in languages)
             {
-                if (!Declared.Contains((assembly, language)))
+                if (!Declared.Exists(d => d.Language == language && IsOf(d.Assembly, assembly)))
                 {
-                    Declared.Add((assembly, language));
+                    Declared.Add((new WeakReference<Assembly>(assembly), language));
                 }
             }
         }
@@ -146,7 +161,7 @@ public static class Languages
     {
         lock (Gate)
         {
-            Translations[(table, language.ToLowerInvariant())] = strings;
+            Translations.GetOrCreateValue(table)[language.ToLowerInvariant()] = strings;
         }
     }
 
@@ -167,8 +182,39 @@ public static class Languages
     {
         lock (Gate)
         {
-            Tables.Add(table);
+            ForgetUnloaded();
+            Tables.Add(new WeakReference<LocalizedStrings>(table));
         }
+    }
+
+    private static void ForgetUnloaded()
+    {
+        Tables.RemoveAll(table => !table.TryGetTarget(out _));
+        Declared.RemoveAll(declared => !declared.Assembly.TryGetTarget(out _));
+    }
+
+    private static List<LocalizedStrings> CollectTables()
+    {
+        var tables = new List<LocalizedStrings>(Tables.Count);
+        foreach (var reference in Tables)
+        {
+            if (reference.TryGetTarget(out var table))
+            {
+                tables.Add(table);
+            }
+        }
+
+        return tables;
+    }
+
+    private static bool IsOf(WeakReference<Assembly> declared, Assembly assembly) =>
+        declared.TryGetTarget(out var known) && known == assembly;
+
+    private static bool TryFindTranslation(Type table, string language, out IReadOnlyDictionary<string, string> strings)
+    {
+        strings = null;
+        return Translations.TryGetValue(table, out var languages) &&
+               languages.TryGetValue(language.ToLowerInvariant(), out strings);
     }
 
     /// <summary>The placeholder a translation of <paramref name="table"/> into <paramref name="language"/> counts
@@ -177,7 +223,7 @@ public static class Languages
     {
         lock (Gate)
         {
-            if (!Translations.TryGetValue((table, language.ToLowerInvariant()), out var strings))
+            if (!TryFindTranslation(table, language, out var strings))
             {
                 return null;
             }
@@ -188,13 +234,14 @@ public static class Languages
         }
     }
 
-    internal static bool TryTranslate(Type table, string language, string key, object choice, out string value)
+    internal static bool TryTranslate(Type table, string language, string key, object caseValue,
+        out string value)
     {
         lock (Gate)
         {
-            if (Translations.TryGetValue((table, language.ToLowerInvariant()), out var strings) &&
+            if (TryFindTranslation(table, language, out var strings) &&
                 (strings.TryGetValue(key, out value) ||
-                 CaseOf(strings, language, key, choice) is { } chosen && strings.TryGetValue($"{key}.{chosen}", out value) ||
+                 CaseOf(strings, language, key, caseValue) is { } name && strings.TryGetValue($"{key}.{name}", out value) ||
                  strings.TryGetValue($"{key}.{PhraseCases.Other}", out value)))
             {
                 return true;
@@ -206,9 +253,9 @@ public static class Languages
     }
 
     // Select is asked first: a phrase chosen by a value may have a case named Count.
-    private static string CaseOf(IReadOnlyDictionary<string, string> strings, string language, string key, object choice) =>
-        strings.ContainsKey($"{key}.{SelectedBy}") ? PhraseCases.Of(choice)
-        : strings.ContainsKey($"{key}.{CountedBy}") ? PluralRules.FormOf(language, choice).ToString()
+    private static string CaseOf(IReadOnlyDictionary<string, string> strings, string language, string key, object value) =>
+        strings.ContainsKey($"{key}.{SelectedBy}") ? PhraseCases.Of(value)
+        : strings.ContainsKey($"{key}.{CountedBy}") ? PluralRules.FormOf(language, value).ToString()
         : null;
 
     // How a translation's dictionary says what chooses a string's case: by a number, or by a value.

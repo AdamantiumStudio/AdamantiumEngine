@@ -2,7 +2,7 @@ using System.Collections.Generic;
 
 namespace Adamantium.Graphics.Core.Models;
 
-/// <summary>What a source file says of an object beyond what the engine models of it, kept as the file has it: the
+/// <summary>What a source file says of an object beyond what the engine models of it, stored as the file has it: the
 /// object's own data (glTF's <c>extras</c>) and each of its extensions by name, all as JSON text.</summary>
 public class ExtraData
 {

@@ -46,7 +46,7 @@ public class SceneComponentsMeasurement
         TestContext.Out.WriteLine($"allocated per round: walk {walkBytes / Rounds} B, selection {selectBytes / Rounds} B");
     }
 
-    // An entity's lookup by type, kept, against the scan GetComponent did before, over entities of six components.
+    // An entity's lookup by type, cached, against the scan GetComponent did before, over entities of six components.
     [Test]
     public void LookupAgainstScan()
     {

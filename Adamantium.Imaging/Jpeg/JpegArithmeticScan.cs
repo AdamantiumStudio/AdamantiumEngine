@@ -122,8 +122,8 @@ internal sealed class JpegArithmeticScan
             return;
         }
 
-        var kept = _stream.Kept;
-        var coefficients = component.Coefficients.AsSpan((down * component.StoredAcross + across) * kept, kept);
+        var stored = _stream.StoredPerBlock;
+        var coefficients = component.Coefficients.AsSpan((down * component.StoredAcross + across) * stored, stored);
         if (_start == 0)
         {
             if (_high == 0)

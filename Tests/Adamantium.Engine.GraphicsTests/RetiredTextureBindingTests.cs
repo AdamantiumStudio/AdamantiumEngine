@@ -1,6 +1,8 @@
 using System;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
+using Adamantium.Graphics.Vulkan;
+using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 
@@ -22,12 +24,12 @@ public class RetiredTextureBindingTests
             var texture = main.ResourceLoaderDevice.CreateTexture(Description(), new byte[4]);
             var own = manager.TextureIndex(texture);
 
-            main.RetireResource((IDisposable)texture);
+            main.RetireResource(texture);
 
             Assert.Multiple(() =>
             {
                 Assert.That(own, Is.Not.EqualTo(manager.FallbackTextureIndex));
-                Assert.That(((GraphicsResource)texture).IsRetired, Is.True);
+                Assert.That(texture.IsRetired, Is.True);
                 Assert.That(manager.TextureIndex(texture), Is.EqualTo(manager.FallbackTextureIndex));
             });
         });
@@ -39,7 +41,7 @@ public class RetiredTextureBindingTests
             var manager = main.DescriptorManager;
             var texture = main.ResourceLoaderDevice.CreateTexture(Description(), new byte[4]);
 
-            ((IDisposable)texture).Dispose();
+            texture.Dispose();
 
             Assert.That(manager.TextureIndex(texture), Is.EqualTo(manager.FallbackTextureIndex));
         });
@@ -54,27 +56,27 @@ public class RetiredTextureBindingTests
             {
                 Assert.Multiple(() =>
                 {
-                    Assert.That(((GraphicsResource)texture).IsRetired, Is.False);
+                    Assert.That(texture.IsRetired, Is.False);
                     Assert.That(manager.TextureIndex(texture), Is.Not.EqualTo(manager.FallbackTextureIndex));
                 });
             }
             finally
             {
-                ((IDisposable)texture).Dispose();
+                texture.Dispose();
             }
         });
 
-    private static void WithEachModel(Action<MainGraphicsDevice> check)
+    private static void WithEachModel(Action<VulkanMainGraphicsDevice> check)
     {
         System.Collections.Generic.List<DescriptorModel> ran = [];
         foreach (var model in (DescriptorModel[])[DescriptorModel.Sets, DescriptorModel.Heap])
         {
             var settings = GraphicsSettings.CreateDefault();
             settings.DescriptorModel = model;
-            MainGraphicsDevice main;
+            VulkanMainGraphicsDevice main;
             try
             {
-                main = MainGraphicsDevice.Create(new GraphicsDeviceFactory(), settings, $"Retired{model}", false);
+                main = GpuFixture.CreateMain(settings, $"Retired{model}");
             }
             catch (ExtensionNotSupportedException) when (model == DescriptorModel.Heap)
             {
@@ -107,13 +109,12 @@ public class RetiredTextureBindingTests
         ArrayLayers = 1,
         MipLevels = 1,
         Samples = MSAALevel.None,
-        Format = Format.R8G8B8A8_UNORM,
-        InitialLayout = ImageLayout.Undefined,
-        DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-        ImageType = ImageType._2d,
-        ImageAspect = ImageAspectFlagBits.ColorBit,
-        ImageTiling = ImageTiling.Optimal,
-        Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit,
+        Format = PixelFormat.R8G8B8A8_UNORM,
+        InitialLayout = TextureLayout.Undefined,
+        DesiredImageLayout = TextureLayout.ShaderRead,
+        ImageAspect = TextureAspects.Color,
+        ImageTiling = TextureTiling.Optimal,
+        Usage = TextureUsage.Sampled | TextureUsage.CopyDestination,
         Dimension = Adamantium.Imaging.TextureDimension.Texture2D
     };
 }

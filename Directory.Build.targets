@@ -37,7 +37,7 @@
   </ItemGroup>
 
   <ItemGroup Condition="'$(UseVulkanSource)' != 'true'">
-    <PackageReference Include="@(AdamantiumVulkanReference)" Version="$(AdamantiumVulkanVersion)" />
+    <PackageReference Include="@(AdamantiumVulkanReference)" />
   </ItemGroup>
 
   <!-- QuantumBinding.Utils the same way, named once as a QuantumBindingUtilsReference. -->

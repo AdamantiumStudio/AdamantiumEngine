@@ -147,11 +147,11 @@ public class LiveStreamTests
 
     // Asked of a station before it plays, as a list asks of each.
     [Test]
-    public void WhatAStationIs_IsReadBeforeItPlays()
+    public async Task WhatAStationIs_IsReadBeforeItPlays()
     {
         using var station = new StationServer(Mp3("cbr128"));
 
-        var info = SoundInfo.Read(station.Address);
+        var info = await SoundInfo.ReadAsync(station.Address);
 
         Assert.That(info.IsLive, Is.True);
         Assert.That(info.Station, Is.EqualTo("Test Radio"));
@@ -165,7 +165,7 @@ public class LiveStreamTests
     {
         using var station = new StationServer(Mp3("cbr128")) { ContentType = "audio/aac" };
 
-        Assert.Throws<InvalidDataException>(() => SoundInfo.Read(station.Address));
+        Assert.ThrowsAsync<InvalidDataException>(() => SoundInfo.ReadAsync(station.Address));
     }
 
     // A list of addresses is said as one, not as a station that did not answer.
@@ -295,6 +295,29 @@ public class LiveStreamTests
 
         // Still here: playing on, or stopped and saying why.
         Assert.That(_playback.State == AudioPlaybackState.Playing || _playback.Problem != AudioPlaybackProblem.None, Is.True);
+    }
+
+    // Nor does it leave a dropped station hanging: it connects again.
+    [Test]
+    public void AHandlerThatThrowsAtADrop_ItIsConnectedAgain()
+    {
+        using var station = new StationServer(Mp3("cbr128")) { Drops = 1, DropAfter = 200_000 };
+        var thrown = 0;
+        _playback.StateChanged += (_, _) =>
+        {
+            if (_playback.ReconnectAttempt > 0 && Interlocked.Exchange(ref thrown, 1) == 0)
+            {
+                throw new InvalidOperationException("The application's own.");
+            }
+        };
+
+        _playback.Open(station.Address);
+        _playback.Play();
+        WaitUntil(() => _playback.State == AudioPlaybackState.Playing);
+        RenderInTimeUntil(() => station.Connections == 2);
+
+        Assert.That(thrown, Is.EqualTo(1));
+        Assert.That(_playback.Problem, Is.EqualTo(AudioPlaybackProblem.None));
     }
 
     [Test]

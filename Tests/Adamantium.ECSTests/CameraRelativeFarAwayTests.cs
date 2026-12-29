@@ -46,13 +46,13 @@ public class CameraRelativeFarAwayTests
         scene.Camera.Owner.Transform.Position = far;
         var parent = new Entity(null, "Parent");
         parent.Transform.Position = far + new Vector3<double>(0.02, 0, 3);
-        parent.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90));
+        parent.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90)).As<double>();
         var child = new Entity(parent, "Child");
         child.Transform.Position = new WorldPosition(1, 0.04, 0);
 
         scene.Place(parent);
 
-        var turned = Vector3F.Transform(new Vector3F(1, 0.04f, 0), parent.Transform.Rotation);
+        var turned = Vector3F.Transform(new Vector3F(1, 0.04f, 0), parent.Transform.Rotation.As<float>());
         var expected = new Vector3F(0.02f, 0, 3) + turned;
         var metadata = child.Transform.GetMetadata(scene.Camera);
         Assert.Multiple(() =>

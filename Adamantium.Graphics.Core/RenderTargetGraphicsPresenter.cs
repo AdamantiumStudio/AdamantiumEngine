@@ -4,12 +4,18 @@ namespace Adamantium.Graphics.Core;
 
 public class RenderTargetGraphicsPresenter : GraphicsPresenter
 {
+   private readonly IGraphicsDevice _device;
+
    public RenderTargetGraphicsPresenter(IGraphicsDevice graphicsDevice, PresentationParameters description,
-      string name = "") : base(graphicsDevice, description, name)
+      string name = "") : base(description, name)
    {
+      _device = graphicsDevice;
+      CreateDepthBuffer();
       CreateRenderTarget();
    }
-      
+
+   public override IGraphicsDevice GraphicsDevice => _device;
+
    // Read back, not presented: one frame is rendered and waited on, so a ring would only blur which copy holds the
    // result the caller is about to save.
    protected override int FrameCopies => 1;

@@ -7,7 +7,7 @@ internal static class ImportSettingReader
 {
     /// <summary>One of the <paramref name="allowed"/>; the first where it is not given, or is none of them, which is
     /// logged.</summary>
-    public static string ReadChoice(string sourcePath, ContentBuildContext context, string name, params string[] allowed)
+    public static string ReadOneOf(string sourcePath, ContentBuildContext context, string name, params string[] allowed)
     {
         if (!context.Parameters.TryGetValue(name, out var text) || string.IsNullOrWhiteSpace(text))
         {

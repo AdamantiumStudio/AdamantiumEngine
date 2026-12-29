@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using Adamantium.ECS;
@@ -25,7 +26,7 @@ namespace Adamantium.Engine.Scenes;
 /// The file may come from anywhere - a mod, say: an entry with an id another entry of the file or an entity of the world
 /// already has is logged and left out, a rotation that is no rotation is taken as none.
 /// </summary>
-public sealed class SceneBuilder
+public sealed partial class SceneBuilder
 {
     private const int DefaultViewWidth = 800;
     private const int DefaultViewHeight = 600;
@@ -45,18 +46,20 @@ public sealed class SceneBuilder
         this.assets = assets;
     }
 
-    /// <summary>The game's components the last build could not make - their code threw; their entries are kept.</summary>
+    /// <summary>The game's components the last build could not make - their code threw; their entries stay.</summary>
     public IReadOnlyList<GameComponentProblem> Problems { get; private set; } = [];
 
     /// <summary>Loads the models of <paramref name="scene"/>, then builds it: for a world no frame is running in. A
-    /// running universe loads with <see cref="LoadModelsAsync"/> anywhere and builds on its own thread.</summary>
+    /// running universe loads with <see cref="LoadModelsAsync(SceneFile)"/> anywhere and builds on its own thread.</summary>
     public async Task<IReadOnlyList<Entity>> Build(SceneFile scene) => Build(scene, await LoadModelsAsync(scene));
 
     /// <summary>The models <paramref name="scene"/> stands, by asset name, each loaded once, all at once; null for one
-    /// that did not load. From any thread.</summary>
+    /// that did not load. The copies of prefabs in the scene are made whole first, their prefabs loaded. From any thread.
+    /// </summary>
     public async Task<IReadOnlyDictionary<string, SceneData>> LoadModelsAsync(SceneFile scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
+        await Prefab.UnfoldAsync(scene, assets).ConfigureAwait(false);
         var loads = new Dictionary<string, Task<SceneData>>(StringComparer.Ordinal);
         foreach (var model in scene.Models)
         {
@@ -91,19 +94,73 @@ public sealed class SceneBuilder
         ArgumentNullException.ThrowIfNull(scene);
         ArgumentNullException.ThrowIfNull(models);
 
-        var byId = new Dictionary<UInt128, Entity>();
+        (scene.Environment ?? new SceneEnvironmentEntry()).ApplyTo(target.Environment);
+        target.Hud = string.IsNullOrWhiteSpace(scene.Hud) ? null : scene.Hud;
+        return PutInWorld(Make(scene, models, []));
+    }
+
+    /// <summary>Adds a copy of <paramref name="scene"/>'s entries, moved by <paramref name="offset"/>, beside what stands in the target.</summary>
+    public IReadOnlyList<Entity> Add(SceneFile scene, IReadOnlyDictionary<string, SceneData> models,
+        Vector3<double> offset)
+    {
+        ArgumentNullException.ThrowIfNull(scene);
+        ArgumentNullException.ThrowIfNull(models);
+
+        var copy = scene.CopyWithNewIds();
+        var heldTo = new HashSet<UInt128>();
+        foreach (var entry in copy.Entries())
+        {
+            if (entry.Parent == null)
+                entry.Position += offset;
+
+            foreach (var joint in entry.Joints ?? [])
+            {
+                if (joint.Connected is { } uid)
+                    heldTo.Add(uid);
+            }
+        }
+
+        // What holds to an entity left in the scene holds to it still.
+        var byId = heldTo.Count == 0
+            ? []
+            : StandingIn(target).Where(entity => heldTo.Contains(entity.Uid)).ToDictionary(entity => entity.Uid);
+        return PutInWorld(Make(copy, models, byId));
+    }
+
+    private IReadOnlyList<Entity> PutInWorld(IReadOnlyList<Entity> entities)
+    {
+        foreach (var entity in entities)
+        {
+            if (entity.Owner == null)
+                world.EntityManager.AddEntity(entity, target);
+        }
+
+        return entities;
+    }
+
+    // The entities of the scene's entries, joined to their owners but not yet to the world. One made beside the entity it
+    // is of has that one's id, and finds the parts of its models there.
+    private IReadOnlyList<Entity> Make(SceneFile scene, IReadOnlyDictionary<string, SceneData> models,
+        Dictionary<UInt128, Entity> byId, Dictionary<UInt128, Entity> beside = null)
+    {
         var made = new List<Made>();
-        var inWorld = WorldIds();
+        var inWorld = beside == null ? WorldIds() : [];
         var problems = new List<GameComponentProblem>();
         Problems = problems;
-        (scene.Environment ?? new SceneEnvironmentEntry()).ApplyTo(target.Environment);
 
-        foreach (var model in Admitted(scene.Models, byId, inWorld)) Keep(model, MakeModel(model, models), byId, made);
-        foreach (var light in Admitted(scene.Lights, byId, inWorld)) Keep(light, MakeLight(light), byId, made);
-        foreach (var camera in Admitted(scene.Cameras, byId, inWorld)) Keep(camera, MakeCamera(camera), byId, made);
-        foreach (var point in Admitted(scene.SpawnPoints, byId, inWorld)) Keep(point, MakeSpawnPoint(point), byId, made);
-        foreach (var marker in Admitted(scene.Markers, byId, inWorld)) Keep(marker, MakeMarker(marker), byId, made);
-        foreach (var shape in Admitted(scene.Shapes, byId, inWorld)) Keep(shape, MakeShape(shape), byId, made);
+        var held = TakeHeldByMissing(scene, byId);
+        foreach (var copy in Admitted(scene.Prefabs.FindAll(copy => !copy.IsWhole), byId, inWorld))
+        {
+            AddMade(copy, MakeMissing(copy, held), byId, made);
+            held = null;
+        }
+
+        foreach (var model in Admitted(scene.Models, byId, inWorld)) AddMade(model, MakeModel(model, models), byId, made);
+        foreach (var light in Admitted(scene.Lights, byId, inWorld)) AddMade(light, MakeLight(light), byId, made);
+        foreach (var camera in Admitted(scene.Cameras, byId, inWorld)) AddMade(camera, MakeCamera(camera), byId, made);
+        foreach (var point in Admitted(scene.SpawnPoints, byId, inWorld)) AddMade(point, MakeSpawnPoint(point), byId, made);
+        foreach (var marker in Admitted(scene.Markers, byId, inWorld)) AddMade(marker, MakeMarker(marker), byId, made);
+        foreach (var shape in Admitted(scene.Shapes, byId, inWorld)) AddMade(shape, MakeShape(shape), byId, made);
 
         foreach (var each in made)
         {
@@ -129,11 +186,12 @@ public sealed class SceneBuilder
                 ApplyJoints(each.Entity, each.Entry, byId);
         }
 
+        var parts = PartsOf(scene, beside ?? byId);
         foreach (var entry in scene.Components)
         {
             if (byId.TryGetValue(entry.On, out var entity))
             {
-                SceneComponents.Attach(entity, entry, world.Satellites.Get<IWorldCode>(), problems);
+                SceneComponents.Attach(entity, entry.Ids?.Translate(entry, parts) ?? entry, world.Satellites.Get<IWorldCode>(), problems);
             }
             else
             {
@@ -142,44 +200,28 @@ public sealed class SceneBuilder
             }
         }
 
+        LinkToPrefabs(scene, byId);
         var entities = new List<Entity>(made.Count);
         foreach (var each in made)
-        {
-            var entity = each.Entity;
-            entities.Add(entity);
-            if (entity.Owner == null)
-            {
-                world.EntityManager.AddEntity(entity, target);
-            }
-        }
+            entities.Add(each.Entity);
 
         return entities;
     }
 
-    // The ids of every entity of the world - in every scene, ids are the world's - roots and what stands in them.
-    private HashSet<UInt128> WorldIds()
-    {
-        var ids = new HashSet<UInt128>();
-        var stack = new Stack<Entity>();
-        foreach (var each in world.Scenes)
-        {
-            foreach (var root in each.RootEntities)
-            {
-                stack.Push(root);
-            }
-        }
+    private HashSet<UInt128> WorldIds() => world.Scenes.SelectMany(StandingIn).Select(entity => entity.Uid).ToHashSet();
 
+    private static IEnumerable<Entity> StandingIn(Scene scene)
+    {
+        var stack = new Stack<Entity>(scene.RootEntities);
         while (stack.Count > 0)
         {
             var entity = stack.Pop();
-            ids.Add(entity.Uid);
+            yield return entity;
             foreach (var part in entity.Dependencies)
             {
                 stack.Push(part);
             }
         }
-
-        return ids;
     }
 
     // The entries of a section whose ids no entry before them and no entity of the world has.
@@ -209,7 +251,7 @@ public sealed class SceneBuilder
         return admitted;
     }
 
-    private static void Keep(ScenePlacement entry, Entity entity, Dictionary<UInt128, Entity> byId, List<Made> made)
+    private static void AddMade(ScenePlacement entry, Entity entity, Dictionary<UInt128, Entity> byId, List<Made> made)
     {
         byId.Add(entry.Uid, entity);
         made.Add(new Made(entry, entity));
@@ -240,7 +282,7 @@ public sealed class SceneBuilder
     }
 
     /// <summary>Puts on <paramref name="entity"/>, made for <paramref name="entry"/>, what the entry says of it - its
-    /// place and the settings of its kind - as building it does; the components kept by type are put back by
+    /// place and the settings of its kind - as building it does; the components saved by type are put back by
     /// <see cref="ApplyComponents"/>. For a scene put back as it was. On the world's thread.</summary>
     internal static void Apply(Entity entity, ScenePlacement entry)
     {
@@ -265,13 +307,13 @@ public sealed class SceneBuilder
         }
     }
 
-    /// <summary>Makes the components of <paramref name="entity"/> kept by type those of <paramref name="entries"/> - none
+    /// <summary>Makes the components of <paramref name="entity"/> saved by type those of <paramref name="entries"/> - none
     /// for null: one of a kind not there is taken off, one there gets the entry's values, one missing is put on. On the
     /// world's thread.</summary>
     internal static void ApplyComponents(Entity entity, IReadOnlyList<SceneComponent> entries, IWorldCode code,
         List<GameComponentProblem> problems)
     {
-        var existing = KeptComponentsOf(entity);
+        var existing = SavedComponentsOf(entity);
         if (existing != null)
         {
             foreach (var component in existing)
@@ -288,7 +330,7 @@ public sealed class SceneBuilder
         var unloaded = entity.GetComponent<UnloadedComponents>();
         foreach (var entry in entries)
         {
-            // Kept as it was read - its code not loaded: no game changed it, it is there still.
+            // Held as it was read - its code not loaded: no game changed it, it is there still.
             if (SceneComponents.FindType(code, entry.Type) == null)
                 continue;
 
@@ -298,23 +340,23 @@ public sealed class SceneBuilder
             }
             else if (!HasUnloadedOfType(unloaded, entry.Type))
             {
-                // A second of a kind, or one whose code threw, is kept as it was read already: not again.
+                // A second of a kind, or one whose code threw, is held as it was read already: not again.
                 SceneComponents.Attach(entity, entry, code, problems);
             }
         }
     }
 
     // Null when there are none: most entities have none, and a game stopping puts every one back.
-    private static List<Component> KeptComponentsOf(Entity entity)
+    private static List<Component> SavedComponentsOf(Entity entity)
     {
-        List<Component> kept = null;
+        List<Component> saved = null;
         foreach (var component in entity.Components)
         {
-            if (component is Component each && SceneComponents.IsKept(each.GetType()))
-                (kept ??= []).Add(each);
+            if (component is Component each && SceneComponents.IsSaved(each.GetType()))
+                (saved ??= []).Add(each);
         }
 
-        return kept;
+        return saved;
     }
 
     private static bool HasUnloadedOfType(UnloadedComponents unloaded, string type)
@@ -379,12 +421,15 @@ public sealed class SceneBuilder
         if (entry.Type is LightType.Directional or LightType.Point or LightType.Spot)
             light.Type = entry.Type;
 
+        light.IsEnabled = entry.IsLightEnabled;
         light.Color = entry.Color;
         light.Intensity = entry.Intensity;
         light.Range = entry.Range;
         light.InnerSpotAngle = float.DegreesToRadians(entry.InnerSpotAngle);
         light.OuterSpotAngle = float.DegreesToRadians(entry.OuterSpotAngle);
         light.IsWithShadows = entry.Shadows;
+        light.SourceRadius = entry.SourceRadius;
+        light.SourceAngle = float.DegreesToRadians(entry.SourceAngle);
     }
 
     private static Entity MakeCamera(SceneCamera entry)
@@ -406,8 +451,22 @@ public sealed class SceneBuilder
         camera.Type = entry.Type;
         camera.ProjectionType = entry.Projection;
         camera.OrthoScale = entry.OrthoScale;
+        camera.ReturnsOnItsOwn = entry.ReturnsOnItsOwn;
+        camera.IsGameCamera = entry.IsGameCamera;
+        // A third-person camera round what it follows, as far as it stood: not in its middle.
+        if (entry.Type.IsThirdPerson() && entry.Distance > 0)
+            camera.Radius = entry.Distance;
+        // It looks at what it follows, as one hung under it does - not at a point of the world it was made with.
+        if (entry.Type.IsThirdPerson())
+            camera.LookPoint = null;
         // A camera's own rotation is its view, the opposite turn of the way it faces.
-        camera.Rotation = QuaternionF.Conjugate(Rotation(entry));
+        camera.Rotation = QuaternionF.Conjugate(Rotation(entry).As<float>());
+        // A free one is turned as its entity is: under an owner, it looks from there.
+        if (entry.Type == Graphics.Core.CameraType.Free)
+            entity.Transform.Rotation = Rotation(entry);
+
+        if (entry.Type.IsThirdPerson() && entry.Distance > 0)
+            camera.TakeOrbitAsGiven();
     }
 
     private static Entity MakeSpawnPoint(SceneSpawnPoint entry)
@@ -474,7 +533,7 @@ public sealed class SceneBuilder
         var type = world.Satellites.Get<IWorldCode>().FindType<ProceduralShape>(entry.Type);
         if (type == null)
         {
-            Log.Logger.Warning("Scene: the shape {Type} of {Name} is not loaded; it is kept as it was read",
+            Log.Logger.Warning("Scene: the shape {Type} of {Name} is not loaded; it stays as it was read",
                 entry.Type, entry.Name);
             return null;
         }
@@ -488,7 +547,7 @@ public sealed class SceneBuilder
         catch (Exception exception) when (exception is TargetInvocationException or TypeInitializationException)
         {
             Log.Logger.Error(exception.InnerException ?? exception,
-                "Scene: the shape {Type} of {Name} could not be made; it is kept as it was read", entry.Type, entry.Name);
+                "Scene: the shape {Type} of {Name} could not be made; it stays as it was read", entry.Type, entry.Name);
             return null;
         }
     }
@@ -516,9 +575,9 @@ public sealed class SceneBuilder
             return;
 
         List<JointEdits> named = null;
-        foreach (var kept in entry.Joints ?? [])
+        foreach (var saved in entry.Joints ?? [])
         {
-            if (kept?.ToEdits() is not { } edits)
+            if (saved?.ToEdits() is not { } edits)
             {
                 Log.Logger.Warning("Scene: a joint of {Name} is of a kind this engine does not know; it is left out",
                     entry.Name);
@@ -528,10 +587,10 @@ public sealed class SceneBuilder
             // Named, it stays even when left out below: the entity keeps the joint of that kind it has.
             (named ??= []).Add(edits);
             Entity connected = null;
-            if (kept.Connected is { } uid && !byId.TryGetValue(uid, out connected))
+            if (saved.Connected is { } uid && !byId.TryGetValue(uid, out connected))
             {
                 Log.Logger.Warning("Scene: a joint of {Name} holds to {Connected}, which the scene does not hold; it is "
-                                   + "left out", entry.Name, kept.ConnectedText);
+                                   + "left out", entry.Name, saved.ConnectedText);
                 continue;
             }
 
@@ -548,9 +607,9 @@ public sealed class SceneBuilder
     private static void ApplyPhysics(Entity entity, ScenePlacement entry)
     {
         var body = entity.GetComponent<RigidBody>();
-        if (entry.Body is { } kept)
+        if (entry.Body is { } saved)
         {
-            if (kept.ToEdits() is not { } edits)
+            if (saved.ToEdits() is not { } edits)
             {
                 Log.Logger.Warning("Scene: the body of {Name} is of a kind this engine does not know; it is left out",
                     entry.Name);
@@ -592,7 +651,7 @@ public sealed class SceneBuilder
                 PhysicsParts.SetCollider(entity, kind);
             }
 
-            // Only on a collider of that kind: one kept for a mesh it could not be fitted to has sizes of its own. A
+            // Only on a collider of that kind: one left for a mesh it could not be fitted to has sizes of its own. A
             // shape read with nothing but defaults is none.
             var wanted = shape.Collider.Shape is { } read && !read.HoldsDefaults() ? read : null;
             if (entity.GetComponent<Collider>() is { } collider && PhysicsParts.KindOf(collider) == kind
@@ -630,18 +689,18 @@ public sealed class SceneBuilder
     }
 
     // The entry's rotation made unit; none for one that is no rotation - zero, or not numbers.
-    private static QuaternionF Rotation(ScenePlacement entry)
+    private static Quaternion<double> Rotation(ScenePlacement entry)
     {
         var rotation = entry.Rotation;
         var lengthSquared = rotation.LengthSquared();
-        if (!float.IsFinite(lengthSquared) || lengthSquared < 1e-12f)
+        if (!double.IsFinite(lengthSquared) || lengthSquared < 1e-12)
         {
             Log.Logger.Warning("Scene: {Name} has the rotation {Rotation}, which is none; it faces as it is",
                 entry.Name, entry.RotationText);
-            return QuaternionF.Identity;
+            return Quaternion<double>.Identity;
         }
 
-        return rotation.IsNormalized ? rotation : QuaternionF.Normalize(rotation);
+        return rotation.IsNormalized ? rotation : Quaternion<double>.Normalize(rotation);
     }
 
     // Whether owner is entity or stands in it: a file whose parents go round in a circle puts no entity in itself.

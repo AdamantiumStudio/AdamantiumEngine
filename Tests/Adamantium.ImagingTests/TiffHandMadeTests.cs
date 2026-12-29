@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using Adamantium.Imaging;
 using Adamantium.Imaging.Tiff;
-using Adamantium.Vulkan.Core;
 using NUnit.Framework;
 using static Adamantium.ImagingTests.HandMadeTiff;
 
@@ -47,7 +46,7 @@ public class TiffHandMadeTests
         var bitmap = TiffImage.Load(file);
         var pixels = bitmap.GetRawPixels(0);
 
-        Assert.That(bitmap.PixelFormat, Is.EqualTo((SurfaceFormat)Format.R32_SINT));
+        Assert.That(bitmap.Format, Is.EqualTo((SurfaceFormat)PixelFormat.R32_SINT));
         Assert.That((BinaryPrimitives.ReadInt32LittleEndian(pixels), BinaryPrimitives.ReadInt32LittleEndian(pixels.AsSpan(4))),
             Is.EqualTo((-1, 1)));
     }
@@ -72,7 +71,7 @@ public class TiffHandMadeTests
 
         var bitmap = TiffImage.Load(file);
 
-        Assert.That(bitmap.PixelFormat, Is.EqualTo((SurfaceFormat)Format.R64_SINT));
+        Assert.That(bitmap.Format, Is.EqualTo((SurfaceFormat)PixelFormat.R64_SINT));
         Assert.That(bitmap.GetRawPixels(0), Is.EqualTo(data));
     }
 

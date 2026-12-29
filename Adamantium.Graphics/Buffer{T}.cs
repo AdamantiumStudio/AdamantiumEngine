@@ -1,7 +1,6 @@
 using System;
 using Adamantium.Core;
 using Adamantium.Graphics.Core;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics
 {
@@ -12,14 +11,14 @@ namespace Adamantium.Graphics
     public class Buffer<T> : Buffer where T : struct
     {
         internal Buffer(IGraphicsDevice device, BufferUsageFlags bufferFlags, DataPointer dataPointer,
-            MemoryPropertyFlags memoryFlags, SharingMode sharingMode = SharingMode.Exclusive)
-            : base(device, bufferFlags, dataPointer, memoryFlags, sharingMode)
+            MemoryPropertyFlags memoryFlags)
+            : base(device, bufferFlags, dataPointer, memoryFlags)
         {
         }
 
-        internal Buffer(IGraphicsDevice device, BufferCreateInfo bufferInfo, ulong count,
+        internal Buffer(IGraphicsDevice device, BufferUsageFlags bufferFlags, ulong size, ulong count,
             MemoryPropertyFlags memoryFlags)
-            : base(device, bufferInfo, count, memoryFlags)
+            : base(device, bufferFlags, size, count, memoryFlags)
         {
         }
 
@@ -27,7 +26,7 @@ namespace Adamantium.Graphics
         /// Gets the content of this texture to an array of data.
         /// </summary>
         /// <returns>An array of data.</returns>
-        /// <remarks>This method is only working when called from the main thread that is accessing the main <see cref="GraphicsDevice" />.
+        /// <remarks>This method is only working when called from the main thread that is accessing the main <see cref="IGraphicsDevice"/>.
         /// This method creates internally a staging resource if this texture is not already a staging resource, copies to it and map it to memory. Use method with explicit staging resource
         /// for optimal performances.</remarks>
         public T[] GetData()

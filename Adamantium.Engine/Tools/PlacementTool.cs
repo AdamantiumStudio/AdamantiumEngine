@@ -13,7 +13,8 @@ namespace Adamantium.Engine.Tools;
 
 /// <summary>
 /// Places a new object with the mouse: a ghost of it hangs on the pointer while the pointer is over the scene, resting
-/// on the surface under it - a scene entity, or the ground grid as far as it is drawn. A view along the ground - a flat
+/// on the surface under it - a scene entity, or the ground grid as far as it is drawn - upright: on a gravity source,
+/// its up away from the middle of that. A view along the ground - a flat
 /// side view, or an eye standing on it - never meets the ground ahead: there the ghost goes on the ground under what the
 /// pointer shows at the camera's focus. With no surface under the pointer - above the horizon, past the grid - it hangs
 /// on the pointer at the depth it last touched one in this view, paler, and a click places nothing: it goes down only
@@ -29,6 +30,7 @@ public sealed class PlacementTool : PointerTool
     private readonly float lowest;
     private bool finished;
     private bool onSurface;
+    private bool snapped;
     private UniverseOutput _guidedOutput;
     private Vector2F _guidedPixel;
     private bool _placeRequested;
@@ -47,6 +49,10 @@ public sealed class PlacementTool : PointerTool
     /// <summary>Where the ghost's origin stands now, in the world, or null while the pointer is off the scene.</summary>
     public WorldPosition? Position { get; private set; }
 
+    /// <summary>The turn that stands the ghost upright there, to be made after its own: none but on a gravity source
+    /// (<see cref="IGravitySource"/>), whose up is away from its middle.</summary>
+    public Quaternion<double> Turn { get; private set; } = Quaternion<double>.Identity;
+
     /// <summary>Whether a click places the ghost where it is: on a surface - on a scene entity for
     /// <see cref="NeedsSomethingUnder"/> - not hanging on the pointer.</summary>
     public bool CanPlace => Position != null && onSurface && (!NeedsSomethingUnder || Under != null);
@@ -63,6 +69,8 @@ public sealed class PlacementTool : PointerTool
     /// scene shows by an icon; null for none.</summary>
     public Entity Icon { get; init; }
 
+    public IPlacementSnap Snap { get; init; }
+
     /// <summary>The scene of the output the ghost stands over - what is placed goes into it; null while over none.
     /// </summary>
     public Scene Scene { get; private set; }
@@ -77,9 +85,11 @@ public sealed class PlacementTool : PointerTool
     public override void Update(AppTime appTime)
     {
         Position = null;
+        Turn = Quaternion<double>.Identity;
         Under = null;
         Scene = null;
         onSurface = false;
+        snapped = false;
         if (finished)
         {
             return;
@@ -151,11 +161,17 @@ public sealed class PlacementTool : PointerTool
         // On what the output it is placed over shows.
         var scene = _guidedOutput?.Scene ?? Tools.Scene;
         Scene = scene;
-        if (TryFindSurface(scene.RootEntities, Ground(), camera, ray, out var point, out var hit))
+        if (Snap != null && Snap.TrySnap(scene, ray, out var point))
+        {
+            onSurface = true;
+            snapped = true;
+        }
+        else if (TryFindSurface(scene.RootEntities, Ground(), camera, ray, out point, out var hit))
         {
             onSurface = true;
             if (hit != null)
             {
+                Turn = UprightTurn(hit, point);
                 Under = Modifier(Keys.Alt) ? RootOf(hit) : hit;
                 if (NeedsSomethingUnder)
                 {
@@ -170,25 +186,36 @@ public sealed class PlacementTool : PointerTool
                 lastDepth = null;
             }
 
-            point = Along(ray.Ray, camera, lastDepth ?? GroundBelowDepth(camera, pointer) ?? ViewDepth(camera));
+            // A degenerate view - no size, a depth of NaN for a frame - places nothing and leaves nothing behind it.
+            var depth = lastDepth ?? GroundBelowDepth(camera, pointer) ?? ViewDepth(camera);
+            if (!double.IsFinite(depth))
+            {
+                onSurface = false;
+                return;
+            }
+
+            point = Along(ray.Ray, camera, depth);
         }
 
-        if (onSurface)
+        if (onSurface && !snapped)
         {
             var depth = Vector3<double>.Dot(point - camera.WorldPosition, camera.Forward.As<double>());
             lastDepth = IsFlat(camera) ? depth : Math.Max(depth, camera.ZNear * 2);
             depthCamera = camera;
         }
 
-        var position = RestOn(point, lowest);
+        var position = snapped ? point : RestOn(point, lowest, Turn);
         Position = position;
+        var turn = Matrix4x4.CreateFromQuaternion(Turn.As<float>());
         var cameras = Tools.Observatory.CurrentCameras;
         var iconPixels = Find<EntityIcons>()?.Pixels ?? EntityIcons.DefaultPixels;
         for (int i = 0; i < cameras.Count; i++)
         {
             if (Ghost != null)
             {
-                PlaceGhost(Ghost, Matrix4x4.CreateTranslation<float>(position.OffsetFrom(cameras[i].WorldPosition)), cameras[i]);
+                PlaceGhost(Ghost,
+                    turn * Matrix4x4.CreateTranslation<float>(position.OffsetFrom(cameras[i].WorldPosition)),
+                    cameras[i]);
             }
 
             if (Icon != null)
@@ -444,11 +471,34 @@ public sealed class PlacementTool : PointerTool
         return Math.Max(depth, camera.ZNear * 2);
     }
 
-    /// <summary>Where an object's origin stands for its lowest point, <paramref name="lowest"/> in its own space, to rest
-    /// on <paramref name="point"/>; up is -Y, so the lowest point has the largest y.</summary>
-    public static WorldPosition RestOn(WorldPosition point, float lowest)
+    /// <summary>Where an object's origin stands for its lowest point, <paramref name="lowest"/> in its own space, to
+    /// rest on <paramref name="point"/>, stood there by <paramref name="turn"/>; up is -Y, so the lowest point has the
+    /// largest y.</summary>
+    public static WorldPosition RestOn(WorldPosition point, float lowest, Quaternion<double> turn)
     {
-        return point - new Vector3<double>(0, lowest, 0);
+        return point - Vector3<double>.Transform(new Vector3<double>(0, lowest, 0), turn);
+    }
+
+    /// <summary>The turn that stands what is upright in the world, up being -Y, upright at <paramref name="point"/> on
+    /// <paramref name="under"/>: away from the middle of the gravity source that is or stands in; none on another.
+    /// </summary>
+    public static Quaternion<double> UprightTurn(Entity under, WorldPosition point)
+    {
+        for (var at = under; at != null; at = at.Owner)
+        {
+            foreach (var component in at.Components)
+            {
+                if (component is not IGravitySource { IsEnabled: true })
+                    continue;
+
+                var up = point - at.Transform.WorldPosition;
+                return up.LengthSquared() > 0
+                    ? Quaternion.CreateBetween(-Vector3<double>.UnitY, Vector3<double>.Normalize(up))
+                    : Quaternion<double>.Identity;
+            }
+        }
+
+        return Quaternion<double>.Identity;
     }
 
     protected override void OnDetached()

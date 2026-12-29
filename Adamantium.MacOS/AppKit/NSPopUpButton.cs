@@ -1,14 +1,14 @@
 using System;
-using Adamantium.MacOS.CoreGraphics;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.CoreGraphics;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
 /// <summary>A button that opens a list and shows what was chosen of it. Main thread only.</summary>
 public static unsafe class NSPopUpButton
 {
-    private static readonly IntPtr Class = ObjCFrameworks.GetClass("NSPopUpButton");
+    private static readonly IntPtr Class = AppKitFramework.GetClass("NSPopUpButton");
     private static readonly IntPtr InitSelector = ObjCRuntime.RegisterSelector("initWithFrame:pullsDown:");
     private static readonly IntPtr MenuSelector = ObjCRuntime.RegisterSelector("menu");
     private static readonly IntPtr SelectSelector = ObjCRuntime.RegisterSelector("selectItemAtIndex:");

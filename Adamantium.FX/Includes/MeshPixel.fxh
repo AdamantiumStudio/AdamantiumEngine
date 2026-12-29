@@ -2,6 +2,7 @@
 // reads of its surface. Both lighting models share it.
 
 #include "ColorSpaces.fxh"
+#include "Normals.fxh"
 #include "Skinning.fxh"
 
 // A map slot or texture index that names no texture.
@@ -43,9 +44,15 @@ struct MeshInstance
         return mul(position, world);
     }
 
-    float3 Turned(float3 normal)
+    float3 TurnedNormal(float3 normal)
     {
-        return mul(normal, (float3x3)world);
+        return TurnNormal(normal, (float3x3)world);
+    }
+
+    // Along the surface, as a tangent is.
+    float3 Turned(float3 way)
+    {
+        return mul(way, (float3x3)world);
     }
 };
 
@@ -64,7 +71,8 @@ struct MESH_VERTEX
 
 struct LIT_PIXEL
 {
-    float4 position : SV_POSITION;
+    // Alike to the last bit in every shader that places a vertex alike: what the depth pass leaves is tested against.
+    [vk::invariant] float4 position : SV_POSITION;
     float3 viewPosition : TEXCOORD0;
     float3 viewNormal : NORMAL;
     // xyz: the mesh's tangent in view space, none where the mesh has none; w: which way its bitangent goes.
@@ -119,15 +127,20 @@ void CutOut(LIT_PIXEL input, float surfaceAlpha)
     clip(surfaceAlpha * input.albedo.a - input.alphaCutoff);
 }
 
+// A normal, unit length, on the side of the triangle the eye sees; across is square to the triangle, either way.
+float3 SeenNormal(float3 normal, float3 toEye, float3 across)
+{
+    float3 n = dot(normal, normal) > 1e-8f ? normalize(normal) : toEye;
+    float3 seen = dot(across, toEye) < 0.0f ? -across : across;
+    return dot(n, seen) < 0.0f ? -n : n;
+}
+
 // The surface's normal, unit length; turned over when the eye sees the back of the triangle - a two-sided surface's back
 // lit as its front. Which side is seen comes from how the position changes across the pixel, not from the normal: a
 // smooth normal leans away from the eye on a slope still seen from the front, and turning it there lit it from below.
 float3 FacingNormal(float3 normal, float3 toEye, float3 position)
 {
-    float3 n = dot(normal, normal) > 1e-8f ? normalize(normal) : toEye;
-    float3 across = cross(ddx(position), ddy(position));
-    float3 seen = dot(across, toEye) < 0.0f ? -across : across;
-    return dot(n, seen) < 0.0f ? -n : n;
+    return SeenNormal(normal, toEye, cross(ddx(position), ddy(position)));
 }
 
 MeshInstance InstanceOf(uint instanceId)
@@ -135,14 +148,21 @@ MeshInstance InstanceOf(uint instanceId)
     return Instances[InstanceBase + instanceId];
 }
 
+// Where a vertex of a copy goes on the screen: worked out alike by every pass, so the depth one leaves is the depth another
+// tests against.
+float4 OnScreen(float4 placed)
+{
+    return mul(placed, viewProjection);
+}
+
 // A vertex of a copy, at a position and with a normal and a tangent already in the mesh's own space.
 LIT_PIXEL LitOf(MeshInstance instance, uint at, float4 position, float3 normal, float4 tangent, float2 uv)
 {
     LIT_PIXEL output;
     float4 placed = instance.Placed(position);
-    output.position = mul(placed, viewProjection);
+    output.position = OnScreen(placed);
     output.viewPosition = mul(placed, view).xyz;
-    output.viewNormal = mul(instance.Turned(normal), (float3x3)view);
+    output.viewNormal = mul(instance.TurnedNormal(normal), (float3x3)view);
     // A mirrored copy turns its normal's cross with its tangent the other way, but not its bitangent.
     float mirrored = determinant((float3x3)instance.world) < 0.0f ? -1.0f : 1.0f;
     output.viewTangent = float4(mul(instance.Turned(tangent.xyz), (float3x3)view), tangent.w * mirrored);
@@ -169,19 +189,46 @@ LIT_PIXEL LitSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
     float4x4 skin = SkinOf(Palettes + instance.slots.x, instance.slots.y, input.jointIndices,
         input.jointWeights);
     return LitOf(instance, InstanceBase + instanceId, mul(float4(input.position.xyz, 1.0f), skin),
-        mul(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0);
+        TurnNormal(input.normal, (float3x3)skin), float4(mul(input.tan.xyz, (float3x3)skin), input.tan.w), input.uv0);
+}
+
+struct DEPTH_PIXEL
+{
+    [vk::invariant] float4 position : SV_POSITION;
+};
+
+// The vertex of Lit_VS, its place alone: for the depth.
+[shader("vertex")]
+DEPTH_PIXEL Depth_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
+{
+    DEPTH_PIXEL output;
+    output.position = OnScreen(InstanceOf(instanceId).Placed(float4(input.position.xyz, 1.0f)));
+    return output;
+}
+
+// The vertex of LitSkinned_VS, its place alone: for the depth.
+[shader("vertex")]
+DEPTH_PIXEL DepthSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
+{
+    MeshInstance instance = InstanceOf(instanceId);
+    float4x4 skin = SkinOf(Palettes + instance.slots.x, instance.slots.y, input.jointIndices, input.jointWeights);
+    DEPTH_PIXEL output;
+    output.position = OnScreen(instance.Placed(mul(float4(input.position.xyz, 1.0f), skin)));
+    return output;
 }
 
 // A see-through pixel, in any order with the others over it (weighted blended order-independent transparency, McGuire
 // and Bavoil 2013): its color and alpha, weighted, summed into the first target; its alpha laid over the coverage in the
 // second, 1 - the product of (1 - alpha). The weight, their equation (7), favours the near layers at the scale of metres;
-// it stops at 300 and a layer's light at 16, so a dozen bright layers at the eye still fit a half float.
+// it stops at 300 and a layer's light at 16, so a dozen bright layers at the eye still fit a half float. How deep in
+// the view it lies, as far as a half float goes, is laid over beside the coverage, as much as it covers: for what lies
+// between the eye and it.
 WEIGHTED_PIXEL Weighted(float3 lit, float alpha, float viewDepth)
 {
     float depth = abs(viewDepth);
     float weight = alpha * clamp(10.0f / (1e-5f + pow(depth / 5.0f, 2.0f) + pow(depth / 200.0f, 6.0f)), 1e-2f, 3e2f);
     WEIGHTED_PIXEL output;
     output.accumulated = float4(min(lit, 16.0f) * alpha, alpha) * weight;
-    output.coverage = float4(alpha, 0.0f, 0.0f, alpha);
+    output.coverage = float4(alpha, alpha * min(depth, 6e4f), 0.0f, alpha);
     return output;
 }

@@ -10,7 +10,7 @@ public interface IAudioOutput : IDisposable
     /// <summary>Why it is <see cref="AudioOutputState.Silent"/>; null while it is heard.</summary>
     string DeviceProblem { get; }
 
-    /// <summary>How much sound is kept ready, as the device gave it; zero until started.</summary>
+    /// <summary>How much sound is buffered ahead, as the device gave it; zero until started.</summary>
     TimeSpan Buffer { get; }
 
     /// <summary>What happened since the output was started.</summary>

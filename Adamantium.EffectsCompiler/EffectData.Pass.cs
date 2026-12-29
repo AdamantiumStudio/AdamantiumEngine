@@ -46,6 +46,10 @@ public sealed partial class EffectData
             DescriptorCount = DescriptorCount
         };
 
+        /// <summary>How many textures with samplers the pass reads.</summary>
+        public int CountTexturesWithSamplers() =>
+            Resources.Count(resource => resource.Type == EffectParameterType.TextureWithSampler);
+
         public override string ToString() => $"Pass: [{Name}], Stages({Stages.Count}), HitGroups({HitGroups.Count})";
     }
 }

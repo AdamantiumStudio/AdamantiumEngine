@@ -1,7 +1,6 @@
 using System;
 using System.Buffers.Binary;
 using System.IO;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Imaging.Bmp;
 
@@ -15,7 +14,7 @@ public static class BmpEncoder
     {
         int width = (int)image.Width, height = (int)image.Height;
         var rgba = image.GetRgba8Pixels()
-                   ?? throw new NotSupportedException($"BMP is not written from {(Format)image.PixelFormat} pixels.");
+                   ?? throw new NotSupportedException($"BMP is not written from {(PixelFormat)image.Format} pixels.");
         var opaque = true;
         for (var i = 3; i < rgba.Length && opaque; i += 4)
         {

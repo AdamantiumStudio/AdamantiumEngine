@@ -34,7 +34,7 @@ internal sealed partial class PhysicsWorld
         joint.Generation++;
         joint.Kind = description.Kind;
         // The solver measures its second body against its first: the description's first body moves against its
-        // second, or the world, so they are kept the other way round.
+        // second, or the world, so they are stored the other way round.
         joint.First = second;
         joint.Second = first;
         joint.CollideConnected = description.CollideConnected;
@@ -141,7 +141,7 @@ internal sealed partial class PhysicsWorld
         var axis = Vector3F.Normalize(description.Axis);
         var reference = AxisMath.GetPerpendicular(axis);
         var pointOnFirst = joint.Kind == JointKind.Distance ? description.SecondPoint : description.Point;
-        // The world holds the joint from where its point stands, so the point is kept as a world position, not as an
+        // The world holds the joint from where its point stands, so the point is stored as a world position, not as an
         // offset in float from the world's origin.
         joint.WorldAnchor = joint.First == NoBody ? pointOnFirst : WorldPosition.Zero;
         var firstPose = joint.First != NoBody ? _bodies[joint.First].OriginPose : new Pose(joint.WorldAnchor);

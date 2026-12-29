@@ -222,7 +222,7 @@ internal sealed class Mp3Layer3
             return;
         }
 
-        // The four groups of bands: kept from the first granule where its scfsi says.
+        // The four groups of bands: reused from the first granule where its scfsi says.
         ReadGroup(ref bits, longs, 0, 6, slen1, granule == 1 && _scfsi[channel * 4]);
         ReadGroup(ref bits, longs, 6, 11, slen1, granule == 1 && _scfsi[channel * 4 + 1]);
         ReadGroup(ref bits, longs, 11, 16, slen2, granule == 1 && _scfsi[channel * 4 + 2]);
@@ -230,9 +230,9 @@ internal sealed class Mp3Layer3
         longs[21] = 0;
     }
 
-    private static void ReadGroup(ref Mp3Bits bits, int[] scalefactors, int from, int to, int length, bool kept)
+    private static void ReadGroup(ref Mp3Bits bits, int[] scalefactors, int from, int to, int length, bool reused)
     {
-        if (kept)
+        if (reused)
         {
             return;
         }
@@ -684,7 +684,7 @@ internal sealed class Mp3Layer3
         }
     }
 
-    // 2.4.3.4.10.3, the polyphase synthesis filter: each time's 32 subbands to 32 samples. Its 1024 values are kept
+    // 2.4.3.4.10.3, the polyphase synthesis filter: each time's 32 subbands to 32 samples. Its 1024 values are stored
     // twice over, so that those it reads are one run, however the newest lie.
     private void Synthesize(int channel, Span<float> samples, int channels)
     {

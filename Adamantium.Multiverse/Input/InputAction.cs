@@ -11,7 +11,8 @@ public sealed class InputAction
 {
     private const float ButtonPressPoint = 0.5f;
 
-    private readonly InputBinding[] defaultBindings;
+    private readonly InputBinding[] codeBindings;
+    private InputBinding[] defaultBindings;
     private InputBinding[] bindings;
 
     public InputAction(string name, InputActionType type, params InputBinding[] defaultBindings)
@@ -25,8 +26,9 @@ public sealed class InputAction
 
         Name = name;
         Type = type;
-        this.defaultBindings = defaultBindings ?? [];
-        bindings = this.defaultBindings;
+        codeBindings = defaultBindings ?? [];
+        this.defaultBindings = codeBindings;
+        bindings = codeBindings;
     }
 
     public string Name { get; }
@@ -39,6 +41,8 @@ public sealed class InputAction
     /// <summary>"Map.Action": the name overrides are saved under.</summary>
     public string FullName => Map == null ? Name : $"{Map.Name}.{Name}";
 
+    /// <summary>What it is on until it is rebound: what its map's <see cref="InputActionMap.Scheme"/> says, or else the
+    /// code.</summary>
     public IReadOnlyList<InputBinding> DefaultBindings => defaultBindings;
 
     public IReadOnlyList<InputBinding> Bindings => bindings;
@@ -75,6 +79,18 @@ public sealed class InputAction
     public void ResetBindings()
     {
         bindings = defaultBindings;
+    }
+
+    /// <summary>Takes <paramref name="scheme"/>'s bindings as the defaults, the code's where it says nothing; one
+    /// rebound stays as it is.</summary>
+    internal void Follow(InputScheme scheme)
+    {
+        var rebound = IsRebound;
+        defaultBindings = scheme != null && scheme.TryGet(FullName, out var said) ? [.. said] : codeBindings;
+        if (!rebound)
+        {
+            bindings = defaultBindings;
+        }
     }
 
     internal void Evaluate(in InputReader reader, HashSet<InputControl> consumed, List<InputControl> used,

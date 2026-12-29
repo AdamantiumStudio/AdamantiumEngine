@@ -100,17 +100,17 @@ public class ScreenshotRenderingServiceTests
     }
 
     [Test]
-    public void AScreenshotCancelledBeforeItIsTaken_IsLeftOut_AndTheNextIsTaken()
+    public void AScreenshotCanceledBeforeItIsTaken_IsLeftOut_AndTheNextIsTaken()
     {
         using var cancel = new System.Threading.CancellationTokenSource();
-        var cancelled = _screenshots.Enqueue(LoadFigure(), cancel.Token);
+        var canceled = _screenshots.Enqueue(LoadFigure(), cancel.Token);
         cancel.Cancel();
 
         var next = Take(LoadFigure());
 
         Assert.Multiple(() =>
         {
-            Assert.That(cancelled.IsCanceled, Is.True);
+            Assert.That(canceled.IsCanceled, Is.True);
             Assert.That(next, Is.Not.Null);
             Assert.That(_screenshots.IsActive, Is.False);
         });

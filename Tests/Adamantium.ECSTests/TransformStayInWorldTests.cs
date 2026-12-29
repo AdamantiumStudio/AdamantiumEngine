@@ -17,11 +17,11 @@ public class TransformStayInWorldTests
         var world = new EntityWorld(new AdamantiumDependencyContainer(), new Satellites());
         var group = new Entity(null, "Group");
         group.Transform.Position = new WorldPosition(5, -1, 2);
-        group.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90f));
+        group.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90f)).As<double>();
         group.Transform.ScaleFactor = new Vector3F(2);
         var entity = new Entity(null, "Entity");
         entity.Transform.Position = new WorldPosition(1, 2, 3);
-        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, 0.4f);
+        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, 0.4f).As<double>();
         world.EntityManager.AddEntity(group);
         world.EntityManager.AddEntity(entity);
         world.ForceUpdate();
@@ -53,7 +53,7 @@ public class TransformStayInWorldTests
         var world = new EntityWorld(new AdamantiumDependencyContainer(), new Satellites());
         var group = new Entity(null, "Group");
         group.Transform.Position = far + new Vector3<double>(5, -1, 2);
-        group.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90f));
+        group.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(90f)).As<double>();
         var entity = new Entity(null, "Entity");
         entity.Transform.Position = far + new Vector3<double>(1.003, 2, 3);
         world.EntityManager.AddEntity(group);
@@ -76,7 +76,7 @@ public class TransformStayInWorldTests
         });
     }
 
-    // Its shape is its own: a pivot turned under an uneven scale, a mirror - kept as they are, only the group's turn and
+    // Its shape is its own: a pivot turned under an uneven scale, a mirror - left as they are, only the group's turn and
     // even scale joining in.
     [TestCase(false)]
     [TestCase(true)]
@@ -85,21 +85,21 @@ public class TransformStayInWorldTests
         var world = new EntityWorld(new AdamantiumDependencyContainer(), new Satellites());
         var group = new Entity(null, "Group");
         group.Transform.Position = new WorldPosition(5, 0, 0);
-        group.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, 0.7f);
+        group.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, 0.7f).As<double>();
         group.Transform.ScaleFactor = new Vector3F(1.5f);
         var entity = new Entity(null, "Entity");
         entity.Transform.ScaleFactor = mirrored ? new Vector3F(-1, 1, 1) : new Vector3F(3, 1, 1);
-        entity.Transform.PivotRotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, float.DegreesToRadians(45f));
+        entity.Transform.PivotRotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, float.DegreesToRadians(45f)).As<double>();
         entity.Transform.Position = new WorldPosition(1, 2, 0);
         world.EntityManager.AddEntity(group);
         world.EntityManager.AddEntity(entity);
         world.ForceUpdate();
         var standing = entity.Transform.GetWorldMatrixF(WorldPosition.Zero);
 
-        var kept = entity.Transform.StayInWorldUnder(group);
+        var stays = entity.Transform.StayInWorldUnder(group);
         world.EntityManager.SetOwner(entity, group);
 
-        Assert.That(kept, Is.True);
+        Assert.That(stays, Is.True);
         AssertSame(entity.Transform.GetWorldMatrixF(WorldPosition.Zero), standing, mirrored ? "mirrored" : "pivot turned");
     }
 
@@ -111,11 +111,11 @@ public class TransformStayInWorldTests
         var entity = new Entity(null, "Entity");
         entity.Transform.Position = new WorldPosition(1, 2, 3);
 
-        var kept = entity.Transform.StayInWorldUnder(group);
+        var stays = entity.Transform.StayInWorldUnder(group);
 
         Assert.Multiple(() =>
         {
-            Assert.That(kept, Is.False);
+            Assert.That(stays, Is.False);
             Assert.That(entity.Transform.Position, Is.EqualTo(new WorldPosition(1, 2, 3)));
         });
     }

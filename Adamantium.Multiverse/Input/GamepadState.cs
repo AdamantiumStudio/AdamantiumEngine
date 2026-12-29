@@ -18,4 +18,8 @@ public struct GamepadState
     public float LeftTrigger;
 
     public float RightTrigger;
+
+    /// <summary>Whether nothing is pressed, pulled or tilted.</summary>
+    public readonly bool IsAtRest => Buttons == GamepadButton.None &&
+        LeftThumb == Vector2F.Zero && RightThumb == Vector2F.Zero && LeftTrigger == 0 && RightTrigger == 0;
 }

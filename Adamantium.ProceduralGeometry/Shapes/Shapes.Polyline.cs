@@ -24,7 +24,7 @@ namespace Adamantium.ProceduralGeometry.Shapes
                     length += (points[i + 1] - points[i]).Length();
                 }
 
-                var travelled = 0.0;
+                var traveled = 0.0;
                 for (int i = 0; i < points.Length - 1; ++i)
                 {
                     var startPoint = points[i];
@@ -40,9 +40,9 @@ namespace Adamantium.ProceduralGeometry.Shapes
                     vertexArray.Add(new Vector3<double>(startPoint + half, 0));
                     vertexArray.Add(new Vector3<double>(endPoint + half, 0));
 
-                    var from = length > 0 ? (float)(travelled / length) : 0;
-                    travelled += direction.Length();
-                    var to = length > 0 ? (float)(travelled / length) : 0;
+                    var from = length > 0 ? (float)(traveled / length) : 0;
+                    traveled += direction.Length();
+                    var to = length > 0 ? (float)(traveled / length) : 0;
                     uvs.Add(new Vector2F(from, 0));
                     uvs.Add(new Vector2F(to, 0));
                     uvs.Add(new Vector2F(from, 1));

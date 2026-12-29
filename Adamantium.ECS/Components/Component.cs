@@ -53,6 +53,20 @@ namespace Adamantium.ECS.Components
             owner?.NoteChanged();
         }
 
+        /// <summary>Sets <paramref name="field"/>, settings this component has, and raises the change if they are others:
+        /// true then. A change in the settings counts as the component's from then on.</summary>
+        protected bool SetSettings<T>(ref T field, T value, [CallerMemberName] string propertyName = "")
+            where T : ComponentSettings
+        {
+            if (!ComponentSettings.Replace(ref field, value, OnSettingsChanged))
+                return false;
+
+            RaisePropertyChanged(propertyName);
+            return true;
+        }
+
+        private void OnSettingsChanged() => owner?.NoteChanged();
+
         /// <summary>Says a value worked out from others changed: those others already counted as the entity's change,
         /// so this one does not count again.</summary>
         protected void RaiseWorkedOutChanged(string propertyName) => base.RaisePropertyChanged(propertyName);
@@ -178,7 +192,7 @@ namespace Adamantium.ECS.Components
 
                 var property = clonedProperties[propertyInfo.Name];
                 var value = propertyInfo.GetValue(this);
-                property.SetValue(clone, value);
+                property.SetValue(clone, value is ComponentSettings settings ? settings.Copy() : value);
             }
         }
 

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Core.Extensions;
+using Adamantium.Graphics.Vulkan;
 using Adamantium.Imaging;
 using Adamantium.Vulkan.Core;
 using NUnit.Framework;
@@ -28,18 +29,17 @@ public class GrowingTextureArrayTests
             ArrayLayers = layers,
             MipLevels = levels,
             Samples = MSAALevel.None,
-            Format = Format.R8G8B8A8_UNORM,
-            InitialLayout = ImageLayout.Undefined,
-            DesiredImageLayout = ImageLayout.ShaderReadOnlyOptimal,
-            ImageType = ImageType._2d,
-            ImageAspect = ImageAspectFlagBits.ColorBit,
-            Usage = ImageUsageFlagBits.SampledBit | ImageUsageFlagBits.TransferDstBit | ImageUsageFlagBits.TransferSrcBit,
+            Format = PixelFormat.R8G8B8A8_UNORM,
+            InitialLayout = TextureLayout.Undefined,
+            DesiredImageLayout = TextureLayout.ShaderRead,
+            ImageAspect = TextureAspects.Color,
+            Usage = TextureUsage.Sampled | TextureUsage.CopyDestination | TextureUsage.CopySource,
             Dimension = TextureDimension.Texture2D,
         };
         return new GrowingTextureArray(device, description, maxCapacity);
     }
 
-    private static void Fill(IGraphicsDevice device, Texture texture, uint layer, byte r, byte g, byte b)
+    private static void Fill(IGraphicsDevice device, ITexture texture, uint layer, byte r, byte g, byte b)
     {
         var pixels = new byte[Size * Size * 4];
         for (var i = 0; i < pixels.Length; i += 4)
@@ -52,8 +52,9 @@ public class GrowingTextureArrayTests
 
         using var buffer = Buffer.New(device, pixels, BufferUsageFlags.TransferSrc,
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
-        texture.TransitionImageLayout(ImageLayout.TransferDstOptimal);
-        var commandBuffer = device.BeginSingleTimeCommand();
+        texture.TransitionImageLayout(TextureLayout.CopyDestination);
+        var vulkan = GpuFixture.Main.DeviceOf(device);
+        var commandBuffer = vulkan.BeginSingleTimeCommand();
         var region = new BufferImageCopy
         {
             ImageSubresource = new ImageSubresourceLayers
@@ -64,12 +65,12 @@ public class GrowingTextureArrayTests
             },
             ImageExtent = new Extent3D { Width = Size, Height = Size, Depth = 1 },
         };
-        commandBuffer.CopyBufferToImage(buffer, texture, ImageLayout.TransferDstOptimal, 1, region);
-        device.EndSingleTimeCommand(commandBuffer);
-        texture.TransitionImageLayout(ImageLayout.ShaderReadOnlyOptimal);
+        commandBuffer.CopyBufferToImage(buffer.GetBuffer(), texture.GetImage(), ImageLayout.TransferDstOptimal, 1, region);
+        vulkan.EndSingleTimeCommand(commandBuffer);
+        texture.TransitionImageLayout(TextureLayout.ShaderRead);
     }
 
-    private static byte[] FirstPixel(Texture texture, uint layer)
+    private static byte[] FirstPixel(ITexture texture, uint layer)
     {
         using var image = texture.ToImage(layer);
         var pixel = new byte[4];
@@ -161,7 +162,7 @@ public class GrowingTextureArrayTests
         Assert.That(ReadLevel(device, array.Texture, 1), Is.EqualTo(new byte[] { 0, 0, 255, 255 }));
     }
 
-    private static void FillLevel(IGraphicsDevice device, Texture texture, uint level, byte[] color)
+    private static void FillLevel(IGraphicsDevice device, ITexture texture, uint level, byte[] color)
     {
         var side = Size >> (int)level;
         var pixels = new byte[side * side * 4];
@@ -172,30 +173,35 @@ public class GrowingTextureArrayTests
 
         using var buffer = Buffer.New(device, pixels, BufferUsageFlags.TransferSrc,
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
-        var commandBuffer = device.BeginSingleTimeCommand();
-        device.InsertImageMemoryBarrier(commandBuffer, texture, 0, AccessFlagBits2.TransferWriteBit, ImageLayout.Undefined,
-            ImageLayout.TransferDstOptimal, PipelineStageFlagBits2.TopOfPipeBit, PipelineStageFlagBits2.AllTransferBit);
-        commandBuffer.CopyBufferToImage(buffer, texture, ImageLayout.TransferDstOptimal, 1, LevelRegion(level, side));
-        device.InsertImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferWriteBit,
+        var vulkan = GpuFixture.Main.DeviceOf(device);
+        var commandBuffer = vulkan.BeginSingleTimeCommand();
+        vulkan.InsertImageMemoryBarrier(commandBuffer, texture, 0, AccessFlagBits2.TransferWriteBit,
+            ImageLayout.Undefined, ImageLayout.TransferDstOptimal, PipelineStageFlagBits2.TopOfPipeBit,
+            PipelineStageFlagBits2.AllTransferBit);
+        commandBuffer.CopyBufferToImage(buffer.GetBuffer(), texture.GetImage(), ImageLayout.TransferDstOptimal, 1,
+            LevelRegion(level, side));
+        vulkan.InsertImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferWriteBit,
             AccessFlagBits2.ShaderReadBit, ImageLayout.TransferDstOptimal, ImageLayout.ShaderReadOnlyOptimal,
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit);
-        device.EndSingleTimeCommand(commandBuffer);
+        vulkan.EndSingleTimeCommand(commandBuffer);
     }
 
-    private static byte[] ReadLevel(IGraphicsDevice device, Texture texture, uint level)
+    private static byte[] ReadLevel(IGraphicsDevice device, ITexture texture, uint level)
     {
         var side = Size >> (int)level;
         using var buffer = Buffer.New(device, side * side * 4, BufferUsageFlags.TransferDst,
             MemoryPropertyFlags.HostVisible | MemoryPropertyFlags.HostCoherent);
-        var commandBuffer = device.BeginSingleTimeCommand();
-        device.InsertImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.ShaderReadBit,
+        var vulkan = GpuFixture.Main.DeviceOf(device);
+        var commandBuffer = vulkan.BeginSingleTimeCommand();
+        vulkan.InsertImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.ShaderReadBit,
             AccessFlagBits2.TransferReadBit, ImageLayout.ShaderReadOnlyOptimal, ImageLayout.TransferSrcOptimal,
             PipelineStageFlagBits2.FragmentShaderBit, PipelineStageFlagBits2.AllTransferBit);
-        commandBuffer.CopyImageToBuffer(texture, ImageLayout.TransferSrcOptimal, buffer, 1, LevelRegion(level, side));
-        device.InsertImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferReadBit,
+        commandBuffer.CopyImageToBuffer(texture.GetImage(), ImageLayout.TransferSrcOptimal, buffer.GetBuffer(), 1,
+            LevelRegion(level, side));
+        vulkan.InsertImageMemoryBarrier(commandBuffer, texture, AccessFlagBits2.TransferReadBit,
             AccessFlagBits2.ShaderReadBit, ImageLayout.TransferSrcOptimal, ImageLayout.ShaderReadOnlyOptimal,
             PipelineStageFlagBits2.AllTransferBit, PipelineStageFlagBits2.FragmentShaderBit);
-        device.EndSingleTimeCommand(commandBuffer);
+        vulkan.EndSingleTimeCommand(commandBuffer);
         var pixels = buffer.GetData<byte>();
         return [pixels[0], pixels[1], pixels[2], pixels[3]];
     }

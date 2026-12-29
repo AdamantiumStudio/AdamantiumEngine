@@ -206,7 +206,7 @@ internal sealed class OggOpusDecoder : ISoundDecoder
             // The last page's granule may cut the end; where it begins a packet, its packets begin where the page
             // before ended - by that one's granule, a damaged page's too where it is between where they would begin
             // cut and not. A continued one's, after a loss, are placed as if none were cut.
-            // Read forward, no page before is kept to say it.
+            // Read forward, no page before is held to say it.
             var info = _ogg.CurrentPage;
             _isFromItsBeginning = _ogg.IsForward && info.Sequence == _headersEnd + 1;
             var before = info.IsLast && !info.IsContinued && !_ogg.IsForward ? GranuleBefore(_ogg.NextPage - 1, false) : -1;

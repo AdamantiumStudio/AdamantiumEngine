@@ -1,6 +1,6 @@
 using System;
-using Adamantium.MacOS.Foundation;
-using Adamantium.MacOS.ObjectiveC;
+using Adamantium.Apple.Foundation;
+using Adamantium.Apple.ObjectiveC;
 
 namespace Adamantium.MacOS.AppKit;
 
@@ -10,7 +10,7 @@ public static unsafe class NSStatusItem
     private const double SquareLength = -2;
     private const nint EitherButtonUp = 1 << (int)NSEventType.LeftMouseUp | 1 << (int)NSEventType.RightMouseUp;
 
-    private static readonly IntPtr BarClass = ObjCFrameworks.GetClass("NSStatusBar");
+    private static readonly IntPtr BarClass = AppKitFramework.GetClass("NSStatusBar");
     private static readonly IntPtr SystemBarSelector = ObjCRuntime.RegisterSelector("systemStatusBar");
     private static readonly IntPtr CreateSelector = ObjCRuntime.RegisterSelector("statusItemWithLength:");
     private static readonly IntPtr RemoveSelector = ObjCRuntime.RegisterSelector("removeStatusItem:");

@@ -1,7 +1,6 @@
 using System;
 using Adamantium.Graphics.Core;
 using Adamantium.Imaging;
-using Adamantium.Vulkan.Core;
 
 namespace Adamantium.Graphics
 {
@@ -34,11 +33,11 @@ namespace Adamantium.Graphics
             UInt32 height, 
             MSAALevel msaa, 
             SurfaceFormat format, 
-            ImageUsageFlagBits usage = ImageUsageFlagBits.TransferSrcBit,
-            ImageLayout desiredLayout = ImageLayout.ColorAttachmentOptimal,
+            TextureUsage usage = TextureUsage.CopySource,
+            TextureLayout desiredLayout = TextureLayout.ColorTarget,
             string name = "")
         {
-            usage |= ImageUsageFlagBits.ColorAttachmentBit | ImageUsageFlagBits.SampledBit;
+            usage |= TextureUsage.ColorTarget | TextureUsage.Sampled;
 
             var description = new TextureDescription
             {
@@ -50,11 +49,10 @@ namespace Adamantium.Graphics
                 Usage = usage,
                 Format = format,
                 DesiredImageLayout = desiredLayout,
-                ImageTiling = ImageTiling.Optimal,
-                ImageType = ImageType._2d,
+                ImageTiling = TextureTiling.Optimal,
                 MipLevels = 1,
-                SharingMode = SharingMode.Exclusive,
-                ImageAspect = ImageAspectFlagBits.ColorBit,
+                SharingMode = TextureSharing.Exclusive,
+                ImageAspect = TextureAspects.Color,
                 Samples = msaa
             };
 

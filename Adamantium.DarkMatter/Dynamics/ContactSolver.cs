@@ -33,7 +33,7 @@ internal sealed class ContactSolver
     {
         foreach (var contact in contacts)
         {
-            Debug.Assert(!contact.IsTrigger, "A trigger's pair is kept apart from those solved.");
+            Debug.Assert(!contact.IsTrigger, "A trigger's pair stays apart from those solved.");
             if (!contact.IsTouching)
             {
                 // Parted, it starts its next touch held and from no turn, as its points start from no push.
@@ -87,9 +87,9 @@ internal sealed class ContactSolver
         contact.RollingSecondAxis = hasAxis ? Vector3F.Zero : contact.Bitangent;
         contact.RollingFirstMass = ComputeTurnMass(first, second, contact.RollingFirstAxis);
         contact.RollingSecondMass = hasAxis ? 0 : ComputeTurnMass(first, second, contact.RollingSecondAxis);
-        var kept = contact.RollingImpulse;
-        contact.RollingImpulse = contact.RollingFirstAxis * Vector3F.Dot(kept, contact.RollingFirstAxis)
-                                 + contact.RollingSecondAxis * Vector3F.Dot(kept, contact.RollingSecondAxis);
+        var previous = contact.RollingImpulse;
+        contact.RollingImpulse = contact.RollingFirstAxis * Vector3F.Dot(previous, contact.RollingFirstAxis)
+                                 + contact.RollingSecondAxis * Vector3F.Dot(previous, contact.RollingSecondAxis);
     }
 
     /// <summary>Gives every point the impulses it ended the last substep with.</summary>

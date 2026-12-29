@@ -193,9 +193,9 @@ namespace Adamantium.MathTests
             Assert.That(Faults(Fill(FillRule.NonZero, rings), rings, FillRule.NonZero), Is.Empty);
         }
 
-        // What is close is welded by the size of the whole: a detail a hundred-thousandth of it is kept.
+        // What is close is welded by the size of the whole: a detail a hundred-thousandth of it survives.
         [TestCaseSource(nameof(Rules))]
-        public void ADetailFarSmallerThanTheWhole_IsKept(FillRule rule)
+        public void ADetailFarSmallerThanTheWhole_Survives(FillRule rule)
         {
             var hole = Rect(100.1, 100.1, 100.4, 100.4);
             var rings = new[] { Rect(0, 0, 1e7, 1e7), Rect(100, 100, 100.5, 100.5), rule == FillRule.NonZero ? hole : Reversed(hole) };
@@ -551,26 +551,26 @@ namespace Adamantium.MathTests
             });
         }
 
-        // Squares around a few centres, each a different size and turned either way, dealt to the two areas at random:
-        // nested within a centre, apart across centres, never meeting.
+        // Squares around a few centers, each a different size and turned either way, dealt to the two areas at random:
+        // nested within a center, apart across centers, never meeting.
         static (Vector2<double>[][] First, Vector2<double>[][] Second) ClearRings(Random random)
         {
             var first = new List<Vector2<double>[]>();
             var second = new List<Vector2<double>[]>();
-            var centres = new[] { V(24, 24), V(72, 24), V(24, 72), V(72, 72) };
-            foreach (var centre in centres)
+            var centers = new[] { V(24, 24), V(72, 24), V(24, 72), V(72, 72) };
+            foreach (var center in centers)
             {
                 var sizes = Enumerable.Range(1, 10).OrderBy(_ => random.Next()).Take(random.Next(4)).ToList();
                 foreach (var size in sizes)
                 {
                     var half = 2.1 * size + 0.37;
-                    var square = Rect(centre.X - half, centre.Y - half, centre.X + half, centre.Y + half);
+                    var square = Rect(center.X - half, center.Y - half, center.X + half, center.Y + half);
                     if (random.Next(2) == 0) square = Reversed(square);
                     (random.Next(2) == 0 ? first : second).Add(square);
                 }
             }
 
-            // Small rectangles in columns down the middle band, off centre in their cells: rings sharing an x, met by the
+            // Small rectangles in columns down the middle band, off center in their cells: rings sharing an x, met by the
             // sweep at one place, and edges running straight up.
             for (var column = 0; column < 4; column++)
             {
@@ -674,7 +674,7 @@ namespace Adamantium.MathTests
             return count;
         }
 
-        // The combined rings turn with their kept side on the left: around a kept point they wind once, around any other
+        // The combined rings turn with their filled side on the left: around a filled point they wind once, around any other
         // not at all.
         static string TurnFault(List<Vector2<double>[]> combined, Vector2<double>[][] first, FillRule ruleA, Vector2<double>[][] second,
             FillRule ruleB, Func<bool, bool, bool> fills)

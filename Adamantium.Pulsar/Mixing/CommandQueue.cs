@@ -31,12 +31,13 @@ internal sealed class CommandQueue
         }
 
         command = _commands[_taken % Capacity];
-        // A sound removed - or what the game gave a bus - must not be kept alive by a command long done.
+        // A sound removed - or what the game gave a bus - must not be held in memory by a command long done.
         ref var done = ref _commands[_taken % Capacity];
         done.Sound = null;
         done.Stream = null;
         done.Stretch = null;
         done.Played = null;
+        done.Recorded = null;
         done.Processor = null;
         Volatile.Write(ref _taken, _taken + 1);
         return true;

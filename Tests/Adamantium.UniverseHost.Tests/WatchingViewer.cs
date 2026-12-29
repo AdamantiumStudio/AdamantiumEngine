@@ -34,4 +34,9 @@ public sealed class WatchingViewer : IUniverseViewer
 
     public void HoldPointer(bool hold, Vector2<float> origin) =>
         Calls.Add(FormattableString.Invariant($"HoldPointer {hold} at {origin.X},{origin.Y}"));
+
+    public void ShowInputMethodCaret(Rectangle<float> caret) =>
+        Calls.Add(FormattableString.Invariant($"ShowInputMethodCaret {caret.X},{caret.Y} {caret.Width}x{caret.Height}"));
+
+    public void EnableInputMethod(bool enabled) => Calls.Add($"EnableInputMethod {enabled}");
 }

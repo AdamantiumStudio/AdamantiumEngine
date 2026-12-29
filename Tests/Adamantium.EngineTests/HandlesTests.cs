@@ -41,6 +41,57 @@ public class HandlesTests
     }
 
     [Test]
+    public void Move_OnTheTargetsOwnAxes_GoesAlongItsTurnedAxis()
+    {
+        var scene = new ToolScene();
+        var target = ToolScene.Target(At);
+        target.Transform.Rotation = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitZ, Math.PI / 6);
+        var ownRight = Vector3<double>.Transform(Vector3<double>.UnitX, target.Transform.Rotation);
+        var handles = new MoveHandles { Axes = HandleAxes.Own };
+
+        Drag(scene, handles, target, "RightAxis", At + ownRight * 0.5, At + ownRight * 2.5);
+
+        AssertNear(target.Transform.Position, At + ownRight * 2);
+    }
+
+    [Test]
+    public void Move_OnTheViewsAxes_GoesAcrossTheScreen()
+    {
+        var scene = new ToolScene();
+        scene.LookFrom(At + new Vector3<double>(-6, -5, -8), At);
+        var target = ToolScene.Target(At);
+        var across = Vector3<double>.Transform(Vector3<double>.UnitX, ScreenSpace.Facing(scene.Camera).As<double>());
+        var handles = new MoveHandles { Axes = HandleAxes.View };
+        var before = scene.PixelOf(At);
+
+        Drag(scene, handles, target, "RightAxis", At + across * 0.5, At + across * 2.5);
+        var after = scene.PixelOf(target.Transform.Position);
+
+        Assert.Multiple(() =>
+        {
+            AssertNear(target.Transform.Position, At + across * 2);
+            Assert.That(after.Y, Is.EqualTo(before.Y).Within(0.5f), "along the screen's width only");
+            Assert.That(Math.Abs(after.X - before.X), Is.GreaterThan(10));
+        });
+    }
+
+    [Test]
+    public void Rotate_OnTheTargetsOwnAxes_StandsTurnedAsItIs()
+    {
+        var scene = new ToolScene();
+        var target = ToolScene.Target(At);
+        target.Transform.Rotation = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitX, Math.PI / 4);
+        var handles = new RotationHandles { Axes = HandleAxes.Own };
+
+        handles.Place(target, scene.Camera);
+        var world = handles.Shape.Get("ForwardAxisOrbit").Transform.GetMetadata(scene.Camera).WorldMatrixF;
+        var ringAxis = Vector3F.Normalize(Vector3F.TransformNormal(Vector3F.UnitZ, world));
+        var ownForward = Vector3<double>.Transform(Vector3<double>.UnitZ, target.Transform.Rotation).As<float>();
+
+        Assert.That(Math.Abs(Vector3F.Dot(ringAxis, ownForward)), Is.EqualTo(1).Within(1e-3f));
+    }
+
+    [Test]
     public void Move_ArmAtTheEye_AndSquaresEdgeOn_AreHidden()
     {
         var scene = new ToolScene();
@@ -183,7 +234,7 @@ public class HandlesTests
         var turned = Vector3F.TransformNormal(Vector3F.UnitX, target.Transform.GetLocalMatrixF());
         var expected = float.DegreesToRadians(240f);
         Assert.That(Math.Abs(Math.Atan2(turned.Y, turned.X)), Is.EqualTo(Math.PI * 2 - expected).Within(1e-2));
-        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation, Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, expected))),
+        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation.As<float>(), Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, expected))),
             Is.EqualTo(1).Within(1e-3));
     }
 
@@ -243,7 +294,7 @@ public class HandlesTests
         }
 
         var turn = float.DegreesToRadians(270f);
-        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation, Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, turn))),
+        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation.As<float>(), Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, turn))),
             Is.EqualTo(1).Within(1e-3));
     }
 
@@ -269,7 +320,7 @@ public class HandlesTests
         var back = float.DegreesToRadians(150f);
         handles.Drag(target, scene.RayAt(scene.PixelOf(At + new Vector3<double>(radius * Math.Cos(back), radius * Math.Sin(back), 0))));
 
-        var lurch = 2 * Math.Acos(Math.Clamp(Math.Abs(QuaternionF.Dot(before, target.Transform.Rotation)), 0, 1));
+        var lurch = 2 * Math.Acos(Math.Clamp(Math.Abs(Quaternion<double>.Dot(before, target.Transform.Rotation)), 0, 1));
         Assert.That(lurch, Is.LessThan(0.05));
     }
 
@@ -289,7 +340,7 @@ public class HandlesTests
 
         handles.Drag(target, scene.RayAt(center + new Vector2F(0, -0.3f)));
 
-        var spin = 2 * Math.Acos(Math.Clamp(Math.Abs(QuaternionF.Dot(before, target.Transform.Rotation)), 0, 1));
+        var spin = 2 * Math.Acos(Math.Clamp(Math.Abs(Quaternion<double>.Dot(before, target.Transform.Rotation)), 0, 1));
         Assert.That(spin, Is.LessThan(0.01));
     }
 
@@ -311,7 +362,7 @@ public class HandlesTests
         }
 
         var expected = float.DegreesToRadians(-240f);
-        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation, Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, expected))),
+        Assert.That(Math.Abs(QuaternionF.Dot(target.Transform.Rotation.As<float>(), Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitZ, expected))),
             Is.EqualTo(1).Within(1e-3));
     }
 
@@ -430,7 +481,7 @@ public class HandlesTests
         handles.BeginDrag(target, handles.Shape.Get("RightOrbit"), scene.RayAt(grab));
         handles.Drag(target, scene.RayAt(grab + along * 20));
 
-        var turned = Vector3F.Transform(Vector3F.UnitY, target.Transform.PivotRotation);
+        var turned = Vector3F.Transform(Vector3F.UnitY, target.Transform.PivotRotation.As<float>());
         Assert.That(Math.Abs(Math.Atan2(turned.Z, turned.Y)), Is.EqualTo(20.0 / radiusPixels).Within(1).Percent);
         Assert.That(turned.X, Is.EqualTo(0).Within(1e-4));
         AssertNear(target.Transform.Pivot, At);
@@ -453,7 +504,7 @@ public class HandlesTests
     {
         var scene = new ToolScene();
         var target = ToolScene.Target(At);
-        target.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(30));
+        target.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitY, float.DegreesToRadians(30)).As<double>();
         var before = Vector3F.TransformCoordinate(new Vector3F(1, 2, 3), target.Transform.GetWorldMatrixF(WorldPosition.Zero));
         var handles = new PivotHandles();
 
@@ -500,7 +551,7 @@ public class HandlesTests
     {
         var scene = new ToolScene();
         var entity = ToolScene.Target(At);
-        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(180));
+        entity.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(180)).As<double>();
         entity.AddComponent(new Light(LightType.Spot));
         var light = entity.GetComponent<Light>();
         var axis = light.Direction.As<double>();
@@ -524,6 +575,88 @@ public class HandlesTests
         Assert.That(new PointLightHandles().AppliesTo(spot), Is.False);
         Assert.That(new SpotLightHandles().AppliesTo(spot), Is.True);
         Assert.That(new SpotLightHandles().AppliesTo(ToolScene.Target(At)), Is.False);
+    }
+
+    [Test]
+    public void CenterOfMass_DraggedAlongAnAxis_IsPlacedByHand_AndTheBodyStays()
+    {
+        var scene = new ToolScene();
+        var target = ToolScene.Target(At);
+        target.Transform.Rotation = Quaternion.CreateFromAxisAngle<double>(Vector3<double>.UnitZ, Math.PI / 2);
+        target.Transform.SetScaleFactor(2);
+        var body = new RigidBody { HasCenterOfMass = true, CenterOfMass = new Vector3F(0.25f, 0, 0) };
+        target.AddComponent(body);
+        var from = At + new Vector3<double>(0, 0.5, 0);
+
+        Drag(scene, new CenterOfMassHandles(), target, "RightAxis", from + new Vector3<double>(0, 0.3, 0), from + new Vector3<double>(0, 1.3, 0));
+
+        AssertNear(body.CenterOfMass.As<double>(), new Vector3<double>(0.75, 0, 0));
+        AssertNear(target.Transform.Position, At);
+    }
+
+    [Test]
+    public void CenterOfMass_NotPlacedYet_IsDraggedFromItsCollidersMiddle()
+    {
+        var scene = new ToolScene();
+        var target = ToolScene.Target(At);
+        target.AddComponent(new BoxCollider { Size = new Vector3F(1), Position = new Vector3F(1, 0, 0) });
+        var body = new RigidBody();
+        target.AddComponent(body);
+        var from = At + new Vector3<double>(1, 0, 0);
+
+        Drag(scene, new CenterOfMassHandles(), target, "Center", from, from + new Vector3<double>(1, -1, 0));
+
+        Assert.That(body.HasCenterOfMass, Is.True);
+        AssertNear(body.CenterOfMass.As<double>(), new Vector3<double>(2, -1, 0));
+    }
+
+    [Test]
+    public void CenterOfMass_UndoneAndRedone_StandsAsBeforeAndAfter()
+    {
+        var target = ToolScene.Target(At);
+        target.AddComponent(new BoxCollider { Size = new Vector3F(1), Position = new Vector3F(1, 0, 0) });
+        var body = new RigidBody();
+        target.AddComponent(body);
+        var before = EditedState.Of(target);
+        new BodyCenter(true, new Vector3F(0, 3, 0)).ApplyTo(body);
+        var after = EditedState.Of(target);
+
+        before.ApplyTo(target, after);
+        var undone = BodyCenter.Of(body);
+        after.ApplyTo(target, before);
+
+        Assert.That(undone, Is.EqualTo(new BodyCenter(false, Vector3F.Zero)));
+        Assert.That(BodyCenter.Of(body), Is.EqualTo(new BodyCenter(true, new Vector3F(0, 3, 0))));
+    }
+
+    [Test]
+    public void CenterOfMass_AppliesOnlyToADynamicBody()
+    {
+        var dynamic = ToolScene.Target(At);
+        dynamic.AddComponent(new RigidBody());
+        var still = ToolScene.Target(At);
+        still.AddComponent(new RigidBody { Kind = DarkMatter.BodyKind.Static });
+        var handles = new CenterOfMassHandles();
+
+        Assert.That(handles.AppliesTo(dynamic), Is.True);
+        Assert.That(handles.AppliesTo(still), Is.False);
+        Assert.That(handles.AppliesTo(ToolScene.Target(At)), Is.False);
+    }
+
+    [Test]
+    public void CenterOfMass_OnlyShown_IsNotPicked()
+    {
+        var scene = new ToolScene();
+        var target = ToolScene.Target(At);
+        target.AddComponent(new RigidBody());
+        var handles = new CenterOfMassHandles();
+        handles.Place(target, scene.Camera);
+        var dragged = handles.Pick(scene.RayAt(At), 6);
+        handles.CanDrag = false;
+        handles.Place(target, scene.Camera);
+
+        Assert.That(dragged.Entity, Is.Not.Null);
+        Assert.That(handles.Pick(scene.RayAt(At), 6).Entity, Is.Null);
     }
 
     private static void Drag(ToolScene scene, Handles handles, Entity target, string part, WorldPosition from, WorldPosition to)

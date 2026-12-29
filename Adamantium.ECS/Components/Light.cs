@@ -18,6 +18,10 @@ namespace Adamantium.ECS.Components
         [Bindable] private float _innerSpotAngle;
         [Bindable] private float _innerAngleDelta;
         [Bindable] private float _outerAngleDelta;
+        // The size of what gives the light, which its shadows are soft by: of a point light and a spot the radius, in
+        // meters, of a directional one the angle it is seen across; 0 for a sharp shadow.
+        [Bindable] private float _sourceRadius;
+        [Bindable] private float _sourceAngle;
 
         public Light() : this(LightType.Point)
         {
@@ -29,6 +33,9 @@ namespace Adamantium.ECS.Components
             Range = 1f;
             OuterSpotAngle = (float)Math.Atan(Range);
             Intensity = 1.0f;
+            SourceRadius = 0.05f;
+            // As the sun is seen from the Earth.
+            SourceAngle = float.DegreesToRadians(0.53f);
             Color = Colors.White.ToVector3();
         }
 

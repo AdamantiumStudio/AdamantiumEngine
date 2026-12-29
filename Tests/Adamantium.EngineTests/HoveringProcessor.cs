@@ -20,7 +20,7 @@ internal sealed class HoveringProcessor : PhysicsProcessor, IStepHook
     public void OnStep(StepActions step)
     {
         if (step.Contains(_body))
-            step.ApplyForce(_body, -step.Gravity * step.MassOf(_body));
+            step.ApplyForce(_body, -step.GravityOf(_body) * step.MassOf(_body));
     }
 
     protected override void OnStarted()

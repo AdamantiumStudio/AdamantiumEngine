@@ -19,6 +19,9 @@ public class Mesh
     private Vector3<double>[] triangleTreePoints;
     private int[] triangleTreeIndices;
     private PrimitiveType triangleTreeTopology;
+    private MeshletSet meshlets;
+    private int meshletsVersion;
+    private PrimitiveType meshletsTopology;
     private ConvexHull convexHull;
     private int convexHullVersion;
     private Vector3<double>[] convexHullPoints;
@@ -90,7 +93,7 @@ public class Mesh
     public int[] Indices { get; private set; }
 
     /// <summary>Per-vertex data beyond the arrays above, by the source's name for it - TEXCOORD_4, COLOR_1, JOINTS_1, a
-    /// custom _ID: kept as the source has it, in its own axes.</summary>
+    /// custom _ID: stored as the source has it, in its own axes.</summary>
     public Dictionary<string, VertexAttribute> Attributes { get; private set; }
 
     /// <summary>The shapes the mesh can blend toward, in the mesh's axes.</summary>
@@ -178,8 +181,24 @@ public class Mesh
         return triangleTree;
     }
 
-    /// <summary>A new tree of the mesh's triangles as they are now, kept by the caller: a skin refits its own.</summary>
-    public TriangleTree BuildTriangleTree()
+    /// <summary>A new tree of the mesh's triangles as they are now, held by the caller: a skin refits its own.</summary>
+    public TriangleTree BuildTriangleTree() => new(NarrowPoints(), GatherTriangles());
+
+    /// <summary>The mesh's triangles split into meshlets for mesh shaders, none for lines or points: split on first use
+    /// and again after the geometry changes.</summary>
+    public MeshletSet GetMeshlets()
+    {
+        if (meshlets == null || meshletsVersion != version || meshletsTopology != MeshTopology)
+        {
+            meshlets = MeshletSet.Split(NarrowPoints(), GatherTriangles());
+            meshletsVersion = version;
+            meshletsTopology = MeshTopology;
+        }
+
+        return meshlets;
+    }
+
+    private Vector3F[] NarrowPoints()
     {
         var points = new Vector3F[Points.Length];
         for (int i = 0; i < points.Length; i++)
@@ -187,29 +206,34 @@ public class Mesh
             points[i] = Points[i].As<float>();
         }
 
-        return new TriangleTree(points, GatherTriangles());
+        return points;
     }
 
     /// <summary>The corners of the mesh's triangles, three to each, as indices of its points and wound as the first
     /// triangle is: a list as it is, a strip unrolled with every other triangle turned back and its restarts left out;
     /// none for lines or points.</summary>
-    public int[] GatherTriangles()
+    public int[] GatherTriangles() => GatherTriangles(MeshTopology, Indices, Points.Length);
+
+    /// <summary>The corners of the triangles <paramref name="indices"/> - or <paramref name="pointCount"/> points in their
+    /// order, with none - make in <paramref name="topology"/>, as <see cref="GatherTriangles()"/> gives a mesh's.
+    /// </summary>
+    public static int[] GatherTriangles(PrimitiveType topology, int[] indices, int pointCount)
     {
-        var isList = MeshTopology == PrimitiveType.TriangleList;
-        if (!isList && MeshTopology != PrimitiveType.TriangleStrip)
+        var isList = topology == PrimitiveType.TriangleList;
+        if (!isList && topology != PrimitiveType.TriangleStrip)
         {
             return [];
         }
 
-        var indexed = Indices.Length > 0;
-        var count = indexed ? Indices.Length : Points.Length;
+        var indexed = indices.Length > 0;
+        var count = indexed ? indices.Length : pointCount;
         var gathered = new List<int>(isList ? count : 3 * count);
         var stripStart = 0;
         for (int i = 0; i + 2 < count; i += isList ? 3 : 1)
         {
-            var first = indexed ? Indices[i] : i;
-            var second = indexed ? Indices[i + 1] : i + 1;
-            var third = indexed ? Indices[i + 2] : i + 2;
+            var first = indexed ? indices[i] : i;
+            var second = indexed ? indices[i + 1] : i + 1;
+            var third = indexed ? indices[i + 2] : i + 2;
             if (first < 0 || second < 0 || third < 0)
             {
                 if (first < 0)
@@ -244,7 +268,7 @@ public class Mesh
                 points[i] = Points[i].As<float>();
             }
 
-            KeepConvexHull(ConvexHull.FromPoints(points));
+            CacheConvexHull(ConvexHull.FromPoints(points));
         }
 
         return convexHull;
@@ -252,7 +276,7 @@ public class Mesh
 
     /// <summary>Keeps <paramref name="hull"/> as the hull of the mesh's points as they are now - one a model file holds,
     /// or a copy's - so <see cref="GetConvexHull"/> gives it until the points change; null keeps none.</summary>
-    internal void KeepConvexHull(ConvexHull hull)
+    internal void CacheConvexHull(ConvexHull hull)
     {
         convexHull = hull;
         convexHullVersion = version;
@@ -1010,7 +1034,7 @@ public class Mesh
         // A copy where the mesh stands shares its hull, which never changes once made; a moved copy's points are
         // rounded as they move, so its hull is found from them.
         if (transform == Matrix4x4<double>.Identity && HasCurrentConvexHull)
-            clonedMesh.KeepConvexHull(convexHull);
+            clonedMesh.CacheConvexHull(convexHull);
 
         return clonedMesh;
     }
@@ -1125,6 +1149,7 @@ public class Mesh
 
         Points = optimizedPositions.ToArray();
         Indices = indices.ToArray();
+        IsModified = true;
 
         if (Semantic.HasFlag(VertexSemantic.Normal))
         {
@@ -1701,6 +1726,7 @@ public class Mesh
             Indices[i] = i;
         }
 
+        IsModified = true;
         return this;
     }
 
@@ -1726,6 +1752,7 @@ public class Mesh
             Indices = reversed.ToArray();
         }
 
+        IsModified = true;
         return this;
     }
 

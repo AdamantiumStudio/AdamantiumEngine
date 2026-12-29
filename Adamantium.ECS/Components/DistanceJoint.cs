@@ -4,7 +4,7 @@ using Adamantium.MVVM;
 
 namespace Adamantium.ECS.Components;
 
-/// <summary>A rod, a rope or a spring from its anchor to a point of the other body: their distance kept as it was when
+/// <summary>A rod, a rope or a spring from its anchor to a point of the other body: their distance fixed as it was when
 /// the game started, held between limits, or pulled toward it by a spring.</summary>
 [ViewModel]
 [InspectorComponent(ComponentGroups.Joints, Icon = "DistanceJointIcon")]
@@ -28,7 +28,7 @@ public partial class DistanceJoint : Joint
     public partial WorldPosition WorldAnchor { get; set; }
 
     /// <summary>Whether the distance is held between <see cref="MinDistance"/> and <see cref="MaxDistance"/>, as a
-    /// rope, and not kept as it was.</summary>
+    /// rope, and not fixed as it was.</summary>
     [Bindable]
     public partial bool UsesLimits { get; set; }
 
