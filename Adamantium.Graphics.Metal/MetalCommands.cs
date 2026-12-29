@@ -27,6 +27,7 @@ internal sealed class MetalCommands : IDisposable
     private readonly Action<CommitFeedback> _heedFeedback;
     private RenderCommandEncoder _rendering;
     private ComputeCommandEncoder _compute;
+    private ComputePipelineState _computePipeline;
     private bool _isOpen;
     private double _gpuMilliseconds;
 
@@ -85,6 +86,16 @@ internal sealed class MetalCommands : IDisposable
         return _compute;
     }
 
+    /// <summary>Has the open encoder that computes run <paramref name="pipeline"/>, unless it does already.</summary>
+    public void SetComputePipeline(ComputePipelineState pipeline)
+    {
+        if (!ReferenceEquals(_computePipeline, pipeline))
+        {
+            _compute.SetComputePipelineState(pipeline);
+            _computePipeline = pipeline;
+        }
+    }
+
     /// <summary>Records what <paramref name="scaler"/> does, after all recorded before; what is recorded next waits for
     /// it as for any other work.</summary>
     public void Denoise(TemporalDenoisedScaler scaler)
@@ -105,6 +116,7 @@ internal sealed class MetalCommands : IDisposable
         _compute?.EndEncoding();
         _compute?.Dispose();
         _compute = null;
+        _computePipeline = null;
     }
 
     /// <summary>Gives what was recorded to the card, and the number it is known by.</summary>

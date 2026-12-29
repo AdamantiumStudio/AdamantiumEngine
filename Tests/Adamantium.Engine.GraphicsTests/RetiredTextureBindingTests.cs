@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
 using Adamantium.Graphics.Vulkan;
@@ -66,7 +67,22 @@ public class RetiredTextureBindingTests
             }
         });
 
-    private static void WithEachModel(Action<VulkanMainGraphicsDevice> check)
+    [Test]
+    public void ATarget_IsNumbered_WhileItIsDrawnInto() =>
+        WithEachModel(main =>
+        {
+            var device = main.CreateRenderDevice();
+            using var target = RenderTarget.New(device, 4, 4, MSAALevel.None, PixelFormat.R8G8B8A8_UNORM);
+            target.Layout = TextureLayout.ColorTarget;
+            var before = VulkanInstance.RecentValidationMessages.ToArray();
+
+            (main.DescriptorManager as DescriptorSetManager)?.TextureArrayAt(0);
+            main.DescriptorManager.TextureIndex(target.ResolveTexture);
+
+            Assert.That(VulkanInstance.RecentValidationMessages.Except(before), Is.Empty, "no validation error");
+        }, true);
+
+    private static void WithEachModel(Action<VulkanMainGraphicsDevice> check, bool enableDebug = false)
     {
         System.Collections.Generic.List<DescriptorModel> ran = [];
         foreach (var model in (DescriptorModel[])[DescriptorModel.Sets, DescriptorModel.Heap])
@@ -76,7 +92,7 @@ public class RetiredTextureBindingTests
             VulkanMainGraphicsDevice main;
             try
             {
-                main = GpuFixture.CreateMain(settings, $"Retired{model}");
+                main = GpuFixture.CreateMain(settings, $"Retired{model}", enableDebug);
             }
             catch (ExtensionNotSupportedException) when (model == DescriptorModel.Heap)
             {

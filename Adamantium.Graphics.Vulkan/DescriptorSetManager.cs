@@ -265,7 +265,7 @@ internal class DescriptorSetManager : VulkanDescriptorManager
             DescriptorType = DescriptorType.SampledImage,
             PImageInfo = new[]
             {
-                new DescriptorImageInfo { ImageView = texture.GetImageView(), ImageLayout = (ImageLayout)texture.Layout }
+                new DescriptorImageInfo { ImageView = texture.GetImageView(), ImageLayout = texture.SampledLayout() }
             }
         };
         LogicalDevice.UpdateDescriptorSets(1, write, 0, out _);

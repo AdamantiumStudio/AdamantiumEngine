@@ -241,7 +241,7 @@ internal sealed partial class MetalGraphicsDevice
         _targetLayout = MainDevice.KnownStates.GetTargets(formats, samples);
         _passSize = size;
         _resumePending = false;
-        ForgetPassState();
+        BeginPassState();
         _verticesWait = false;
         if (_verticesAwaitPixels)
         {

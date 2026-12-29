@@ -70,10 +70,14 @@ internal sealed class MetalBlit(MetalMainGraphicsDevice main) : IDisposable
         {
             OriginX = into.X, OriginY = into.Y, Width = into.Width, Height = into.Height, Zfar = 1
         });
-        rendering.SetScissorRect(new ScissorRect
+        if (into != new Rectangle<int>(0, 0, (int)target.Width, (int)target.Height))
         {
-            X = (ulong)into.X, Y = (ulong)into.Y, Width = (ulong)into.Width, Height = (ulong)into.Height
-        });
+            rendering.SetScissorRect(new ScissorRect
+            {
+                X = (ulong)into.X, Y = (ulong)into.Y, Width = (ulong)into.Width, Height = (ulong)into.Height
+            });
+        }
+
         rendering.SetRenderPipelineState(GetPipeline(target.Metal.Image.PixelFormat, target.Metal.IsOpaque));
         rendering.SetArgumentTable(arguments.Table, RenderStages.Vertex | RenderStages.Fragment);
         rendering.DrawPrimitives(MetalPrimitiveType.Triangle, 0, 3);

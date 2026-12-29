@@ -8,6 +8,7 @@ using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using NUnit.Framework;
 using Buffer = Adamantium.Graphics.Buffer;
+using Vector4F = Adamantium.Mathematics.Vector4<float>;
 
 namespace Adamantium.Engine.MetalTests;
 
@@ -318,6 +319,48 @@ public class DrawingTests
         Assert.That(releases, Is.EqualTo(1));
         Assert.That(_metal.GraphicsDevices, Is.Empty);
         Assert.That(_metal.IsLost, Is.False);
+    }
+
+    // The state a rendering is in is not set again, so what one leaves behind must not be taken for the next one's.
+    [Test]
+    public void ARendering_BeginsInAStateOfItsOwn_AndTakesAnotherAfterADepthClear()
+    {
+        using var effect = Compile("""
+            float4 Color;
+            float4 VS(uint id : SV_VertexID) : SV_Position
+            {
+                return float4(id == 1 ? 3 : -1, id == 2 ? 3 : -1, 1.5, 1);
+            }
+            float4 PS(float4 at : SV_Position) : SV_Target { return Color; }
+            technique T { pass { VertexShader = VS; PixelShader = PS; } }
+            """);
+        using var depth = DepthStencilBuffer.New(_device, 16, 16, DepthFormat.Depth32Stencil8X24, MSAALevel.None);
+
+        // Past the far plane: seen only where depth is clamped.
+        foreach (var (first, last, expected) in new[]
+                 {
+                     (true, true, Colors.Blue), (true, false, Colors.Red), (false, true, Colors.Blue),
+                     (false, false, Colors.Black)
+                 })
+        {
+            Draw(() =>
+            {
+                _device.BeginRendering(new RenderingDescription
+                {
+                    Colors = new IRenderTarget[] { _target }, Depth = depth, ColorLoad = LoadAction.Clear,
+                    DepthLoad = LoadAction.Clear, ClearColor = Colors.Black
+                });
+                _device.DepthClampEnable = first;
+                effect.Parameters["Color"].SetValue(new Vector4F(1, 0, 0, 1));
+                DrawWhole(effect);
+                _device.ClearDepthInRect(new Rectangle<int>(4, 4, 8, 8), 1);
+                _device.DepthClampEnable = last;
+                effect.Parameters["Color"].SetValue(new Vector4F(0, 0, 1, 1));
+                DrawWhole(effect);
+                _device.EndRendering();
+            });
+            Assert.That(ReadCorner(), Is.EqualTo(expected), $"clamped: {first}, then {last}");
+        }
     }
 
     private void Render()

@@ -138,7 +138,7 @@ internal sealed class SetsEffectPass : EffectPass
 
                         ((VkDescriptorImageInfo*)(info + element * infoSize))[0] = new VkDescriptorImageInfo
                         {
-                            imageView = view, imageLayout = (ImageLayout)texture.Layout
+                            imageView = view, imageLayout = texture.SampledLayout()
                         };
                     }
 

@@ -18,6 +18,15 @@ internal static class TextureInVulkan
         /// <summary>The view of the whole texture.</summary>
         public ImageView GetImageView() => texture.Vulkan?.View;
 
+        /// <summary>The layout it is in when shaders read it, which its descriptor names: a texture may be bound or
+        /// numbered while it is still drawn or copied into.</summary>
+        internal ImageLayout SampledLayout() => texture.Layout switch
+        {
+            TextureLayout.General => ImageLayout.General,
+            TextureLayout.DepthStencilReadOnly => ImageLayout.DepthStencilReadOnlyOptimal,
+            _ => ImageLayout.ShaderReadOnlyOptimal
+        };
+
         /// <summary>A view of one mip level and every layer of it, made on first use and held with the texture.</summary>
         public ImageView GetLevelView(uint level) => texture.Vulkan.GetLevelView(level);
 

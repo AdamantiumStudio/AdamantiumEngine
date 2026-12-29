@@ -382,7 +382,7 @@ internal class DescriptorHeapManager : VulkanDescriptorManager, IDescriptorHeapM
         var imageInfo = new ImageDescriptorInfoEXT
         {
             PView = texture.Info,
-            Layout = (ImageLayout)texture.Layout
+            Layout = texture.SampledLayout()
         };
 
         var resourceInfo = new ResourceDescriptorInfoEXT

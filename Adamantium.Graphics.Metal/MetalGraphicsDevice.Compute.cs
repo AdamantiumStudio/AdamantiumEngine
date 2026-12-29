@@ -44,7 +44,7 @@ internal sealed partial class MetalGraphicsDevice
 
         FollowTextureTable();
         var compute = OpenTransfers();
-        compute.SetComputePipelineState(pipeline);
+        Commands.SetComputePipeline(pipeline);
         compute.SetArgumentTable(_computeArguments.Table);
         compute.DispatchThreadgroups(new Size { Width = groupCountX, Height = groupCountY, Depth = groupCountZ },
             _shaders.GroupSize);
