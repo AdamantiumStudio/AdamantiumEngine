@@ -26,6 +26,8 @@ public class TransformMetaData
     // WorldMatrixF below is this against the camera's position, made float.
     public WorldPose World { get; set; }
 
+    public Matrix4x4<double> RelativeWorld { get; set; }
+
     public Matrix4x4F WorldMatrixF { get; set; }
 
     public QuaternionF Rotation { get; set; }

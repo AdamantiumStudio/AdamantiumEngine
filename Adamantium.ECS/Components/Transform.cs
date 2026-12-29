@@ -614,6 +614,7 @@ namespace Adamantium.ECS.Components
 
             var metadata = GetMetadata(camera);
             metadata.World = world;
+            metadata.RelativeWorld = renderWorld;
             metadata.RelativePosition = renderWorld.TranslationVector.As<float>();
             metadata.Pivot = pivot.As<float>();
             metadata.WorldMatrixF = renderWorld.As<float>();

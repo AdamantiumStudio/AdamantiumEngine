@@ -1085,7 +1085,8 @@ internal partial class VulkanGraphicsDevice : DisposableObject, IGraphicsDevice
 
     /// <summary>The stages whose shaders read a texture: what a texture made readable waits for and is waited on by.</summary>
     internal const PipelineStageFlagBits2 ShaderReaders =
-        PipelineStageFlagBits2.FragmentShaderBit | PipelineStageFlagBits2.ComputeShaderBit;
+        PipelineStageFlagBits2.VertexShaderBit | PipelineStageFlagBits2.FragmentShaderBit
+        | PipelineStageFlagBits2.ComputeShaderBit;
 
     // A resolve of depth is done in the color output stage, its writes of the color attachment kind.
     private const PipelineStageFlagBits2 DepthResolving = PipelineStageFlagBits2.EarlyFragmentTestsBit
