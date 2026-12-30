@@ -128,10 +128,11 @@ struct ShadowCascade
         float4 columns = float4(1.0f - part.x, 1.0f, 1.0f, part.x);
         float4 rows = float4(1.0f - part.y, 1.0f, 1.0f, part.y);
         float past = 0.0f;
+        [ForceUnroll]
         for (uint row = 0u; row < 4u; row++)
         {
             float4 stands;
-            [unroll]
+            [ForceUnroll]
             for (uint column = 0u; column < 4u; column++)
             {
                 stands[column] = meshTextures[NonUniformResourceIndex(map)]
