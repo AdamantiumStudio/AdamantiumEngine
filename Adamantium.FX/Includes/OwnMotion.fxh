@@ -44,8 +44,9 @@ MOVED_PIXEL MovedSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceI
     return MovedOf(InstanceBase + instanceId, mul(float4(input.position.xyz, 1.0f), skin));
 }
 
+// The last number tells a whole thing from what only sways, such as leaves.
 [shader("fragment")]
 float4 Moved_PS(MOVED_PIXEL input) : SV_TARGET
 {
-    return MotionBetween(input.now, input.before);
+    return float4(MotionBetween(input.now, input.before).xyz, 1.0f);
 }

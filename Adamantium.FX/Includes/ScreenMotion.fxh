@@ -6,7 +6,7 @@ float4 MotionBetween(float4 now, float4 before)
 {
     if (before.w <= 0.0f)
     {
-        return 2.0f;
+        return float4(2.0f, 2.0f, 2.0f, 0.0f);
     }
 
     float2 motion = (before.xy / before.w - now.xy / now.w) * 0.5f;

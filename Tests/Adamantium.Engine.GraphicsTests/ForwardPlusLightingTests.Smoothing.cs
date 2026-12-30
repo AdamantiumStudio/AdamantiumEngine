@@ -17,6 +17,7 @@ public partial class ForwardPlusLightingTests
     // Enough for the frames before to be gathered.
     private const int GatheredFrames = 40;
     private const int Ribs = 112;
+    private const int Stripes = 40;
 
     // A white bar turned a little: with one sample its edges are steps of white and black, smoothed they have grays.
     [Test]
@@ -172,6 +173,49 @@ public partial class ForwardPlusLightingTests
                 $"beside it: {string.Join(" ", row)}");
         });
     }
+
+    // A dark wheel over a road in the shade, uneven but for no more than a little: what comes out from behind it looks
+    // at once as it does with nothing gone over it.
+    [TestCase(1f)]
+    [TestCase(0.5f)]
+    public void WhatADarkThingGoesOver_IsNoDarkerBehindIt(float share)
+    {
+        _processor.SceneShare = share;
+        var bar = ShowWhiteBar(Quaternion<double>.Identity);
+        bar.GetComponent<Material>().Emission = new Vector4F(0.01f, 0.01f, 0.01f, 0);
+        for (var i = 0; i < Stripes; i++)
+        {
+            var stripe = new ShapeTemplate(new CubeShape()).Build(new Entity(null, $"Stripe {i}"));
+            var light = i % 2 == 0 ? 0.08f : 0.03f;
+            stripe.AddComponent(new Material
+            {
+                DiffuseColor = new Vector4F(0, 0, 0, 1), Emission = new Vector4F(light, light, light, 0)
+            });
+            stripe.Transform.Position = new WorldPosition(0, (i - Stripes / 2) * 5.0 / Stripes, 0.3);
+            stripe.Transform.ScaleFactor = new Vector3F(8, 5f / Stripes, 0.1f);
+            stripe.Transform.Rotation = GetTurn(2);
+            _universe.EntityWorld.EntityManager.AddEntity(stripe, _universe.EntityWorld.MainScene);
+        }
+
+        bar.Transform.Position = new WorldPosition(-0.6, 0, 0);
+        Draw(AntiAliasing.Temporal);
+        for (var frame = 0; frame < 30; frame++)
+        {
+            bar.Transform.Position += new Vector3<double>(0.03, 0, 0);
+            RunFrame();
+        }
+
+        var moving = Pixels(_output.ReadFrame(), $"smoothing-shade-{share}.png");
+        var middle = (int)Math.Round((Clip(_output.Camera, bar.Transform.WorldPosition) + 1) / 2 * Size);
+        var still = Draw(AntiAliasing.Temporal);
+        var darker = Enumerable.Range(middle - 70, 56).Select(x => ColumnOf(still, x) - ColumnOf(moving, x)).ToArray();
+
+        Assert.That(darker.Max(Math.Abs), Is.LessThan(1), string.Join(" ", darker.Select(by => $"{by:F1}")));
+    }
+
+    // The mean of a column's pixels.
+    private static double ColumnOf(byte[] pixels, int x) =>
+        Enumerable.Range(0, (int)Size).Average(y => pixels[(y * (int)Size + x) * 4 + 1]);
 
     // Drawn with a quarter of the pixels, the frames before fill in the rest: close to what all of them show, and
     // much closer than the few of one frame.
