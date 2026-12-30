@@ -16,6 +16,7 @@ public partial class ForwardPlusLightingTests
 {
     // Enough for the frames before to be gathered.
     private const int GatheredFrames = 40;
+    private const int Ribs = 112;
 
     // A white bar turned a little: with one sample its edges are steps of white and black, smoothed they have grays.
     [Test]
@@ -74,6 +75,52 @@ public partial class ForwardPlusLightingTests
         }
 
         Assert.That(most, Is.LessThan(24));
+    }
+
+    // Ribs thinner than a pixel, about as far apart as pixels are: the samples of one frame meet them in whole patches,
+    // of the next one elsewhere. The patches are not to flash over the surface.
+    [Test]
+    public void RibsThinnerThanAPixel_DoNotFlash()
+    {
+        ShowWhiteBar(GetTurn(3)).Transform.ScaleFactor = new Vector3F(1.6f, 1.6f, 0.1f);
+        for (var i = 0; i < Ribs; i++)
+        {
+            var rib = new ShapeTemplate(new CubeShape()).Build(new Entity(null, $"Rib {i}"));
+            rib.AddComponent(new Material { DiffuseColor = new Vector4F(0, 0, 0, 1) });
+            rib.Transform.Position = new WorldPosition(0, (i - Ribs / 2) * 1.5 / Ribs, -0.1);
+            rib.Transform.ScaleFactor = new Vector3F(1.5f, 0.15f * 1.5f / Ribs, 0.01f);
+            rib.Transform.Rotation = GetTurn(1);
+            _universe.EntityWorld.EntityManager.AddEntity(rib, _universe.EntityWorld.MainScene);
+        }
+
+        var before = Draw(AntiAliasing.Temporal);
+        var most = 0;
+        for (var frame = 0; frame < 8; frame++)
+        {
+            RunFrame();
+            var now = Pixels(_output.ReadFrame(), $"smoothing-ribs-{frame}.png");
+            most = Math.Max(most, Enumerable.Range(0, now.Length).Max(at => Math.Abs(now[at] - before[at])));
+        }
+
+        Assert.That(most, Is.LessThan(40));
+    }
+
+    // As when lightning flashes: what stands still is as bright as its light in the very next frame, not some later
+    // one.
+    [Test]
+    public void LightThatChangesAtOnce_IsSeenAtOnce()
+    {
+        var wall = ShowWhiteBar(GetTurn(3));
+        wall.Transform.ScaleFactor = new Vector3F(1.6f, 1.6f, 0.1f);
+        var material = wall.GetComponent<Material>();
+        material.Emission = new Vector4F(0.05f, 0.05f, 0.05f, 0);
+        var dark = MiddleOf(Draw(AntiAliasing.Temporal));
+        material.Emission = new Vector4F(2, 2, 2, 0);
+        RunFrame();
+        var flash = MiddleOf(Pixels(_output.ReadFrame(), "smoothing-flash.png"));
+        var bright = MiddleOf(Draw(AntiAliasing.Temporal));
+
+        Assert.That(flash - dark, Is.GreaterThan(0.9 * (bright - dark)));
     }
 
     // In a world drawn on change alone: enough frames are asked for as the view turns, and none once it rests.
@@ -155,6 +202,8 @@ public partial class ForwardPlusLightingTests
 
         return Pixels(_output.ReadFrame(), $"smoothing-{antiAliasing}.png");
     }
+
+    private static int MiddleOf(byte[] pixels) => pixels[((int)Size / 2 * (int)Size + (int)Size / 2) * 4 + 1];
 
     private static int CountGrays(byte[] pixels) =>
         Enumerable.Range(0, pixels.Length / 4).Count(pixel => pixels[pixel * 4 + 1] is > 30 and < 200);

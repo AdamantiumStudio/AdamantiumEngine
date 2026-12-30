@@ -37,6 +37,19 @@ static const float MovedShare = 0.14f;
 // frame's one sample misses must not be taken for gone.
 static const float HeldWithin = 3.0f;
 static const float MovedHeldWithin = 1.25f;
+// How much of its way back into the box a color outside it goes in a frame, where the picture stands. Edges thinner
+// than a pixel are met by the samples of many pixels side by side in one frame and of none in the next: taken for a
+// change at once, they flash all over the surface.
+static const float HeldBack = 0.1f;
+// How far round a pixel it is looked whether all changed there, in pixels: wider than the patches such edges make. And
+// which share of the pixel's own change that must be for the light to have changed, not the samples: from, to.
+static const float RoundWithin = 14.0f;
+static const float2 ChangedRound = float2(0.3f, 0.6f);
+// A change of less than this is not looked into.
+static const float LeastChange = 0.01f;
+// Moved by less than this share of a pixel, it stands: worked out by matrices, a still one's motion is not quite
+// nought.
+static const float StillWithin = 0.02f;
 // By which share of its depth a surface is another one.
 static const float SameWithin = 0.015f;
 // The thinnest half of the box a color is held to: over what the pictures round by, or rounding alone counts as far
@@ -132,6 +145,83 @@ float2 AnotherBefore(float2 uv, float2 size, float depth, bool isMoved)
     return float2(isAnother ? 1.0f : 0.0f, mostBeside > nearer ? 1.0f : 0.0f);
 }
 
+// How far what is seen at a pixel, at this depth, was from there in the last frame, in shares of the picture; z: how
+// deep it was.
+float3 MotionAt(int2 pixel, float depth, float2 size)
+{
+    if (HasOwnMotion != 0u)
+    {
+        float3 own = pictures[NonUniformResourceIndex(OwnMotion)].Load(int3(pixel, 0)).xyz;
+        if (any(own.xy != 0.0f))
+        {
+            return own;
+        }
+    }
+
+    float2 clip = (float2(pixel) + 0.5f) / size * 2.0f - 1.0f - ClipShift;
+    float4 before = mul(float4(clip, depth, 1.0f), PreviousFromClip);
+    return float3(before.w > 0.0f ? (before.xy / before.w - clip) * 0.5f : 2.0f, before.z / max(before.w, 1e-9f));
+}
+
+bool IsStill(float2 motion, float2 size)
+{
+    return length(motion * size) < StillWithin;
+}
+
+// Whether something nearer went from a pixel that stands since the last frame. An edge that stands too is only met by
+// the samples of one frame and not of the next: it is at most two pixels away then.
+bool IsUncovered(int2 pixel, float depth, float2 size)
+{
+    int2 last = int2(size) - 1;
+    float nearer = depth * (1.0f + SameWithin);
+    float before = 0.0f;
+    for (int row = -1; row <= 1; row++)
+    {
+        for (int column = -1; column <= 1; column++)
+        {
+            before = max(before, PreviousDepth.Load(int3(clamp(pixel + int2(column, row), 0, last), 0)));
+        }
+    }
+
+    if (before <= nearer)
+    {
+        return false;
+    }
+
+    for (int line = -2; line <= 2; line++)
+    {
+        for (int place = -2; place <= 2; place++)
+        {
+            int2 at = clamp(pixel + int2(place, line), 0, last);
+            float beside = SceneDepth.Load(int3(at, 0));
+            if (beside > nearer && IsStill(MotionAt(at, beside, size).xy, size))
+            {
+                return false;
+            }
+        }
+    }
+
+    return true;
+}
+
+// How surely it is the light that changed at a pixel that stands, by so much, and not only what its sample met: all
+// round it changed as much, as when lightning flashes or a shadow goes over. 0 to 1.
+float ChangeOfLight(int2 pixel, float changed, Texture2D light, float2 size)
+{
+    Texture2D history = pictures[NonUniformResourceIndex(History)];
+    int2 last = int2(size) - 1;
+    float round = 0.0f;
+    for (int i = 0; i < 12; i++)
+    {
+        // Farther and farther by the golden angle: no row of them meets a row of edges.
+        float turn = i * 2.39996f;
+        int2 at = clamp(pixel + int2(float2(cos(turn), sin(turn)) * RoundWithin * sqrt((i + 1.0f) / 12.0f)), 0, last);
+        round += Apart(Dimmed(light.Load(int3(at, 0)))).x - Apart(history.Load(int3(at, 0))).x;
+    }
+
+    return smoothstep(ChangedRound.x, ChangedRound.y, round / 12.0f / changed);
+}
+
 // The pictures hold dimmed light.
 [shader("fragment")]
 float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
@@ -185,32 +275,18 @@ float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
         return max(Together(now), 0.0f);
     }
 
-    float2 motion = 0.0f;
-    float depthBefore = 0.0f;
-    if (HasOwnMotion != 0u)
-    {
-        float3 own = pictures[NonUniformResourceIndex(OwnMotion)].Load(int3(nearestPixel, 0)).xyz;
-        motion = own.xy;
-        depthBefore = own.z;
-    }
-
-    bool isMoved = any(motion != 0.0f);
-    if (!isMoved)
-    {
-        float2 clip = (float2(nearestPixel) + 0.5f) / size * 2.0f - 1.0f - ClipShift;
-        float4 before = mul(float4(clip, nearest, 1.0f), PreviousFromClip);
-        motion = before.w > 0.0f ? (before.xy / before.w - clip) * 0.5f : 2.0f;
-        depthBefore = before.z / max(before.w, 1e-9f);
-    }
-
+    bool isMoved = HasOwnMotion != 0u
+        && any(pictures[NonUniformResourceIndex(OwnMotion)].Load(int3(nearestPixel, 0)).xy != 0.0f);
+    float3 went = MotionAt(nearestPixel, nearest, size);
+    float2 motion = went.xy;
     float2 uv = input.position.xy / size + motion;
     if (any(uv < 0.0f) || any(uv > 1.0f))
     {
         return max(Together(now), 0.0f);
     }
 
-    float moved = saturate(length(motion * size) * 2.0f);
-    float2 another = AnotherBefore((float2(nearestPixel) + 0.5f) / size + motion, size, depthBefore, isMoved);
+    bool isStill = IsStill(motion, size);
+    float moved = isStill ? 0.0f : saturate(length(motion * size) * 2.0f);
     mean /= 9.0f;
     float4 spread = sqrt(max(squares / 9.0f - mean * mean, 0.0f)) * lerp(HeldWithin, MovedHeldWithin, moved);
     float4 low = max(least, mean - spread);
@@ -223,13 +299,31 @@ float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     float3 off = history.xyz - middle;
     float3 outside = abs(off / thickness);
     float farthest = max(outside.x, max(outside.y, outside.z));
-    history.xyz = farthest > 1.0f ? middle + off / farthest : history.xyz;
-    history.w = clamp(history.w, low.w, high.w);
+    float4 held = float4(farthest > 1.0f ? middle + off / farthest : history.xyz, clamp(history.w, low.w, high.w));
+    float back = moved;
+    float changed = now.x - history.x;
+    if (isStill && farthest > 1.0f && abs(changed) > LeastChange)
+    {
+        back = ChangeOfLight(pixel, changed, light, size);
+    }
+
+    history = lerp(history, held, lerp(HeldBack, 1.0f, back));
 
     // Another surface's color would show through this one for as long as it takes to fade; so would the edge of one
     // that moved off, on a surface that has no edge here now.
-    bool isEven = farthestDepth > nearest * (1.0f - SameWithin);
-    float share = another.x > 0.0f || (another.y > 0.0f && isEven && moved > 0.0f)
+    bool isAnother;
+    if (isStill)
+    {
+        isAnother = IsUncovered(pixel, nearest, size);
+    }
+    else
+    {
+        float2 another = AnotherBefore((float2(nearestPixel) + 0.5f) / size + motion, size, went.z, isMoved);
+        bool isEven = farthestDepth > nearest * (1.0f - SameWithin);
+        isAnother = another.x > 0.0f || (another.y > 0.0f && isEven);
+    }
+
+    float share = isAnother
         ? 1.0f
         : max(lerp(LeastShare, MovedShare, moved), 1.0f / (GatheredFrames + 1.0f));
     return max(Together(lerp(history, now, share)), 0.0f);
