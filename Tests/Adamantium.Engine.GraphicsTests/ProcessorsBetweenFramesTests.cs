@@ -148,6 +148,22 @@ public class ProcessorsBetweenFramesTests
     }
 
     [Test]
+    public void AHelperAlreadyWaiting_IsAttachedOnce()
+    {
+        var helper = new AttachmentCountingProcessor(5);
+        var processor = new AttachmentCountingProcessor { Helper = helper };
+        _service.AttachProcessor(processor);
+        _service.AttachProcessor(helper);
+        RunFrame();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(_service.Processors, Is.EqualTo(new[] { processor, helper }));
+            Assert.That(helper.Attached, Is.EqualTo(1));
+        });
+    }
+
+    [Test]
     public void ASecondOfAKindHavingOne_IsRefusedAtOnce_AndTakenInItsPlace()
     {
         var first = new AttachmentCountingProcessor(0, false);

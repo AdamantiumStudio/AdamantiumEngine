@@ -189,34 +189,44 @@ namespace Adamantium.ECS
         /// <summary>Detaches and attaches the processors waiting for it, while nothing updates or draws them.</summary>
         public void SyncProcessors()
         {
-            // Again while there are any: one attached or detached may bring its helpers or take them with it.
-            while (HasProcessorsToSync)
+            // One at a time: each may attach and detach others, of those still waiting too.
+            while (true)
             {
-                IEntityProcessor[] toDetach, toAttach;
-                lock (processorsLock)
+                if (TakeFirst(processorsToDetach) is { } leaving)
                 {
-                    toDetach = [.. processorsToDetach];
-                    processorsToDetach.Clear();
-                    toAttach = [.. processorsToAttach];
-                    processorsToAttach.Clear();
+                    TryDetachNow(leaving);
                 }
+                else if (TakeFirst(processorsToAttach) is { } joining)
+                {
+                    TryAttachNow(joining);
+                }
+                else
+                {
+                    return;
+                }
+            }
+        }
 
-                foreach (var processor in toDetach)
-                {
-                    TryDetachNow(processor);
-                }
+        private IEntityProcessor TakeFirst(List<IEntityProcessor> waiting)
+        {
+            lock (processorsLock)
+            {
+                if (waiting.Count == 0) return null;
+                var first = waiting[0];
+                waiting.RemoveAt(0);
+                return first;
+            }
+        }
 
-                foreach (var processor in toAttach)
-                {
-                    try
-                    {
-                        AttachNow(processor);
-                    }
-                    catch (Exception exception)
-                    {
-                        Log.Logger.Error(exception, "Processor {Processor} failed to attach", processor.GetType().Name);
-                    }
-                }
+        private void TryAttachNow(IEntityProcessor processor)
+        {
+            try
+            {
+                AttachNow(processor);
+            }
+            catch (Exception exception)
+            {
+                Log.Logger.Error(exception, "Processor {Processor} failed to attach", processor.GetType().Name);
             }
         }
 
