@@ -14,10 +14,10 @@ public interface ILanguageTable
     /// text uses; empty for a string without placeholders.</summary>
     IReadOnlyList<string> PlaceholdersOf(string key);
 
-    /// <summary>The placeholder whose value chooses the text of a string written in cases in at least one language - a
-    /// number choosing a plural form ("1 file", "5 files"), or a value choosing the case named after it; null for a
+    /// <summary>The placeholder whose value picks the text of a string written in cases in at least one language - a
+    /// number picking a plural form ("1 file", "5 files"), or a value picking the case named after it; null for a
     /// string with one text everywhere.</summary>
-    string ChooserOf(string key);
+    string CasePlaceholderOf(string key);
 
     /// <summary>The string <paramref name="key"/> in <paramref name="language"/>, one of <see cref="Languages"/>, as
     /// written: a string with placeholders keeps its indexes. A string written in cases is in the case

@@ -100,78 +100,175 @@ namespace Adamantium.ECS
 
         public virtual bool CanDisplayContent => true;
         
-        private readonly List<IEntityProcessor> processors = [];
+        private readonly object processorsLock = new();
+        private readonly List<IEntityProcessor> processorsToAttach = [];
+        private readonly List<IEntityProcessor> processorsToDetach = [];
+        private volatile IEntityProcessor[] processors = [];
 
         public IReadOnlyList<IEntityProcessor> Processors => processors;
+
+        public bool HasProcessorsToSync
+        {
+            get
+            {
+                lock (processorsLock)
+                {
+                    return processorsToAttach.Count > 0 || processorsToDetach.Count > 0;
+                }
+            }
+        }
 
         public virtual void Initialize()
         {
         }
 
-        /// <summary>Attaches <paramref name="processor"/>, in its <see cref="IEntityProcessor.Order"/>, and tells the
-        /// service (<see cref="OnProcessorAttached"/>); one the service fails to take is detached again before the throw
-        /// goes on.</summary>
+        /// <summary>Attaches a processor, in its order: at once, or before the next frame of a running world.</summary>
         /// <exception cref="InvalidOperationException">It does not allow multiple processors of its kind
         /// (<see cref="IEntityProcessor.AllowsMultiple"/>), and one of its kind is attached.</exception>
         public void AttachProcessor(IEntityProcessor processor)
         {
-            if (processor == null || processors.Contains(processor)) return;
-            if (!processor.AllowsMultiple && FindOfKind(processor) is { } attached)
+            if (processor == null) return;
+            var waits = EntityWorld.ServiceManager.IsRunning(this);
+            lock (processorsLock)
             {
-                throw new InvalidOperationException($"{GetType().Name} has {attached.GetType().Name} attached, and "
-                                                    + $"may have one of its kind only: detach it to attach "
-                                                    + $"{processor.GetType().Name}.");
+                var stays = processors.Contains(processor) && !processorsToDetach.Contains(processor);
+                if (stays || processorsToAttach.Contains(processor)) return;
+                if (!processor.AllowsMultiple && FindOfKind(processor) is { } attached)
+                {
+                    throw new InvalidOperationException($"{GetType().Name} has {attached.GetType().Name} attached, and "
+                                                        + $"may have one of its kind only: detach it to attach "
+                                                        + $"{processor.GetType().Name}.");
+                }
+
+                if (waits)
+                {
+                    processorsToAttach.Add(processor);
+                    return;
+                }
             }
 
+            AttachNow(processor);
+        }
+
+        /// <summary>Detaches a processor: at once, or before the next frame of a running world.</summary>
+        public void DetachProcessor(IEntityProcessor processor)
+        {
+            if (processor == null) return;
+            if (!EntityWorld.ServiceManager.IsRunning(this))
+            {
+                DetachNow(processor);
+                return;
+            }
+
+            lock (processorsLock)
+            {
+                if (processorsToAttach.Remove(processor)) return;
+                if (processors.Contains(processor) && !processorsToDetach.Contains(processor))
+                {
+                    processorsToDetach.Add(processor);
+                }
+            }
+        }
+
+        /// <summary>Detaches every processor at once, the last first; one failing to is logged, the rest detach on.</summary>
+        public void DetachProcessors()
+        {
+            // The last first: one taking its helpers with it finds them still there.
+            while (processors is { Length: > 0 } attached)
+            {
+                TryDetachNow(attached[^1]);
+            }
+
+            lock (processorsLock)
+            {
+                processorsToAttach.Clear();
+                processorsToDetach.Clear();
+            }
+        }
+
+        /// <summary>Detaches and attaches the processors waiting for it, while nothing updates or draws them.</summary>
+        public void SyncProcessors()
+        {
+            // One at a time: each may attach and detach others, of those still waiting too.
+            while (true)
+            {
+                if (TakeFirst(processorsToDetach) is { } leaving)
+                {
+                    TryDetachNow(leaving);
+                }
+                else if (TakeFirst(processorsToAttach) is { } joining)
+                {
+                    TryAttachNow(joining);
+                }
+                else
+                {
+                    return;
+                }
+            }
+        }
+
+        private IEntityProcessor TakeFirst(List<IEntityProcessor> waiting)
+        {
+            lock (processorsLock)
+            {
+                if (waiting.Count == 0) return null;
+                var first = waiting[0];
+                waiting.RemoveAt(0);
+                return first;
+            }
+        }
+
+        private void TryAttachNow(IEntityProcessor processor)
+        {
+            try
+            {
+                AttachNow(processor);
+            }
+            catch (Exception exception)
+            {
+                Log.Logger.Error(exception, "Processor {Processor} failed to attach", processor.GetType().Name);
+            }
+        }
+
+        private void AttachNow(IEntityProcessor processor)
+        {
             processor.Attach(this);
             // Insert keeping the collection ordered by Order (stable: equal Order keeps attach order),
             // so draw/update order is deterministic (content < adorner < debug overlays ...).
-            var index = processors.Count;
-            while (index > 0 && processors[index - 1].Order > processor.Order) index--;
-            processors.Insert(index, processor);
+            var attached = processors;
+            var index = attached.Length;
+            while (index > 0 && attached[index - 1].Order > processor.Order) index--;
+            // A new array: whoever goes through the processors now goes on through those it began with.
+            processors = [.. attached[..index], processor, .. attached[index..]];
             try
             {
                 OnProcessorAttached(processor);
             }
             catch
             {
-                processors.Remove(processor);
-                try
-                {
-                    Release(processor);
-                }
-                catch (Exception exception)
-                {
-                    Log.Logger.Error(exception, "Processor {Processor} failed to detach", processor.GetType().Name);
-                }
-
+                TryDetachNow(processor);
                 throw;
             }
         }
 
-        /// <summary>Detaches <paramref name="processor"/>, telling the service (<see cref="OnProcessorDetached"/>) before
-        /// the processor itself.</summary>
-        public void DetachProcessor(IEntityProcessor processor)
+        private void DetachNow(IEntityProcessor processor)
         {
-            if (processor == null || !processors.Remove(processor)) return;
+            var attached = processors;
+            var index = Array.IndexOf(attached, processor);
+            if (index < 0) return;
+            processors = [.. attached[..index], .. attached[(index + 1)..]];
             Release(processor);
         }
 
-        /// <summary>Detaches every processor, the last first - one taking its helpers with it finds them still there; one
-        /// failing to detach is logged and the rest detach on.</summary>
-        public void DetachProcessors()
+        private void TryDetachNow(IEntityProcessor processor)
         {
-            while (processors.Count > 0)
+            try
             {
-                var processor = processors[^1];
-                try
-                {
-                    DetachProcessor(processor);
-                }
-                catch (Exception exception)
-                {
-                    Log.Logger.Error(exception, "Processor {Processor} failed to detach", processor.GetType().Name);
-                }
+                DetachNow(processor);
+            }
+            catch (Exception exception)
+            {
+                Log.Logger.Error(exception, "Processor {Processor} failed to detach", processor.GetType().Name);
             }
         }
 
@@ -202,13 +299,13 @@ namespace Adamantium.ECS
         private IEntityProcessor FindOfKind(IEntityProcessor processor)
         {
             var kind = KindOf(processor);
-            for (var i = 0; i < processors.Count; i++)
+            foreach (var attached in processors)
             {
-                if (KindOf(processors[i]) == kind)
-                    return processors[i];
+                if (KindOf(attached) == kind && !processorsToDetach.Contains(attached))
+                    return attached;
             }
 
-            return null;
+            return processorsToAttach.Find(waiting => KindOf(waiting) == kind);
         }
 
         // The class that says whether it allows multiple: those derived from it, not saying so again, are of its kind.
