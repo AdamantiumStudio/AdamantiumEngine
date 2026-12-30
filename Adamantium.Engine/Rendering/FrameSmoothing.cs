@@ -15,12 +15,14 @@ namespace Adamantium.Engine.Rendering;
 
 /// <summary>What a view's scene is drawn into with one sample a pixel, and the picture its frames are gathered into:
 /// each is drawn shifted by another part of a pixel and laid over those before it, looked up where they showed the
-/// same. </summary>
+/// same. The picture may have more pixels than the scene is drawn with: the shifts fill them.</summary>
 /// <param name="device">The device it is drawn on.</param>
 internal sealed class FrameSmoothing(IGraphicsDevice device)
 {
-    // How many places of a pixel are gone through.
-    private const uint Places = 8;
+    // How many places of a pixel of the picture are gone through.
+    private const uint PlacesAPixel = 8;
+    // How many times they are gone through till the picture stands.
+    private const int GoesToSettle = 4;
     // As many frames as are counted: past it each takes its least share.
     private const uint MostCounted = 64;
 
@@ -31,7 +33,13 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     // Each frame reads the picture before from one and writes its own into the other.
     private readonly IRenderTarget[] _pictures = new IRenderTarget[2];
     private IRenderTarget _motion;
+    private IRenderTarget _traces;
     private IDepthStencilBuffer _depth;
+    // With fewer pixels than the picture has: the scene's light, and its depth as large as the picture.
+    private IRenderTarget _light;
+    private IDepthStencilBuffer _pictureDepth;
+    private Size<uint> _pictureSize;
+    private uint _places = PlacesAPixel;
     // The scene's depth in the frame, and in the one before.
     private readonly DepthStencilBuffer[] _depthsRead = new DepthStencilBuffer[2];
     private DepthFormat _depthFormat;
@@ -59,6 +67,10 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     /// <summary>The number of the frame, going round.</summary>
     public uint Frame { get; private set; }
 
+    /// <summary>How many frames the picture is gathered from till it changes no more to the eye: the more, the fewer
+    /// pixels the scene has.</summary>
+    public int FramesToSettle => (int)_places * GoesToSettle;
+
     /// <summary>How the frame is seen, with no shift.</summary>
     public Matrix4x4F ViewProjection { get; private set; }
 
@@ -68,21 +80,35 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     /// <summary>Where the copies taken were in the frame before, from its eye.</summary>
     public ReadOnlySpan<Matrix4x4F> PreviousWorlds => _motions.PreviousWorlds;
 
-    /// <summary>Makes it the size of a view; what it held is forgotten when that changes.</summary>
-    public void Fit(uint width, uint height, DepthFormat depthFormat)
+    /// <summary>Makes it the size of a view's scene, and its picture of the view's frame; what it held is forgotten
+    /// when either changes.</summary>
+    public void Fit(Size<uint> scene, Size<uint> picture, DepthFormat depthFormat)
     {
-        if (_depth != null && _depth.Width == width && _depth.Height == height && _depthFormat == depthFormat)
+        var (width, height) = (scene.Width, scene.Height);
+        if (_depth != null && _depth.Width == width && _depth.Height == height && _depthFormat == depthFormat
+            && _pictureSize == picture)
         {
             return;
         }
 
         LetGoOfTargets();
         _depthFormat = depthFormat;
+        _pictureSize = picture;
+        // As many more as the picture has pixels for each of the scene's.
+        _places = (uint)Math.Ceiling((double)PlacesAPixel * picture.Width * picture.Height / (width * (double)height));
+        Frame = 0;
         _depth = device.CreateDepthBuffer(width, height, depthFormat, MSAALevel.None, name: "Scene of one sample");
         for (var i = 0; i < _depthsRead.Length; i++)
         {
             _depthsRead[i] = DepthStencilBuffer.NewReadable(device, width, height, _depth.SurfaceFormat,
                 "Scene of one sample, read");
+        }
+
+        if (scene != picture)
+        {
+            _light = NewTarget(scene, "Scene light of fewer pixels");
+            _pictureDepth = device.CreateDepthBuffer(picture.Width, picture.Height, depthFormat, MSAALevel.None,
+                name: "Depth under the picture");
         }
     }
 
@@ -100,7 +126,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
 
         camera.ClipShift = Vector2F.Zero;
         ViewProjection = camera.ViewProjectionMatrix;
-        var place = PixelPlaces.Of(Frame % Places);
+        var place = PixelPlaces.Of(Frame % _places);
         _shift = new Vector2F(place.X * 2 / _depth.Width, place.Y * 2 / _depth.Height);
         camera.ClipShift = _shift;
     }
@@ -114,6 +140,10 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         _scene = null;
         _motions.Forget();
     }
+
+    /// <summary>What the scene is drawn into: <paramref name="light"/>, or a target of its own when it has fewer
+    /// pixels.</summary>
+    public IRenderTarget LightFor(IRenderTarget light) => _light ?? light;
 
     /// <summary>Has the scene drawn into <paramref name="light"/>, cleared to nothing, in place of the frame.</summary>
     public void Begin(IRenderTarget light, Viewport<float> viewport, Rectangle<int> scissor)
@@ -148,6 +178,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         }
 
         _effect.SceneDepth.SetResource(_depthsRead[Frame % 2].DepthTexture);
+        _effect.PictureSize.SetValue(new Vector2F(_pictureSize.Width, _pictureSize.Height));
     }
 
     /// <summary>Takes the copies of <paramref name="group"/>, after those taken before it.</summary>
@@ -208,6 +239,12 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         _effect.GatheredFrames.SetValue(_gathered);
         _effect.ClipShift.SetValue(_shift);
         _effect.Brightness.SetValue(brightness);
+        if (HasPicture)
+        {
+            device.DrawInto(new ReadOnlySpan<IRenderTarget>(in _traces), _effect.SmoothingTracePass);
+            _effect.Traces.SetValue(IndexOf(_traces));
+        }
+
         device.DrawInto(new ReadOnlySpan<IRenderTarget>(in _pictures[Frame % 2]), _effect.SmoothingGatherPass);
         _effect.History.SetValue(IndexOf(_pictures[Frame % 2]));
         HasPicture = true;
@@ -216,7 +253,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         PreviousViewProjection = ViewProjection;
         _motions.Keep();
         // Round at a number of whole goes through the places, and of both pictures.
-        Frame = (Frame + 1) % (Places * 8);
+        Frame = (Frame + 1) % (_places * 8);
     }
 
     /// <summary>The picture gathered into <paramref name="light"/>, in place of the frame, and what
@@ -227,7 +264,8 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         device.BeginRendering(new RenderingDescription
         {
             Colors = new ReadOnlySpan<IRenderTarget>(in light), ColorLoad = LoadAction.DontCare,
-            Depth = _depth, DepthLoad = LoadAction.Load
+            Depth = _pictureDepth ?? _depth,
+            DepthLoad = _pictureDepth == null ? LoadAction.Load : LoadAction.Clear
         });
         try
         {
@@ -235,6 +273,11 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
             device.SetViewports(viewport);
             device.SetScissors(scissor);
             device.DrawOverTarget(_effect.SmoothingSharpenPass, ColorBlendEquations.Opaque);
+            if (_pictureDepth != null)
+            {
+                GiveDepth();
+            }
+
             draw();
         }
         finally
@@ -264,14 +307,16 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     {
         for (var i = 0; i < _pictures.Length; i++)
         {
-            _pictures[i] ??= NewTarget(PixelFormat.R16G16B16A16_SFLOAT, "Gathered frames");
+            _pictures[i] ??= NewTarget(_pictureSize, "Gathered frames");
         }
 
-        _motion ??= NewTarget(PixelFormat.R16G16B16A16_SFLOAT, "Own motion");
+        var scene = new Size<uint>(_depth.Width, _depth.Height);
+        _motion ??= NewTarget(scene, "Own motion");
+        _traces ??= NewTarget(scene, "Where each pixel was");
     }
 
-    private IRenderTarget NewTarget(SurfaceFormat format, string name) => device.CreateRenderTarget(_depth.Width,
-        _depth.Height, MSAALevel.None, format, TextureUsage.Sampled, TextureLayout.ColorTarget, name);
+    private IRenderTarget NewTarget(Size<uint> size, string name) => device.CreateRenderTarget(size.Width, size.Height,
+        MSAALevel.None, PixelFormat.R16G16B16A16_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, name);
 
     private void LetGoOfTargets()
     {
@@ -281,6 +326,12 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         _pictures.AsSpan().Clear();
         Retire(_motion);
         _motion = null;
+        Retire(_traces);
+        _traces = null;
+        Retire(_light);
+        _light = null;
+        Retire(_pictureDepth);
+        _pictureDepth = null;
         Retire(_depth);
         _depth = null;
         Retire(_depthsRead[0]);

@@ -275,7 +275,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         shadowAddress = 0;
         TakeEnvironmentCaptures();
         PrepareSunShadows(camera);
-        LightCount = PrepareView(camera, Window.Viewport);
+        LightCount = PrepareView(camera, SceneViewport);
         if (Scene is { } scene)
         {
             particles.Step(scene, drawnAt);
@@ -562,7 +562,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.ViewportRect.SetValue(view.ViewportRect);
         effect.Ambient.SetValue(ambient);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
-        effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
+        effect.SampleType.SetResource(SceneSampler(SamplerStates.AnisotropicRepeat));
     }
 
     // The environment PBR surfaces are lit by: the sky's map - a skybox's at its strength - or a white cube in the

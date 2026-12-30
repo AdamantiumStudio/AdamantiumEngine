@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.Rendering;
 using Adamantium.Graphics.Core;
@@ -11,15 +12,33 @@ namespace Adamantium.Engine.EntityServices;
 // samples for what is drawn over the scene; smoothed by the frames before it when it is to be (FrameSmoothing).
 public partial class ForwardPlusRenderingProcessor
 {
-    // How many frames a picture is gathered from till it changes no more to the eye.
-    private const int FramesToSettle = 32;
+    private const float LeastSceneShare = 0.25f;
 
+    private readonly Dictionary<SamplerState, SamplerState> finerSamplers = [];
+    private float finerSamplersShare;
     private FrameSmoothing smoothing;
     // The scene index's changes the last picture was gathered with.
     private long smoothedChanges;
 
     /// <summary>How the edges in the scene are smoothed.</summary>
     public AntiAliasing AntiAliasing { get; set; } = AntiAliasing.Multisampled;
+
+    /// <summary>With how many of the frame's pixels a side the scene is drawn, as a share, when it is smoothed by the
+    /// frames before it (<see cref="AntiAliasing"/>): they fill in the rest. What is drawn over it has
+    /// all of them.</summary>
+    public float SceneShare { get; set; } = 1;
+
+    /// <summary>The part of its target the scene is drawn into. Known once <see cref="PreRender"/> is done.</summary>
+    protected Viewport<float> SceneViewport
+    {
+        get
+        {
+            var viewport = Window.Viewport;
+            var share = SharesDrawn;
+            return new Viewport<float>(viewport.X * share.X, viewport.Y * share.Y, viewport.Width * share.X,
+                viewport.Height * share.Y, viewport.MinDepth, viewport.MaxDepth);
+        }
+    }
 
     /// <summary>Which of the frames gathered into a smooth picture the one being drawn is, from 1 on; 0 for a frame
     /// that is whole by itself. What is dithered is to be so another way in each.</summary>
@@ -28,6 +47,11 @@ public partial class ForwardPlusRenderingProcessor
     // By rays it is smooth already: they go through all of a pixel.
     private bool IsSceneOfOneSample =>
         highDynamicRange && AntiAliasing != AntiAliasing.Multisampled && Display != ViewDisplay.RayTraced;
+
+    /// <summary>The share of the frame's pixels a side the scene is drawn with now.</summary>
+    protected float ShareDrawn => IsSceneOfOneSample && AntiAliasing == AntiAliasing.Temporal
+        ? Math.Clamp(SceneShare, LeastSceneShare, 1)
+        : 1;
 
     private bool GathersFrames => smoothing is { IsDrawnInto: true } && AntiAliasing == AntiAliasing.Temporal;
 
@@ -54,8 +78,59 @@ public partial class ForwardPlusRenderingProcessor
     private FrameSmoothing FitSmoothing()
     {
         smoothing ??= new FrameSmoothing(GraphicsDevice);
-        smoothing.Fit(Window.Presenter.RenderTarget.Width, Window.Presenter.RenderTarget.Height, Window.DepthFormat);
+        var target = Window.Presenter.RenderTarget;
+        smoothing.Fit(new Size<uint>(PixelsDrawn(target.Width), PixelsDrawn(target.Height)),
+            new Size<uint>(target.Width, target.Height), Window.DepthFormat);
         return smoothing;
+    }
+
+    /// <summary><paramref name="sampler"/>, reading textures as finely as the whole frame shows them when the scene is
+    /// drawn with fewer pixels.</summary>
+    protected SamplerState SceneSampler(SamplerState sampler)
+    {
+        var share = ShareDrawn;
+        if (share >= 1)
+        {
+            return sampler;
+        }
+
+        if (share != finerSamplersShare)
+        {
+            finerSamplers.Clear();
+            finerSamplersShare = share;
+        }
+
+        if (!finerSamplers.TryGetValue(sampler, out var finer))
+        {
+            finer = SamplerState.New(sampler.Name, sampler.Description with { MipLodBias = MathF.Log2(share) });
+            finerSamplers[sampler] = finer;
+        }
+
+        return finer;
+    }
+
+    private uint PixelsDrawn(uint side) => Math.Max(1, (uint)MathF.Round(side * ShareDrawn));
+
+    // Of whole pixels along each side, which are not quite the share asked for.
+    private Vector2F SharesDrawn
+    {
+        get
+        {
+            var target = Window.Presenter.RenderTarget;
+            return new Vector2F((float)PixelsDrawn(target.Width) / target.Width,
+                (float)PixelsDrawn(target.Height) / target.Height);
+        }
+    }
+
+    private Rectangle<int> SceneScissor
+    {
+        get
+        {
+            var scissor = Window.Scissor;
+            var share = SharesDrawn;
+            return new Rectangle<int>((int)(scissor.X * share.X), (int)(scissor.Y * share.Y),
+                (int)MathF.Round(scissor.Width * share.X), (int)MathF.Round(scissor.Height * share.Y));
+        }
     }
 
     private void EnterSceneOfOneSample()
@@ -71,7 +146,7 @@ public partial class ForwardPlusRenderingProcessor
             smoothing.Forget();
         }
 
-        smoothing.Begin(sceneLight, Window.Viewport, Window.Scissor);
+        smoothing.Begin(smoothing.LightFor(sceneLight), SceneViewport, SceneScissor);
         sceneLightEntered = true;
     }
 
@@ -81,7 +156,7 @@ public partial class ForwardPlusRenderingProcessor
         if (AntiAliasing == AntiAliasing.Temporal)
         {
             AskForFramesToGather();
-            smoothing.Gather(sceneLight, ShownBrighter);
+            smoothing.Gather(smoothing.LightFor(sceneLight), ShownBrighter);
             smoothing.DrawOver(sceneLight, Window.Viewport, Window.Scissor, DrawLast);
         }
 
@@ -97,7 +172,7 @@ public partial class ForwardPlusRenderingProcessor
         var changes = Scene?.Index?.Changes ?? 0;
         if (changes != smoothedChanges || smoothing.IsSeenAnew)
         {
-            AskForFrames(FramesToSettle);
+            AskForFrames(smoothing.FramesToSettle);
         }
 
         smoothedChanges = changes;
@@ -136,7 +211,7 @@ public partial class ForwardPlusRenderingProcessor
             return;
         }
 
-        smoothing.BeginMotion(Window.Viewport, Window.Scissor);
+        smoothing.BeginMotion(SceneViewport, SceneScissor);
         try
         {
             if (hasMovedCopies)

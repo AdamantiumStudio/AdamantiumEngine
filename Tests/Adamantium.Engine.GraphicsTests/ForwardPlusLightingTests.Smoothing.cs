@@ -144,10 +144,13 @@ public partial class ForwardPlusLightingTests
     }
 
     // Something moving by itself, or the camera going past it: it is white where it is now, and leaves no trail.
-    [TestCase(false)]
-    [TestCase(true)]
-    public void WhatMoves_LeavesNoTrail(bool byTheCamera)
+    [TestCase(false, 1f)]
+    [TestCase(true, 1f)]
+    [TestCase(false, 0.5f)]
+    [TestCase(true, 0.5f)]
+    public void WhatMoves_LeavesNoTrail(bool byTheCamera, float share)
     {
+        _processor.SceneShare = share;
         var bar = ShowWhiteBar(Quaternion<double>.Identity);
         var moved = byTheCamera ? _output.Camera.Owner : bar;
         Draw(AntiAliasing.Temporal);
@@ -157,7 +160,7 @@ public partial class ForwardPlusLightingTests
             RunFrame();
         }
 
-        var pixels = Pixels(_output.ReadFrame(), $"smoothing-moved-{byTheCamera}.png");
+        var pixels = Pixels(_output.ReadFrame(), $"smoothing-moved-{byTheCamera}-{share}.png");
         var middle = (int)Math.Round((Clip(_output.Camera, bar.Transform.WorldPosition) + 1) / 2 * Size);
         var row = Enumerable.Range(0, (int)Size).Select(x => (int)pixels[((int)Size / 2 * (int)Size + x) * 4 + 1])
             .ToArray();
@@ -169,6 +172,42 @@ public partial class ForwardPlusLightingTests
                 $"beside it: {string.Join(" ", row)}");
         });
     }
+
+    // Drawn with a quarter of the pixels, the frames before fill in the rest: close to what all of them show, and
+    // much closer than the few of one frame.
+    [Test]
+    public void ASceneOfFewerPixels_IsFilledInByTheFramesBefore()
+    {
+        ShowWhiteBar(GetTurn(8));
+        var whole = Draw(AntiAliasing.Temporal);
+
+        _processor.SceneShare = 0.5f;
+        RunFrame();
+        var first = DifferenceOf(Pixels(_output.ReadFrame(), "smoothing-half-first.png"), whole);
+        var gathered = DifferenceOf(Draw(AntiAliasing.Temporal), whole);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(gathered, Is.LessThan(first / 2), "against one frame");
+            Assert.That(gathered, Is.LessThan(1), "against all the pixels");
+        });
+    }
+
+    // The frames before are what fills it in: without them the scene has all of the frame's pixels.
+    [TestCase(AntiAliasing.Off)]
+    [TestCase(AntiAliasing.Multisampled)]
+    public void WithoutTheFramesBefore_TheSceneHasAllThePixels(AntiAliasing antiAliasing)
+    {
+        ShowWhiteBar(GetTurn(8));
+        var whole = Draw(antiAliasing);
+        _processor.SceneShare = 0.5f;
+
+        Assert.That(Draw(antiAliasing), Is.EqualTo(whole));
+    }
+
+    // The mean difference of the pixels' numbers.
+    private static double DifferenceOf(byte[] first, byte[] second) =>
+        first.Zip(second, (one, other) => Math.Abs(one - other)).Average();
 
     private Entity ShowWhiteBar(Quaternion<double> turn)
     {

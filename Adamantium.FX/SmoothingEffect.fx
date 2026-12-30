@@ -1,6 +1,7 @@
 // A scene drawn with one sample a pixel, in another place of the pixel each frame, smoothed by the frames before it:
 // each pixel is looked up where it was in the last picture, whose color there is held to what the frame has round the
-// pixel, and a little of the frame is added (Karis, "High Quality Temporal Supersampling", 2014).
+// pixel, and a little of the frame is added (Karis, "High Quality Temporal Supersampling", 2014). The picture may have
+// more pixels than the frame: each takes the more of a frame, the nearer to it one of the frame's samples is.
 
 #include "Includes/FullscreenTriangle.fxh"
 
@@ -18,6 +19,8 @@ Texture2D<float> PreviousDepth;
 uint SceneLight;
 uint OwnMotion;
 uint HasOwnMotion;
+// What Trace found for each pixel of the frame.
+uint Traces;
 uint History;
 uint HasHistory;
 // How many frames the picture before was gathered from, as far as they are counted.
@@ -26,13 +29,19 @@ uint GatheredFrames;
 float4x4 PreviousFromClip;
 // How far the frame is shifted, in clip space.
 float2 ClipShift;
+// How many pixels the picture has.
+float2 PictureSize;
 // How many times brighter than it is the light is shown.
 float Brightness;
+
+static const float Pi = 3.14159265f;
 
 // The least of the frame a pixel takes, where nothing about it changed.
 static const float LeastShare = 0.035f;
 // The same where the picture moves across the pixels: looked up between them it blurs with every frame.
 static const float MovedShare = 0.14f;
+// The same where another surface was: the last picture's color, held to those round the pixel, is little else.
+static const float AnotherShare = 0.4f;
 // How far from the mean of the pixels round it a color may be, in their deviations: where the picture stands, what a
 // frame's one sample misses must not be taken for gone.
 static const float HeldWithin = 3.0f;
@@ -56,6 +65,8 @@ static const float SameWithin = 0.015f;
 // out.
 static const float ThinnestBox = 0.002f;
 static const float SharpenedBy = 0.5f;
+// How fast a sample counts less, by the square of how far it is from a pixel's middle, in pixels.
+static const float SampleFades = 2.3f;
 
 float Luminance(float3 color)
 {
@@ -216,10 +227,60 @@ float ChangeOfLight(int2 pixel, float changed, Texture2D light, float2 size)
         // Farther and farther by the golden angle: no row of them meets a row of edges.
         float turn = i * 2.39996f;
         int2 at = clamp(pixel + int2(float2(cos(turn), sin(turn)) * RoundWithin * sqrt((i + 1.0f) / 12.0f)), 0, last);
-        round += Apart(Dimmed(light.Load(int3(at, 0)))).x - Apart(history.Load(int3(at, 0))).x;
+        float before = Apart(history.SampleLevel(edgeSampler, (float2(at) + 0.5f) / size, 0.0f)).x;
+        round += Apart(Dimmed(light.Load(int3(at, 0)))).x - before;
     }
 
     return smoothstep(ChangedRound.x, ChangedRound.y, round / 12.0f / changed);
+}
+
+// Where what a pixel of the frame shows was in the last one. xy: how far off, in shares of the picture; z: 1 when
+// another surface was there. By itself, since the picture may have several pixels to one of these.
+[shader("fragment")]
+float4 Trace_PS(FULLSCREEN_PIXEL input) : SV_TARGET
+{
+    uint2 whole;
+    SceneDepth.GetDimensions(whole.x, whole.y);
+    float2 size = float2(whole);
+    int2 last = int2(whole) - 1;
+    int2 pixel = int2(input.position.xy);
+    float nearest = -1.0f;
+    float farthest = 1e9f;
+    int2 nearestPixel = pixel;
+    for (int row = -1; row <= 1; row++)
+    {
+        for (int column = -1; column <= 1; column++)
+        {
+            // An edge moves as the nearer of what is on its two sides.
+            int2 at = clamp(pixel + int2(column, row), 0, last);
+            float depth = SceneDepth.Load(int3(at, 0));
+            farthest = min(farthest, depth);
+            if (depth > nearest)
+            {
+                nearest = depth;
+                nearestPixel = at;
+            }
+        }
+    }
+
+    float3 went = MotionAt(nearestPixel, nearest, size);
+    // Another surface's color would show through this one for as long as it takes to fade; so would the edge of one
+    // that moved off, on a surface that has no edge here now.
+    bool isAnother;
+    if (IsStill(went.xy, size))
+    {
+        isAnother = IsUncovered(pixel, nearest, size);
+    }
+    else
+    {
+        bool isMoved = HasOwnMotion != 0u
+            && any(pictures[NonUniformResourceIndex(OwnMotion)].Load(int3(nearestPixel, 0)).xy != 0.0f);
+        float2 another = AnotherBefore((float2(nearestPixel) + 0.5f) / size + went.xy, size, went.z, isMoved);
+        bool isEven = farthest > nearest * (1.0f - SameWithin);
+        isAnother = another.x > 0.0f || (another.y > 0.0f && isEven);
+    }
+
+    return float4(went.xy, isAnother ? 1.0f : 0.0f, 0.0f);
 }
 
 // The pictures hold dimmed light.
@@ -231,9 +292,13 @@ float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     light.GetDimensions(whole.x, whole.y);
     float2 size = float2(whole);
     int2 last = int2(whole) - 1;
-    int2 pixel = int2(input.position.xy);
-    // Where in the pixel the frame's sample is, from its middle.
-    float2 sampled = -ClipShift * 0.5f * size;
+    // The picture's pixels in one of the frame's, and where this one's middle is among the frame's.
+    float2 finer = PictureSize / size;
+    bool isFiner = any(finer > 1.001f);
+    float2 place = input.position.xy / finer;
+    int2 pixel = min(int2(place), last);
+    // Where the frame's sample of that pixel is, from the middle of the picture's.
+    float2 sampled = float2(pixel) + 0.5f - place - ClipShift * 0.5f * size;
 
     float4 mean = 0.0f;
     float4 squares = 0.0f;
@@ -241,9 +306,8 @@ float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     float4 most = -1e9f;
     float4 now = 0.0f;
     float weights = 0.0f;
-    float nearest = -1.0f;
-    float farthestDepth = 1e9f;
-    int2 nearestPixel = pixel;
+    float4 soft = 0.0f;
+    float softWeights = 0.0f;
     for (int row = -1; row <= 1; row++)
     {
         for (int column = -1; column <= 1; column++)
@@ -255,43 +319,40 @@ float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
             least = min(least, color);
             most = max(most, color);
             float2 away = float2(column, row) + sampled;
-            float weight = exp(-2.3f * dot(away, away));
+            float softWeight = exp(-SampleFades * dot(away, away));
+            soft += color * softWeight;
+            softWeights += softWeight;
+            float weight = exp(-SampleFades * dot(away * finer, away * finer));
             now += color * weight;
             weights += weight;
-            // An edge moves as the nearer of what is on its two sides.
-            float depth = SceneDepth.Load(int3(at, 0));
-            farthestDepth = min(farthestDepth, depth);
-            if (depth > nearest)
-            {
-                nearest = depth;
-                nearestPixel = at;
-            }
         }
     }
 
-    now /= weights;
+    soft /= softWeights;
+    now /= max(weights, 1e-12f);
+    // How much of a sample falls to the pixel in this frame, by what does in most.
+    float met = isFiner ? weights * finer.x * finer.y * SampleFades / Pi : 1.0f;
     if (HasHistory == 0u)
     {
-        return max(Together(now), 0.0f);
+        return max(Together(soft), 0.0f);
     }
 
-    bool isMoved = HasOwnMotion != 0u
-        && any(pictures[NonUniformResourceIndex(OwnMotion)].Load(int3(nearestPixel, 0)).xy != 0.0f);
-    float3 went = MotionAt(nearestPixel, nearest, size);
-    float2 motion = went.xy;
-    float2 uv = input.position.xy / size + motion;
+    float3 trace = pictures[NonUniformResourceIndex(Traces)].Load(int3(pixel, 0)).xyz;
+    float2 motion = trace.xy;
+    float2 uv = input.position.xy / PictureSize + motion;
     if (any(uv < 0.0f) || any(uv > 1.0f))
     {
-        return max(Together(now), 0.0f);
+        return max(Together(soft), 0.0f);
     }
 
     bool isStill = IsStill(motion, size);
-    float moved = isStill ? 0.0f : saturate(length(motion * size) * 2.0f);
+    bool isAnother = trace.z > 0.0f;
+    float moved = isAnother ? 1.0f : isStill ? 0.0f : saturate(length(motion * PictureSize) * 2.0f);
     mean /= 9.0f;
     float4 spread = sqrt(max(squares / 9.0f - mean * mean, 0.0f)) * lerp(HeldWithin, MovedHeldWithin, moved);
     float4 low = max(least, mean - spread);
     float4 high = min(most, mean + spread);
-    float4 history = Apart(HistoryAt(uv, size));
+    float4 history = Apart(HistoryAt(uv, PictureSize));
     // Toward the middle of the box, not each number to its own side: the color stays of one hue. The opacity is held by
     // itself: where all is opaque, its box has no thickness.
     float3 middle = (low.xyz + high.xyz) * 0.5f;
@@ -301,31 +362,18 @@ float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     float farthest = max(outside.x, max(outside.y, outside.z));
     float4 held = float4(farthest > 1.0f ? middle + off / farthest : history.xyz, clamp(history.w, low.w, high.w));
     float back = moved;
-    float changed = now.x - history.x;
-    if (isStill && farthest > 1.0f && abs(changed) > LeastChange)
+    float changed = soft.x - history.x;
+    if (isStill && !isAnother && farthest > 1.0f && abs(changed) > LeastChange)
     {
         back = ChangeOfLight(pixel, changed, light, size);
     }
 
     history = lerp(history, held, lerp(HeldBack, 1.0f, back));
 
-    // Another surface's color would show through this one for as long as it takes to fade; so would the edge of one
-    // that moved off, on a surface that has no edge here now.
-    bool isAnother;
-    if (isStill)
-    {
-        isAnother = IsUncovered(pixel, nearest, size);
-    }
-    else
-    {
-        float2 another = AnotherBefore((float2(nearestPixel) + 0.5f) / size + motion, size, went.z, isMoved);
-        bool isEven = farthestDepth > nearest * (1.0f - SameWithin);
-        isAnother = another.x > 0.0f || (another.y > 0.0f && isEven);
-    }
-
-    float share = isAnother
-        ? 1.0f
-        : max(lerp(LeastShare, MovedShare, moved), 1.0f / (GatheredFrames + 1.0f));
+    float share = max(lerp(LeastShare, MovedShare, moved), 1.0f / (GatheredFrames + 1.0f));
+    // Not all of it: blades that sway uncover one another in every frame, and would flash.
+    share = isAnother ? AnotherShare : saturate(share * met);
+    now = isAnother ? soft : now;
     return max(Together(lerp(history, now, share)), 0.0f);
 }
 
@@ -361,12 +409,20 @@ GIVEN_DEPTH Depth_PS(FULLSCREEN_PIXEL input)
 {
     GIVEN_DEPTH output;
     output.color = 0.0f;
-    output.depth = SceneDepth.Load(int3(int2(input.position.xy), 0));
+    uint2 size;
+    SceneDepth.GetDimensions(size.x, size.y);
+    output.depth = SceneDepth.Load(int3(int2(input.position.xy / PictureSize * float2(size)), 0));
     return output;
 }
 
 technique Smoothing
 {
+    pass Trace
+    {
+        VertexShader = Fullscreen_VS;
+        PixelShader = Trace_PS;
+    }
+
     pass Gather
     {
         VertexShader = Fullscreen_VS;
