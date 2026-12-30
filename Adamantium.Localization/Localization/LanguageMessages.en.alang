@@ -12,10 +12,10 @@
     <Phrase Key="PhraseKeyTwice" Text="'{key}' is already in this file"/>
     <Phrase Key="PhraseHoldsElements" Text="'{key}' holds elements; a phrase is text"/>
     <Phrase Key="PhraseTextTwice" Text="'{key}' gives its text twice: in {text} and inside the tag"/>
-    <Phrase Key="PhraseCasesNeedChooser" Text="'{key}' gives cases, so {count} or {select} names the placeholder whose value picks one: {count}=&quot;count&quot; for a number, {select}=&quot;state&quot; for any other value"/>
+    <Phrase Key="PhraseCasesNeedPlaceholder" Text="'{key}' gives cases, so {count} or {select} names the placeholder whose value picks one: {count}=&quot;count&quot; for a number, {select}=&quot;state&quot; for any other value"/>
     <Phrase Key="PhraseStrayAttribute" Text="&lt;{phrase}&gt; takes Key and {text}, or {count} or {select} and its cases; '{attribute}' is not one"/>
     <Phrase Key="PhraseTextAndCases" Text="'{key}' gives a text and cases: a phrase that changes with a value says everything in its cases"/>
-    <Phrase Key="ChooserInvalid" Text="{chooser} names the placeholder whose value picks the case: {chooser}=&quot;{example}&quot;"/>
+    <Phrase Key="CasePlaceholderInvalid" Text="{attribute} names the placeholder whose value picks the case: {attribute}=&quot;{example}&quot;"/>
     <Phrase Key="NotAPluralForm" Text="'{name}' is not a plural form; the forms are {forms}"/>
     <Phrase Key="PhraseNeedsOther" Text="'{key}' needs an {other} form: the one for every number no other form takes"/>
     <Phrase Key="LanguageHasNoForm" Text="{language} has no {form} form; its forms are {forms}"/>
@@ -23,13 +23,13 @@
     <Phrase Key="PhraseLacksForms" Text="'{key}' lacks the {forms} forms of {language}: {other} is said instead"/>
     <Phrase Key="PluralRulesUnknown" Text="The plural rules of '{language}' are not known: {one} is said for 1 and {other} for every other number"/>
     <Phrase Key="CaseNameInvalid" Text="'{name}' cannot name a case of '{key}': a case is named as the value it stands for, True, False or a member of an enum, and not as its phrase"/>
-    <Phrase Key="PhraseNoCases" Text="'{key}' is chosen by {{{chooser}}} but gives no cases: True=&quot;...&quot; False=&quot;...&quot;, or a case per member of an enum"/>
+    <Phrase Key="PhraseNoCases" Text="'{key}' takes its case from {{{placeholder}}} but gives no cases: True=&quot;...&quot; False=&quot;...&quot;, or a case per member of an enum"/>
     <Phrase Key="NotAFormat" Text="'{name}' is not a format; the formats are {formats}"/>
     <Phrase Key="FirstDayOfWeekInvalid" Text="FirstDayOfWeek is a day such as Monday, not '{value}'"/>
     <Phrase Key="LanguageInAnotherFile" Text="'{language}' of {table} is in another file already"/>
     <Phrase Key="KeyIsTableMember" Text="'{key}' cannot be a key of {table}: the table class has a member of that name"/>
     <Phrase Key="KeyNotInBase" Text="'{key}' is not in {file}: add it there first"/>
-    <Phrase Key="ChooserDiffers" Text="{key} is chosen by {{{chooser}}}, and by {{{other}}} elsewhere: one placeholder picks the case in every language"/>
+    <Phrase Key="CasePlaceholderDiffers" Text="{key} takes its case from {{{placeholder}}}, and from {{{other}}} elsewhere: one placeholder picks the case in every language"/>
     <Phrase Key="KeyIsCaseName" Text="'{key}' cannot be the key of a phrase with a case of that name"/>
     <Phrase Key="LacksCase" Text="{key} lacks the case {cases} the base text gives"/>
     <Phrase Key="LacksCases" Text="{key} lacks the cases {cases} the base text gives"/>

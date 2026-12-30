@@ -204,7 +204,7 @@ public static class LanguageFileParser
             return;
         }
 
-        // A phrase chosen by a value names its cases after the values, and beside Select neither Text nor Count means
+        // A phrase that goes by a value names its cases after the values; beside Select neither Text nor Count means
         // anything else - so there they are cases, as an enum may have members of those names.
         var select = element.Attribute(SelectAttribute);
         var count = select == null ? element.Attribute(CountAttribute) : null;
@@ -227,7 +227,8 @@ public static class LanguageFileParser
             foreach (var attribute in cases)
             {
                 problems.Add(Enum.TryParse<PluralForm>(attribute.Name.LocalName, out _)
-                    ? Problem("AUL010", LanguageMessages.PhraseCasesNeedChooser(key, CountAttribute, SelectAttribute), attribute)
+                    ? Problem("AUL010",
+                        LanguageMessages.PhraseCasesNeedPlaceholder(key, CountAttribute, SelectAttribute), attribute)
                     : Problem("AUL004", LanguageMessages.PhraseStrayAttribute(PhraseElement, TextAttribute, CountAttribute,
                         SelectAttribute, attribute.Name.LocalName), attribute));
             }
@@ -246,10 +247,12 @@ public static class LanguageFileParser
             return;
         }
 
-        var chooser = count ?? select;
-        if (!CSharpIdentifiers.IsValid(chooser.Value))
+        var named = count ?? select;
+        if (!CSharpIdentifiers.IsValid(named.Value))
         {
-            problems.Add(Problem("AUL010", LanguageMessages.ChooserInvalid(chooser.Name.LocalName, count != null ? "count" : "state"), chooser));
+            var example = count != null ? "count" : "state";
+            problems.Add(Problem("AUL010",
+                LanguageMessages.CasePlaceholderInvalid(named.Name.LocalName, example), named));
             return;
         }
 
@@ -311,7 +314,7 @@ public static class LanguageFileParser
     }
 
     // A case per value: named after it, so a case's name is a member's name - and Other for any value no case names.
-    private static void ReadSelected(XElement element, string key, string chooser, List<XAttribute> cases,
+    private static void ReadSelected(XElement element, string key, string placeholder, List<XAttribute> cases,
         List<LanguageEntry> entries, List<LanguageProblem> problems)
     {
         if (cases.FirstOrDefault(c => !CSharpIdentifiers.IsValid(c.Name.LocalName) || CSharpIdentifiers.IsKeyword(c.Name.LocalName) ||
@@ -323,13 +326,13 @@ public static class LanguageFileParser
 
         if (cases.Count == 0)
         {
-            problems.Add(Problem("AUL010", LanguageMessages.PhraseNoCases(key, chooser), element));
+            problems.Add(Problem("AUL010", LanguageMessages.PhraseNoCases(key, placeholder), element));
             return;
         }
 
         var given = cases.Where(c => !string.IsNullOrEmpty(c.Value)).ToList();
         var other = given.FirstOrDefault(c => c.Name.LocalName == OtherCase)?.Value ?? given.FirstOrDefault()?.Value ?? string.Empty;
-        entries.Add(new LanguageEntry(key, other, chooser, false,
+        entries.Add(new LanguageEntry(key, other, placeholder, false,
             given.Select(c => new LanguageCase(c.Name.LocalName, c.Value)).ToList(), Line(element), Column(element)));
     }
 

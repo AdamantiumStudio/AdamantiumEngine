@@ -27,7 +27,7 @@ public abstract class LocalizedStrings : INotifyPropertyChanged
     protected string Localized(string key) => Text(key, null);
 
     /// <summary>The string <paramref name="key"/> with its placeholders filled, in the application's language - in the
-    /// case its choosing value takes, for a string written in cases.</summary>
+    /// case the value it goes by takes, for a string written in cases.</summary>
     protected string Localized(string key, params object[] arguments) =>
         string.Format(Languages.Culture, Text(key, CaseValueOf(key, arguments)), arguments);
 
@@ -73,19 +73,21 @@ public abstract class LocalizedStrings : INotifyPropertyChanged
 
     private string Spoken() => _spoken ??= Answering(Languages.Current);
 
-    // The value that chooses the case of a string written in cases: that of its choosing placeholder - the table's, or
+    // The value that picks the case of a string written in cases: that of its case placeholder - the table's, or
     // that of a translation another assembly gave it. The values are in the order of the string's placeholders.
     private object CaseValueOf(string key, IReadOnlyList<object> values)
     {
         var table = (ILanguageTable)this;
-        var chooser = table.ChooserOf(key);
-        for (var language = Languages.Current; chooser == null && !string.IsNullOrEmpty(language); language = ParentOf(language))
+        var placeholder = table.CasePlaceholderOf(key);
+        for (var language = Languages.Current;
+             placeholder == null && !string.IsNullOrEmpty(language);
+             language = ParentOf(language))
         {
-            chooser = Languages.ChooserOf(GetType(), language, key);
+            placeholder = Languages.CasePlaceholderOf(GetType(), language, key);
         }
 
-        chooser ??= Languages.ChooserOf(GetType(), Spoken(), key);
-        if (chooser == null)
+        placeholder ??= Languages.CasePlaceholderOf(GetType(), Spoken(), key);
+        if (placeholder == null)
         {
             return null;
         }
@@ -93,9 +95,9 @@ public abstract class LocalizedStrings : INotifyPropertyChanged
         var names = table.PlaceholdersOf(key);
         for (var i = 0; i < names.Count; i++)
         {
-            if (names[i] == chooser)
+            if (names[i] == placeholder)
             {
-                // The value itself chooses, not the way a format writes it.
+                // The value itself decides, not the way a format writes it.
                 return values[i] is FormattedArgument formatted ? formatted.Value : values[i];
             }
         }

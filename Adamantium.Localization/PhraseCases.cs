@@ -1,6 +1,6 @@
 namespace Adamantium.Localization;
 
-/// <summary>Which case of a phrase chosen by a value (<c>Select</c>) a value takes: True or False, the name of an enum's
+/// <summary>The case of a phrase with <c>Select</c> a value takes: True or False, the name of an enum's
 /// member, a word as it is, None for no value - and Other for a value no case is named after.</summary>
 public static class PhraseCases
 {

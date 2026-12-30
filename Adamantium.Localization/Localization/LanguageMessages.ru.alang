@@ -12,10 +12,10 @@
     <Phrase Key="PhraseKeyTwice" Text="'{key}' уже есть в этом файле"/>
     <Phrase Key="PhraseHoldsElements" Text="В '{key}' есть элементы; фраза - это текст"/>
     <Phrase Key="PhraseTextTwice" Text="'{key}' задаёт текст дважды: в {text} и внутри тега"/>
-    <Phrase Key="PhraseCasesNeedChooser" Text="'{key}' задаёт варианты, поэтому {count} или {select} называет подстановку, по значению которой выбирается вариант: {count}=&quot;count&quot; для числа, {select}=&quot;state&quot; для любого другого значения"/>
+    <Phrase Key="PhraseCasesNeedPlaceholder" Text="'{key}' задаёт варианты, поэтому {count} или {select} называет подстановку, по значению которой выбирается вариант: {count}=&quot;count&quot; для числа, {select}=&quot;state&quot; для любого другого значения"/>
     <Phrase Key="PhraseStrayAttribute" Text="&lt;{phrase}&gt; принимает Key и {text} или {count}/{select} и варианты; '{attribute}' сюда не относится"/>
     <Phrase Key="PhraseTextAndCases" Text="'{key}' задаёт и текст, и варианты: фраза, которая меняется со значением, всё говорит в вариантах"/>
-    <Phrase Key="ChooserInvalid" Text="{chooser} называет подстановку, по значению которой выбирается вариант: {chooser}=&quot;{example}&quot;"/>
+    <Phrase Key="CasePlaceholderInvalid" Text="{attribute} называет подстановку, по значению которой выбирается вариант: {attribute}=&quot;{example}&quot;"/>
     <Phrase Key="NotAPluralForm" Text="'{name}' - не форма множественного числа; формы: {forms}"/>
     <Phrase Key="PhraseNeedsOther" Text="'{key}' нужна форма {other}: для всех чисел, которые не берёт ни одна другая форма"/>
     <Phrase Key="LanguageHasNoForm" Text="В языке {language} нет формы {form}; его формы: {forms}"/>
@@ -23,13 +23,13 @@
     <Phrase Key="PhraseLacksForms" Text="У '{key}' нет форм {forms} языка {language}: вместо них говорится {other}"/>
     <Phrase Key="PluralRulesUnknown" Text="Правила множественного числа для '{language}' неизвестны: для 1 говорится {one}, для остальных чисел - {other}"/>
     <Phrase Key="CaseNameInvalid" Text="'{name}' не может быть именем варианта '{key}': вариант называется значением, которое он представляет - True, False или член перечисления, - а не своей фразой"/>
-    <Phrase Key="PhraseNoCases" Text="'{key}' выбирается по {{{chooser}}}, но не задаёт вариантов: True=&quot;...&quot; False=&quot;...&quot; или вариант на каждый член перечисления"/>
+    <Phrase Key="PhraseNoCases" Text="'{key}' выбирается по {{{placeholder}}}, но не задаёт вариантов: True=&quot;...&quot; False=&quot;...&quot; или вариант на каждый член перечисления"/>
     <Phrase Key="NotAFormat" Text="'{name}' - не формат; форматы: {formats}"/>
     <Phrase Key="FirstDayOfWeekInvalid" Text="FirstDayOfWeek - это день вроде Monday, а не '{value}'"/>
     <Phrase Key="LanguageInAnotherFile" Text="'{language}' для {table} уже есть в другом файле"/>
     <Phrase Key="KeyIsTableMember" Text="'{key}' не может быть ключом {table}: у класса таблицы есть член с таким именем"/>
     <Phrase Key="KeyNotInBase" Text="'{key}' нет в {file}: сначала добавьте его туда"/>
-    <Phrase Key="ChooserDiffers" Text="{key} выбирается по {{{chooser}}}, а в другом месте по {{{other}}}: вариант во всех языках выбирает одна подстановка"/>
+    <Phrase Key="CasePlaceholderDiffers" Text="{key} выбирается по {{{placeholder}}}, а в другом месте по {{{other}}}: вариант во всех языках выбирает одна подстановка"/>
     <Phrase Key="KeyIsCaseName" Text="'{key}' не может быть ключом фразы с вариантом такого же имени"/>
     <Phrase Key="LacksCase" Text="У {key} нет варианта {cases}, который есть в базовом тексте"/>
     <Phrase Key="LacksCases" Text="У {key} нет вариантов {cases}, которые есть в базовом тексте"/>

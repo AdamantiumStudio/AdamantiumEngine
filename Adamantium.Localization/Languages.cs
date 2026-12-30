@@ -155,7 +155,7 @@ public static class Languages
     /// <summary>A translation of another assembly's table into <paramref name="language"/>, by key. Called by the code
     /// generated from an application's language file for that table; it wins over the table's own strings. A string
     /// written in cases is given per case, under its key and the case - <c>Files.Few</c>, <c>Actions.True</c> - and the
-    /// placeholder that chooses under <c>Files.Count</c> for a number or <c>Actions.Select</c> for any other value.
+    /// placeholder that picks it under <c>Files.Count</c> for a number or <c>Actions.Select</c> for any other value.
     /// </summary>
     public static void AddTranslation(Type table, string language, IReadOnlyDictionary<string, string> strings)
     {
@@ -219,7 +219,7 @@ public static class Languages
 
     /// <summary>The placeholder a translation of <paramref name="table"/> into <paramref name="language"/> counts
     /// <paramref name="key"/> by, where the table itself does not.</summary>
-    internal static string ChooserOf(Type table, string language, string key)
+    internal static string CasePlaceholderOf(Type table, string language, string key)
     {
         lock (Gate)
         {
@@ -252,13 +252,13 @@ public static class Languages
         return false;
     }
 
-    // Select is asked first: a phrase chosen by a value may have a case named Count.
+    // Select is asked first: a phrase that goes by a value may have a case named Count.
     private static string CaseOf(IReadOnlyDictionary<string, string> strings, string language, string key, object value) =>
         strings.ContainsKey($"{key}.{SelectedBy}") ? PhraseCases.Of(value)
         : strings.ContainsKey($"{key}.{CountedBy}") ? PluralRules.FormOf(language, value).ToString()
         : null;
 
-    // How a translation's dictionary says what chooses a string's case: by a number, or by a value.
+    // How a translation's dictionary says what picks a string's case: by a number, or by a value.
     private const string CountedBy = "Count";
     private const string SelectedBy = "Select";
 }

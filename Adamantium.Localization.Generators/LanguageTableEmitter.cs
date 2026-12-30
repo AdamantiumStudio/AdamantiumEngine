@@ -107,7 +107,7 @@ internal static class LanguageTableEmitter
                 continue;
             }
 
-            if (!CanChoose(output, baseFile.Path, entry))
+            if (!CasesDifferFromKey(output, baseFile.Path, entry))
             {
                 continue;
             }
@@ -122,8 +122,9 @@ internal static class LanguageTableEmitter
             (baseFile, keys.Select((k, i) => (k.Key, Said: Said.Of(k, orders[i]))).ToDictionary(s => s.Key, s => s.Said)),
         };
 
-        // The placeholder whose value chooses each string's case, in whichever language it has cases - one for all of them.
-        var choosers = keys.Where(k => k.HasCases).ToDictionary(k => k.Key, k => k.Chooser, StringComparer.Ordinal);
+        // The placeholder whose value picks each string's case, in whichever language it has cases - one for them all.
+        var casePlaceholders = keys.Where(k => k.HasCases)
+            .ToDictionary(k => k.Key, k => k.CasePlaceholder, StringComparer.Ordinal);
 
         foreach (var translation in translations)
         {
@@ -138,20 +139,24 @@ internal static class LanguageTableEmitter
                     continue;
                 }
 
-                if (!SamePlaceholders(output, translation.Path, entry, orders[index]) || !CanChoose(output, translation.Path, entry))
+                if (!SamePlaceholders(output, translation.Path, entry, orders[index]) ||
+                    !CasesDifferFromKey(output, translation.Path, entry))
                 {
                     continue;
                 }
 
-                if (entry.HasCases && choosers.TryGetValue(entry.Key, out var chooser) && chooser != entry.Chooser)
+                if (entry.HasCases && casePlaceholders.TryGetValue(entry.Key, out var other) &&
+                    other != entry.CasePlaceholder)
                 {
-                    output.ReportDiagnostic(Create("AUL010", LanguageMessages.ChooserDiffers(entry.Key, entry.Chooser, chooser),At(translation.Path, entry.Line, entry.Column), true));
+                    output.ReportDiagnostic(Create("AUL010",
+                        LanguageMessages.CasePlaceholderDiffers(entry.Key, entry.CasePlaceholder, other),
+                        At(translation.Path, entry.Line, entry.Column), true));
                     continue;
                 }
 
                 if (entry.HasCases)
                 {
-                    choosers[entry.Key] = entry.Chooser;
+                    casePlaceholders[entry.Key] = entry.CasePlaceholder;
                     ReportLackingCases(output, translation.Path, entry, keys[index]);
                 }
 
@@ -230,24 +235,24 @@ internal static class LanguageTableEmitter
         }
 
         source.AppendLine();
-        if (choosers.Count == 0)
+        if (casePlaceholders.Count == 0)
         {
-            source.AppendLine($"    string {Localization}ILanguageTable.ChooserOf(string key) => null;");
+            source.AppendLine($"    string {Localization}ILanguageTable.CasePlaceholderOf(string key) => null;");
         }
         else
         {
-            source.AppendLine($"    string {Localization}ILanguageTable.ChooserOf(string key) => key switch");
+            source.AppendLine($"    string {Localization}ILanguageTable.CasePlaceholderOf(string key) => key switch");
             source.AppendLine("    {");
-            foreach (var key in keys.Select(k => k.Key).Where(choosers.ContainsKey))
+            foreach (var key in keys.Select(k => k.Key).Where(casePlaceholders.ContainsKey))
             {
-                source.AppendLine($"        nameof({key}) => {Literal(choosers[key])},");
+                source.AppendLine($"        nameof({key}) => {Literal(casePlaceholders[key])},");
             }
 
             source.AppendLine("        _ => null,");
             source.AppendLine("    };");
         }
 
-        // The one place a language is chosen: each string from the class of its language, the base language's for one a
+        // The one place a language is picked: each string from the class of its language, the base language's for one a
         // translation does not give - and for one with cases, the case its value takes in that language.
         source.AppendLine();
         source.AppendLine($"    string {Localization}ILanguageTable.Find(string key, string language, " +
@@ -356,7 +361,7 @@ internal static class LanguageTableEmitter
     }
 
     // A phrase with cases becomes a class of them, and a member cannot be named as its class is.
-    private static bool CanChoose(SourceProductionContext output, string path, LanguageEntry entry)
+    private static bool CasesDifferFromKey(SourceProductionContext output, string path, LanguageEntry entry)
     {
         if (!entry.HasCases || entry.Cases.All(c => c.Name != entry.Key))
         {
@@ -475,9 +480,9 @@ internal static class LanguageTableEmitter
 
                 if (entry.HasCases)
                 {
-                    // What chooses the case, under Count or Select as the file says it, then each case.
+                    // What picks the case, under Count or Select as the file says it, then each case.
                     var by = entry.ByNumber ? LanguageFileParser.CountAttribute : LanguageFileParser.SelectAttribute;
-                    strings.Add($"[{Literal($"{entry.Key}.{by}")}] = {Literal(entry.Chooser)}");
+                    strings.Add($"[{Literal($"{entry.Key}.{by}")}] = {Literal(entry.CasePlaceholder)}");
                     strings.AddRange(entry.Cases.Select(c => $"[{Literal($"{entry.Key}.{c.Name}")}] = {Literal(Stored(c.Text, order))}"));
                 }
                 else

@@ -26,9 +26,9 @@ internal static class Placeholders
             }
         }
 
-        if (entry.Chooser != null && !names.Contains(entry.Chooser))
+        if (entry.CasePlaceholder != null && !names.Contains(entry.CasePlaceholder))
         {
-            names.Add(entry.Chooser);
+            names.Add(entry.CasePlaceholder);
         }
 
         error = null;
