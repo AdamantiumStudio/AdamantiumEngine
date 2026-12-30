@@ -31,15 +31,18 @@ internal static class LanguageMessages
     public static string PhraseHoldsElements(string key) => Say(nameof(PhraseHoldsElements), new PhraseArgument("key", key));
     public static string PhraseTextTwice(string key, string text) => Say(nameof(PhraseTextTwice), new PhraseArgument("key", key), new PhraseArgument("text", text));
 
-    public static string PhraseCasesNeedChooser(string key, string count, string select) =>
-        Say(nameof(PhraseCasesNeedChooser), new PhraseArgument("key", key), new PhraseArgument("count", count), new PhraseArgument("select", select));
+    public static string PhraseCasesNeedPlaceholder(string key, string count, string select) =>
+        Say(nameof(PhraseCasesNeedPlaceholder), new PhraseArgument("key", key), new PhraseArgument("count", count),
+            new PhraseArgument("select", select));
 
     public static string PhraseStrayAttribute(string phrase, string text, string count, string select, string attribute) =>
         Say(nameof(PhraseStrayAttribute), new PhraseArgument("phrase", phrase), new PhraseArgument("text", text), new PhraseArgument("count", count), new PhraseArgument("select", select),
             new PhraseArgument("attribute", attribute));
 
     public static string PhraseTextAndCases(string key) => Say(nameof(PhraseTextAndCases), new PhraseArgument("key", key));
-    public static string ChooserInvalid(string chooser, string example) => Say(nameof(ChooserInvalid), new PhraseArgument("chooser", chooser), new PhraseArgument("example", example));
+    public static string CasePlaceholderInvalid(string attribute, string example) =>
+        Say(nameof(CasePlaceholderInvalid), new PhraseArgument("attribute", attribute),
+            new PhraseArgument("example", example));
     public static string NotAPluralForm(string name, string forms) => Say(nameof(NotAPluralForm), new PhraseArgument("name", name), new PhraseArgument("forms", forms));
     public static string PhraseNeedsOther(string key, string other) => Say(nameof(PhraseNeedsOther), new PhraseArgument("key", key), new PhraseArgument("other", other));
 
@@ -54,7 +57,8 @@ internal static class LanguageMessages
         Say(nameof(PluralRulesUnknown), new PhraseArgument("language", language), new PhraseArgument("one", one), new PhraseArgument("other", other));
 
     public static string CaseNameInvalid(string name, string key) => Say(nameof(CaseNameInvalid), new PhraseArgument("name", name), new PhraseArgument("key", key));
-    public static string PhraseNoCases(string key, string chooser) => Say(nameof(PhraseNoCases), new PhraseArgument("key", key), new PhraseArgument("chooser", chooser));
+    public static string PhraseNoCases(string key, string placeholder) =>
+        Say(nameof(PhraseNoCases), new PhraseArgument("key", key), new PhraseArgument("placeholder", placeholder));
     public static string NotAFormat(string name, string formats) => Say(nameof(NotAFormat), new PhraseArgument("name", name), new PhraseArgument("formats", formats));
     public static string FirstDayOfWeekInvalid(string value) => Say(nameof(FirstDayOfWeekInvalid), new PhraseArgument("value", value));
 
@@ -64,8 +68,9 @@ internal static class LanguageMessages
     public static string KeyIsTableMember(string key, string table) => Say(nameof(KeyIsTableMember), new PhraseArgument("key", key), new PhraseArgument("table", table));
     public static string KeyNotInBase(string key, string file) => Say(nameof(KeyNotInBase), new PhraseArgument("key", key), new PhraseArgument("file", file));
 
-    public static string ChooserDiffers(string key, string chooser, string other) =>
-        Say(nameof(ChooserDiffers), new PhraseArgument("key", key), new PhraseArgument("chooser", chooser), new PhraseArgument("other", other));
+    public static string CasePlaceholderDiffers(string key, string placeholder, string other) =>
+        Say(nameof(CasePlaceholderDiffers), new PhraseArgument("key", key),
+            new PhraseArgument("placeholder", placeholder), new PhraseArgument("other", other));
 
     public static string KeyIsCaseName(string key) => Say(nameof(KeyIsCaseName), new PhraseArgument("key", key));
 

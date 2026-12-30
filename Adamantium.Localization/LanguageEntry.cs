@@ -1,7 +1,7 @@
 namespace Adamantium.Localization;
 
-/// <summary>One <c>&lt;Phrase Key="..."&gt;</c> of a language file: one text, or a text per case, chosen by the value of
-/// a placeholder - a number choosing a plural form (<c>Count</c>), or any value choosing the case named after it
+/// <summary>One <c>&lt;Phrase Key="..."&gt;</c> of a language file: one text, or a text per case, picked by the value
+/// of a placeholder - a number picking a plural form (<c>Count</c>), or any value picking the case named after it
 /// (<c>Select</c>).</summary>
 public sealed class LanguageEntry
 {
@@ -10,12 +10,12 @@ public sealed class LanguageEntry
     {
     }
 
-    public LanguageEntry(string key, string value, string chooser, bool byNumber,
+    public LanguageEntry(string key, string value, string casePlaceholder, bool byNumber,
         IReadOnlyList<LanguageCase> cases, int line, int column)
     {
         Key = key;
         Value = value;
-        Chooser = chooser;
+        CasePlaceholder = casePlaceholder;
         ByNumber = byNumber;
         Cases = cases;
         Line = line;
@@ -27,16 +27,16 @@ public sealed class LanguageEntry
     /// <summary>The text; for a phrase with cases, its Other case, which is what it says in general.</summary>
     public string Value { get; }
 
-    /// <summary>The placeholder whose value chooses the text; null for a phrase with one text.</summary>
-    public string Chooser { get; }
+    /// <summary>The placeholder whose value picks the text; null for a phrase with one text.</summary>
+    public string CasePlaceholder { get; }
 
-    /// <summary>True when a number chooses a plural form, false when a value chooses the case named after it.</summary>
+    /// <summary>True when a number picks a plural form, false when a value picks the case named after it.</summary>
     public bool ByNumber { get; }
 
     /// <summary>The text of each case the phrase gives; empty for a phrase with one text.</summary>
     public IReadOnlyList<LanguageCase> Cases { get; }
 
-    public bool HasCases => Chooser != null;
+    public bool HasCases => CasePlaceholder != null;
 
     /// <summary>Every text the phrase gives: the one, or each case's.</summary>
     public IEnumerable<string> Texts => HasCases ? Cases.Select(c => c.Text) : [Value];
