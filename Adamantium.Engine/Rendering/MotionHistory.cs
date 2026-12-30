@@ -49,8 +49,11 @@ internal sealed class MotionHistory
     public Matrix4x4F PreviousViewProjection => _previous.Count > 0 ? _previousViewProjection : _currentViewProjection;
 
     /// <summary>Takes the present places of <paramref name="copies"/>, each of the entity beside it in
-    /// <paramref name="owners"/>, and finds their previous ones.</summary>
-    public void Take(ReadOnlySpan<Entity> owners, ReadOnlySpan<MeshInstance> copies, Camera camera)
+    /// <paramref name="owners"/>, and finds their previous ones. <paramref name="back"/> takes a place from the
+    /// present eye to where it was from the previous one, had it not moved by itself; null for a world that stands.
+    /// </summary>
+    public void Take(ReadOnlySpan<Entity> owners, ReadOnlySpan<MeshInstance> copies, Camera camera,
+        Matrix4x4F? back = null)
     {
         _current.Clear();
         _previousWorlds.Clear();
@@ -65,7 +68,15 @@ internal sealed class MotionHistory
         {
             var world = copies[index].World;
             _current[owners[index]] = world;
-            world.TranslationVector += eyeMoved;
+            if (back is { } toPrevious)
+            {
+                world *= toPrevious;
+            }
+            else
+            {
+                world.TranslationVector += eyeMoved;
+            }
+
             var move = _previousMoved.Contains(owners[index]) ? Stopped : 0;
             if (_previous.TryGetValue(owners[index], out var previousWorld))
             {

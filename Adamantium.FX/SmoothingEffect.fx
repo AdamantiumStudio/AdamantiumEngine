@@ -30,6 +30,8 @@ uint HasHistory;
 uint GatheredFrames;
 // From where a point is in the frame, its shift taken off, to where it was in the last one, in clip space.
 float4x4 PreviousFromClip;
+// The same for the sky, which has no depth: it does not go along with the ground a planet has under the view.
+float4x4 PreviousSkyFromClip;
 // How far the frame is shifted, in clip space.
 float2 ClipShift;
 // How many pixels the picture has.
@@ -185,7 +187,9 @@ float3 MotionAt(int2 pixel, float depth, float2 size)
     }
 
     float2 clip = (float2(pixel) + 0.5f) / size * 2.0f - 1.0f - ClipShift;
-    float4 before = mul(float4(clip, depth, 1.0f), PreviousFromClip);
+    float4 before = depth > 0.0f
+        ? mul(float4(clip, depth, 1.0f), PreviousFromClip)
+        : mul(float4(clip, 0.0f, 1.0f), PreviousSkyFromClip);
     return float3(before.w > 0.0f ? (before.xy / before.w - clip) * 0.5f : 2.0f, before.z / max(before.w, 1e-9f));
 }
 

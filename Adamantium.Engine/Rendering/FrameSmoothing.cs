@@ -49,6 +49,11 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     private Scene _scene;
     private Vector2F _shift;
     private WorldPosition _previousEye;
+    // What stands still for the view stands on it: null for the world itself.
+    private Entity _ground;
+    private Entity _previousGround;
+    private WorldPose _groundPose;
+    private WorldPose _previousGroundPose;
     private uint _gathered;
     private bool _hasMotion;
     private bool _hadMotion;
@@ -115,8 +120,8 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     }
 
     /// <summary>Shifts what <paramref name="camera"/> sees by the frame's part of a pixel, till <see cref="End"/>.
-    /// </summary>
-    public void Shift(Camera camera)
+    /// <paramref name="ground"/> is what the view goes along with where that moves; null for the world.</summary>
+    public void Shift(Camera camera, Entity ground)
     {
         MakePictures();
         var scene = camera.Owner?.Scene;
@@ -125,6 +130,9 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
             Forget();
             (_camera, _scene) = (camera, scene);
         }
+
+        _ground = ground;
+        _groundPose = ground?.Transform.GetWorldPose() ?? WorldPose.Identity;
 
         camera.ClipShift = Vector2F.Zero;
         ViewProjection = camera.ViewProjectionMatrix;
@@ -140,6 +148,8 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         _gathered = 0;
         _camera = null;
         _scene = null;
+        _ground = null;
+        _previousGround = null;
         _motions.Forget();
         _hadMotion = false;
     }
@@ -195,7 +205,8 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     /// itself, nor in the frame before.</summary>
     public bool FindMotion(Camera camera)
     {
-        _motions.Take(CollectionsMarshal.AsSpan(_owners), CollectionsMarshal.AsSpan(_copies), camera);
+        _motions.Take(CollectionsMarshal.AsSpan(_owners), CollectionsMarshal.AsSpan(_copies), camera,
+            BackToPrevious().As<float>());
         var count = _copies.Count;
         _owners.Clear();
         _copies.Clear();
@@ -203,8 +214,9 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     }
 
     /// <summary>How <paramref name="camera"/> saw the frame and the one before.</summary>
-    public ViewMotion MotionOf(Camera camera) =>
-        new(ViewProjection, PreviousViewProjection, camera.WorldPosition.OffsetFrom(_previousEye).As<float>());
+    public ViewMotion MotionOf(Camera camera) => !IsGroundKnown
+        ? new(ViewProjection, PreviousViewProjection, camera.WorldPosition.OffsetFrom(_previousEye).As<float>())
+        : new(ViewProjection, (BackToPrevious() * PreviousViewProjection.As<double>()).As<float>(), Vector3F.Zero);
 
     /// <summary>How each of the copies taken went, in their order.</summary>
     public ReadOnlySpan<float> Moves => _motions.Moves;
@@ -231,10 +243,10 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     public void Gather(IRenderTarget light, float brightness)
     {
         var eye = _camera.WorldPosition;
-        var eyeMoved = HasPicture ? eye.OffsetFrom(_previousEye).As<double>() : Vector3<double>.Zero;
         var before = HasPicture ? PreviousViewProjection : ViewProjection;
-        _effect.PreviousFromClip.SetValue((Matrix4x4<double>.Invert(ViewProjection.As<double>())
-            * Matrix4x4.CreateTranslation<double>(eyeMoved) * before.As<double>()).As<float>());
+        var fromClip = Matrix4x4<double>.Invert(ViewProjection.As<double>());
+        _effect.PreviousFromClip.SetValue((fromClip * BackToPrevious() * before.As<double>()).As<float>());
+        _effect.PreviousSkyFromClip.SetValue((fromClip * BackInWorld() * before.As<double>()).As<float>());
         _effect.EdgeSampler.SetResource(SamplerStates.LinearClampToEdge);
         _effect.PreviousDepth.SetResource(_depthsRead[(HasPicture ? Frame + 1 : Frame) % 2].DepthTexture);
         _effect.SceneLight.SetValue(IndexOf(light));
@@ -258,6 +270,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         HasPicture = true;
         _gathered = Math.Min(_gathered + 1, MostCounted);
         _previousEye = eye;
+        (_previousGround, _previousGroundPose) = (_ground, _groundPose);
         _hadMotion = _hasMotion;
         PreviousViewProjection = ViewProjection;
         _motions.Keep();
@@ -311,6 +324,20 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         LetGoOfTargets();
         device.AddToDeferDisposeQueue(_effect);
     }
+
+    // Come to anew, where it was in the frame before is not known: for one frame it is taken to stand.
+    private bool IsGroundKnown => _ground != null && ReferenceEquals(_ground, _previousGround);
+
+    // From the eye of the frame to that of the one before, for what stands on the ground: it was where that was then.
+    private Matrix4x4<double> BackToPrevious() => HasPicture && IsGroundKnown
+        ? Matrix4x4<double>.Invert(_groundPose.RelativeTo(_camera.WorldPosition))
+          * _previousGroundPose.RelativeTo(_previousEye)
+        : BackInWorld();
+
+    // The same for what stands in the world.
+    private Matrix4x4<double> BackInWorld() => HasPicture
+        ? Matrix4x4.CreateTranslation<double>(_camera.WorldPosition.OffsetFrom(_previousEye).As<double>())
+        : Matrix4x4<double>.Identity;
 
     private void MakePictures()
     {

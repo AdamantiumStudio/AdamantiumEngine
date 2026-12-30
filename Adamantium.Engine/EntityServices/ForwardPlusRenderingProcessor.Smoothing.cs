@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.Rendering;
 using Adamantium.Graphics.Core;
@@ -65,6 +66,11 @@ public partial class ForwardPlusRenderingProcessor
     /// or too thin for a picture gathered from many frames to hold, such as rain. Gives the draw calls it
     /// made.</summary>
     protected virtual int DrawOverScene() => 0;
+
+    /// <summary>What the view goes along with where that moves through the world by itself, as the ground of a planet
+    /// does; null for the world. In a picture gathered from many frames all that stands on it is looked up where it was
+    /// then.</summary>
+    protected virtual Entity GroundUnderView => null;
 
     /// <summary>Whether anything a derived processor drew into the scene its own way moved by itself since the frame
     /// before, as leaves in the wind do.</summary>
@@ -139,7 +145,7 @@ public partial class ForwardPlusRenderingProcessor
         FitSmoothing();
         if (AntiAliasing == AntiAliasing.Temporal)
         {
-            smoothing.Shift(Window.Camera);
+            smoothing.Shift(Window.Camera, GroundUnderView);
         }
         else
         {
