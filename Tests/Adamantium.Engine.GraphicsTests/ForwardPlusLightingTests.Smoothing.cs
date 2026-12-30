@@ -233,6 +233,39 @@ public partial class ForwardPlusLightingTests
         Assert.That(brighter, Is.EqualTo(1).Within(0.05));
     }
 
+    // As a truck's shadow goes off a road with the camera after it: the road is as light at once as it is for good, or
+    // each frame leaves a faint print of the shadow where it was.
+    [TestCase(1f)]
+    [TestCase(0.5f)]
+    public void WhatAShadowGoesOff_HoldsNoPrintOfIt(float share)
+    {
+        _processor.SceneShare = share;
+        ShowWhiteBar(Quaternion<double>.Identity).Transform.Position = new WorldPosition(0, 0, 50);
+        var road = ShowUnevenRoad(0.3);
+        Shade(road, 0.1f);
+        Draw(AntiAliasing.Temporal);
+        for (var frame = 0; frame < 4; frame++)
+        {
+            Shade(road, frame < 3 ? 1 : 10);
+            _output.Camera.Owner.Transform.Position += new Vector3<double>(0.03, 0, 0);
+            RunFrame();
+        }
+
+        var lit = Pixels(_output.ReadFrame(), $"smoothing-shadow-off-{share}.png");
+        var still = Draw(AntiAliasing.Temporal);
+        var middle = (int)Size / 2;
+
+        Assert.That(ColumnOf(lit, middle) / ColumnOf(still, middle), Is.EqualTo(1).Within(0.01));
+    }
+
+    private static void Shade(Material[] road, float by)
+    {
+        foreach (var material in road)
+        {
+            material.Emission *= by;
+        }
+    }
+
     // A lamp on a wall that grows lighter: by as much more light the lamp would be past the brightest there is.
     [Test]
     public void ALampOnAWallThatGrowsLighter_DoesNotFlare()

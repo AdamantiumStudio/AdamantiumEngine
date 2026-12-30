@@ -54,6 +54,8 @@ static const float MovedHeldWithin = 1.25f;
 // than a pixel are met by the samples of many pixels side by side in one frame and of none in the next: taken for a
 // change at once, they flash all over the surface.
 static const float HeldBack = 0.1f;
+// How many times as far as the edge of the box a color is for nothing of it to be held: from, to.
+static const float2 OutOfLight = float2(1.0f, 1.5f);
 // How far round a pixel it is looked whether all changed there, in pixels: wider than the patches such edges make. And
 // which share of the pixel's own change that must be for the light to have changed, not the samples: from, to.
 static const float RoundWithin = 14.0f;
@@ -74,8 +76,9 @@ static const float SameWithin = 0.015f;
 // The same some way off on it: it may lie aslant.
 static const float RoundSameWithin = 0.2f;
 // The thinnest half of the box a color is held to: over what the pictures round by, or rounding alone counts as far
-// out.
+// out. Where the picture moves, by how light it is there: on a dark smooth road the same would be seen as a print.
 static const float ThinnestBox = 0.002f;
+static const float MovedThinnestBox = 0.004f;
 static const float SharpenedBy = 0.5f;
 // How fast a sample counts less, by the square of how far it is from a pixel's middle, in pixels.
 static const float SampleFades = 2.3f;
@@ -328,8 +331,8 @@ float LightGoneBy(int2 pixel, float2 motion, float depth, float wasDepth, float2
 }
 
 // Where what a pixel of the frame shows was in the last one. xy: how far off, in shares of the picture; z: how much of
-// the frame to take where another surface was there, 0 where none was; w: LightGoneBy. By itself, since the picture may
-// have several pixels to one of these.
+// the frame to take where another surface was there, 0 where none was, less where it moved by itself; w: LightGoneBy.
+// Apart from Gather, since the picture may have several pixels to one of these.
 [shader("fragment")]
 float4 Trace_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 {
@@ -368,20 +371,21 @@ float4 Trace_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     // Another surface's color would show through this one for as long as it takes to fade; so would the edge of one
     // that moved off, on a surface that has no edge here now.
     bool isAnother;
+    bool isMoved = false;
     if (IsStill(went.xy, size))
     {
         isAnother = IsUncovered(pixel, nearest, size);
     }
     else
     {
-        bool isMoved = HasOwnMotion != 0u
+        isMoved = HasOwnMotion != 0u
             && any(pictures[NonUniformResourceIndex(OwnMotion)].Load(int3(nearestPixel, 0)).xy != 0.0f);
         float2 another = AnotherBefore((float2(nearestPixel) + 0.5f) / size + went.xy, size, went.z, isMoved);
         bool isEven = farthest > nearest * (1.0f - SameWithin);
         isAnother = another.x > 0.0f || (another.y > 0.0f && isEven);
     }
 
-    return float4(went.xy, isAnother ? AnotherShare : 0.0f,
+    return float4(went.xy, isAnother ? AnotherShare : isMoved ? -1.0f : 0.0f,
         isAnother ? 0.0f : LightGoneBy(pixel, went.xy, nearest, went.z, size));
 }
 
@@ -449,6 +453,8 @@ float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 
     bool isStill = IsStill(motion, size);
     bool isAnother = trace.z > 0.0f;
+    // The camera went past it, and nothing else about it moved.
+    bool isPassedBy = !isStill && trace.z == 0.0f;
     float moved = isAnother ? 1.0f : isStill ? 0.0f : saturate(length(motion * PictureSize) * 2.0f);
     mean /= 9.0f;
     float4 spread = sqrt(max(squares / 9.0f - mean * mean, 0.0f)) * lerp(HeldWithin, MovedHeldWithin, moved);
@@ -460,7 +466,8 @@ float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     // Toward the middle of the box, not each number to its own side: the color stays of one hue. The opacity is held by
     // itself: where all is opaque, its box has no thickness.
     float3 middle = (low.xyz + high.xyz) * 0.5f;
-    float3 thickness = max((high.xyz - low.xyz) * 0.5f, ThinnestBox);
+    float3 thickness = max((high.xyz - low.xyz) * 0.5f,
+        isPassedBy ? clamp(MovedThinnestBox * mean.x, 1e-5f, ThinnestBox) : ThinnestBox);
     float3 off = history.xyz - middle;
     float3 outside = abs(off / thickness);
     float farthest = max(outside.x, max(outside.y, outside.z));
@@ -470,6 +477,14 @@ float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     if (isStill && !isAnother && farthest > 1.0f && abs(changed) > LeastChange)
     {
         back = ChangeOfLight(pixel, changed, light, size);
+    }
+
+    // Far out of the box it is of another light, as where a shadow has just gone off: held to the edge of the box it
+    // would leave a faint print there. Not on what moves by itself, as grass in the wind: each blade that the samples
+    // miss would flash.
+    if (isPassedBy)
+    {
+        held.xyz = lerp(held.xyz, soft.xyz, smoothstep(OutOfLight.x, OutOfLight.y, farthest) * moved);
     }
 
     history = lerp(history, held, lerp(HeldBack, 1.0f, back));
