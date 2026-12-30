@@ -275,7 +275,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         shadowAddress = 0;
         TakeEnvironmentCaptures();
         PrepareSunShadows(camera);
-        LightCount = PrepareView(camera, Window.Viewport);
+        LightCount = PrepareView(camera, SceneViewport);
         if (Scene is { } scene)
         {
             particles.Step(scene, drawnAt);
@@ -478,14 +478,15 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             DrawWires(wiresOverBlended, paletteAddress);
             if (!capturing)
             {
-                // Last, over the see-through surfaces too: they add their light to what is drawn, before the glow.
-                drawCalls += particles.Draw(ActiveCamera.ViewMatrix, ActiveCamera.ViewProjectionMatrix, cameraPosition);
-                drawCalls += visualEffects.Draw(ActiveCamera.ViewProjectionMatrix, cameraPosition);
-            }
-
-            if (!capturing)
-            {
                 DrawCalls = drawCalls;
+                if (GathersFrames)
+                {
+                    DrawMotion();
+                }
+                else
+                {
+                    DrawLast();
+                }
             }
         }
         catch (Exception exception)
@@ -561,7 +562,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         effect.ViewportRect.SetValue(view.ViewportRect);
         effect.Ambient.SetValue(ambient);
         // Anisotropic, so a surface seen at a slant keeps its detail sharp along it without shimmering across it.
-        effect.SampleType.SetResource(SamplerStates.AnisotropicRepeat);
+        effect.SampleType.SetResource(SceneSampler(SamplerStates.AnisotropicRepeat));
     }
 
     // The environment PBR surfaces are lit by: the sky's map - a skybox's at its strength - or a white cube in the
@@ -604,6 +605,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     // the tone curve lays it over the output's frame by.
     private void EnterSceneLight()
     {
+        if (IsSceneOfOneSample)
+        {
+            EnterSceneOfOneSample();
+            return;
+        }
+
+        ReleaseSmoothing();
         EnsureSceneLight(GraphicsDevice.CurrentRenderTarget, GraphicsDevice.MSAALevel);
         sceneLightTarget[0] = sceneLight;
         LeaveFrameFor(sceneLightTarget);
@@ -620,6 +628,12 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         sceneLightEntered = false;
+        if (smoothing is { IsDrawnInto: true })
+        {
+            LeaveSceneOfOneSample();
+            return;
+        }
+
         GraphicsDevice.SuspendRendering();
         try
         {
@@ -639,7 +653,11 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         var device = GraphicsDevice;
         // The tone curve reads each sample of it; the glow, the resolved copy.
         device.TransitionToShaderRead(sceneLight, everySample: true);
+        SpreadGlow();
+    }
 
+    private void SpreadGlow()
+    {
         var copies = sceneLight.GlowCopies;
         glowShare = glow > 0 && copies.Count > 0 ? Math.Clamp(glow, 0f, 1f) : 0f;
         if (glowShare > 0)
@@ -1030,6 +1048,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         group.Instances.Add(instance);
+        group.Owners.Add(entity);
         // The world is the eye's own: its translation is how far the copy's origin is.
         group.NearestSquared = Math.Min(group.NearestSquared,
             world.M41 * world.M41 + world.M42 * world.M42 + world.M43 * world.M43);
@@ -1403,6 +1422,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         foreach (var group in recycled)
         {
             group.Instances.Clear();
+            group.Owners.Clear();
             group.Key = default;
             group.NearestSquared = float.MaxValue;
             spareGroups.Push(group);
@@ -1529,6 +1549,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         ReleaseWeightedLayers();
         ReleaseSceneLight();
+        ReleaseSmoothing();
         ReleaseCaptures();
         ReleaseShadowMaps();
         toneMapEffect?.Dispose();

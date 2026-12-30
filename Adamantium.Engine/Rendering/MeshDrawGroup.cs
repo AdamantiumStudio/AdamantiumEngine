@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Adamantium.ECS;
 
 namespace Adamantium.Engine.Rendering;
 
@@ -11,6 +12,9 @@ public sealed class MeshDrawGroup
 
     /// <summary>The copies, in the order they were met.</summary>
     public List<MeshInstance> Instances { get; } = [];
+
+    /// <summary>The entity of each copy, in the same order.</summary>
+    public List<Entity> Owners { get; } = [];
 
     /// <summary>Where the first copy is in the frame's instance buffer.</summary>
     public uint First { get; set; }

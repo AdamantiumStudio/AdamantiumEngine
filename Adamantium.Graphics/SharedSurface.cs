@@ -29,7 +29,31 @@ public sealed class SharedSurface : Texture
 
     public int BufferCount => 1 + _others.Length;
 
+    /// <summary>For the consumer: whether a frame newer than the one it took has been sent to the card.</summary>
     public bool AwaitsFrame => Descriptor != null && Descriptor.Submitted > _takenFrame;
+
+    /// <summary>For the consumer: whether the card has done a frame newer than the one it took. Frames on the CPU are
+    /// done once sent.</summary>
+    public bool HasFrameDone
+    {
+        get
+        {
+            if (Sharing.TakesHostFrames)
+            {
+                return AwaitsFrame;
+            }
+
+            for (var i = 0; i < BufferCount; i++)
+            {
+                if (SurfaceAt(i).ProduceValue > _takenFrame)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 
     public ITexture FrameCopy => !Sharing.TakesHostFrames ? _copy : _takenFrame > 0 ? this : null;
 
@@ -45,6 +69,10 @@ public sealed class SharedSurface : Texture
     /// <summary>For a producer: waits until the card has done frame <paramref name="value"/>, sent into this surface;
     /// false on timeout.</summary>
     public bool WaitProduced(ulong value, TimeSpan timeout) => Sharing.WaitProduced(value, timeout);
+
+    /// <summary>For the consumer: asks for the next frame with nothing copied, the one it awaits not being
+    /// done.</summary>
+    public void AskFrame() => Descriptor?.Demand.Raise();
 
     /// <summary>For the consumer: copies the newest frame into <see cref="FrameCopy"/>, gives the ring back.</summary>
     public void CopyNewestFrame(IGraphicsDevice device)

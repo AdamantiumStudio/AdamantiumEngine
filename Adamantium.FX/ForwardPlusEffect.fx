@@ -8,6 +8,7 @@
 #include "Includes/Meshlets.fxh"
 #include "Includes/ClusteredLights.fxh"
 #include "Includes/ShadowCaster.fxh"
+#include "Includes/OwnMotion.fxh"
 #include "Includes/SimpleLighting.fxh"
 #include "Includes/PBRLighting.fxh"
 #include "Includes/Rays.fxh"
@@ -227,6 +228,18 @@ technique ForwardPlus
     {
         VertexShader = DepthSkinned_VS;
         PixelShader = Depth_PS;
+    }
+
+    pass Moved
+    {
+        VertexShader = Moved_VS;
+        PixelShader = Moved_PS;
+    }
+
+    pass SkinnedMoved
+    {
+        VertexShader = MovedSkinned_VS;
+        PixelShader = Moved_PS;
     }
 
     pass Shadow
