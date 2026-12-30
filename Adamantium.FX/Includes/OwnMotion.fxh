@@ -1,0 +1,51 @@
+// How far the copies of meshes that move by themselves went on the screen since the last frame, over the scene's depth.
+
+#include "ScreenMotion.fxh"
+
+// Where the copies were in the last frame, from its eye, in the order of Instances.
+float4x4* PreviousWorlds;
+// How the last frame and this one saw them, with no shift of a part of a pixel.
+float4x4 PreviousViewProjection;
+float4x4 SteadyViewProjection;
+
+// How much nearer than its own depth a copy is drawn: it is then seen wherever the scene shows it.
+static const float MotionTowardEye = 1.0005f;
+
+struct MOVED_PIXEL
+{
+    float4 position : SV_POSITION;
+    float4 now : TEXCOORD0;
+    float4 before : TEXCOORD1;
+};
+
+MOVED_PIXEL MovedOf(uint at, float4 position)
+{
+    MOVED_PIXEL output;
+    float4 placed = Instances[at].Placed(position);
+    output.position = OnScreen(placed);
+    output.position.z *= MotionTowardEye;
+    output.now = mul(placed, SteadyViewProjection);
+    output.before = mul(mul(position, PreviousWorlds[at]), PreviousViewProjection);
+    return output;
+}
+
+[shader("vertex")]
+MOVED_PIXEL Moved_VS(MESH_VERTEX input, uint instanceId : SV_InstanceID)
+{
+    return MovedOf(InstanceBase + instanceId, float4(input.position.xyz, 1.0f));
+}
+
+// Its joints as they are now: only the whole of it is taken to have moved.
+[shader("vertex")]
+MOVED_PIXEL MovedSkinned_VS(SKINNED_VERTEX input, uint instanceId : SV_InstanceID)
+{
+    MeshInstance instance = InstanceOf(instanceId);
+    float4x4 skin = SkinOf(Palettes + instance.slots.x, instance.slots.y, input.jointIndices, input.jointWeights);
+    return MovedOf(InstanceBase + instanceId, mul(float4(input.position.xyz, 1.0f), skin));
+}
+
+[shader("fragment")]
+float4 Moved_PS(MOVED_PIXEL input) : SV_TARGET
+{
+    return MotionBetween(input.now, input.before);
+}

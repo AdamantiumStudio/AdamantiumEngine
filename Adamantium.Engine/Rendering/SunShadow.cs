@@ -15,4 +15,10 @@ public struct SunShadow
 
     /// <summary>How much of the light a shadow holds back, nought to one.</summary>
     public float Share;
+
+    /// <summary>1 where a shadow is read between four texels alone, 0 where between sixteen.</summary>
+    public uint IsPlain;
+
+    /// <summary>Nought.</summary>
+    public uint Reserved;
 }

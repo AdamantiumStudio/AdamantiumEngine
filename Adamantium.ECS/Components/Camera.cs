@@ -421,6 +421,39 @@ namespace Adamantium.ECS.Components
 
         public Matrix4x4F ViewProjectionMatrix => _viewProjectionMatrix;
 
+        /// <summary>How far the picture is shifted over the target, in clip space: a part of a pixel, another in each
+        /// frame, for frames to be gathered into a smooth one. Zero except while such a frame is drawn; what is seen
+        /// and picked is told without it (<see cref="CameraBase.Frustum"/>).</summary>
+        public Vector2F ClipShift
+        {
+            get => clipShift;
+            set
+            {
+                if (clipShift == value)
+                {
+                    return;
+                }
+
+                clipShift = value;
+                _viewProjectionMatrix = ViewMatrix * ProjectionMatrix;
+            }
+        }
+
+        private Vector2F clipShift;
+
+        private Matrix4x4F Shifted(Matrix4x4F projection)
+        {
+            projection.M11 += clipShift.X * projection.M14;
+            projection.M12 += clipShift.Y * projection.M14;
+            projection.M21 += clipShift.X * projection.M24;
+            projection.M22 += clipShift.Y * projection.M24;
+            projection.M31 += clipShift.X * projection.M34;
+            projection.M32 += clipShift.Y * projection.M34;
+            projection.M41 += clipShift.X * projection.M44;
+            projection.M42 += clipShift.Y * projection.M44;
+            return projection;
+        }
+
         ///<summary>
         ///Decides which algorithm will be used for building the field of view.
         ///</summary>
@@ -461,7 +494,7 @@ namespace Adamantium.ECS.Components
         /// <summary>The projection drawn now: while <see cref="CameraBase.ProjectionType"/> changes, one flowing from the
         /// old into the new.</summary>
         public override Matrix4x4F ProjectionMatrix =>
-            blending ? blendedProjection : ProjectionOf(projectionShown ? shownProjection : ProjectionType);
+            Shifted(blending ? blendedProjection : ProjectionOf(projectionShown ? shownProjection : ProjectionType));
 
         private void FollowProjection(AppTime appTime)
         {

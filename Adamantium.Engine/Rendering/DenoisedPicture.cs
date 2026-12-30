@@ -81,7 +81,7 @@ internal sealed class DenoisedPicture(IGraphicsDevice device) : DisposableObject
     {
         _history.Take(owners, copies, camera);
         var startsAnew = !IsComplete || !_history.IsAnyKnown;
-        var jitter = GetPlaceInPixel(_frame);
+        var jitter = PixelPlaces.Of(_frame % JitterPlaces);
         _exposure = exposure;
         var (across, down) = (_traced[0].Width, _traced[0].Height);
         effect.RayCount.SetValue(new Vector2<uint>(across, down));
@@ -171,27 +171,6 @@ internal sealed class DenoisedPicture(IGraphicsDevice device) : DisposableObject
     }
 
     private static uint CountRays(uint pixels) => (pixels + PixelsPerRay - 1) / PixelsPerRay;
-
-    // Places spread evenly over a pixel, however many of them are taken (Halton), from its middle.
-    private static Vector2F GetPlaceInPixel(uint frame)
-    {
-        var number = frame % JitterPlaces + 1;
-        return new Vector2F(MirrorDigits(number, 2) - 0.5f, MirrorDigits(number, 3) - 0.5f);
-    }
-
-    // The digits of a number after the point, in reverse.
-    private static float MirrorDigits(uint number, uint digits)
-    {
-        var share = 1f;
-        var mirrored = 0f;
-        for (; number > 0; number /= digits)
-        {
-            share /= digits;
-            mirrored += share * (number % digits);
-        }
-
-        return mirrored;
-    }
 
     private void Cover(RayTracingEffect effect, IRenderTarget depth, bool startsAnew)
     {

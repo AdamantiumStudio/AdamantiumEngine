@@ -144,6 +144,25 @@ struct ShadowCascade
 
         return past / 9.0f;
     }
+
+    // The same by one reading between its four texels, the shadow's edge as hard as they are.
+    float PastPlainly(float2 spot, float depth)
+    {
+        float2 at = spot * side - 0.5f;
+        float2 first = floor(at);
+        float2 part = at - first;
+        float4 stands;
+        [ForceUnroll]
+        for (uint corner = 0u; corner < 4u; corner++)
+        {
+            stands[corner] = meshTextures[NonUniformResourceIndex(map)]
+                .Load(int3(int2(first) + int2(corner & 1u, corner >> 1u), 0)).r;
+        }
+
+        float4 shares = float4((1.0f - part.x) * (1.0f - part.y), part.x * (1.0f - part.y), (1.0f - part.x) * part.y,
+            part.x * part.y);
+        return dot(select(stands > depth, float4(0.0f, 0.0f, 0.0f, 0.0f), shares), 1.0f);
+    }
 };
 
 // The shadows of a directional light, drawn from it (SunShadow in C#): square after square, each wider and coarser.
@@ -153,6 +172,9 @@ struct SunShadow
     uint count;
     // How much of the light a shadow holds back.
     float share;
+    // 1 where it is read plainly.
+    uint isPlain;
+    uint reserved;
 
     // How much of the light comes to a position past all that casts a shadow; past the widest square all of it.
     float Past(float3 position)
@@ -171,7 +193,8 @@ struct SunShadow
             float within = saturate((min(min(inside.x, inside.y), along) - ShadowReach / cascade.side) / ShadowEdge);
             if (within > 0.0f)
             {
-                past += left * within * cascade.Past(spot, depth);
+                past += left * within
+                    * (isPlain != 0u ? cascade.PastPlainly(spot, depth) : cascade.Past(spot, depth));
                 left *= 1.0f - within;
             }
         }

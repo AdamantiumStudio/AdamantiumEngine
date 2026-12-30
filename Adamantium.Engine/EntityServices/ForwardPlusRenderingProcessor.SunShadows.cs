@@ -18,16 +18,10 @@ namespace Adamantium.Engine.EntityServices;
 // the frame, into squares round the eye, each wider and coarser than the one before.
 public partial class ForwardPlusRenderingProcessor
 {
-    private const uint ShadowSide = 1536;
-
-    // Up to how far from the eye each square goes: the first two over what is in view, the others all round.
-    private static readonly double[] ShadowEnds = [22, 80, 260, 900];
+    // How many of the squares go over what is in view, the others all round the eye.
     private const int ShadowsInView = 2;
 
-    // Every how many frames a square is drawn anew, and at which of them, no two of the wider ones in one; one the eye
-    // has gone so great a part of its reach from, at once.
-    private static readonly int[] ShadowTurns = [1, 2, 4, 8];
-    private static readonly int[] ShadowMoments = [0, 0, 1, 3];
+    // A square the eye has gone so great a part of its reach from is drawn anew at once.
     private const double ShadowGone = 0.08;
 
     // How far something moves, in texels of a square, before that is drawn anew at once: moved farther, it would be
@@ -46,11 +40,11 @@ public partial class ForwardPlusRenderingProcessor
 
     private static readonly RenderState ShadowState = new(false, CullMode.None, true, true, null);
 
-    private readonly ShadowView[] shadowViews =
-        [new(0, ShadowSide), new(1, ShadowSide), new(2, ShadowSide), new(3, ShadowSide)];
-
-    private readonly IRenderTarget[] shadowMaps = new IRenderTarget[4];
-    private readonly ShadowCascade[] shadowCascades = new ShadowCascade[4];
+    // Of the quality the maps are of; the views in use are made of it.
+    private ShadowPlan shadowPlan;
+    private ShadowView[] shadowViews = [];
+    private readonly IRenderTarget[] shadowMaps = new IRenderTarget[ShadowPlan.MostSquares];
+    private readonly ShadowCascade[] shadowCascades = new ShadowCascade[ShadowPlan.MostSquares];
     private readonly List<ShadowCaster> shadowCasters = [];
 
     // The boxes of the meshes in each square as it was last drawn.
@@ -69,6 +63,9 @@ public partial class ForwardPlusRenderingProcessor
     // A mesh that may cast a shadow in the frame, and the box it is in.
     private readonly record struct ShadowCaster(Entity Entity, MeshData Data, Material Material, in Matrix4x4F World,
         BoundingBox<double> Box);
+
+    /// <summary>How good the shadows are that a directional light casts by maps in the view.</summary>
+    public ShadowQuality ShadowQuality { get; set; } = ShadowQuality.High;
 
     /// <summary>How <paramref name="light"/> casts its shadows: when they are on, a directional one by maps where the
     /// device has no rays to find them by, and any other by rays.</summary>
@@ -118,6 +115,7 @@ public partial class ForwardPlusRenderingProcessor
     private void PrepareSunShadows(Camera camera)
     {
         shadowAddress = 0;
+        TakeShadowPlan();
         var before = shadowLight;
         ChooseShadowLight();
         if (shadowLight == null)
@@ -152,7 +150,8 @@ public partial class ForwardPlusRenderingProcessor
                 {
                     Cascades = GraphicsDevice.UploadFrameData<ShadowCascade>(shadowCascades.AsSpan(0, cascades)),
                     Count = (uint)cascades,
-                    Share = shadowShare
+                    Share = shadowShare,
+                    IsPlain = shadowPlan.IsPlain ? 1u : 0u
                 }
             ]);
         }
@@ -166,12 +165,24 @@ public partial class ForwardPlusRenderingProcessor
         }
     }
 
+    // The maps of another quality are of another size: they are made anew.
+    private void TakeShadowPlan()
+    {
+        var plan = ShadowPlan.Of(ShadowQuality);
+        if (ReferenceEquals(plan, shadowPlan))
+            return;
+
+        ReleaseShadowMaps();
+        shadowPlan = plan;
+        shadowViews = plan?.MakeViews() ?? [];
+    }
+
     // The brightest there is; its shadows fade as another comes to shine as bright, before that one's take their place.
     private void ChooseShadowLight()
     {
         shadowLight = null;
         shadowShare = 0;
-        if (Display == ViewDisplay.RayTraced || Scene is not { } scene
+        if (shadowPlan == null || Display == ViewDisplay.RayTraced || Scene is not { } scene
             || !scene.Satellites.TryGet<LightManager>(out var manager))
             return;
 
@@ -229,7 +240,7 @@ public partial class ForwardPlusRenderingProcessor
         }
         else if (skipped)
         {
-            shadowFramesOwed = ShadowTurns[^1];
+            shadowFramesOwed = shadowPlan.Turns[^1];
             AskForFrames(shadowFramesOwed);
         }
     }
@@ -239,8 +250,8 @@ public partial class ForwardPlusRenderingProcessor
         if (!view.IsDrawn || Math.Abs(view.Reach - reach) > 1e-6 * reach)
             return true;
 
-        var turns = ShadowTurns[view.Number];
-        return shadowFrame % turns == ShadowMoments[view.Number]
+        var turns = shadowPlan.Turns[view.Number];
+        return shadowFrame % turns == shadowPlan.Moments[view.Number]
             || view.OffFrom(camera.WorldPosition) > ShadowGone * reach
             || (view.Toward + shadowShines).Length() > ShadowTurnAtOnce;
     }
@@ -265,9 +276,9 @@ public partial class ForwardPlusRenderingProcessor
 
     // Where the square stands from the eye, and how far it reaches: round the ball that holds its part of the view,
     // the same size however the camera turns, or round the eye.
-    private static (Vector3<double> Around, double Reach) ShadowPlaceOf(Camera camera, int number)
+    private (Vector3<double> Around, double Reach) ShadowPlaceOf(Camera camera, int number)
     {
-        var end = ShadowEnds[number];
+        var end = shadowPlan.Ends[number];
         var projection = camera.ProjectionMatrix;
         if (number >= ShadowsInView || projection.M44 != 0)
             return (Vector3<double>.Zero, end);
@@ -275,7 +286,7 @@ public partial class ForwardPlusRenderingProcessor
         double across = 1 / projection.M11;
         double down = 1 / projection.M22;
         var corner = across * across + down * down;
-        var near = number == 0 ? 0 : ShadowEnds[number - 1] * 0.8;
+        var near = number == 0 ? 0 : shadowPlan.Ends[number - 1] * 0.8;
         var middle = Math.Min((near + end) / 2 * (1 + corner), end);
         var reach = Math.Sqrt((end - middle) * (end - middle) + end * end * corner);
         var view = camera.ViewMatrix;
@@ -406,7 +417,7 @@ public partial class ForwardPlusRenderingProcessor
 
     private void EnsureShadowMap(ShadowView view)
     {
-        shadowDepth ??= GraphicsDevice.CreateDepthBuffer(ShadowSide, ShadowSide, DepthFormat.Depth32Stencil8X24,
+        shadowDepth ??= GraphicsDevice.CreateDepthBuffer(view.Side, view.Side, DepthFormat.Depth32Stencil8X24,
             MSAALevel.None, name: "Shadow depth");
         shadowMaps[view.Number] ??= GraphicsDevice.CreateRenderTarget(view.Side, view.Side, MSAALevel.None,
             PixelFormat.R32_SFLOAT, TextureUsage.Sampled, TextureLayout.ColorTarget, "Sun shadow");

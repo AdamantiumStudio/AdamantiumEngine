@@ -11,7 +11,12 @@ namespace Adamantium.Engine.Rendering;
 /// has moved since.</summary>
 internal sealed class MotionHistory
 {
+    // How far a copy goes in a frame at the least to be taken for one that moved: a part of its distance from the eye,
+    // which its place is rounded by.
+    private const float LeastMove = 2e-6f;
+
     private readonly List<Matrix4x4F> _previousWorlds = [];
+    private readonly List<bool> _moved = [];
     private Dictionary<Entity, Matrix4x4F> _previous = [];
     private Dictionary<Entity, Matrix4x4F> _current = [];
     private WorldPosition _previousEye;
@@ -25,6 +30,11 @@ internal sealed class MotionHistory
     /// <summary>Where the copies taken stood in the previous frame, in their order.</summary>
     public ReadOnlySpan<Matrix4x4F> PreviousWorlds => CollectionsMarshal.AsSpan(_previousWorlds);
 
+    /// <summary>Whether any of the <paramref name="count"/> copies taken from <paramref name="first"/> on moved or
+    /// turned by itself since the previous frame.</summary>
+    public bool IsAnyMoved(int first, int count) =>
+        CollectionsMarshal.AsSpan(_moved).Slice(first, count).Contains(true);
+
     /// <summary>How the camera saw the previous frame; as it sees this one where there was none.</summary>
     public Matrix4x4F PreviousViewProjection => _previous.Count > 0 ? _previousViewProjection : _currentViewProjection;
 
@@ -34,6 +44,7 @@ internal sealed class MotionHistory
     {
         _current.Clear();
         _previousWorlds.Clear();
+        _moved.Clear();
         _currentEye = camera.WorldPosition;
         _currentViewProjection = camera.ViewProjectionMatrix;
         IsAnyKnown = false;
@@ -43,16 +54,16 @@ internal sealed class MotionHistory
         {
             var world = copies[index].World;
             _current[owners[index]] = world;
+            world.TranslationVector += eyeMoved;
+            var moved = false;
             if (_previous.TryGetValue(owners[index], out var previousWorld))
             {
                 IsAnyKnown = true;
+                moved = IsMoved(world, previousWorld);
                 world = previousWorld;
             }
-            else
-            {
-                world.TranslationVector += eyeMoved;
-            }
 
+            _moved.Add(moved);
             _previousWorlds.Add(world);
         }
     }
@@ -66,10 +77,24 @@ internal sealed class MotionHistory
         _previousViewProjection = _currentViewProjection;
     }
 
+    /// <summary>Forgets where all of them were.</summary>
     public void Forget()
     {
         _previous.Clear();
         _current.Clear();
         IsAnyKnown = false;
     }
+
+    private static bool IsMoved(in Matrix4x4F stayed, in Matrix4x4F previous)
+    {
+        var along = stayed.TranslationVector - previous.TranslationVector;
+        return along.Length() > 1e-4f + LeastMove * stayed.TranslationVector.Length()
+               || !IsNear(stayed.M11, previous.M11) || !IsNear(stayed.M12, previous.M12)
+               || !IsNear(stayed.M13, previous.M13) || !IsNear(stayed.M21, previous.M21)
+               || !IsNear(stayed.M22, previous.M22) || !IsNear(stayed.M23, previous.M23)
+               || !IsNear(stayed.M31, previous.M31) || !IsNear(stayed.M32, previous.M32)
+               || !IsNear(stayed.M33, previous.M33);
+    }
+
+    private static bool IsNear(float one, float other) => MathF.Abs(one - other) <= 1e-5f * (1 + MathF.Abs(one));
 }

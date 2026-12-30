@@ -26,9 +26,12 @@ public class SharedSurfaceConsumerTests
         using var surface = SharedSurface.CreateExportable(device, 4, 4, SurfaceFormat.B8G8R8A8.UNorm);
 
         Assert.That(surface.TakeNewFrame(), Is.Zero, "nothing produced yet");
+        Assert.That(surface.HasFrameDone, Is.False);
 
         Produce(device, surface, 1);
+        Assert.That(surface.HasFrameDone, Is.True);
         Assert.That(surface.TakeNewFrame(), Is.EqualTo(1));
+        Assert.That(surface.HasFrameDone, Is.False, "taken already");
         Assert.That(surface.TakeNewFrame(), Is.Zero, "the same frame, asked for again");
 
         Produce(device, surface, 2);
