@@ -49,10 +49,17 @@ public interface IEntityService : IUpdateService, IRenderService
 
     IReadOnlyList<IEntityProcessor> Processors { get; }
 
+    bool HasProcessorsToSync { get; }
+
+    /// <summary>Attaches a processor: between frames in a running world, otherwise at once.</summary>
     void AttachProcessor(IEntityProcessor processor);
 
+    /// <summary>Detaches a processor: between frames in a running world, otherwise at once.</summary>
     void DetachProcessor(IEntityProcessor processor);
 
-    /// <summary>Detaches every processor, the last first, as the service leaves the world.</summary>
+    /// <summary>Detaches every processor at once, the last first, as the service leaves the world.</summary>
     void DetachProcessors();
+
+    /// <summary>Detaches and attaches the processors that waited for it: on the world's thread, between frames.</summary>
+    void SyncProcessors();
 }

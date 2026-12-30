@@ -392,8 +392,7 @@ public class Universe : IUniverse
 
         StartFrame(true);
         UpdateAppTime(MeasureFrameTime());
-        lock (drawing)
-            MakePreparations();
+        PrepareFrame();
 
         Update(SimulationTime());
         lock (drawing)
@@ -612,8 +611,7 @@ public class Universe : IUniverse
         StartFrame(false);
         WaitUntilShown();
         UpdateAppTime(frameTimes.Next(MeasureFrameTime()));
-        lock (drawing)
-            MakePreparations();
+        PrepareFrame();
 
         Update(SimulationTime());
         bool drawn;
@@ -1020,14 +1018,22 @@ public class Universe : IUniverse
     {
         StartFrame(true);
         UpdateAppTime(TakeAccumulatedFrameTime());
-        lock (drawing)
-            MakePreparations();
+        PrepareFrame();
 
         Update(SimulationTime());
         lock (drawing)
             ExecuteDrawSequence(appTime);
 
         FrameFinished?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void PrepareFrame()
+    {
+        lock (drawing)
+        {
+            MakePreparations();
+            EntityWorld.ServiceManager.SyncProcessors();
+        }
     }
 
     // The time of the loop's frame: all gathered since the last fixed step, if any, and the frame's posted actions.
@@ -1244,6 +1250,7 @@ public class Universe : IUniverse
             // Held in its first frame, no service draws yet: the one the output that came in it brought is put in now.
             if (!EntityWorld.ServiceManager.HasActiveRenderingService)
                 EntityWorld.ServiceManager.TakeInRenderingServices();
+            EntityWorld.ServiceManager.SyncRenderingProcessors();
             // What the game moved since the last frame - a breakpoint in the loop that moves it - is drawn where it is.
             if (atBreakpointOrStep)
                 EntityWorld.ServiceManager.UpdateAtBreakpoint();

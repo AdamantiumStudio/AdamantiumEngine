@@ -375,6 +375,8 @@ public class ToolsService : EntityService, INotifyUniverse, ITopLayer
             DetachProcessor(tool);
             tool = next;
             AttachProcessor(tool);
+            // The tool works from this frame on, and at a breakpoint no other comes.
+            SyncProcessors();
         }
 
         // What is shown over the scene - its controls - may have taken the pointer of the output under it first.
