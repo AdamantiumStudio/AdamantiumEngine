@@ -232,6 +232,7 @@ public partial class ForwardPlusRenderingProcessor
         effect.PreviousWorlds.SetValue(GraphicsDevice.UploadFrameData(smoothing.PreviousWorlds));
         effect.PreviousViewProjection.SetValue(smoothing.PreviousViewProjection);
         effect.SteadyViewProjection.SetValue(smoothing.ViewProjection);
+        effect.Moves.SetValue(GraphicsDevice.UploadFrameData(smoothing.Moves));
         foreach (var group in groupsDrawn)
         {
             if (group.Key.DepthWrite && smoothing.IsAnyMoved((int)group.First, group.Instances.Count))

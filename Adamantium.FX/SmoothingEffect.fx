@@ -19,6 +19,9 @@ Texture2D<float> PreviousDepth;
 uint SceneLight;
 uint OwnMotion;
 uint HasOwnMotion;
+// How far what moved by itself went in the frame before.
+uint PreviousOwnMotion;
+uint HadOwnMotion;
 // What Trace found for each pixel of the frame.
 uint Traces;
 uint History;
@@ -60,8 +63,6 @@ static const float LeastChange = 0.01f;
 // Moved by less than this share of a pixel, it stands: worked out by matrices, a still one's motion is not quite
 // nought.
 static const float StillWithin = 0.02f;
-// How far what went off a pixel is looked for, in pixels.
-static const int PassesWithin = 64;
 // By which share of its depth a surface is another one.
 static const float SameWithin = 0.015f;
 // The thinnest half of the box a color is held to: over what the pictures round by, or rounding alone counts as far
@@ -159,14 +160,6 @@ float2 AnotherBefore(float2 uv, float2 size, float depth, bool isMoved)
     return float2(isAnother ? 1.0f : 0.0f, mostBeside > nearer ? 1.0f : 0.0f);
 }
 
-// The same as MotionAt for what stands in the world.
-float3 StandingMotionAt(int2 pixel, float depth, float2 size)
-{
-    float2 clip = (float2(pixel) + 0.5f) / size * 2.0f - 1.0f - ClipShift;
-    float4 before = mul(float4(clip, depth, 1.0f), PreviousFromClip);
-    return float3(before.w > 0.0f ? (before.xy / before.w - clip) * 0.5f : 2.0f, before.z / max(before.w, 1e-9f));
-}
-
 // How far what is seen at a pixel, at this depth, was from there in the last frame, in shares of the picture; z: how
 // deep it was.
 float3 MotionAt(int2 pixel, float depth, float2 size)
@@ -180,7 +173,9 @@ float3 MotionAt(int2 pixel, float depth, float2 size)
         }
     }
 
-    return StandingMotionAt(pixel, depth, size);
+    float2 clip = (float2(pixel) + 0.5f) / size * 2.0f - 1.0f - ClipShift;
+    float4 before = mul(float4(clip, depth, 1.0f), PreviousFromClip);
+    return float3(before.w > 0.0f ? (before.xy / before.w - clip) * 0.5f : 2.0f, before.z / max(before.w, 1e-9f));
 }
 
 bool IsStill(float2 motion, float2 size)
@@ -224,40 +219,39 @@ bool IsUncovered(int2 pixel, float depth, float2 size)
     return true;
 }
 
-// Whether a thing that moves by itself went off a pixel since the last frame: it is then no farther than it went. Not
-// leaves and blades: they sway over the same place again and again, and would flash.
-bool IsPassed(int2 pixel, float2 size)
+// Whether one of the pixels round a place, from so many before it to so many after, shows a thing that moves by itself:
+// one marked with at least so much (OwnMotion.fxh). Not leaves and blades: they sway over the same place again and
+// again, and would flash.
+bool IsThingAt(uint motion, float least, int2 pixel, int before, int after, int2 last)
 {
-    if (HasOwnMotion == 0u)
+    for (int row = -before; row <= after; row++)
     {
-        return false;
-    }
-
-    int2 last = int2(size) - 1;
-    for (int away = 1; away <= PassesWithin; away *= 2)
-    {
-        for (int row = -1; row <= 1; row++)
+        for (int column = -before; column <= after; column++)
         {
-            for (int column = -1; column <= 1; column++)
+            int2 at = clamp(pixel + int2(column, row), 0, last);
+            if (pictures[NonUniformResourceIndex(motion)].Load(int3(at, 0)).w >= least)
             {
-                int2 at = clamp(pixel + int2(column, row) * away, 0, last);
-                float4 own = pictures[NonUniformResourceIndex(OwnMotion)].Load(int3(at, 0));
-                if (own.w == 0.0f)
-                {
-                    continue;
-                }
-
-                // What stands may have a motion drawn too, beside others of its shape that move.
-                float2 went = own.xy - StandingMotionAt(at, SceneDepth.Load(int3(at, 0)), size).xy;
-                if (length(went * size) > away * 0.5f)
-                {
-                    return true;
-                }
+                return true;
             }
         }
     }
 
     return false;
+}
+
+// Whether a thing went off a pixel since the last frame. By depth alone it is not told where it nearly touches what is
+// behind it, as a tire does a road.
+bool IsPassed(int2 pixel, float2 motion, float2 size)
+{
+    int2 last = int2(size) - 1;
+    // One that has just stopped is still there.
+    if (HadOwnMotion == 0u || (HasOwnMotion != 0u && IsThingAt(OwnMotion, 0.25f, pixel, 1, 1, last)))
+    {
+        return false;
+    }
+
+    int2 corner = int2(floor(float2(pixel) + motion * size));
+    return IsThingAt(PreviousOwnMotion, 0.75f, corner, 1, 2, last);
 }
 
 // How surely it is the light that changed at a pixel that stands, by so much, and not only what its sample met: all
@@ -310,9 +304,15 @@ float4 Trace_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     }
 
     float3 went = MotionAt(nearestPixel, nearest, size);
+    // Behind what went past, as a wheel over a road, nothing of it may stay: it would fade for half a second, a trail
+    // of it.
+    if (IsPassed(pixel, went.xy, size))
+    {
+        return float4(went.xy, 1.0f, 0.0f);
+    }
+
     // Another surface's color would show through this one for as long as it takes to fade; so would the edge of one
     // that moved off, on a surface that has no edge here now.
-    bool isEven = farthest > nearest * (1.0f - SameWithin);
     bool isAnother;
     if (IsStill(went.xy, size))
     {
@@ -323,17 +323,11 @@ float4 Trace_PS(FULLSCREEN_PIXEL input) : SV_TARGET
         bool isMoved = HasOwnMotion != 0u
             && any(pictures[NonUniformResourceIndex(OwnMotion)].Load(int3(nearestPixel, 0)).xy != 0.0f);
         float2 another = AnotherBefore((float2(nearestPixel) + 0.5f) / size + went.xy, size, went.z, isMoved);
+        bool isEven = farthest > nearest * (1.0f - SameWithin);
         isAnother = another.x > 0.0f || (another.y > 0.0f && isEven);
     }
 
-    if (!isAnother)
-    {
-        return float4(went.xy, 0.0f, 0.0f);
-    }
-
-    // Behind what went past, as a wheel over a road, nothing of it may stay: it would fade for half a second, a trail
-    // of it.
-    return float4(went.xy, IsPassed(pixel, size) ? 1.0f : AnotherShare, 0.0f);
+    return float4(went.xy, isAnother ? AnotherShare : 0.0f, 0.0f);
 }
 
 // The pictures hold dimmed light.

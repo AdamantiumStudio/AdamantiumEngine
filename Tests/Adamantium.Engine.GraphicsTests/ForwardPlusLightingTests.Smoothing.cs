@@ -175,10 +175,12 @@ public partial class ForwardPlusLightingTests
     }
 
     // A dark wheel over a road in the shade, uneven but for no more than a little: what comes out from behind it looks
-    // at once as it does with nothing gone over it.
-    [TestCase(1f)]
-    [TestCase(0.5f)]
-    public void WhatADarkThingGoesOver_IsNoDarkerBehindIt(float share)
+    // at once as it does with nothing gone over it - far behind it, or almost touching it as a road does a tire.
+    [TestCase(1f, 0.3)]
+    [TestCase(0.5f, 0.3)]
+    [TestCase(1f, 0.04)]
+    [TestCase(0.5f, 0.04)]
+    public void WhatADarkThingGoesOver_IsNoDarkerBehindIt(float share, double behind)
     {
         _processor.SceneShare = share;
         var bar = ShowWhiteBar(Quaternion<double>.Identity);
@@ -191,7 +193,7 @@ public partial class ForwardPlusLightingTests
             {
                 DiffuseColor = new Vector4F(0, 0, 0, 1), Emission = new Vector4F(light, light, light, 0)
             });
-            stripe.Transform.Position = new WorldPosition(0, (i - Stripes / 2) * 5.0 / Stripes, 0.3);
+            stripe.Transform.Position = new WorldPosition(0, (i - Stripes / 2) * 5.0 / Stripes, behind);
             stripe.Transform.ScaleFactor = new Vector3F(8, 5f / Stripes, 0.1f);
             stripe.Transform.Rotation = GetTurn(2);
             _universe.EntityWorld.EntityManager.AddEntity(stripe, _universe.EntityWorld.MainScene);
@@ -205,12 +207,34 @@ public partial class ForwardPlusLightingTests
             RunFrame();
         }
 
-        var moving = Pixels(_output.ReadFrame(), $"smoothing-shade-{share}.png");
+        var moving = Pixels(_output.ReadFrame(), $"smoothing-shade-{share}-{behind}.png");
         var middle = (int)Math.Round((Clip(_output.Camera, bar.Transform.WorldPosition) + 1) / 2 * Size);
         var still = Draw(AntiAliasing.Temporal);
         var darker = Enumerable.Range(middle - 70, 56).Select(x => ColumnOf(still, x) - ColumnOf(moving, x)).ToArray();
 
         Assert.That(darker.Max(Math.Abs), Is.LessThan(1), string.Join(" ", darker.Select(by => $"{by:F1}")));
+    }
+
+    // The frames before still fill in what stops: it does not show the few pixels of one frame.
+    [Test]
+    public void WhatStops_StaysSmooth()
+    {
+        _processor.SceneShare = 0.5f;
+        var bar = ShowWhiteBar(GetTurn(8));
+        Draw(AntiAliasing.Temporal);
+        for (var frame = 0; frame < 20; frame++)
+        {
+            bar.Transform.Position += new Vector3<double>(0.002, 0, 0);
+            RunFrame();
+        }
+
+        RunFrame();
+        var stopped = Pixels(_output.ReadFrame(), "smoothing-stopped.png");
+        RunFrame();
+        var next = Pixels(_output.ReadFrame(), "smoothing-stopped-next.png");
+        var still = Draw(AntiAliasing.Temporal);
+
+        Assert.That(new[] { DifferenceOf(stopped, still), DifferenceOf(next, still) }, Is.All.LessThan(0.4));
     }
 
     // The mean of a column's pixels.

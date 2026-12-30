@@ -32,7 +32,8 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     private readonly List<MeshInstance> _copies = [];
     // Each frame reads the picture before from one and writes its own into the other.
     private readonly IRenderTarget[] _pictures = new IRenderTarget[2];
-    private IRenderTarget _motion;
+    // The frame's, and that of the one before.
+    private readonly IRenderTarget[] _ownMotions = new IRenderTarget[2];
     private IRenderTarget _traces;
     private IDepthStencilBuffer _depth;
     // With fewer pixels than the picture has: the scene's light, and its depth as large as the picture.
@@ -50,6 +51,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     private WorldPosition _previousEye;
     private uint _gathered;
     private bool _hasMotion;
+    private bool _hadMotion;
 
     /// <summary>The depth the scene is drawn into.</summary>
     public IDepthStencilBuffer Depth => _depth;
@@ -139,6 +141,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         _camera = null;
         _scene = null;
         _motions.Forget();
+        _hadMotion = false;
     }
 
     /// <summary>What the scene is drawn into: <paramref name="light"/>, or a target of its own when it has fewer
@@ -189,7 +192,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     }
 
     /// <summary>Finds where the copies taken were in the frame before. False when none of them moved by
-    /// itself.</summary>
+    /// itself, nor in the frame before.</summary>
     public bool FindMotion(Camera camera)
     {
         _motions.Take(CollectionsMarshal.AsSpan(_owners), CollectionsMarshal.AsSpan(_copies), camera);
@@ -203,7 +206,10 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     public ViewMotion MotionOf(Camera camera) =>
         new(ViewProjection, PreviousViewProjection, camera.WorldPosition.OffsetFrom(_previousEye).As<float>());
 
-    /// <summary>Whether any of so many copies taken moved by itself.</summary>
+    /// <summary>How each of the copies taken went, in their order.</summary>
+    public ReadOnlySpan<float> Moves => _motions.Moves;
+
+    /// <summary>Whether any of so many copies taken moved by itself, or did in the frame before.</summary>
     public bool IsAnyMoved(int first, int count) => _motions.IsAnyMoved(first, count);
 
     /// <summary>Has the motion of the copies drawn, over the scene's depth, until the rendering is ended.</summary>
@@ -212,7 +218,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         _hasMotion = true;
         device.BeginRendering(new RenderingDescription
         {
-            Colors = new ReadOnlySpan<IRenderTarget>(in _motion), ColorLoad = LoadAction.Clear,
+            Colors = new ReadOnlySpan<IRenderTarget>(in _ownMotions[Frame % 2]), ColorLoad = LoadAction.Clear,
             ClearColor = Colors.Transparent, Depth = _depth, DepthLoad = LoadAction.Load
         });
         device.SetViewports(viewport);
@@ -232,8 +238,10 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         _effect.EdgeSampler.SetResource(SamplerStates.LinearClampToEdge);
         _effect.PreviousDepth.SetResource(_depthsRead[(HasPicture ? Frame + 1 : Frame) % 2].DepthTexture);
         _effect.SceneLight.SetValue(IndexOf(light));
-        _effect.OwnMotion.SetValue(_hasMotion ? IndexOf(_motion) : 0u);
+        _effect.OwnMotion.SetValue(_hasMotion ? IndexOf(_ownMotions[Frame % 2]) : 0u);
         _effect.HasOwnMotion.SetValue(_hasMotion ? 1u : 0u);
+        _effect.PreviousOwnMotion.SetValue(_hadMotion ? IndexOf(_ownMotions[(Frame + 1) % 2]) : 0u);
+        _effect.HadOwnMotion.SetValue(_hadMotion ? 1u : 0u);
         _effect.History.SetValue(HasPicture ? IndexOf(_pictures[(Frame + 1) % 2]) : 0u);
         _effect.HasHistory.SetValue(HasPicture ? 1u : 0u);
         _effect.GatheredFrames.SetValue(_gathered);
@@ -250,6 +258,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         HasPicture = true;
         _gathered = Math.Min(_gathered + 1, MostCounted);
         _previousEye = eye;
+        _hadMotion = _hasMotion;
         PreviousViewProjection = ViewProjection;
         _motions.Keep();
         // Round at a number of whole goes through the places, and of both pictures.
@@ -311,7 +320,11 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         }
 
         var scene = new Size<uint>(_depth.Width, _depth.Height);
-        _motion ??= NewTarget(scene, "Own motion");
+        for (var i = 0; i < _ownMotions.Length; i++)
+        {
+            _ownMotions[i] ??= NewTarget(scene, "Own motion");
+        }
+
         _traces ??= NewTarget(scene, "Where each pixel was");
     }
 
@@ -324,8 +337,9 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
         Retire(_pictures[0]);
         Retire(_pictures[1]);
         _pictures.AsSpan().Clear();
-        Retire(_motion);
-        _motion = null;
+        Retire(_ownMotions[0]);
+        Retire(_ownMotions[1]);
+        _ownMotions.AsSpan().Clear();
         Retire(_traces);
         _traces = null;
         Retire(_light);
