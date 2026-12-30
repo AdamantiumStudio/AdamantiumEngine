@@ -335,6 +335,41 @@ namespace Adamantium.ECS
             }
         }
 
+        public bool HasProcessorsToSync
+        {
+            get
+            {
+                foreach (var service in _snapshot)
+                {
+                    if (service.HasProcessorsToSync) return true;
+                }
+
+                return false;
+            }
+        }
+
+        /// <summary>Attaches and detaches the processors waiting for it: before a frame, with nothing being drawn.</summary>
+        public void SyncProcessors()
+        {
+            foreach (var service in _snapshot)
+            {
+                service.SyncProcessors();
+            }
+        }
+
+        /// <summary>The same of the rendering services only, for a drawing of the world where it stands.</summary>
+        public void SyncRenderingProcessors()
+        {
+            // The world's thread is held then, maybe inside the update of another service: those stay as they are.
+            foreach (var service in _snapshot)
+            {
+                if (service.IsRenderingService) service.SyncProcessors();
+            }
+        }
+
+        internal bool IsRunning(IEntityService service) =>
+            appService is { IsRunning: true } && Array.IndexOf(_snapshot, service) >= 0;
+
         /// <summary>Puts in only the rendering services added since the last frame ended: for a drawing of the world
         /// where it stands, outside its frames, its thread held - in its first frame, the output that came with it would
         /// otherwise have nothing to draw it until an end of the frame that does not come.</summary>
