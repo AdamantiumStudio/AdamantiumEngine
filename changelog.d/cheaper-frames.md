@@ -5,7 +5,8 @@
 - `ForwardPlusRenderingProcessor.AntiAliasing`: the edges of a high dynamic range scene smoothed by the output's samples,
   by the frames before (temporal, which costs less than samples where much of the scene is leaves), or not at all. What
   moves by itself is looked up where it was, and what was hidden is taken mostly from the frame, so nothing leaves a
-  trail. Ribs and edges thinner than a pixel do not flash.
+  trail. Ribs and edges thinner than a pixel do not flash. Light that changes little by little, as on a road seen from
+  another side, is as bright as it should be at each moment.
 - `ForwardPlusRenderingProcessor.SceneShare`: smoothed by the frames before, a scene may be drawn with fewer pixels than
   the frame has; those frames fill in the rest. What is drawn over the scene has all of the frame's pixels.
 - `ForwardPlusRenderingProcessor.HasOwnMotion` and `DrawOwnMotion`: a derived processor tells how far what it draws its

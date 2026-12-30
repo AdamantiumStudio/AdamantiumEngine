@@ -185,20 +185,7 @@ public partial class ForwardPlusLightingTests
         _processor.SceneShare = share;
         var bar = ShowWhiteBar(Quaternion<double>.Identity);
         bar.GetComponent<Material>().Emission = new Vector4F(0.01f, 0.01f, 0.01f, 0);
-        for (var i = 0; i < Stripes; i++)
-        {
-            var stripe = new ShapeTemplate(new CubeShape()).Build(new Entity(null, $"Stripe {i}"));
-            var light = i % 2 == 0 ? 0.08f : 0.03f;
-            stripe.AddComponent(new Material
-            {
-                DiffuseColor = new Vector4F(0, 0, 0, 1), Emission = new Vector4F(light, light, light, 0)
-            });
-            stripe.Transform.Position = new WorldPosition(0, (i - Stripes / 2) * 5.0 / Stripes, behind);
-            stripe.Transform.ScaleFactor = new Vector3F(8, 5f / Stripes, 0.1f);
-            stripe.Transform.Rotation = GetTurn(2);
-            _universe.EntityWorld.EntityManager.AddEntity(stripe, _universe.EntityWorld.MainScene);
-        }
-
+        ShowUnevenRoad(behind);
         bar.Transform.Position = new WorldPosition(-0.6, 0, 0);
         Draw(AntiAliasing.Temporal);
         for (var frame = 0; frame < 30; frame++)
@@ -213,6 +200,62 @@ public partial class ForwardPlusLightingTests
         var darker = Enumerable.Range(middle - 70, 56).Select(x => ColumnOf(still, x) - ColumnOf(moving, x)).ToArray();
 
         Assert.That(darker.Max(Math.Abs), Is.LessThan(1), string.Join(" ", darker.Select(by => $"{by:F1}")));
+    }
+
+    // As a road seen from another side: its light goes down little by little all over. It is as dark as it should be at
+    // each moment, not as it was some frames ago - or what comes out from behind a wheel is darker than the rest.
+    [TestCase(1f, 0.02)]
+    [TestCase(0.5f, 0.02)]
+    [TestCase(1f, 0)]
+    [TestCase(0.5f, 0)]
+    public void LightThatFadesAllOver_IsNotBehind(float share, double goes)
+    {
+        _processor.SceneShare = share;
+        ShowWhiteBar(Quaternion<double>.Identity).Transform.Position = new WorldPosition(0, 0, 50);
+        var road = ShowUnevenRoad(0.3);
+        Draw(AntiAliasing.Temporal);
+        for (var frame = 0; frame < 25; frame++)
+        {
+            _output.Camera.Owner.Transform.Position += new Vector3<double>(goes, 0, 0);
+            foreach (var material in road)
+            {
+                material.Emission *= 0.96f;
+            }
+
+            RunFrame();
+        }
+
+        var fading = Pixels(_output.ReadFrame(), $"smoothing-fading-{share}-{goes}.png");
+        var still = Draw(AntiAliasing.Temporal);
+        var middle = (int)Size / 2;
+        var brighter = ColumnOf(fading, middle) / ColumnOf(still, middle);
+
+        Assert.That(brighter, Is.EqualTo(1).Within(0.05));
+    }
+
+    // A lamp on a wall that grows lighter: by as much more light the lamp would be past the brightest there is.
+    [Test]
+    public void ALampOnAWallThatGrowsLighter_DoesNotFlare()
+    {
+        var lamp = ShowWhiteBar(Quaternion<double>.Identity);
+        lamp.Transform.ScaleFactor = new Vector3F(0.03f, 0.03f, 0.1f);
+        lamp.GetComponent<Material>().Emission = new Vector4F(30, 30, 30, 0);
+        _universe.EntityWorld.MainScene.Environment.Glow = 0.5f;
+        var road = ShowUnevenRoad(0.3);
+        Draw(AntiAliasing.Temporal);
+        var most = 0;
+        for (var frame = 0; frame < 12; frame++)
+        {
+            foreach (var material in road)
+            {
+                material.Emission *= 1.2f;
+            }
+
+            RunFrame();
+            most = Math.Max(most, CountWhite(Pixels(_output.ReadFrame(), "smoothing-lamp.png")));
+        }
+
+        Assert.That(most, Is.LessThanOrEqualTo(CountWhite(Draw(AntiAliasing.Temporal)) + 4));
     }
 
     // The frames before still fill in what stops: it does not show the few pixels of one frame.
@@ -235,6 +278,29 @@ public partial class ForwardPlusLightingTests
         var still = Draw(AntiAliasing.Temporal);
 
         Assert.That(new[] { DifferenceOf(stopped, still), DifferenceOf(next, still) }, Is.All.LessThan(0.4));
+    }
+
+    // Stripes of two lights in the shade, this far behind the middle: what they are made of.
+    private Material[] ShowUnevenRoad(double behind)
+    {
+        var road = new Material[Stripes];
+        for (var i = 0; i < Stripes; i++)
+        {
+            var stripe = new ShapeTemplate(new CubeShape()).Build(new Entity(null, $"Stripe {i}"));
+            var light = i % 2 == 0 ? 0.08f : 0.03f;
+            var material = new Material
+            {
+                DiffuseColor = new Vector4F(0, 0, 0, 1), Emission = new Vector4F(light, light, light, 0)
+            };
+            stripe.AddComponent(material);
+            road[i] = material;
+            stripe.Transform.Position = new WorldPosition(0, (i - Stripes / 2) * 5.0 / Stripes, behind);
+            stripe.Transform.ScaleFactor = new Vector3F(8, 5f / Stripes, 0.1f);
+            stripe.Transform.Rotation = GetTurn(2);
+            _universe.EntityWorld.EntityManager.AddEntity(stripe, _universe.EntityWorld.MainScene);
+        }
+
+        return road;
     }
 
     // The mean of a column's pixels.
@@ -311,6 +377,9 @@ public partial class ForwardPlusLightingTests
     }
 
     private static int MiddleOf(byte[] pixels) => pixels[((int)Size / 2 * (int)Size + (int)Size / 2) * 4 + 1];
+
+    private static int CountWhite(byte[] pixels) =>
+        Enumerable.Range(0, pixels.Length / 4).Count(pixel => pixels[pixel * 4 + 1] > 200);
 
     private static int CountGrays(byte[] pixels) =>
         Enumerable.Range(0, pixels.Length / 4).Count(pixel => pixels[pixel * 4 + 1] is > 30 and < 200);

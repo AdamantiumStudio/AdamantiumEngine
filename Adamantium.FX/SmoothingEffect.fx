@@ -60,11 +60,19 @@ static const float RoundWithin = 14.0f;
 static const float2 ChangedRound = float2(0.3f, 0.6f);
 // A change of less than this is not looked into.
 static const float LeastChange = 0.01f;
+// By how many of its likely errors the light round a pixel must have gone up or down for that to be more than the
+// samples' doing: from, to. And how much of it is made up for in a frame.
+static const float2 SureAt = float2(2.0f, 4.0f);
+static const float MadeUp = 0.5f;
+// By which share of itself it may go so in a frame: by more, it is another thing's light.
+static const float MostGone = 0.25f;
 // Moved by less than this share of a pixel, it stands: worked out by matrices, a still one's motion is not quite
 // nought.
 static const float StillWithin = 0.02f;
 // By which share of its depth a surface is another one.
 static const float SameWithin = 0.015f;
+// The same some way off on it: it may lie aslant.
+static const float RoundSameWithin = 0.2f;
 // The thinnest half of the box a color is held to: over what the pictures round by, or rounding alone counts as far
 // out.
 static const float ThinnestBox = 0.002f;
@@ -273,9 +281,55 @@ float ChangeOfLight(int2 pixel, float changed, Texture2D light, float2 size)
     return smoothstep(ChangedRound.x, ChangedRound.y, round / 12.0f / changed);
 }
 
+// By which share of itself the light of the last picture is to go up or down to be as bright round a pixel as the
+// frame's. A road seen from another side grows darker all over: the frames before would have it lighter than it is, but
+// for where a wheel has just gone off it.
+float LightGoneBy(int2 pixel, float2 motion, float depth, float wasDepth, float2 size)
+{
+    Texture2D light = pictures[NonUniformResourceIndex(SceneLight)];
+    Texture2D history = pictures[NonUniformResourceIndex(History)];
+    int2 last = int2(size) - 1;
+    float round = 0.0f;
+    float count = 0.0f;
+    float gone = 0.0f;
+    float squares = 0.0f;
+    for (int i = 0; i < 12; i++)
+    {
+        float turn = i * 2.39996f;
+        int2 at = clamp(pixel + int2(float2(cos(turn), sin(turn)) * RoundWithin * sqrt((i + 1.0f) / 12.0f)), 0, last);
+        float2 uv = (float2(at) + 0.5f) / size + motion;
+        int2 was = clamp(int2(uv * size), 0, last);
+        float lit = Apart(Dimmed(light.Load(int3(at, 0)))).x;
+        float shown = Apart(history.SampleLevel(edgeSampler, uv, 0.0f)).x;
+        // In the light itself: dimmed, the brightest changes least.
+        float by = lit * (1.0f - shown) / max(shown * (1.0f - lit), 1e-5f) - 1.0f;
+        // Only what is on the same surface, in both frames.
+        float isSame = abs(SceneDepth.Load(int3(at, 0)) - depth) < depth * RoundSameWithin
+            && abs(PreviousDepth.Load(int3(was, 0)) - wasDepth) < wasDepth * RoundSameWithin
+            && all(uv > 0.0f) && all(uv < 1.0f) ? 1.0f : 0.0f;
+        round += isSame;
+        // No edge that the frame's samples met or missed.
+        isSame *= step(abs(by), MostGone);
+        count += isSame;
+        gone += by * isSame;
+        squares += by * by * isSame;
+    }
+
+    // Where the picture stands, thin edges can have a frame miss them all at once.
+    if (count < max(4.0f, round * (IsStill(motion, size) ? 0.75f : 0.5f)))
+    {
+        return 0.0f;
+    }
+
+    gone /= count;
+    float error = sqrt(max(squares / count - gone * gone, 0.0f) / count);
+    float sure = smoothstep(SureAt.x, SureAt.y, abs(gone) / max(error, 1e-6f));
+    return gone * sure * MadeUp;
+}
+
 // Where what a pixel of the frame shows was in the last one. xy: how far off, in shares of the picture; z: how much of
-// the frame to take where another surface was there, 0 where none was. By itself, since the picture may have several
-// pixels to one of these.
+// the frame to take where another surface was there, 0 where none was; w: LightGoneBy. By itself, since the picture may
+// have several pixels to one of these.
 [shader("fragment")]
 float4 Trace_PS(FULLSCREEN_PIXEL input) : SV_TARGET
 {
@@ -327,7 +381,8 @@ float4 Trace_PS(FULLSCREEN_PIXEL input) : SV_TARGET
         isAnother = another.x > 0.0f || (another.y > 0.0f && isEven);
     }
 
-    return float4(went.xy, isAnother ? AnotherShare : 0.0f, 0.0f);
+    return float4(went.xy, isAnother ? AnotherShare : 0.0f,
+        isAnother ? 0.0f : LightGoneBy(pixel, went.xy, nearest, went.z, size));
 }
 
 // The pictures hold dimmed light.
@@ -384,7 +439,7 @@ float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
         return max(Together(soft), 0.0f);
     }
 
-    float3 trace = pictures[NonUniformResourceIndex(Traces)].Load(int3(pixel, 0)).xyz;
+    float4 trace = pictures[NonUniformResourceIndex(Traces)].Load(int3(pixel, 0));
     float2 motion = trace.xy;
     float2 uv = input.position.xy / PictureSize + motion;
     if (any(uv < 0.0f) || any(uv > 1.0f))
@@ -400,6 +455,8 @@ float4 Gather_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     float4 low = max(least, mean - spread);
     float4 high = min(most, mean + spread);
     float4 history = Apart(HistoryAt(uv, PictureSize));
+    // As if its light were so many times brighter before it was dimmed: it never goes past the brightest there is.
+    history.xyz *= (1.0f + trace.w) / (1.0f + history.x * trace.w);
     // Toward the middle of the box, not each number to its own side: the color stays of one hue. The opacity is held by
     // itself: where all is opaque, its box has no thickness.
     float3 middle = (low.xyz + high.xyz) * 0.5f;
