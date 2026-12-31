@@ -25,7 +25,8 @@ public class LaidTextTests
     [Test]
     public void ATextLaidOutAgain_IsDrawnAsItWasRecorded()
     {
-        var typeface = Typeface.LoadFont(Path.Combine(TestContext.CurrentContext.TestDirectory, "Fonts", "SourceSans3-Regular.ttf"));
+        var fonts = Path.Combine(TestContext.CurrentContext.TestDirectory, "Fonts");
+        var typeface = Typeface.LoadFont(Path.Combine(fonts, "SourceSans3-Regular.ttf"));
         var layout = new TextLayout(typeface, typeface.Fonts[0]) { Fallback = null };
         Lay(layout, 120);
         var recorded = layout.Laid;
