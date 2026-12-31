@@ -91,6 +91,14 @@ float4 Frame_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     return OnScreen(held, GlowOver(input), ToneMapping.y);
 }
 
+// A frame that holds the screen's colors already, as it is: one not of high dynamic range, drawn apart to be smoothed.
+[shader("fragment")]
+float4 PlainFrame_PS(FULLSCREEN_PIXEL input) : SV_TARGET
+{
+    float4 held = pictures[NonUniformResourceIndex(SceneLight)].Load(int3(int2(input.position.xy), 0));
+    return float4(held.rgb, saturate(held.a));
+}
+
 // The frame as the screen shows it, each of a pixel's samples through the curve before they are averaged: a bright bar
 // over a quarter of a pixel gives it a quarter of its white, not its light shared out and then brightened, which makes
 // a thin bright line thicken and thin as it moves across the pixels.
@@ -132,5 +140,11 @@ technique ToneMap
     {
         VertexShader = Fullscreen_VS;
         PixelShader = FrameSamples_PS;
+    }
+
+    pass PlainFrame
+    {
+        VertexShader = Fullscreen_VS;
+        PixelShader = PlainFrame_PS;
     }
 }

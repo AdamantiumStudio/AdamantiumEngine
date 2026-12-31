@@ -37,6 +37,40 @@ public partial class ForwardPlusLightingTests
         });
     }
 
+    // A scene not of high dynamic range is smoothed by the frames before as well, and shown as bright as it was.
+    [Test]
+    public void ASlantedEdge_OfASceneNotOfHighDynamicRange_IsSmoothByTheFramesBefore()
+    {
+        ShowWhiteBar(GetTurn(8));
+        _universe.EntityWorld.MainScene.Environment.HighDynamicRange = false;
+
+        var off = Draw(AntiAliasing.Off);
+        var frames = Draw(AntiAliasing.Temporal);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(CountGrays(off), Is.LessThan(20), "one sample");
+            Assert.That(CountGrays(frames), Is.GreaterThan(100), "the frames before");
+            Assert.That(MiddleOf(frames), Is.EqualTo(MiddleOf(off)).Within(2), "the bar's own color");
+            Assert.That(CountWhite(frames), Is.EqualTo(CountWhite(off)).Within(CountWhite(off) / 10), "the bar's size");
+        });
+    }
+
+    // Drawn apart to be smoothed, it has the colors it has drawn straight into the output's frame.
+    [Test]
+    public void ASceneNotOfHighDynamicRange_SmoothedByTheFramesBefore_HasItsOwnColors()
+    {
+        var bar = ShowWhiteBar(GetTurn(8));
+        bar.GetComponent<Material>().Emission = new Vector4F(0.2f, 0.2f, 0.2f, 0);
+        _universe.EntityWorld.MainScene.Environment.HighDynamicRange = false;
+
+        var straight = MiddleOf(Draw(AntiAliasing.Multisampled));
+        var frames = MiddleOf(Draw(AntiAliasing.Temporal));
+
+        Assert.That(straight, Is.InRange(20, 235), "the bar is neither black nor white");
+        Assert.That(frames, Is.EqualTo(straight).Within(2));
+    }
+
     // Over what is as opaque as itself: the frames before leave no rim along its edges, wider than the samples smooth.
     [Test]
     public void AnEdgeOverWhatIsOpaque_HasNoRim()

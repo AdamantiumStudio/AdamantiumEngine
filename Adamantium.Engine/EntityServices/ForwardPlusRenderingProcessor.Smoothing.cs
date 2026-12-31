@@ -4,13 +4,16 @@ using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Engine.Rendering;
 using Adamantium.Graphics.Core;
+using Adamantium.Imaging;
 using Adamantium.Mathematics;
 using Serilog;
 
 namespace Adamantium.Engine.EntityServices;
 
 // A scene drawn with one sample a pixel into a target and a depth of its own, beside the output's frame, which has
-// samples for what is drawn over the scene; smoothed by the frames before it when it is to be (FrameSmoothing).
+// samples for what is drawn over the scene; smoothed by the frames before it when it is to be (FrameSmoothing). It
+// has that target whether or not it is of high dynamic range: one that is not is drawn in the output's own format,
+// in the screen's colors as into the output's frame, and laid over that as it is.
 public partial class ForwardPlusRenderingProcessor
 {
     private const float LeastSceneShare = 0.25f;
@@ -18,6 +21,7 @@ public partial class ForwardPlusRenderingProcessor
     private readonly Dictionary<SamplerState, SamplerState> finerSamplers = [];
     private float finerSamplersShare;
     private FrameSmoothing smoothing;
+    private IRenderTarget sceneColors;
     // The scene index's changes the last picture was gathered with.
     private long smoothedChanges;
 
@@ -47,7 +51,7 @@ public partial class ForwardPlusRenderingProcessor
 
     // By rays it is smooth already: they go through all of a pixel.
     private bool IsSceneOfOneSample =>
-        highDynamicRange && AntiAliasing != AntiAliasing.Multisampled && Display != ViewDisplay.RayTraced;
+        AntiAliasing != AntiAliasing.Multisampled && Display != ViewDisplay.RayTraced;
 
     /// <summary>The share of the frame's pixels a side the scene is drawn with now.</summary>
     protected float ShareDrawn => IsSceneOfOneSample && AntiAliasing == AntiAliasing.Temporal
@@ -86,7 +90,8 @@ public partial class ForwardPlusRenderingProcessor
         smoothing ??= new FrameSmoothing(GraphicsDevice);
         var target = Window.Presenter.RenderTarget;
         smoothing.Fit(new Size<uint>(PixelsDrawn(target.Width), PixelsDrawn(target.Height)),
-            new Size<uint>(target.Width, target.Height), Window.DepthFormat);
+            new Size<uint>(target.Width, target.Height), Window.DepthFormat,
+            highDynamicRange ? PixelFormat.R16G16B16A16_SFLOAT : target.Description.Format);
         return smoothing;
     }
 
@@ -141,7 +146,17 @@ public partial class ForwardPlusRenderingProcessor
 
     private void EnterSceneOfOneSample()
     {
-        EnsureSceneLight(GraphicsDevice.CurrentRenderTarget, MSAALevel.None);
+        if (highDynamicRange)
+        {
+            ReleaseSceneColors();
+            EnsureSceneLight(GraphicsDevice.CurrentRenderTarget, MSAALevel.None);
+        }
+        else
+        {
+            ReleaseSceneLight();
+            EnsureSceneColors(GraphicsDevice.CurrentRenderTarget);
+        }
+
         FitSmoothing();
         if (AntiAliasing == AntiAliasing.Temporal)
         {
@@ -152,7 +167,7 @@ public partial class ForwardPlusRenderingProcessor
             smoothing.Forget();
         }
 
-        smoothing.Begin(smoothing.LightFor(sceneLight), SceneViewport, SceneScissor);
+        smoothing.Begin(smoothing.LightFor(SceneOfOneSample), SceneViewport, SceneScissor);
         sceneLightEntered = true;
     }
 
@@ -162,12 +177,22 @@ public partial class ForwardPlusRenderingProcessor
         if (AntiAliasing == AntiAliasing.Temporal)
         {
             AskForFramesToGather();
-            smoothing.Gather(smoothing.LightFor(sceneLight), ShownBrighter);
-            smoothing.DrawOver(sceneLight, Window.Viewport, Window.Scissor, DrawLast);
+            smoothing.Gather(smoothing.LightFor(SceneOfOneSample), ShownBrighter);
+            smoothing.DrawOver(SceneOfOneSample, Window.Viewport, Window.Scissor, DrawLast);
         }
 
-        SpreadGlow();
-        ToneMapSceneLight();
+        if (highDynamicRange)
+        {
+            SpreadGlow();
+            ToneMapSceneLight();
+        }
+        else
+        {
+            toneMapEffect.SceneLight.SetValue(
+                GraphicsDevice.MainDevice.DescriptorManager.TextureIndex(sceneColors));
+            DrawOverTarget(toneMapEffect.ToneMapPlainFramePass, ColorBlendEquations.Premultiplied);
+        }
+
         smoothing.GiveDepth();
     }
 
@@ -257,6 +282,31 @@ public partial class ForwardPlusRenderingProcessor
         group.Key.Geometry.Draw(GraphicsDevice,
             new RenderState(state.WireFrame, state.CullMode, true, false, state.TopologyOverride),
             (uint)group.Instances.Count);
+    }
+
+    private IRenderTarget SceneOfOneSample => highDynamicRange ? sceneLight : sceneColors;
+
+    private void EnsureSceneColors(IRenderTarget output)
+    {
+        if (sceneColors is { IsDisposed: false } && sceneColors.Width == output.Width
+            && sceneColors.Height == output.Height && sceneColors.Description.Format == output.Description.Format)
+        {
+            return;
+        }
+
+        ReleaseSceneColors();
+        sceneColors = GraphicsDevice.CreateRenderTarget(output.Width, output.Height, MSAALevel.None,
+            output.Description.Format, TextureUsage.Sampled, TextureLayout.ColorTarget, "Scene colors");
+    }
+
+    private void ReleaseSceneColors()
+    {
+        if (sceneColors is { IsDisposed: false })
+        {
+            sceneColors.GraphicsDevice.AddToDeferDisposeQueue(sceneColors);
+        }
+
+        sceneColors = null;
     }
 
     // By the device that made it, which may no longer be the processor's.

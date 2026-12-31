@@ -593,9 +593,14 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
             return false;
         }
 
-        if (highDynamicRange)
+        if (highDynamicRange || IsSceneOfOneSample)
         {
             EnterSceneLight();
+        }
+        else
+        {
+            ReleaseSmoothing();
+            ReleaseSceneColors();
         }
 
         return true;
@@ -612,6 +617,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
         }
 
         ReleaseSmoothing();
+        ReleaseSceneColors();
         EnsureSceneLight(GraphicsDevice.CurrentRenderTarget, GraphicsDevice.MSAALevel);
         sceneLightTarget[0] = sceneLight;
         LeaveFrameFor(sceneLightTarget);
@@ -1549,6 +1555,7 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
     {
         ReleaseWeightedLayers();
         ReleaseSceneLight();
+        ReleaseSceneColors();
         ReleaseSmoothing();
         ReleaseCaptures();
         ReleaseShadowMaps();
