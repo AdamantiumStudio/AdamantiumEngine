@@ -359,6 +359,40 @@ public partial class ForwardPlusLightingTests
         Assert.That(off, Is.All.LessThan(share < 1 ? 2 : 1));
     }
 
+    // Parts of a thing are in the world as soon as they hang under it, and those taken away leave with the next frame:
+    // for one frame both are drawn. What was nearer in it leaves nothing on what stands behind it then.
+    [TestCase(1f)]
+    [TestCase(0.5f)]
+    public void WhatIsPutBehindAPartTakenAway_ShowsNothingOfIt(float share)
+    {
+        _processor.SceneShare = share;
+        var manager = _universe.EntityWorld.EntityManager;
+        manager.RemoveEntity(ShowWhiteBar(Quaternion<double>.Identity));
+        var road = new Entity(null, "Road");
+        manager.AddEntity(road, _universe.EntityWorld.MainScene);
+        ShowStripes(0.29, 2, 0.08f, 0.03f, road);
+        Draw(AntiAliasing.Temporal);
+        var old = road.Dependencies.ToArray();
+        ShowStripes(0.3, 92, 0.08f, 0.03f, road);
+        foreach (var stripe in old)
+        {
+            manager.RemoveEntity(stripe);
+        }
+
+        RunFrame();
+        var shown = new byte[3][];
+        for (var frame = 0; frame < shown.Length; frame++)
+        {
+            RunFrame();
+            shown[frame] = Pixels(_output.ReadFrame(), $"smoothing-behind-{share}-{frame}.png");
+        }
+
+        var still = Draw(AntiAliasing.Temporal);
+        var off = shown.Select(each => DifferenceOf(each, still)).ToArray();
+        TestContext.Out.WriteLine(string.Join(", ", off));
+        Assert.That(off, Is.All.LessThan(share < 1 ? 2 : 1));
+    }
+
     // The frames before still fill in what stops: it does not show the few pixels of one frame.
     [Test]
     public void WhatStops_StaysSmooth()
@@ -385,12 +419,12 @@ public partial class ForwardPlusLightingTests
     private Material[] ShowUnevenRoad(double behind) => ShowStripes(behind, 2, 0.08f, 0.03f);
 
     // Stripes of two lights, turned by so many degrees.
-    private Material[] ShowStripes(double behind, float turn, float lighter, float darker)
+    private Material[] ShowStripes(double behind, float turn, float lighter, float darker, Entity owner = null)
     {
         var road = new Material[Stripes];
         for (var i = 0; i < Stripes; i++)
         {
-            var stripe = new ShapeTemplate(new CubeShape()).Build(new Entity(null, $"Stripe {i}"));
+            var stripe = new ShapeTemplate(new CubeShape()).Build(new Entity(owner, $"Stripe {i}"));
             var light = i % 2 == 0 ? lighter : darker;
             var material = new Material
             {
@@ -403,7 +437,10 @@ public partial class ForwardPlusLightingTests
             stripe.Transform.Position = new WorldPosition(-across * sin, across * cos, behind);
             stripe.Transform.ScaleFactor = new Vector3F(8, 5f / Stripes, 0.1f);
             stripe.Transform.Rotation = GetTurn(turn);
-            _universe.EntityWorld.EntityManager.AddEntity(stripe, _universe.EntityWorld.MainScene);
+            if (owner == null)
+            {
+                _universe.EntityWorld.EntityManager.AddEntity(stripe, _universe.EntityWorld.MainScene);
+            }
         }
 
         return road;

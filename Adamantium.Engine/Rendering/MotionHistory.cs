@@ -15,8 +15,8 @@ internal sealed class MotionHistory
     // which its place is rounded by.
     private const float LeastMove = 2e-6f;
 
-    // How a copy went: it moved by itself since the previous frame, stands now after it did in that one, or was not
-    // there then.
+    // How a copy went: it moved by itself since the previous frame, or is drawn for the last time; stands now after it
+    // moved in that one; or was not there then.
     private const float Moved = 1;
     private const float Stopped = 0.5f;
     private const float Appeared = -1;
@@ -41,11 +41,12 @@ internal sealed class MotionHistory
     public ReadOnlySpan<Matrix4x4F> PreviousWorlds => CollectionsMarshal.AsSpan(_previousWorlds);
 
     /// <summary>How each of the copies taken went, in their order: 1 moved or turned by itself since the previous
-    /// frame, 0.5 stands but did in that one, 0 stands, -1 was not there.</summary>
+    /// frame, or will not be there in the next, 0.5 stands but did in that one, 0 stands, -1 was not there.</summary>
     public ReadOnlySpan<float> Moves => CollectionsMarshal.AsSpan(_moves);
 
     /// <summary>Whether any of the <paramref name="count"/> copies taken from <paramref name="first"/> on moved or
-    /// turned by itself since the previous frame, or did in that one, or was not there.</summary>
+    /// turned by itself since the previous frame, or did in that one, was not there, or will not be in the next.
+    /// </summary>
     public bool IsAnyMoved(int first, int count) =>
         CollectionsMarshal.AsSpan(_moves).Slice(first, count).ContainsAnyExcept(0f);
 
@@ -68,6 +69,12 @@ internal sealed class MotionHistory
         IsAnyKnown = false;
         // Copies stand relative to the eye: a new one is taken for one that did not move.
         var eyeMoved = _hasPrevious ? (_currentEye - _previousEye).As<float>() : Vector3F.Zero;
+        var leaving = owners.Length > 0 ? owners[0].Scene?.World.EntityManager : null;
+        if (leaving is { IsAnyBeingRemoved: false })
+        {
+            leaving = null;
+        }
+
         for (var index = 0; index < copies.Length; index++)
         {
             var world = copies[index].World;
@@ -89,6 +96,11 @@ internal sealed class MotionHistory
                 {
                     move = Moved;
                     _currentMoved.Add(owners[index]);
+                }
+                else if (leaving?.IsBeingRemoved(owners[index]) == true)
+                {
+                    // Gone from the next frame on: what it leaves shows nothing of it then, as after what went past.
+                    move = Moved;
                 }
 
                 world = previousWorld;

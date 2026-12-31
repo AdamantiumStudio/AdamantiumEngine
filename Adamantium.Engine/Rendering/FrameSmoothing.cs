@@ -205,7 +205,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     }
 
     /// <summary>Finds where the copies taken were in the frame before. False when none of them moved by
-    /// itself, nor in the frame before, and all were there in it.</summary>
+    /// itself, nor in the frame before, all were there in it, and all will be in the next.</summary>
     public bool FindMotion(Camera camera)
     {
         _motions.Take(CollectionsMarshal.AsSpan(_owners), CollectionsMarshal.AsSpan(_copies), camera,
