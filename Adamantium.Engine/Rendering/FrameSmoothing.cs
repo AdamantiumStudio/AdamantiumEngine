@@ -44,6 +44,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     // The scene's depth in the frame, and in the one before.
     private readonly DepthStencilBuffer[] _depthsRead = new DepthStencilBuffer[2];
     private DepthFormat _depthFormat;
+    private PixelFormat _lightFormat;
     private ColorWriteMask _channels;
     private Camera _camera;
     private Scene _scene;
@@ -88,18 +89,19 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     public ReadOnlySpan<Matrix4x4F> PreviousWorlds => _motions.PreviousWorlds;
 
     /// <summary>Makes it the size of a view's scene, and its picture of the view's frame; what it held is forgotten
-    /// when either changes.</summary>
-    public void Fit(Size<uint> scene, Size<uint> picture, DepthFormat depthFormat)
+    /// when either changes, or <paramref name="lightFormat"/>, the format the scene is drawn in.</summary>
+    public void Fit(Size<uint> scene, Size<uint> picture, DepthFormat depthFormat, PixelFormat lightFormat)
     {
         var (width, height) = (scene.Width, scene.Height);
         if (_depth != null && _depth.Width == width && _depth.Height == height && _depthFormat == depthFormat
-            && _pictureSize == picture)
+            && _pictureSize == picture && _lightFormat == lightFormat)
         {
             return;
         }
 
         LetGoOfTargets();
         _depthFormat = depthFormat;
+        _lightFormat = lightFormat;
         _pictureSize = picture;
         // As many more as the picture has pixels for each of the scene's.
         _places = (uint)Math.Ceiling((double)PlacesAPixel * picture.Width * picture.Height / (width * (double)height));
@@ -113,7 +115,8 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
 
         if (scene != picture)
         {
-            _light = NewTarget(scene, "Scene light of fewer pixels");
+            _light = device.CreateRenderTarget(scene.Width, scene.Height, MSAALevel.None, lightFormat,
+                TextureUsage.Sampled, TextureLayout.ColorTarget, "Scene light of fewer pixels");
             _pictureDepth = device.CreateDepthBuffer(picture.Width, picture.Height, depthFormat, MSAALevel.None,
                 name: "Depth under the picture");
         }
