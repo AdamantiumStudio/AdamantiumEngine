@@ -11,7 +11,7 @@ public readonly struct MeshInstance
     /// <summary>Where the copy stands, as the camera sees the world.</summary>
     public readonly Matrix4x4F World;
 
-    /// <summary>Its color where it has no texture, and its alpha, which a texture's alpha multiplies.</summary>
+    /// <summary>Its color and alpha, which a texture's multiply: white for a texture shown in its own color.</summary>
     public readonly Vector4F Albedo;
 
     /// <summary>The first matrix of its joints' palette in the palette buffer.</summary>

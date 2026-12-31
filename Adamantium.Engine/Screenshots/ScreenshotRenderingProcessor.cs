@@ -199,7 +199,7 @@ public sealed class ScreenshotRenderingProcessor : RenderingProcessor
         var texture = material?.Texture is { IsDisposed: false } live ? live : null;
         _effect.Wvp.SetValue(world * _camera.ViewProjectionMatrix);
         _effect.World.SetValue(world);
-        _effect.Albedo.SetValue(AlbedoOf(material));
+        _effect.Albedo.SetValue(texture == null || material.IsTextureTinted ? AlbedoOf(material) : Vector3F.One);
         _effect.TextureIndex.SetValue(texture != null
             ? GraphicsDevice.DescriptorManager.TextureIndex(texture)
             : 0u);

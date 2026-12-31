@@ -4,7 +4,7 @@
 
 // Where the copies were in the last frame, from its eye, in the order of Instances.
 float4x4* PreviousWorlds;
-// How each went: 1 moved by itself, 0.5 stands but did not in the last frame, 0 stands.
+// How each went: 1 moved by itself, 0.5 stands but did not in the last frame, 0 stands, -1 was not there.
 float* Moves;
 // How the last frame and this one saw them, with no shift of a part of a pixel.
 float4x4 PreviousViewProjection;

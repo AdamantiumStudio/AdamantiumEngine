@@ -31,6 +31,11 @@ namespace Adamantium.ECS.Components
       [Bindable]
       public partial ITexture Texture { get; set; }
 
+      /// <summary>Whether <see cref="DiffuseColor"/> multiplies the color of <see cref="Texture"/>, for surfaces of
+      /// different colors to share one texture; otherwise the texture's color is the surface's.</summary>
+      [Bindable]
+      public partial bool IsTextureTinted { get; set; }
+
       [Bindable]
       public partial TextureDimension TextureDimension { get; set; }
 

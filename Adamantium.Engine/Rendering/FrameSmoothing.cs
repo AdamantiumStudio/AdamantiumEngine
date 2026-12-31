@@ -205,7 +205,7 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     }
 
     /// <summary>Finds where the copies taken were in the frame before. False when none of them moved by
-    /// itself, nor in the frame before.</summary>
+    /// itself, nor in the frame before, and all were there in it.</summary>
     public bool FindMotion(Camera camera)
     {
         _motions.Take(CollectionsMarshal.AsSpan(_owners), CollectionsMarshal.AsSpan(_copies), camera,
@@ -224,7 +224,8 @@ internal sealed class FrameSmoothing(IGraphicsDevice device)
     /// <summary>How each of the copies taken went, in their order.</summary>
     public ReadOnlySpan<float> Moves => _motions.Moves;
 
-    /// <summary>Whether any of so many copies taken moved by itself, or did in the frame before.</summary>
+    /// <summary>Whether any of so many copies taken moved by itself, or did in the frame before,
+    /// or was not there.</summary>
     public bool IsAnyMoved(int first, int count) => _motions.IsAnyMoved(first, count);
 
     /// <summary>Has the motion of the copies drawn, over the scene's depth, until the rendering is ended.</summary>
