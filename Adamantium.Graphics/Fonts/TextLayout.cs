@@ -685,6 +685,26 @@ public class TextLayout : DisposableObject
         }
     }
 
+    /// <summary>The text as it is laid out now, for a frame to draw after the layout has been laid out again.</summary>
+    public LaidText Laid => new(_laid);
+
+    /// <summary>The glyphs of <paramref name="laid"/> in <paramref name="window"/>, whatever the layout has been laid
+    /// out to since: a text measured again for the next frame is still drawn as the frame before recorded it.</summary>
+    public FrozenGlyphRun BuildGlyphRun(IGraphicsDevice graphicsDevice, RectangleF? window, LaidText laid)
+    {
+        if (laid.Text?.Glyphs == null)
+        {
+            return BuildGlyphRun(graphicsDevice, window);
+        }
+
+        lock (_quads)
+        {
+            _quads.Build(graphicsDevice, laid.Text, window, new GlyphEffectDefaults(GlyphOutline, GlyphShadow, GlyphGlow,
+                GlyphReflection));
+            return _quads.Snapshot((float)laid.Text.FontSize);
+        }
+    }
+
     /// <summary>Where the caret stands before each UTF-16 character of <see cref="Text"/>, and after the last one.
     /// Characters drawn by one glyph, such as a ligature, share its width.</summary>
     public CaretStop[] GetCaretStops() => _navigator.GetCaretStops();
