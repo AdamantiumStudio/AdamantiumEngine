@@ -69,7 +69,7 @@ internal sealed unsafe class MetalTextureTable : IDescriptorManager
             _indices.Add(texture, index);
             if (texture is DisposableObject owned)
             {
-                owned.Disposing += (_, _) => Release(texture);
+                owned.Disposing += ReleaseDisposing;
             }
 
             return index;
@@ -87,6 +87,8 @@ internal sealed unsafe class MetalTextureTable : IDescriptorManager
         Volatile.Write(ref _handles, grown);
         _capacity *= 2;
     }
+
+    private void ReleaseDisposing(object sender, EventArgs e) => Release((ITexture)sender);
 
     private void Release(ITexture texture)
     {
