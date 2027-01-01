@@ -1547,6 +1547,13 @@ public partial class ForwardPlusRenderingProcessor : RenderingProcessor
 
         var diffuse = material.DiffuseColor;
         var alpha = alphaMode == AlphaMode.Opaque ? 1f : diffuse.W;
+        if (LiveTexture(material.Texture) != null)
+        {
+            return material.IsTextureTinted
+                ? new Vector4F(diffuse.X, diffuse.Y, diffuse.Z, alpha)
+                : new Vector4F(1, 1, 1, alpha);
+        }
+
         var color = diffuse.X + diffuse.Y + diffuse.Z > 0 ? new Vector3F(diffuse.X, diffuse.Y, diffuse.Z) : UntexturedColor;
         return new Vector4F(color, alpha);
     }

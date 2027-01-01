@@ -306,8 +306,7 @@ TracedSurface SurfaceAt(RayHit hit, float3 way, float leastRough, float across)
     surface.toEye = -way;
     surface.outward = dot(hit.across, way) > 0.0f ? -hit.across : hit.across;
     surface.position = RoundedPlace(hit, surface.outward) + surface.outward * LeaveOf(hit);
-    surface.base = TexelAt(copy.slots.z, hit.uv, width, float4(Linear(copy.albedo.rgb), 1.0f))
-        * float4(1.0f, 1.0f, 1.0f, copy.albedo.a);
+    surface.base = TexelAt(copy.slots.z, hit.uv, width, 1.0f) * float4(Linear(copy.albedo.rgb), copy.albedo.a);
     surface.emission = copy.emission.rgb * TexelAt(copy.maps.w, hit.uv, width, 1.0f).rgb;
     surface.isPhysical = RayMeshes[hit.instance].isPhysical != 0;
     surface.normal = surface.isPhysical

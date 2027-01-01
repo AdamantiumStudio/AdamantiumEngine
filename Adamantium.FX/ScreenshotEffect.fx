@@ -80,7 +80,7 @@ float4 ScreenshotTextured_PS(SCREENSHOT_PIXEL input) : SV_TARGET
 {
     // A color texture is read through an sRGB format, decoded as it is read: back to sRGB, as the colors are lit.
     float4 surface = meshTextures[NonUniformResourceIndex(textureIndex)].Sample(sampleType, input.uv);
-    return float4(Lit(Srgb(surface.rgb), input.normal), surface.a);
+    return float4(Lit(Srgb(surface.rgb * Linear(albedo)), input.normal), surface.a);
 }
 
 technique Screenshot

@@ -24,7 +24,8 @@ Texture2D meshTextures[];
 struct MeshInstance
 {
     float4x4 world;
-    // rgb: the surface color when it has no texture; a: its alpha, which a texture's alpha multiplies.
+    // rgb: the surface color, which a texture's color multiplies, in sRGB; a: its alpha, which a texture's alpha
+    // multiplies.
     float4 albedo;
     // x: the first matrix of its joints' palette in Palettes, y: how many joints it has (a skinned copy only);
     // z: its texture in meshTextures, NoMap when it has none.
@@ -92,9 +93,11 @@ struct WEIGHTED_PIXEL
     float4 coverage : SV_TARGET1;
 };
 
+// Its texture in the copy's color, in linear light, its alpha the texture's own.
 float4 SurfaceOf(LIT_PIXEL input)
 {
-    return meshTextures[NonUniformResourceIndex(input.texture)].Sample(sampleType, input.uv);
+    return meshTextures[NonUniformResourceIndex(input.texture)].Sample(sampleType, input.uv)
+        * float4(Linear(input.albedo.rgb), 1.0f);
 }
 
 float4 MapOf(uint map, LIT_PIXEL input, float4 none)
@@ -110,8 +113,8 @@ float3 EmissionOf(LIT_PIXEL input)
     return copy.emission.rgb * MapOf(copy.maps.w, input, float4(1.0f, 1.0f, 1.0f, 1.0f)).rgb;
 }
 
-// The surface's own color in linear light: its texture - read through an sRGB format, decoded as it is read - or its
-// color, decoded from sRGB; its alpha times the color's.
+// The surface's own color in linear light: its color, decoded from sRGB, times its texture where it has one - read
+// through an sRGB format, decoded as it is read; its alpha likewise.
 float4 BaseColorOf(LIT_PIXEL input)
 {
     return input.texture == NoMap

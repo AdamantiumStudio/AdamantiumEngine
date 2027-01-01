@@ -15,9 +15,11 @@ internal sealed class MotionHistory
     // which its place is rounded by.
     private const float LeastMove = 2e-6f;
 
-    // How a copy went: it moved by itself since the previous frame, or stands now after it did in that one.
+    // How a copy went: it moved by itself since the previous frame, or is drawn for the last time; stands now after it
+    // moved in that one; or was not there then.
     private const float Moved = 1;
     private const float Stopped = 0.5f;
+    private const float Appeared = -1;
 
     private readonly List<Matrix4x4F> _previousWorlds = [];
     private readonly List<float> _moves = [];
@@ -25,6 +27,8 @@ internal sealed class MotionHistory
     private HashSet<Entity> _currentMoved = [];
     private Dictionary<Entity, Matrix4x4F> _previous = [];
     private Dictionary<Entity, Matrix4x4F> _current = [];
+    // Whether there was a previous frame, be it with no copies in it.
+    private bool _hasPrevious;
     private WorldPosition _previousEye;
     private WorldPosition _currentEye;
     private Matrix4x4F _previousViewProjection;
@@ -37,16 +41,17 @@ internal sealed class MotionHistory
     public ReadOnlySpan<Matrix4x4F> PreviousWorlds => CollectionsMarshal.AsSpan(_previousWorlds);
 
     /// <summary>How each of the copies taken went, in their order: 1 moved or turned by itself since the previous
-    /// frame, 0.5 stands but did in that one, 0 stands.</summary>
+    /// frame, or will not be there in the next, 0.5 stands but did in that one, 0 stands, -1 was not there.</summary>
     public ReadOnlySpan<float> Moves => CollectionsMarshal.AsSpan(_moves);
 
     /// <summary>Whether any of the <paramref name="count"/> copies taken from <paramref name="first"/> on moved or
-    /// turned by itself since the previous frame, or did in that one.</summary>
+    /// turned by itself since the previous frame, or did in that one, was not there, or will not be in the next.
+    /// </summary>
     public bool IsAnyMoved(int first, int count) =>
         CollectionsMarshal.AsSpan(_moves).Slice(first, count).ContainsAnyExcept(0f);
 
     /// <summary>How the camera saw the previous frame; as it sees this one where there was none.</summary>
-    public Matrix4x4F PreviousViewProjection => _previous.Count > 0 ? _previousViewProjection : _currentViewProjection;
+    public Matrix4x4F PreviousViewProjection => _hasPrevious ? _previousViewProjection : _currentViewProjection;
 
     /// <summary>Takes the present places of <paramref name="copies"/>, each of the entity beside it in
     /// <paramref name="owners"/>, and finds their previous ones. <paramref name="back"/> takes a place from the
@@ -63,7 +68,13 @@ internal sealed class MotionHistory
         _currentViewProjection = camera.ViewProjectionMatrix;
         IsAnyKnown = false;
         // Copies stand relative to the eye: a new one is taken for one that did not move.
-        var eyeMoved = _previous.Count > 0 ? (_currentEye - _previousEye).As<float>() : Vector3F.Zero;
+        var eyeMoved = _hasPrevious ? (_currentEye - _previousEye).As<float>() : Vector3F.Zero;
+        var leaving = owners.Length > 0 ? owners[0].Scene?.World.EntityManager : null;
+        if (leaving is { IsAnyBeingRemoved: false })
+        {
+            leaving = null;
+        }
+
         for (var index = 0; index < copies.Length; index++)
         {
             var world = copies[index].World;
@@ -86,8 +97,17 @@ internal sealed class MotionHistory
                     move = Moved;
                     _currentMoved.Add(owners[index]);
                 }
+                else if (leaving?.IsBeingRemoved(owners[index]) == true)
+                {
+                    // Gone from the next frame on: what it leaves shows nothing of it then, as after what went past.
+                    move = Moved;
+                }
 
                 world = previousWorld;
+            }
+            else if (_hasPrevious)
+            {
+                move = Appeared;
             }
 
             _moves.Add(move);
@@ -102,6 +122,7 @@ internal sealed class MotionHistory
         _current.Clear();
         (_previousMoved, _currentMoved) = (_currentMoved, _previousMoved);
         _currentMoved.Clear();
+        _hasPrevious = true;
         _previousEye = _currentEye;
         _previousViewProjection = _currentViewProjection;
     }
@@ -113,6 +134,7 @@ internal sealed class MotionHistory
         _current.Clear();
         _previousMoved.Clear();
         _currentMoved.Clear();
+        _hasPrevious = false;
         IsAnyKnown = false;
     }
 

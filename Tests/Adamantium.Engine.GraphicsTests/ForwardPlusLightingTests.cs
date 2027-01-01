@@ -953,6 +953,72 @@ public partial class ForwardPlusLightingTests
         Assert.That(rows.Max() - rows.Min(), Is.LessThanOrEqualTo(8), $"the row at each quarter: {string.Join(" ", rows)}");
     }
 
+    [Test]
+    public void ATexture_IsTintedByTheColor_OnlyWhenToldTo([Values] LightingModel lighting)
+    {
+        var plain = TexturedFace(lighting, Vector4F.One, false);
+        var red = new Vector4F(1, 0.2f, 0.2f, 1);
+        var untinted = TexturedFace(lighting, red, false);
+        var tinted = TexturedFace(lighting, red, true);
+        Assert.That(plain.G, Is.GreaterThan(40), "the face is lit");
+        Assert.That(untinted, Is.EqualTo(plain));
+        Assert.That(tinted.R, Is.EqualTo(plain.R).Within(2));
+        Assert.That(tinted.G, Is.LessThan(plain.G / 2));
+    }
+
+    // The color of the middle of a textured cube's face.
+    private (int R, int G) TexturedFace(LightingModel lighting, Vector4F color, bool isTinted)
+    {
+        var eye = _output.Camera;
+        eye.Owner.Transform.Position = new WorldPosition(0, 0, -4);
+        eye.SetFreeLookAt(WorldPosition.Zero);
+        var scene = _universe.EntityWorld.MainScene;
+        if (!scene.Satellites.TryGet<LightManager>(out _))
+        {
+            var lights = new LightManager(_universe, scene);
+            scene.Satellites.Add(lights);
+            var sun = new LightTemplate().BuildEntity(null, "Sun", LightType.Directional);
+            sun.Transform.Rotation = Quaternion.CreateFromAxisAngle<float>(Vector3F.UnitX, float.DegreesToRadians(-90))
+                .As<double>();
+            lights.AddLight(sun);
+        }
+
+        var device = _rendering.GraphicsDevice;
+        using var picture = CheckerPng(256);
+        using var texture = Adamantium.Graphics.Texture.Load(device, picture, SrgbPicture);
+        var cube = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Cube"));
+        cube.AddComponent(new Material
+        {
+            Lighting = lighting, DiffuseColor = color, IsTextureTinted = isTinted, Texture = texture
+        });
+        _universe.EntityWorld.EntityManager.AddEntity(cube, scene);
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            RunFrame();
+        }
+
+        var pixels = Pixels(_output.ReadFrame(), $"forward-plus-tint-{lighting}-{isTinted}-{color.Y:F1}.png");
+        _universe.EntityWorld.EntityManager.RemoveEntity(cube);
+        for (var frame = 0; frame < Frames; frame++)
+        {
+            RunFrame();
+        }
+
+        // Over whole squares of the checker.
+        var (red, green, count) = (0, 0, 0);
+        for (var row = (int)Size / 2 - 16; row < (int)Size / 2 + 16; row++)
+        {
+            for (var column = (int)Size / 2 - 16; column < (int)Size / 2 + 16; column++)
+            {
+                red += pixels[(row * (int)Size + column) * 4];
+                green += pixels[(row * (int)Size + column) * 4 + 1];
+                count++;
+            }
+        }
+
+        return (red / count, green / count);
+    }
+
     // Where a point of the world falls across the picture, from -1 at its left to 1 at its right.
     private static double Clip(Camera camera, WorldPosition point)
     {

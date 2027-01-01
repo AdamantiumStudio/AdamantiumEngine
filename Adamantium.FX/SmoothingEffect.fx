@@ -365,6 +365,13 @@ float4 Trace_PS(FULLSCREEN_PIXEL input) : SV_TARGET
     }
 
     float3 went = MotionAt(nearestPixel, nearest, size);
+    // Of what was not there in the last frame that has nothing to show, whether it stands before what was, or in its
+    // place: a surface that came nearer looks by its depth like an edge met by the samples of one frame only.
+    if (HasOwnMotion != 0u && pictures[NonUniformResourceIndex(OwnMotion)].Load(int3(nearestPixel, 0)).w < 0.0f)
+    {
+        return float4(went.xy, 1.0f, 0.0f);
+    }
+
     // Behind what went past, as a wheel over a road, nothing of it may stay: it would fade for half a second, a trail
     // of it.
     if (IsPassed(pixel, went.xy, size))

@@ -514,6 +514,19 @@ public sealed class EntityManager
         return availableProjectionTypes.ToArray();
     }
 
+    /// <summary>Whether anything was taken out with <see cref="RemoveEntity"/> that leaves with the next frame.
+    /// </summary>
+    public bool IsAnyBeingRemoved
+    {
+        get
+        {
+            lock (syncObject)
+            {
+                return entitiesToRemove.Count > 0 || branchesToRemove.Count > 0;
+            }
+        }
+    }
+
     /// <summary>Whether <paramref name="entity"/>, or what it stands in, was taken out with <see cref="RemoveEntity"/>
     /// and leaves with the next frame: still in the world until then, but no longer of it.</summary>
     public bool IsBeingRemoved(Entity entity)
