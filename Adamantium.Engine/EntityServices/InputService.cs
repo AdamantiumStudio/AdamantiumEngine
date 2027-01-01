@@ -389,7 +389,8 @@ public class InputService : EntityService
     }
 
     // What is under the pixel; over nothing, a place as far off as what is nearest it toward the middle of the view - the
-    // sky beside a planet is zoomed to as the planet is.
+    // sky beside a planet is zoomed to as the planet is - and no farther than the nearest surface told of: the sky over
+    // far hills is risen into by the height there is, not by how far the hills are.
     private WorldPosition? PointBeside(Camera camera, Vector2F pixel)
     {
         var middle = new Vector2F(camera.Width / 2f, camera.Height / 2f);
@@ -407,9 +408,8 @@ public class InputService : EntityService
 
             var direction = PickRay.FromCamera(camera, pixel).Ray.Direction.As<double>();
             var ahead = Vector3<double>.Dot(direction, camera.Forward);
-            return ahead > 1e-6
-                ? camera.WorldPosition + direction * (Vector3<double>.Dot(fromCamera.As<double>(), camera.Forward) / ahead)
-                : null;
+            var depth = Math.Min(Vector3<double>.Dot(fromCamera.As<double>(), camera.Forward), camera.SurfaceDistance);
+            return ahead > 1e-6 ? camera.WorldPosition + direction * (depth / ahead) : null;
         }
 
         return null;

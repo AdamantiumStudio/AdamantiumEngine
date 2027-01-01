@@ -848,6 +848,10 @@ namespace Adamantium.ECS.Components
             WorldPosition Carried(WorldPosition point) =>
                 to + (turn.IsIdentity ? point - from : Vector3<double>.Transform(point - from, turn));
 
+            SightUnder? CarriedUnder(SightUnder? told) => told is { } under
+                ? under with { Level = Carried(under.Level), Up = Vector3<double>.Transform(under.Up, turn) }
+                : null;
+
             if (entity.Owner == null)
                 entity.Transform.Position = Carried(entity.Transform.Position);
 
@@ -863,6 +867,8 @@ namespace Adamantium.ECS.Components
             flightTarget = flightTarget is { } target ? Carried(target) : null;
             center = center is { } middle ? Carried(middle) : null;
             Ground = Ground is { } ground ? Carried(ground) : null;
+            _sightUnder = CarriedUnder(_sightUnder);
+            _sightUnderTold = CarriedUnder(_sightUnderTold);
             OrbitPivot = OrbitPivot is { } about ? Carried(about) : null;
             if (turn.IsIdentity)
                 return;

@@ -215,6 +215,24 @@ public class CameraSteeringTests
         Assert.That(ahead, Is.EqualTo(499.5 * (1 - 1 / camera.ZoomStep)).Within(0.1));
     }
 
+    // Standing on the ground with far hills in view, the sky over them is risen into by the camera's height.
+    [Test]
+    public void ThePointerBesideSomethingFar_ZoomsNoFartherThanTheNearestSurface()
+    {
+        var wall = new Entity(null, "Wall");
+        wall.Transform.Position = new WorldPosition(0, 0, 500);
+        wall.AddComponent(new MeshData { Mesh = Shapes.Cube.GenerateGeometry(GeometryType.Solid, 100.0, 100.0, 1.0) });
+        universe.EntityWorld.EntityManager.AddEntity(wall);
+        camera.ZoomTime = 0;
+        FrameTelling(40);
+        var start = camera.Owner.Transform.Position;
+        output.Wheel(120, new Vector2F(790, 10));
+        FrameTelling(40);
+
+        var ahead = Vector3<double>.Dot(camera.Owner.Transform.Position - start, camera.Forward);
+        Assert.That(ahead, Is.EqualTo(40 * (1 - 1 / camera.ZoomStep)).Within(0.01));
+    }
+
     // In murky water a notch takes a share of the way to where the camera's sight ends, not to a wall far past it.
     [Test]
     public void ACameraThatSeesOnlySoFar_ZoomsByItsSight()
@@ -300,6 +318,28 @@ public class CameraSteeringTests
         camera.Update(new AppTime());
 
         Assert.That(camera.SightDistance, Is.EqualTo(20));
+    }
+
+    // A world that flies takes its camera and its water along: told of the water under it, the camera is over it there.
+    [TestCase(false)]
+    [TestCase(true)]
+    public void ACameraCarriedWithTheWaterUnderIt_IsStillOverIt(bool carriedBeforeItUpdates)
+    {
+        var up = -Vector3<double>.UnitY;
+        var from = camera.WorldPosition;
+        camera.TellSightUnder(from - up * 500, up, 24);
+        if (!carriedBeforeItUpdates)
+        {
+            camera.Update(new AppTime());
+        }
+
+        camera.Carry(from, from - up * 1000, Quaternion<double>.Identity);
+        if (carriedBeforeItUpdates)
+        {
+            camera.Update(new AppTime());
+        }
+
+        Assert.That(camera.SightDistance, Is.EqualTo(double.PositiveInfinity));
     }
 
     [Test]
