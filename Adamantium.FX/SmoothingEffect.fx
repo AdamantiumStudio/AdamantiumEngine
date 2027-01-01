@@ -68,6 +68,9 @@ static const float LeastChange = 0.01f;
 // samples' doing: from, to. And how much of it is made up for in a frame.
 static const float2 SureAt = float2(2.0f, 4.0f);
 static const float MadeUp = 0.5f;
+// The same where the picture stands. Put right by the pixels round it, as they are by theirs, each sways farther off
+// unless the frame holds it, which adds little there: by more, smooth light grows a pattern of dots.
+static const float MadeUpStill = 0.05f;
 // By which share of itself it may go so in a frame: by more, it is another thing's light.
 static const float MostGone = 0.25f;
 // Moved by less than this share of a pixel, it stands: worked out by matrices, a still one's motion is not quite
@@ -328,10 +331,11 @@ float LightGoneBy(int2 pixel, float2 motion, float depth, float wasDepth, float2
         return 0.0f;
     }
 
+    float moved = saturate(length(motion * size) * 2.0f);
     gone /= count;
     float error = sqrt(max(squares / count - gone * gone, 0.0f) / count);
     float sure = smoothstep(SureAt.x, SureAt.y, abs(gone) / max(error, 1e-6f));
-    return gone * sure * MadeUp;
+    return gone * sure * lerp(MadeUpStill, MadeUp, moved);
 }
 
 // Where what a pixel of the frame shows was in the last one. xy: how far off, in shares of the picture; z: how much of
