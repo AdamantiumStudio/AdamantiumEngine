@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Adamantium.Engine.Streaming;
 using Adamantium.Mathematics;
@@ -323,6 +324,26 @@ public class CellStreamerTests
         Assert.That(streamer.Loaded, Is.Empty);
         Assert.That(source.Shown, Is.Empty);
         Assert.That(source.Made, Is.Empty);
+    }
+
+    [Test]
+    public void StandingStill_WithCellsHeldThatAreNoLongerWanted_AFrameTakesHardlyAnyMemory()
+    {
+        var tree = new QuadTreePartition(4096, 8);
+        var source = new RecordingCellSource();
+        var streamer = new CellStreamer(tree, source) { MostLoadsAFrame = 1000, MostLoading = 1000 };
+        var edge = tree.WidthOf(6) * tree.RefineDistance;
+        Settle(streamer, source, At(edge * 0.99, 0));
+        var standing = At(edge * 1.01, 0);
+        Settle(streamer, source, standing);
+        Assert.That(streamer.Loaded, Has.Count.GreaterThan(streamer.Shown.Count));
+
+        streamer.Update(standing);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var frame = 0; frame < 10; frame++)
+            streamer.Update(standing);
+
+        Assert.That(GC.GetAllocatedBytesForCurrentThread() - before, Is.LessThan(1024));
     }
 
     // Frames until every cell chosen shows itself, every cell asked for made at once.

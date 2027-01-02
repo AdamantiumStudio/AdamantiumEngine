@@ -92,4 +92,21 @@ public class CameraSteadyOrbitTests
 
         Assert.That((camera.Owner.Transform.Position - behind).Length(), Is.LessThan(1e-3));
     }
+
+    [TestCase(0)]
+    [TestCase(12.3)]
+    public void BehindACarThatStands_TheCameraChangesNothing(double turned)
+    {
+        var (car, camera) = Hung(0.35f);
+        car.Transform.Position = new WorldPosition(8016.249126166, -14.139582536, 3683.628716561);
+        car.Transform.Rotation = Quaternion.CreateFromYawPitchRoll<double>(turned, 0.05, 0.02);
+        for (var frame = 0; frame < 600; frame++)
+            camera.Update(new AppTime { FrameTime = Frame });
+
+        var changes = camera.Owner.ChangeCount;
+        for (var frame = 0; frame < 60; frame++)
+            camera.Update(new AppTime { FrameTime = Frame });
+
+        Assert.That(camera.Owner.ChangeCount, Is.EqualTo(changes));
+    }
 }

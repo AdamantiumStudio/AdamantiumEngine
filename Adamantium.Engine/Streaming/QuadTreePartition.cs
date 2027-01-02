@@ -160,9 +160,10 @@ public sealed class QuadTreePartition : ISpacePartition
         var centerZ = CenterZOf(cell);
         var range = HeightsOf(cell);
         var nearest = double.PositiveInfinity;
-        foreach (var observer in observers)
+        // By number: an enumerator of the interface is allocated, for each cell looked at.
+        for (var index = 0; index < observers.Count; index++)
         {
-            var at = observer.Position;
+            var at = observers[index].Position;
             var dx = Math.Max(Math.Abs(at.X - centerX) - half, 0);
             var dz = Math.Max(Math.Abs(at.Z - centerZ) - half, 0);
             var dy = at.Y < range.Low ? range.Low - at.Y : at.Y > range.High ? at.Y - range.High : 0;
