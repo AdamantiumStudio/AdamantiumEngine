@@ -96,6 +96,13 @@ public interface IBuffer: IDisposable
     /// </remarks>
     void GetData(DataPointer toData);
 
+    /// <summary>Fills <paramref name="toData"/> with the buffer's content from <paramref name="offsetInBytes"/> on.
+    /// </summary>
+    /// <exception cref="System.ArgumentException">It reaches past the buffer's end, or <typeparamref name="TData"/>
+    /// does not lie in native memory as in managed memory.</exception>
+    /// <exception cref="System.InvalidOperationException">The buffer is not host-visible.</exception>
+    void GetData<TData>(Span<TData> toData, ulong offsetInBytes = 0) where TData : struct;
+
     /// <summary>As <see cref="GetData{TData}()"/>, without holding the thread: the only way in a browser.</summary>
     Task<TData[]> GetDataAsync<TData>() where TData : struct;
 

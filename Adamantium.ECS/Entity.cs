@@ -158,6 +158,11 @@ namespace Adamantium.ECS
         /// <summary>Tells <see cref="World"/> that what it shows keeps changing for <paramref name="duration"/>.</summary>
         public void NotifyUpdated(TimeSpan duration) => World?.Changed(new UniverseChangedEventArgs(duration));
 
+        /// <summary>Whether what is set on the entity now is worked out from other values of the scene: its changes are
+        /// told to its world as <see cref="UniverseChangedEventArgs.IsWorkedOut"/>. Set back by whoever set it.
+        /// </summary>
+        public bool IsBeingWorkedOut { get; set; }
+
         /// <summary>How many times the entity changed: a value of it or of its components, a component added or taken off,
         /// an entity hung under it or taken from it. Only grows; compare it with a count read earlier.</summary>
         public long ChangeCount => changeCount;
@@ -174,7 +179,9 @@ namespace Adamantium.ECS
                 return;
 
             own.Changes.NoteChanged(this);
-            own.World?.Changed(UniverseChangedEventArgs.OneFrame);
+            own.World?.Changed(IsBeingWorkedOut
+                ? UniverseChangedEventArgs.WorkedOut
+                : UniverseChangedEventArgs.OneFrame);
         }
 
         protected override void RaisePropertyChanged([CallerMemberName] string propertyName = "")

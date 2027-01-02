@@ -1175,10 +1175,7 @@ namespace Adamantium.ECS.Components
                 SwingBack(appTime.FrameTime);
                 StandLockedUpright();
                 var back = OrbitBack(out var rotMatrix);
-                var stood = Owner.Transform.Position;
-                PlaceInOrbit(back);
-                back = LiftOrbitOverGround(back);
-                StayWhereStood(stood);
+                back = StandInOrbit(back);
 
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
                     Vector3F.Zero,
@@ -1210,10 +1207,7 @@ namespace Adamantium.ECS.Components
             FollowSubjectSteadily(null);
             StandLockedUpright();
             var back = OrbitBack(out var rotMatrix);
-            var stood = Owner.Transform.Position;
-            PlaceInOrbit(back);
-            back = LiftOrbitOverGround(back);
-            StayWhereStood(stood);
+            back = StandInOrbit(back);
             if (Type == CameraType.ThirdPersonLocked && !traveling)
             {
                 ViewMatrix = Matrix4x4.CreateLookAtLH<float>(
@@ -1310,20 +1304,43 @@ namespace Adamantium.ECS.Components
                 Rotation = Quaternion.CreateLookToLH<float>(new Vector3F(view.M13, view.M23, view.M33), Vector3F.UnitY);
         }
 
+        // Put in its place round its subject, over the ground; what it looks along from there. Its place is set once,
+        // and only when it is another: each set is a change of the scene.
+        private Vector3<double> StandInOrbit(Vector3<double> back)
+        {
+            var stood = Owner.Transform.Position;
+            var place = FindPlaceInOrbit(back);
+            // In the world, as far from where it stands as its host's space has it.
+            var fromStood = Owner.Owner is { } host
+                ? Vector3<double>.TransformNormal(place - stood, host.Transform.GetWorldPose().Linear)
+                : place - stood;
+            var inWorld = Owner.Transform.WorldPosition + fromStood;
+            back = LiftOrbitOverGround(back, inWorld, ref place);
+            var rounding = inWorld.ToVector().Length() * PlacePrecision
+                + Math.Min(Radius * OrbitPrecision, MaxOrbitRounding);
+            if ((place - stood).Length() > rounding)
+            {
+                Owner.Transform.Position = place;
+            }
+
+            placedInOrbit = Owner.Transform.Position;
+            return back;
+        }
+
         // In the subject's space, from its CENTER: an offset from the origin orbits whatever point the model was authored
         // around, not the thing on screen. The offset is the view's, in the world: turned back by the host's own turn, so
         // a host turned - by the rotation tool, say - does not swing a free orbit round.
-        private void PlaceInOrbit(Vector3<double> back)
+        private WorldPosition FindPlaceInOrbit(Vector3<double> back)
         {
             var center = FindLocalSubjectCenter().As<double>();
             var fromCenter = back.As<float>() - EntityRotationMatrix.Up * (float)steadyLift;
-            Owner.Transform.Position = new WorldPosition(center - Vector3F.TransformNormal(fromCenter, HostTurnBack()).As<double>());
-            placedInOrbit = Owner.Transform.Position;
+            return new WorldPosition(center - Vector3F.TransformNormal(fromCenter, HostTurnBack()).As<double>());
         }
 
         // Placed round its subject into the ground, it is lifted straight up out of it; what it looks along to see its
         // subject still, given what it looked along - back as it was when it stands clear.
-        private Vector3<double> LiftOrbitOverGround(Vector3<double> back)
+        private Vector3<double> LiftOrbitOverGround(Vector3<double> back, WorldPosition inWorld,
+            ref WorldPosition place)
         {
             if (standingGround is not { } ground)
             {
@@ -1331,7 +1348,7 @@ namespace Adamantium.ECS.Components
             }
 
             var up = Upward.As<double>();
-            var under = -Vector3<double>.Dot(Owner.Transform.WorldPosition - ground, up);
+            var under = -Vector3<double>.Dot(inWorld - ground, up);
             if (!(under > 0))
             {
                 return back;
@@ -1341,8 +1358,7 @@ namespace Adamantium.ECS.Components
             var intoHost = Owner.Owner is { } host
                 ? Matrix4x4<double>.Invert(host.Transform.GetWorldPose().Linear)
                 : Matrix4x4<double>.Identity;
-            Owner.Transform.Position += Vector3<double>.TransformNormal(up * under, intoHost);
-            placedInOrbit = Owner.Transform.Position;
+            place += Vector3<double>.TransformNormal(up * under, intoHost);
             // As far as it truly stood - a scaled host stands it farther than its orbit - then lifted.
             var fromHost = Owner.Owner is { } scaled
                 ? Vector3<double>.TransformNormal(
@@ -1350,19 +1366,6 @@ namespace Adamantium.ECS.Components
                         scaled.Transform.GetWorldPose().Linear)
                 : back;
             return Vector3<double>.Normalize(back) * fromHost.Length() - up * under;
-        }
-
-        private void StayWhereStood(WorldPosition stood)
-        {
-            var fromOrigin = Owner.Transform.WorldPosition.ToVector().Length();
-            var rounding = fromOrigin * PlacePrecision + Math.Min(Radius * OrbitPrecision, MaxOrbitRounding);
-            if ((Owner.Transform.Position - stood).Length() > rounding)
-            {
-                return;
-            }
-
-            Owner.Transform.Position = stood;
-            placedInOrbit = stood;
         }
 
         private QuaternionF SteadySubjectTurn() => steadyTurn ?? LevelSubjectTurn();

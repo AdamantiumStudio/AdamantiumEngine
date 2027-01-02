@@ -175,6 +175,20 @@ namespace Adamantium.Graphics
                 toData.Size);
         }
 
+        /// <inheritdoc/>
+        public unsafe void GetData<TData>(Span<TData> toData, ulong offsetInBytes = 0) where TData : struct
+        {
+            RequireCopiedAsIs<TData>();
+            var size = (ulong)toData.Length * (ulong)Utilities.SizeOf<TData>();
+            if (offsetInBytes > TotalSize || size > TotalSize - offsetInBytes)
+                throw new ArgumentException("The data and the offset reach past the buffer's end.");
+            if (!IsHostVisible)
+                throw new InvalidOperationException("GetData requires a host-visible buffer; this one is device-local (GPU-only).");
+
+            new ReadOnlySpan<byte>((byte*)Implementation.MappedPointer + offsetInBytes, checked((int)size))
+                .CopyTo(MemoryMarshal.AsBytes(toData));
+        }
+
         public async Task<TData[]> GetDataAsync<TData>() where TData : struct
         {
             RequireCopiedAsIs<TData>();

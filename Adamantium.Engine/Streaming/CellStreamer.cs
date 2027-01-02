@@ -446,7 +446,9 @@ public sealed class CellStreamer
     private void MeetNeighbors()
     {
         drawnCells.Clear();
-        drawnCells.UnionWith(drawn);
+        foreach (var cell in drawn)
+            drawnCells.Add(cell);
+
         var gaveWay = false;
         var changed = true;
         while (changed)
@@ -568,13 +570,20 @@ public sealed class CellStreamer
         }
     }
 
+    // One by one: UnionWith gives an empty set new arrays as large as the other's, each frame.
+    private static void AddAll(HashSet<CellKey> cells, HashSet<CellKey> into)
+    {
+        foreach (var cell in cells)
+            into.Add(cell);
+    }
+
     // The cells a partition of the detail would choose, cut to meet as the selected ones are, not to be let go.
     private void RetainNearbyLevels(IReadOnlyList<StreamingObserver> observers, double detail)
     {
         nearbyLevels.Clear();
         partition.Select(observers, detail, nearbyLevels);
         Balance(nearbyLevels);
-        retained.UnionWith(nearbyLevels);
+        AddAll(nearbyLevels, retained);
     }
 
     // Every cell asked for that is neither shown, wanted, nor wanted by a partition a little finer or coarser, let go.
@@ -597,8 +606,8 @@ public sealed class CellStreamer
 
         updatesSinceRelease = 0;
         retained.Clear();
-        retained.UnionWith(wanted);
-        retained.UnionWith(shown);
+        AddAll(wanted, retained);
+        AddAll(shown, retained);
         RetainNearbyLevels(observers, Hysteresis);
         RetainNearbyLevels(observers, 1 / Hysteresis);
 

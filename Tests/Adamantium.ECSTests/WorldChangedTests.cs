@@ -177,4 +177,28 @@ public class WorldChangedTests
 
         Assert.That(changes, Has.Some.Matches<UniverseChangedEventArgs>(change => change.Duration == TimeSpan.FromMilliseconds(500)));
     }
+
+    [Test]
+    public void AValueWorkedOut_IsShownAnew_AsNoEdit()
+    {
+        var lamp = new Entity(null, "Lamp");
+        lamp.AddComponent(new Light());
+        world.EntityManager.AddEntity(lamp);
+        world.ForceUpdate();
+        changes.Clear();
+
+        lamp.IsBeingWorkedOut = true;
+        lamp.GetComponent<Light>().Intensity = 3;
+        lamp.IsBeingWorkedOut = false;
+        var workedOut = changes.ToArray();
+        changes.Clear();
+        lamp.GetComponent<Light>().Intensity = 4;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(workedOut, Is.Not.Empty);
+            Assert.That(workedOut, Has.All.Property(nameof(UniverseChangedEventArgs.IsWorkedOut)).True);
+            Assert.That(changes, Has.Some.Property(nameof(UniverseChangedEventArgs.IsWorkedOut)).False);
+        });
+    }
 }

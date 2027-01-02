@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using Adamantium.Graphics;
 using Adamantium.Graphics.Core;
@@ -44,5 +45,19 @@ public class BufferAsideTests
         using var target = Buffer.New(device, 16, BufferUsageFlags.StorageBuffer);
 
         Assert.That(() => target.SetDataAside(new int[5]), Throws.ArgumentException);
+    }
+
+    [Test]
+    public void PartOfABuffer_IsReadIntoASpan_AndNothingPastItsEnd()
+    {
+        var device = GpuFixture.CreateRenderDevice();
+        using var buffer = Buffer.New(device, 16, BufferUsageFlags.StorageBuffer, BufferMemoryUsage.ReadFromGpu);
+        buffer.SetData(new[] { 1, 2, 3, 4 });
+        var read = new int[3];
+
+        buffer.GetData(read.AsSpan(1), 4);
+
+        Assert.That(read, Is.EqualTo(new[] { 0, 2, 3 }));
+        Assert.That(() => buffer.GetData(read.AsSpan(), 8), Throws.ArgumentException);
     }
 }

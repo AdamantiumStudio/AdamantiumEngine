@@ -4,10 +4,13 @@ using System.Linq;
 using Adamantium.ECS;
 using Adamantium.ECS.Components;
 using Adamantium.Mathematics;
+using Adamantium.Graphics.Core.Models;
 using NUnit.Framework;
 using engine::Adamantium.Engine.EntityServices;
+using engine::Adamantium.Engine.Managers;
 using engine::Adamantium.Engine.Rendering;
 using engine::Adamantium.Engine.Templates;
+using engine::Adamantium.Engine.Templates.Lights;
 
 namespace Adamantium.Engine.GraphicsTests;
 
@@ -18,6 +21,8 @@ public partial class ForwardPlusLightingTests
     private const int GatheredFrames = 40;
     private const int Ribs = 112;
     private const int Stripes = 40;
+    // By how much, of 255, a pixel stands out from those beside it to be seen as a dot.
+    private const int SeenDots = 6;
 
     // A white bar turned a little: with one sample its edges are steps of white and black, smoothed they have grays.
     [Test]
@@ -110,6 +115,36 @@ public partial class ForwardPlusLightingTests
         }
 
         Assert.That(most, Is.LessThan(24));
+    }
+
+    // Light that grows smoothly over a surface, as over a cloud: the frames gathered leave no pattern of dots on it,
+    // however long it stands.
+    [TestCase(1f)]
+    [TestCase(0.5f)]
+    public void SmoothLight_StandingLong_GrowsNoDots(float share)
+    {
+        _processor.SceneShare = share;
+        ShowWhiteBar(Quaternion<double>.Identity).Transform.Position = new WorldPosition(0, 0, 50);
+        ShowWallByALamp();
+        for (var go = 0; go < 5; go++)
+        {
+            Draw(AntiAliasing.Temporal);
+        }
+
+        var pixels = Pixels(_output.ReadFrame(), $"smoothing-smooth-light-{share}.png");
+        var most = 0;
+        for (var row = (int)Size / 4; row < (int)Size * 3 / 4; row++)
+        {
+            for (var column = (int)Size / 4; column < (int)Size * 3 / 4; column++)
+            {
+                var at = (row * (int)Size + column) * 4 + 1;
+                // By how much a pixel stands out from those to its left and right.
+                most = Math.Max(most, Math.Abs(2 * pixels[at] - pixels[at - 4] - pixels[at + 4]));
+            }
+        }
+
+        TestContext.Out.WriteLine($"{most} at most, the middle {MiddleOf(pixels)}");
+        Assert.That(most, Is.LessThan(SeenDots));
     }
 
     // Ribs thinner than a pixel, about as far apart as pixels are: the samples of one frame meet them in whole patches,
@@ -416,6 +451,22 @@ public partial class ForwardPlusLightingTests
     }
 
     // A road in the shade, this far behind the middle: what it is made of.
+    private void ShowWallByALamp()
+    {
+        var scene = _universe.EntityWorld.MainScene;
+        var lights = new LightManager(_universe, scene);
+        scene.Satellites.Add(lights);
+        var lamp = new LightTemplate().BuildEntity(null, "Lamp", LightType.Point);
+        lamp.Transform.Position = new WorldPosition(-1, -1, -1.5);
+        lamp.GetComponent<Light>().Range = 20;
+        lights.AddLight(lamp);
+        var wall = new ShapeTemplate(new CubeShape()).Build(new Entity(null, "Wall"));
+        wall.AddComponent(new Material { DiffuseColor = new Vector4F(0.3f, 0.3f, 0.3f, 1) });
+        wall.Transform.Position = new WorldPosition(0, 0, 0.3);
+        wall.Transform.ScaleFactor = new Vector3F(10, 10, 0.1f);
+        _universe.EntityWorld.EntityManager.AddEntity(wall, scene);
+    }
+
     private Material[] ShowUnevenRoad(double behind) => ShowStripes(behind, 2, 0.08f, 0.03f);
 
     // Stripes of two lights, turned by so many degrees.
